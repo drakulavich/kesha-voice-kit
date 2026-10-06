@@ -3,7 +3,7 @@
 set -euo pipefail
 
 start=$(date +%s)
-bun add -g @drakulavich/kesha-voice-kit
+bun add -g kesha-cli
 kesha --version
 installed=$(date +%s)
 kesha install
