@@ -8,7 +8,8 @@
   },
   "exports": {
     ".": "./src/cli.ts",
-    "./core": "./src/lib.ts"
+    "./core": "./src/lib.ts",
+    "./dispatch": "./src/cli/dispatch.ts"
   },
   "files": [
     "bin/",
