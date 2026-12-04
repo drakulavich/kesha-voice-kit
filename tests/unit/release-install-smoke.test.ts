@@ -41,6 +41,9 @@ describe("release install smoke", () => {
     const alias = steps.find((s) => s.run === `${SCRIPT} npm-alias`);
 
     expect(alias?.env?.VERSION).toBe("${{ needs.plan.outputs.version }}");
+    const aliasBody = readRepoFile(SCRIPT).split("run_npm_alias() {")[1]!.split("\n}")[0]!;
+    expect(aliasBody.indexOf("npm-release-metadata.ts")).toBeGreaterThan(-1);
+    expect(aliasBody.indexOf("npm-release-metadata.ts")).toBeLessThan(aliasBody.indexOf("npm install --global"));
     expect(readRepoFile(SCRIPT)).toContain('npm install --global "$package@$VERSION"');
     expect(readRepoFile(SCRIPT)).toContain("pulled @drakulavich/kesha-voice-kit $main_version, expected $VERSION");
   });

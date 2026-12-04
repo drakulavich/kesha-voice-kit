@@ -99,6 +99,8 @@ run_npm_alias() {
   export npm_config_cache="$scratch/npm-cache"
   export NPM_CONFIG_PREFIX="$prefix"
 
+  bun "$repo_root/.github/scripts/npm-release-metadata.ts" "$package" "$VERSION"
+
   npm install --global "$package@$VERSION"
   local kesha="$prefix/bin/kesha"
   [ -x "$kesha" ] || fail "npm installed $package@$VERSION without the kesha executable"
