@@ -574,6 +574,10 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: .github/scripts/release-install-smoke.sh npm
+      - name: Verify the kesha-cli alias at the same version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: .github/scripts/release-install-smoke.sh npm-alias
 
   homebrew:
     name: Homebrew tap

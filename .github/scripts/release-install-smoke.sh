@@ -3,7 +3,7 @@
 # just-built workflow artifact, the npm mode the registry package, never this checkout's binary.
 set -euo pipefail
 
-mode=${1:?usage: release-install-smoke.sh <artifact|npm>}
+mode=${1:?usage: release-install-smoke.sh <artifact|npm|npm-alias>}
 repo_root=${GITHUB_WORKSPACE:-$PWD}
 scratch_base=${RUNNER_TEMP:-/tmp}
 scratch=$(mktemp -d "$scratch_base/kesha-release-install-smoke.XXXXXX")
@@ -91,8 +91,31 @@ run_npm() {
   echo "npm smoke passed: package=$package version=$VERSION"
 }
 
+run_npm_alias() {
+  require VERSION
+
+  local package=kesha-cli
+  local prefix="$scratch/npm-alias-prefix"
+  export npm_config_cache="$scratch/npm-cache"
+  export NPM_CONFIG_PREFIX="$prefix"
+
+  npm install --global "$package@$VERSION"
+  local kesha="$prefix/bin/kesha"
+  [ -x "$kesha" ] || fail "npm installed $package@$VERSION without the kesha executable"
+
+  local main_version
+  main_version=$(node -p "require('$prefix/lib/node_modules/$package/node_modules/@drakulavich/kesha-voice-kit/package.json').version")
+  [ "$main_version" = "$VERSION" ] ||
+    fail "$package@$VERSION pulled @drakulavich/kesha-voice-kit $main_version, expected $VERSION"
+  "$kesha" --version | grep -F "$VERSION" >/dev/null ||
+    fail "kesha from $package did not report version $VERSION"
+
+  echo "npm alias smoke passed: package=$package version=$VERSION"
+}
+
 case "$mode" in
   artifact) run_artifact ;;
   npm) run_npm ;;
+  npm-alias) run_npm_alias ;;
   *) fail "unsupported smoke mode: $mode" ;;
 esac

@@ -36,6 +36,15 @@ describe("release install smoke", () => {
     expect(job.env?.VERSION ?? job.steps.find((s: { run?: string }) => s.run?.includes(SCRIPT)).env.VERSION).toBe("${{ needs.plan.outputs.version }}");
   });
 
+  test("installs the kesha-cli alias at the release version after the main package", () => {
+    const steps = parseRepoYaml(".github/workflows/release.yml").jobs["npm-smoke"].steps as { run?: string; env?: { VERSION?: string } }[];
+    const alias = steps.find((s) => s.run === `${SCRIPT} npm-alias`);
+
+    expect(alias?.env?.VERSION).toBe("${{ needs.plan.outputs.version }}");
+    expect(readRepoFile(SCRIPT)).toContain('npm install --global "$package@$VERSION"');
+    expect(readRepoFile(SCRIPT)).toContain("pulled @drakulavich/kesha-voice-kit $main_version, expected $VERSION");
+  });
+
   test("artifact mode refuses an empty artifact directory by path, before touching any model", () => {
     const dir = tempDir("artifact-smoke-");
     const run = Bun.spawnSync(["bash", SCRIPT, "artifact"], {
