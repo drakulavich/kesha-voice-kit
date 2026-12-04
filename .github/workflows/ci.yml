@@ -3,6 +3,7 @@ name: 🧪 CI
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Also run on push to main to catch regressions that slip through admin
   # force-merges, post-merge hotfixes, or any other code path that lands on
   # main without exercising the PR gate. The `changes` path-filter still
@@ -35,6 +36,7 @@ defaults:
 
 jobs:
   size:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
