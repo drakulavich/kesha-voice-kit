@@ -636,10 +636,8 @@ macro_rules! kokoro_g2p_file {
     };
 }
 
-/// The shared BART G2P bundle plus the Misaki lexicon cache, staged into the
-/// one directory FluidAudio will look in: `G2PModel.shared` is a singleton
-/// pinned to `~/.cache/fluidaudio/Models/kokoro`, so unlike the ANE chain these
-/// cannot follow `with_models_dir` (fluidaudio-rs 4e488d7).
+/// The shared BART G2P bundle plus the Misaki lexicon cache, staged into
+/// `<models root>/kokoro`, where FluidAudio's `G2PModel` reads them.
 ///
 /// The lexicon is 10 MB of Misaki weak forms — best-effort upstream, a
 /// pronunciation-quality booster rather than a hard dependency, but staging it

@@ -74,13 +74,18 @@ describe("fluidSubsystemDirs", () => {
     });
   });
 
-  // `G2PModel.shared` is an upstream singleton pinned to this path, so it is external on
-  // every machine — a total that omits it is wrong even on a fresh install (#688).
-  test("the Kokoro G2P assets stay outside the cache even on a fresh install", () => {
+  test("a fresh install reads the Kokoro G2P assets from the models root's kokoro folder", () => {
     withHome((home, cacheRoot) => {
       const g2p = fluidSubsystemDirs({ homeDir: home, cacheRoot }).find((s) => s.label === "TTS (Kokoro G2P)");
-      expect(g2p?.path).toBe(legacy.g2p(home));
-      expect(g2p?.inCache).toBe(false);
+      expect(g2p?.path).toBe(join(cacheRoot, "fluidaudio", "kokoro"));
+      expect(g2p?.inCache).toBe(true);
+    });
+  });
+
+  test("the Kokoro G2P assets follow the ANE bundle into its legacy tree", () => {
+    withHome((home, cacheRoot) => {
+      write(join(legacy.ane(home), "bundle.bin"), 100);
+      expect(dirsByLabel(home, cacheRoot)["TTS (Kokoro G2P)"]).toBe(legacy.g2p(home));
     });
   });
 

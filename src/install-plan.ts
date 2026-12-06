@@ -235,7 +235,7 @@ function buildTtsComponents(
       );
       components.push(
         bundleComponent({
-          root: kokoroG2pDir(),
+          root: kokoroG2pDir({ cacheRoot }),
           name: "TTS Kokoro G2P (ANE)",
           source: "FluidAudio bundle",
           files: KOKORO_G2P_FILES,

@@ -139,18 +139,14 @@ pub fn fluidaudio_ane_zh_kokoro_dir() -> Result<PathBuf> {
 
 /// Where the shared BART G2P bundle and the Misaki lexicon must be staged.
 ///
-/// The one FluidAudio directory `with_models_dir` cannot move: `G2PModel.shared`
-/// is a singleton that resolves `TtsCacheDirectory.ensure()/Models/kokoro`
-/// itself, so a copy anywhere else is invisible to it (fluidaudio-rs 4e488d7,
-/// still true at upstream 0.15.7). Staging elsewhere would leave English
-/// synthesis failing with `G2PModelError.vocabLoadFailed`.
+/// FluidAudio 0.18 builds `G2PModel.shared(directory:)` from the Kokoro store's models
+/// root and reads `<root>/kokoro`; with no root it falls back to
+/// `~/.cache/fluidaudio/Models/kokoro`. Staging anywhere else leaves English synthesis
+/// failing with `networkDisabled(operation: "download(kokoro)")`.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub fn fluidaudio_kokoro_g2p_dir() -> Result<PathBuf> {
-    Ok(require_home_dir()?
-        .join(".cache")
-        .join("fluidaudio")
-        .join("Models")
-        .join("kokoro"))
+    let bundle = fluidaudio_kokoro_location()?.dir;
+    Ok(bundle.with_file_name("kokoro"))
 }
 
 /// Where FluidAudio's Kokoro CoreML bundles live, and the root that puts them there.
