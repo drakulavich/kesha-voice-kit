@@ -352,6 +352,15 @@ jobs:
       - name: 🗣️ Synthesis smoke — AVSpeech sidecar
         if: ${{ !cancelled() }}
         run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --voice macos-en-US avspeech-smoke
+      # The restored cache keeps the legacy `~/.cache/fluidaudio` layout, so the Kokoro arm above only covers an upgrade; these three cover a new user's install (#1661).
+      - name: 🧹 Drop the cached Kokoro trees
+        run: rm -rf ~/.cache/fluidaudio ~/.cache/kesha/fluidaudio/kokoro*
+      - name: 🔊 Install English TTS models into an empty FluidAudio tree
+        uses: ./.github/actions/install-kesha-backend
+        with:
+          install-args: --tts en
+      - name: 🗣️ Synthesis smoke — Kokoro, fresh install
+        run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." fresh-synthesis-smoke
 
   # The manual draft smoke of release-install-smoke.yml, moved ahead of publication onto the artifact.
   roundtrip-smoke:
