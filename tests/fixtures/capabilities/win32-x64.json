@@ -335,6 +335,13 @@
       "category": "platform",
       "retryable": false,
       "origin": "cli"
+    },
+    {
+      "code": "E_UNINSTALL_PARTIAL",
+      "title": "kesha uninstall could not remove an entry",
+      "category": "platform",
+      "retryable": false,
+      "origin": "cli"
     }
   ],
   "warnings": [

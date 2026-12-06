@@ -1,6 +1,6 @@
 {
-  "engineVersion": "2.5.0",
+  "engineVersion": "2.6.0",
   "assetName": "kesha-engine-darwin-arm64",
-  "sha256": "8d11efe8dbf019a1ea8a98b3241f859921a3f4dd292958461543dc1bc74eeb38",
-  "recordedFrom": "kesha-engine-darwin-arm64 from release v2.5.0"
+  "sha256": "a9be8c5f95ae1e17862d25834c70ff967bb38bffe0279a19cf42cdf94b46684f",
+  "recordedFrom": "kesha-engine-darwin-arm64 from release v2.6.0"
 }
