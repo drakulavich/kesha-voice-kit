@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isInsideDir } from "./cache-layout";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { humanBytes } from "./format";
@@ -51,8 +51,7 @@ function legacyKokoroAneDir(homeDir: string): string {
   return join(homeDir, ".cache", "fluidaudio", "Models", "kokoro-82m-coreml");
 }
 
-/** Upstream pins `G2PModel.shared` to this path, so it is never re-rooted (#688). */
-export function kokoroG2pDir(homeDir = diagnosticHomeDir()): string {
+function legacyKokoroG2pDir(homeDir: string): string {
   return join(homeDir, ".cache", "fluidaudio", "Models", "kokoro");
 }
 
@@ -64,6 +63,11 @@ export function kokoroG2pDir(homeDir = diagnosticHomeDir()): string {
 function kokoroBundleRoot(options: FluidRootsOptions = {}): string {
   const legacy = legacyKokoroAneDir(options.homeDir ?? diagnosticHomeDir());
   return dirHasEntries(legacy) ? legacy : join(options.cacheRoot ?? keshaCacheDir(), "fluidaudio", "kokoro-82m-coreml");
+}
+
+/** Mirrors `models/paths.rs::fluidaudio_kokoro_g2p_dir`: `<models root>/kokoro`, beside the ANE bundle. */
+export function kokoroG2pDir(options: FluidRootsOptions = {}): string {
+  return join(dirname(kokoroBundleRoot(options)), "kokoro");
 }
 
 /** Where `models/staging.rs::stage_fluidaudio_kokoro_assets` puts the English ANE chain. */
@@ -120,7 +124,7 @@ export function fluidSubsystemDirs(options: FluidRootsOptions = {}): FluidSubsys
     },
     { label: "VAD (Silero, FluidAudio)", path: fluidVadDir(homeDir) },
     { label: "TTS (Kokoro ANE)", path: kokoroBundleRoot({ homeDir, cacheRoot }) },
-    { label: "TTS (Kokoro G2P)", path: kokoroG2pDir(homeDir) },
+    { label: "TTS (Kokoro G2P)", path: kokoroG2pDir({ homeDir, cacheRoot }) },
     {
       label: "Diarization (Sortformer)",
       path: at(sortformerLegacy, dirHasEntries(sortformerLegacy), "fluidaudio-rs", "SortformerCompiled"),
@@ -128,18 +132,21 @@ export function fluidSubsystemDirs(options: FluidRootsOptions = {}): FluidSubsys
   ].map((subsystem) => ({ ...subsystem, inCache: isInsideDir(subsystem.path, cacheRoot) }));
 }
 
-function unreadFluidCopies(homeDir: string): { label: string; path: string }[] {
-  return [{ label: "ASR, older Parakeet copy (not read)", path: `${legacyFluidAsrCachePath(homeDir)}-coreml` }];
+function unreadFluidCopies(homeDir: string, cacheRoot: string): { label: string; path: string }[] {
+  const copies = [{ label: "ASR, older Parakeet copy (not read)", path: `${legacyFluidAsrCachePath(homeDir)}-coreml` }];
+  const g2p = legacyKokoroG2pDir(homeDir);
+  if (kokoroG2pDir({ homeDir, cacheRoot }) !== g2p) copies.push({ label: "TTS, older Kokoro G2P copy (not read)", path: g2p });
+  return copies;
 }
 
 /** The FluidAudio directories outside the cache that Kesha reads or once read; each subsystem's in-cache side lives under `<cache>/fluidaudio`. */
 export function fluidLegacySubsystemDirs(homeDir = diagnosticHomeDir()): { label: string; path: string }[] {
   return [
     { label: "ASR (Parakeet)", path: legacyFluidAsrCachePath(homeDir) },
-    ...unreadFluidCopies(homeDir),
+    { label: "ASR, older Parakeet copy (not read)", path: `${legacyFluidAsrCachePath(homeDir)}-coreml` },
     { label: "VAD (Silero, FluidAudio)", path: fluidVadDir(homeDir) },
     { label: "TTS (Kokoro ANE)", path: legacyKokoroAneDir(homeDir) },
-    { label: "TTS (Kokoro G2P)", path: kokoroG2pDir(homeDir) },
+    { label: "TTS (Kokoro G2P)", path: legacyKokoroG2pDir(homeDir) },
     { label: "Diarization (Sortformer)", path: legacySortformerDir(homeDir) },
   ];
 }
@@ -159,7 +166,7 @@ export function fluidExternalRoots(options: FluidRootsOptions = {}): FluidExtern
     if (isInsideDir(path, cacheRoot)) continue;
     const sizeBytes = dirSizeBytes(path);
     if (sizeBytes === 0) continue;
-    const subsystems = [...external, ...unreadFluidCopies(homeDir)]
+    const subsystems = [...external, ...unreadFluidCopies(homeDir, cacheRoot)]
       .filter((s) => isInsideDir(s.path, path))
       .map((s) => ({ label: s.label, path: s.path, sizeBytes: dirSizeBytes(s.path) }))
       .filter((s) => s.sizeBytes > 0);

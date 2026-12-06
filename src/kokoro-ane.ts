@@ -76,8 +76,8 @@ export function kokoroAneComponents(options: KokoroAneOptions = {}): KokoroAneCo
     },
     {
       label: "TTS (Kokoro G2P)",
-      path: kokoroG2pDir(homeDir),
-      note: "shared English G2P; upstream pins this path, so it never moves into the Kesha cache",
+      path: kokoroG2pDir(roots),
+      note: "shared English G2P, beside the Kokoro ANE bundle",
       required: KOKORO_G2P_REQUIRED,
     },
   ].map(({ required, ...component }) => ({

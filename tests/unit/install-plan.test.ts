@@ -47,7 +47,7 @@ describe("renderInstallPlan", () => {
         expect(output).toContain("TTS Kokoro (ANE): staged and hash-verified by `kesha install --tts`");
         // Both staged sets, named where doctor names them (#831).
         expect(output).toContain(join("fluidaudio", "kokoro-82m-coreml", "ANE"));
-        expect(output).toContain(join(".cache", "fluidaudio", "Models", "kokoro"));
+        expect(output).toContain(join("fluidaudio", "kokoro)"));
         expect(output).toContain("outside Kesha's pinned model cache");
         expect(output).toContain("first synthesis compiles, it does not download");
         expect(output).not.toContain("TTS Kokoro (ANE): 0 B");
@@ -406,7 +406,7 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       home,
       cache,
       ane: join(cache, "fluidaudio", "kokoro-82m-coreml", "ANE"),
-      g2p: join(home, ".cache", "fluidaudio", "Models", "kokoro"),
+      g2p: join(cache, "fluidaudio", "kokoro"),
     };
   }
 

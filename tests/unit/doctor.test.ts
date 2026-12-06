@@ -141,18 +141,16 @@ describe("collectDoctorReport", () => {
         {
           path: "~/.cache/fluidaudio",
           sizeBytes: 6,
-          subsystems: [{ label: "TTS (Kokoro G2P)", path: "~/.cache/fluidaudio/Models/kokoro", sizeBytes: 6 }],
+          subsystems: [{ label: "TTS, older Kokoro G2P copy (not read)", path: "~/.cache/fluidaudio/Models/kokoro", sizeBytes: 6 }],
           otherBytes: 0,
         },
       ]);
 
       const optional = Object.fromEntries(report.optionalComponents.map((c) => [c.name, c]));
       if (isDarwinArm64()) {
-        // A tree predating #856: the G2P directory holds an old bundle and none of what
-        // `kesha install --tts` stages, so the row is incomplete rather than installed.
         expect(optional["TTS (Kokoro G2P)"]).toMatchObject({
-          path: "~/.cache/fluidaudio/Models/kokoro",
-          exists: true,
+          path: "~/.cache/kesha/fluidaudio/kokoro",
+          exists: false,
           missing: KOKORO_G2P_REQUIRED,
         });
         expect(optional["TTS (Kokoro ANE)"]).toMatchObject({
@@ -201,7 +199,7 @@ describe("collectDoctorReport", () => {
       process.env.KESHA_CACHE_DIR = join(dir, ".cache", "kesha");
       process.env.KESHA_STATS_DB = join(dir, "stats.sqlite");
       const ane = join(dir, ".cache", "kesha", "fluidaudio", "kokoro-82m-coreml", "ANE");
-      const g2p = join(dir, ".cache", "fluidaudio", "Models", "kokoro");
+      const g2p = join(dir, ".cache", "kesha", "fluidaudio", "kokoro");
       for (const [root, required] of [
         [ane, KOKORO_ANE_EN_REQUIRED],
         [g2p, KOKORO_G2P_REQUIRED],

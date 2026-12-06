@@ -43,11 +43,9 @@ const ANE_ENGLISH_VARIANT_LANGS: &[&str] = &["en", "es", "fr", "hi", "it", "ja",
 /// Stage the assets FluidAudio would otherwise fetch at first synthesis (#823).
 ///
 /// Everything `KokoroAneManager.initialize` looks for, put where it looks,
-/// during the command the user asked to download things in. Each group lands in
-/// its own directory because upstream reads them from three different places:
-/// the ANE chain and the Mandarin bundle follow whichever root the bridge is
-/// pointed at, while the shared G2P assets are pinned to a home-directory path
-/// no root can move (see [`fluidaudio_kokoro_g2p_dir`]).
+/// during the command the user asked to download things in. The ANE chain, the
+/// Mandarin bundle and the shared G2P assets all follow whichever root the bridge
+/// is pointed at (see [`fluidaudio_kokoro_g2p_dir`]).
 ///
 /// Idempotent and hash-verified on every run, like [`stage_ane_kokoro_voices`].
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
@@ -102,7 +100,7 @@ pub fn missing_kokoro_assets(lang: &str, voice: &str) -> Vec<PathBuf> {
 
 /// [`missing_kokoro_assets`] against explicit directories. `bundle_dir` is the
 /// variant's own bundle (`ANE` or `ANE-zh`); `g2p_dir` is where that variant's
-/// text frontend reads from, which for English is a path no models-root can move.
+/// text frontend reads from.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 fn missing_kokoro_assets_in(
     bundle_dir: &Path,

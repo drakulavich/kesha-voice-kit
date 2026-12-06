@@ -37,7 +37,8 @@ function stage(dir: string, required: readonly string[]): void {
 
 const freshAne = (cacheRoot: string) => join(cacheRoot, "fluidaudio", "kokoro-82m-coreml", "ANE");
 const legacyAne = (home: string) => join(home, ".cache", "fluidaudio", "Models", "kokoro-82m-coreml", "ANE");
-const g2p = (home: string) => join(home, ".cache", "fluidaudio", "Models", "kokoro");
+const freshG2p = (cacheRoot: string) => join(cacheRoot, "fluidaudio", "kokoro");
+const legacyG2p = (home: string) => join(home, ".cache", "fluidaudio", "Models", "kokoro");
 const aneZh = (cacheRoot: string) => join(cacheRoot, "fluidaudio", "kokoro-82m-coreml", "ANE-zh");
 
 describe("kokoroAneComponents", () => {
@@ -54,7 +55,7 @@ describe("kokoroAneComponents", () => {
   test("a complete staging reports no missing entries", () => {
     withHome((home, cacheRoot) => {
       stage(freshAne(cacheRoot), KOKORO_ANE_EN_REQUIRED);
-      stage(g2p(home), KOKORO_G2P_REQUIRED);
+      stage(freshG2p(cacheRoot), KOKORO_G2P_REQUIRED);
 
       for (const component of componentsIn(home, cacheRoot)) {
         expect(component.exists).toBe(true);
@@ -69,7 +70,7 @@ describe("kokoroAneComponents", () => {
   test("a partial staging names exactly what is absent", () => {
     withHome((home, cacheRoot) => {
       stage(freshAne(cacheRoot), KOKORO_ANE_EN_REQUIRED.slice(1));
-      stage(g2p(home), KOKORO_G2P_REQUIRED);
+      stage(freshG2p(cacheRoot), KOKORO_G2P_REQUIRED);
 
       const ane = byLabel(home, cacheRoot)["TTS (Kokoro ANE)"]!;
       expect(ane.exists).toBe(true);
@@ -89,11 +90,11 @@ describe("kokoroAneComponents", () => {
     });
   });
 
-  // `G2PModel.shared` is an upstream singleton: no models root can move it, so it is
-  // reported at the home-relative path on a fresh install too (#688).
-  test("the G2P set stays at the pinned home path whatever the cache root is", () => {
+  test("the G2P set sits beside the ANE bundle, fresh or legacy", () => {
     withHome((home, cacheRoot) => {
-      expect(byLabel(home, cacheRoot)["TTS (Kokoro G2P)"]!.path).toBe(g2p(home));
+      expect(byLabel(home, cacheRoot)["TTS (Kokoro G2P)"]!.path).toBe(freshG2p(cacheRoot));
+      stage(legacyAne(home), KOKORO_ANE_EN_REQUIRED);
+      expect(byLabel(home, cacheRoot)["TTS (Kokoro G2P)"]!.path).toBe(legacyG2p(home));
     });
   });
 
@@ -173,7 +174,7 @@ describe("staged Kokoro languages", () => {
     withHome((home, cacheRoot) => {
       stage(freshAne(cacheRoot), KOKORO_ANE_EN_REQUIRED);
       write(join(freshAne(cacheRoot), "am_michael.bin"));
-      stage(g2p(home), KOKORO_G2P_REQUIRED);
+      stage(freshG2p(cacheRoot), KOKORO_G2P_REQUIRED);
 
       const ane = byLabel(home, cacheRoot)["TTS (Kokoro ANE)"]!;
       expect(ane.missing).toEqual([]);

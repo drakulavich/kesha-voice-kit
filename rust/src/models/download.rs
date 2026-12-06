@@ -1314,6 +1314,26 @@ mod characterization_tests {
         assert_eq!(asr.dir.parent(), kokoro.dir.parent());
     }
 
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    #[test]
+    fn the_kokoro_g2p_assets_sit_beside_the_bundle_fluidaudio_reads() {
+        use crate::util::test_env::EnvGuard;
+        let lock = crate::util::test_env::lock();
+        let home = tempfile::tempdir().unwrap();
+        let cache = home.path().join("cache");
+        let _home = EnvGuard::set(&lock, "HOME", home.path().to_str().unwrap());
+        let _cache = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.to_str().unwrap());
+
+        assert_eq!(
+            fluidaudio_kokoro_g2p_dir().unwrap(),
+            cache.join("fluidaudio").join("kokoro")
+        );
+
+        let models = home.path().join(".cache").join("fluidaudio").join("Models");
+        fs::create_dir_all(models.join("kokoro-82m-coreml").join("ANE")).unwrap();
+        assert_eq!(fluidaudio_kokoro_g2p_dir().unwrap(), models.join("kokoro"));
+    }
+
     /// The transition the notice exists for: a pin bump changes the required model set, the
     /// probe rejects a bundle that still holds ~461 MB, and nothing ever reads it again. It
     /// was silent before #688, so the bytes stranded with nothing pointing at them.
