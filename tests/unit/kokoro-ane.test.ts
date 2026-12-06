@@ -166,6 +166,14 @@ describe("Rust/TS Kokoro ANE manifest agreement", () => {
     expect(rust).toContain("stage_into(&fluidaudio_kokoro_g2p_dir()?, KOKORO_G2P_FILES, no_cache)?;");
     expect(rust).toContain(`fluidaudio_kokoro_cache_dir()?.join("ANE")`);
   });
+
+  test("Rust puts the G2P set beside the Kokoro bundle, as kokoroG2pDir does", () => {
+    const start = rust.indexOf("pub fn fluidaudio_kokoro_g2p_dir()");
+    expect(start).toBeGreaterThan(-1);
+    const body = rust.slice(start, rust.indexOf("\n}", start));
+    expect(body).toContain("fluidaudio_kokoro_location()?.dir");
+    expect(body).toContain(`.with_file_name("kokoro")`);
+  });
 });
 
 // T2-7: `missing: []` read as whole while seven languages could not synthesize at all.
