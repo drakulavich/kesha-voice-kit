@@ -37,7 +37,7 @@ A dispatched beta's `X.Y.Z` must equal `package.json#version`. An alpha version 
    ```bash
    npm view @drakulavich/kesha-voice-kit@X.Y.Z kesha.engine.version   # X.Y.Z
    SMOKE=$(mktemp -d) && cd "$SMOKE" && bun add @drakulavich/kesha-voice-kit@X.Y.Z
-   KESHA_CACHE_DIR="$SMOKE/cache" KESHA_ENGINE_BIN="$SMOKE/kesha-engine" bunx kesha install
+   KESHA_CACHE_DIR="$SMOKE/cache" KESHA_ENGINE_BIN="$SMOKE/kesha-engine" bunx kesha install --tts en
    KESHA_CACHE_DIR="$SMOKE/cache" KESHA_ENGINE_BIN="$SMOKE/kesha-engine" bunx kesha say "Hello" > hello.wav
    ```
 
