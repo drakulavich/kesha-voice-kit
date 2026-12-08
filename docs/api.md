@@ -29,12 +29,13 @@ The exported types are `TranscribeResult`, `TranscribeOptions`, `TranscribeError
 
 `transcribe`'s `lang` and `textLanguage` come from the same text detector as
 `kesha --json`: the engine's on macOS (`textLanguage.source` is `"engine"`), else
-the CLI-side `tinyld` (`"tinyld"`). The API does not run the engine's audio
-language ID, so `audioLanguage` is absent, and `lang` can differ from what
-`kesha --json` reports when the CLI falls back to the audio language.
-The API also gives no signal for speech in a language outside the
-[speech-to-text set](languages.md) (Chinese, Japanese and others), so its `lang` and
-`text` are unreliable for such audio; `kesha --json` warns and reports the audio language.
+the CLI-side `tinyld` (`"tinyld"`). The result has no `audioLanguage`, and `lang`
+can differ from what `kesha --json` reports when the CLI falls back to the audio language.
+With Cohere installed (`cohere: true`, darwin-arm64), the engine picks the speech model:
+without `expectedLang` it detects the audio language itself and sends Arabic, Chinese,
+Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. Without Cohere,
+speech in a language outside the [speech-to-text set](languages.md) gives unreliable
+`lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 
 A WAV whose header declares more audio than the file holds is transcribed as far as
 the data goes, and `transcribe` writes the same warning the CLI prints to stderr:
@@ -48,14 +49,15 @@ The result carries no field for it.
 | `tts: ["en", "ru"]` | `--tts en ru` (empty or absent: no TTS) |
 | `vad: true` | `--vad` |
 | `diarize: true` | `--diarize` (darwin-arm64 only) |
+| `cohere: true` | `--cohere` (darwin-arm64 only) |
 | `noCache: true` | `--no-cache` |
 | `backend: "coreml" \| "onnx"` | `--coreml` / `--onnx` |
 | `engineVersion: "1.26.0"` | `--engine-version 1.26.0` |
 
 `install()` makes the refusals `kesha install` makes before anything downloads, with
 the same codes: a malformed `engineVersion`, a TTS language the platform cannot serve
-or a backend it does not ship is `E_INVALID_ARG`; `diarize` off darwin-arm64 is
-`E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
+or a backend it does not ship is `E_INVALID_ARG`; `diarize` or `cohere` off
+darwin-arm64 is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
 `say` and `capabilities` never install anything, and reject with `E_ENGINE_SPAWN` when
 the engine is missing.
 

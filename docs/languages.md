@@ -38,6 +38,26 @@ When audio language detection is at least 0.95 sure the speech is in a language 
 | 24 | Swedish | `sv` | 🇸🇪 |
 | 25 | Ukrainian | `uk` | 🇺🇦 |
 
+### Arabic, Chinese, Japanese, Korean and Vietnamese (Apple Silicon)
+
+On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (about 530 MB). It transcribes 14 languages, five of them missing from the table above. Once it is installed, Kesha sends speech in those five to Cohere and keeps everything else on Parakeet. The language comes from `--lang`, or from audio language detection when it is at least 0.8 sure. Cohere's transcripts carry no word timings.
+
+| # | Language | Code | |
+|---:|----------|------|---|
+| 1 | Arabic | `ar` | 🇸🇦 |
+| 2 | Chinese | `zh` | 🇨🇳 |
+| 3 | Japanese | `ja` | 🇯🇵 |
+| 4 | Korean | `ko` | 🇰🇷 |
+| 5 | Vietnamese | `vi` | 🇻🇳 |
+
+Both models also transcribe Dutch, English, French, German, Greek, Italian, Polish, Portuguese and Spanish. Those stay on Parakeet unless you pass `--asr cohere`; `--asr parakeet` keeps a file on Parakeet whatever its language.
+
+```bash
+kesha install --cohere            # Apple Silicon only
+kesha meeting-ja.m4a              # detected as Japanese, transcribed by Cohere
+kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
+```
+
 ## Text-to-speech
 
 On macOS, Kesha auto-picks a voice from the text's language; pass `--voice <id>` to choose. On Linux and Windows, mostly-Cyrillic text still gets `ru-vosk-m02`; for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the voices kesha knows; some need `kesha install --tts <lang>` first. Full voice catalogue and SSML details: [tts.md](tts.md).

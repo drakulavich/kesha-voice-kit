@@ -44,7 +44,7 @@ function testSources(dir: string): string[] {
 
 describe("protocol-events pact — the parser", () => {
   it("records one event of every kind the parser accepts", () => {
-    expect(recorded.map(({ value }) => value.kind)).toEqual(["progress", "warn", "error", "debug"]);
+    expect(recorded.map(({ value }) => value.kind)).toEqual(["progress", "warn", "error", "asr", "debug"]);
   });
 
   it("forwards every recorded field with its value", () => {

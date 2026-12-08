@@ -35,6 +35,19 @@ pub const TRANSCRIBE_DIARIZE_FEATURE: &str = "transcribe.diarize";
 /// for engine-version skew only (#710).
 pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
 
+/// Capability flag for `--asr cohere`: Cohere Transcribe 2.0 Nano runs through
+/// FluidAudio, so only CoreML builds carry it.
+pub const TRANSCRIBE_COHERE_FEATURE: &str = "transcribe.cohere";
+
+/// Which speech model a Transcription runs on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum AsrChoice {
+    #[default]
+    Parakeet,
+    /// `language: None` lets the model detect it; the CLI checks the code before it gets here.
+    Cohere { language: Option<String> },
+}
+
 /// Capability flag for per-word timings inside `--json --timestamps` segments.
 /// Backend-gated rather than platform-gated: both TDT decoders keep the emission
 /// frame of each token, so every published binary carries it — but a segment can
@@ -176,7 +189,7 @@ pub struct TranscriptionOutput {
 /// the builder lifts the `with_speakers => with_segments` constraint into
 /// the type system (F18). The runtime [`anyhow::ensure!`] guard inside
 /// [`transcribe_with_options`] still fires on direct misuse.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct TranscribeOptions {
     /// VAD preprocessing selector (Auto / On / Off).
     pub mode: VadMode,
@@ -191,6 +204,8 @@ pub struct TranscribeOptions {
     /// Rewrite spoken-form numbers, money, dates and times in the transcript
     /// to written form. Off by default; segment timing is unaffected (#710).
     pub itn: bool,
+    /// The speech model; Parakeet unless the caller routed the audio to Cohere.
+    pub asr: AsrChoice,
 }
 
 /// Pure decision function so the auto-trigger rules can be unit-tested
@@ -214,6 +229,15 @@ fn decide(mode: VadMode, duration_s: Option<f32>, vad_installed: bool) -> VadDec
             // Unknown duration or short clip → plain, no hint.
             _ => VadDecision::Plain,
         },
+    }
+}
+
+/// CoherePipeline.transcribeLong windows long audio itself; fixed windows would repeat words at
+/// their seams, since the overlap trim needs whitespace-separated words that ja/zh lack.
+fn for_asr(decision: VadDecision, asr: &AsrChoice) -> VadDecision {
+    match (decision, asr) {
+        (VadDecision::ChunkedWithHint, AsrChoice::Cohere { .. }) => VadDecision::PlainWithHint,
+        (decision, _) => decision,
     }
 }
 
@@ -284,6 +308,7 @@ pub fn transcribe_with_options(
         with_segments: timestamps_required,
         with_speakers: speakers_required,
         itn: itn_required,
+        ref asr,
     } = *opts;
     // Reject the `{with_speakers: true, with_segments: false}` combination
     // explicitly. On the plain path `transcribe_plain` returns an empty
@@ -346,8 +371,12 @@ pub fn transcribe_with_options(
     };
     validate_plain_transcribe_safety(mode, duration, vad_installed)?;
 
-    let model_dir = ensure_asr_installed(models::cache_dir())?;
-    let decision = decide(mode, duration, vad_installed);
+    // Cohere finds its own model (`models::cohere_model_dir`), so it must not need Parakeet installed.
+    let model_dir = match asr {
+        AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
+        AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
+    };
+    let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
         duration
@@ -357,8 +386,7 @@ pub fn transcribe_with_options(
     let mut output = match decision {
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
-            &model_dir,
-            None,
+            || create_timed_backend(&model_dir, asr),
             &vad_dir,
             VadConfig::default(),
             !speakers_required,
@@ -368,15 +396,14 @@ pub fn transcribe_with_options(
         // doesn't re-open the file (#248). On `On`/`Off` modes we didn't probe,
         // so it's `None` and the helper does the work.
         VadDecision::Plain => {
-            let mut be = create_timed_backend(&model_dir)?;
+            let mut be = create_timed_backend(&model_dir, asr)?;
             let plain = transcribe_plain(be.as_mut(), audio_path, duration, timestamps_required)?;
             match decide_after_empty_plain(mode, &plain.text, vad_installed) {
                 Some(VadDecision::Vad) => {
                     dtrace!("asr::empty_plain_retry decision=Vad");
                     transcribe_via_vad(
                         audio_path,
-                        &model_dir,
-                        Some(be),
+                        move || Ok(be),
                         &vad_dir,
                         VadConfig::default(),
                         true,
@@ -402,7 +429,7 @@ pub fn transcribe_with_options(
                 ),
             );
             transcribe_plain(
-                create_timed_backend(&model_dir)?.as_mut(),
+                create_timed_backend(&model_dir, asr)?.as_mut(),
                 audio_path,
                 duration,
                 timestamps_required,
@@ -417,7 +444,7 @@ pub fn transcribe_with_options(
                      Run `kesha install --vad` for better long-audio boundaries."
                 ),
             );
-            transcribe_chunked(audio_path, &model_dir, timestamps_required)
+            transcribe_chunked(audio_path, &model_dir, asr, timestamps_required)
         }
     }?;
 
@@ -460,12 +487,16 @@ fn finalize_output(
 }
 
 /// Shared by plain and chunked paths to avoid duplicate timing+logging+create_backend blocks.
-fn create_timed_backend(model_dir: &Path) -> Result<Box<dyn backend::TranscribeBackend>> {
+fn create_timed_backend(
+    model_dir: &Path,
+    asr: &AsrChoice,
+) -> Result<Box<dyn backend::TranscribeBackend>> {
     // A cold ASR load runs into tens of seconds; without a live event a wired-up spinner reads as a hang (Exploratory S8-8).
     events::progress(Some("transcribe"), "loading the speech model");
     let t0 = Instant::now();
-    let be: Box<dyn backend::TranscribeBackend> =
-        Box::new(backend::SilenceGuard(backend::create_backend(model_dir)?));
+    let be: Box<dyn backend::TranscribeBackend> = Box::new(backend::SilenceGuard(
+        backend::create_backend_for(model_dir, asr)?,
+    ));
     let dt_ms = t0.elapsed().as_millis() as u64;
     dtrace!("asr::backend_loaded dt={dt_ms}ms");
     dtrace_json!("asr.backend_loaded", { "dt_ms": dt_ms });
@@ -508,6 +539,7 @@ fn transcribe_plain(
 fn transcribe_chunked(
     audio_path: &str,
     model_dir: &Path,
+    asr: &AsrChoice,
     timestamps_required: bool,
 ) -> Result<TranscriptionOutput> {
     let t_audio = Instant::now();
@@ -518,7 +550,7 @@ fn transcribe_chunked(
         samples.len()
     );
 
-    let mut be = create_timed_backend(model_dir)?;
+    let mut be = create_timed_backend(model_dir, asr)?;
 
     transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice)).map(
         |mut output| {
@@ -538,8 +570,7 @@ fn transcribe_chunked(
 /// threshold never silently drops input and never forces unsafe full-file ASR.
 fn transcribe_via_vad(
     audio_path: &str,
-    model_dir: &Path,
-    loaded: Option<Box<dyn backend::TranscribeBackend>>,
+    backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
     vad_dir: &str,
     cfg: VadConfig,
     pack_windows: bool,
@@ -565,10 +596,7 @@ fn transcribe_via_vad(
         spans.len()
     );
 
-    let mut be = match loaded {
-        Some(be) => be,
-        None => create_timed_backend(model_dir)?,
-    };
+    let mut be = backend()?;
 
     if spans.is_empty() {
         let min_speech_samples =
@@ -1823,6 +1851,24 @@ mod tests {
     }
 
     #[test]
+    fn cohere_takes_very_long_audio_without_vad_whole_rather_than_in_fixed_windows() {
+        let very_long = decide(
+            VadMode::Auto,
+            Some(FULL_FILE_SINGLE_PASS_MAX_SECONDS),
+            false,
+        );
+        let cohere = AsrChoice::Cohere {
+            language: Some("ja".to_owned()),
+        };
+        assert_eq!(for_asr(very_long, &cohere), VadDecision::PlainWithHint);
+        assert_eq!(
+            for_asr(very_long, &AsrChoice::Parakeet),
+            VadDecision::ChunkedWithHint
+        );
+        assert_eq!(for_asr(VadDecision::Vad, &cohere), VadDecision::Vad);
+    }
+
+    #[test]
     fn auto_empty_plain_transcript_retries_through_vad_when_installed() {
         assert_eq!(
             decide_after_empty_plain(VadMode::Auto, " ", true),
@@ -2096,6 +2142,7 @@ mod tests {
             with_segments: false,
             with_speakers: true,
             itn: false,
+            asr: AsrChoice::Parakeet,
         };
         let err = transcribe_with_options("/dev/null", &opts)
             .expect_err("speakers-without-segments must error");

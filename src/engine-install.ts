@@ -208,7 +208,7 @@ export function getEngineBinaryName(platform: string = process.platform, arch: s
 
 /** The platform pre-check: a request this host can never serve fails before the lock, the download or any Engine exists. */
 export function assertPlatformCanInstall(
-  request: Pick<EngineInstallRequest, "diarize">,
+  request: Pick<EngineInstallRequest, "diarize" | "cohere">,
   platform: string = process.platform,
   arch: string = process.arch,
 ): void {
@@ -216,6 +216,9 @@ export function assertPlatformCanInstall(
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`, {
       hint: "speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)",
     });
+  }
+  if (request.cohere && !isDarwinArm64(platform, arch)) {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`);
   }
 }
 
@@ -397,7 +400,7 @@ export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Pr
 }
 
 /** Build the `kesha-engine install` argv from options. Exported for testing. */
-export function buildEngineInstallArgs(opts: { noCache: boolean; ttsLangs?: string[]; vad?: boolean; diarize?: boolean }): string[] {
+export function buildEngineInstallArgs(opts: { noCache: boolean; ttsLangs?: string[]; vad?: boolean; diarize?: boolean; cohere?: boolean }): string[] {
   return [
     "install",
     ...(opts.noCache ? ["--no-cache"] : []),
@@ -405,6 +408,7 @@ export function buildEngineInstallArgs(opts: { noCache: boolean; ttsLangs?: stri
     // #768: speaker labels attach to VAD-windowed segments, so --diarize pulls VAD in.
     ...(opts.vad || opts.diarize ? ["--vad"] : []),
     ...(opts.diarize ? ["--diarize"] : []),
+    ...(opts.cohere ? ["--cohere"] : []),
   ];
 }
 
@@ -416,6 +420,8 @@ interface InstallOptions {
   /** Also install the Sortformer streaming-diarization model (~245MB,
    * darwin-arm64 only — see #199). */
   diarize?: boolean;
+  /** Also install Cohere Transcribe 2.0 Nano (darwin-arm64 only). */
+  cohere?: boolean;
 }
 
 /** A sidecar that is present but unrunnable is as useless as an absent one, and `kesha install` is the repair (#770). */
@@ -641,6 +647,7 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
     ttsLangs: opts.ttsLangs,
     vad: opts.vad,
     diarize: opts.diarize,
+    cohere: opts.cohere,
   });
   if (!opts.backend && wanted.length === 1) return wanted;
 

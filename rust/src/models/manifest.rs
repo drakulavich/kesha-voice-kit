@@ -102,6 +102,68 @@ pub(super) const DIARIZE_FILES: &[ModelFile] = &[
     },
 ];
 
+/// Cohere Transcribe 2.0 Nano (`q8/`), opt-in via `kesha install --cohere`.
+/// FluidAudio 0.18.6 `CoherePipeline.loadModels` opens the compiled `.mlmodelc`
+/// files, so unlike Sortformer these are not the `.mlpackage` copies.
+#[cfg(any(feature = "coreml", test))]
+pub(super) const COHERE_FILES: &[ModelFile] = &[
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin",
+        sha256: "59e1059c7766ca10b1bb9117628781d57bbce5109e99dd43a8bef008ddcc62ad",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin",
+        sha256: "4aee9019bf9be03b38543480feb7a76e01a415762bd96474f8f2f591705dd277",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/metadata.json",
+        sha256: "2b0cea92a591f7870656c67c443da500fd7fcaae1cdb9988f09d077533e8cf45",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/model.mil",
+        sha256: "664cb97f69c9385d15f3fec2d14dea3fb67bd0d69fed42cbcc83d88182a34d4f",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+        sha256: "466109cd7329c4c821a9dcd6fe100280aa07a64c7f2882a40788243d6403417f",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/analytics/coremldata.bin",
+        sha256: "c150fc09c261bf8463ba41155267c03c19dbf2be7312077f32c618e26aee574d",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/coremldata.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/coremldata.bin",
+        sha256: "576fc238202d7677759121887a2fc97c904a330cafc08d40dbf77b4d83608769",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/metadata.json",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/metadata.json",
+        sha256: "f8514a5765b65fcb6851df62365d1d93b1f2399b587834039532d6e4bf3ee5de",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/model.mil",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/model.mil",
+        sha256: "2b6bcd7b39131ff3b87268781fdcaa14a8c13cef2fd6cb8b48500e23be20c5b8",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/weights/weight.bin",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/cohere_encoder.mlmodelc/weights/weight.bin",
+        sha256: "6c7432dab450c7ada136c3b7efaceaac68cbddfba32c0cf664b07e79c8229475",
+    },
+    ModelFile {
+        rel_path: "models/cohere-transcribe-2.0-nano/vocab.json",
+        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/e662d2c9cf781c4a6303f023d99999e8acfcbe87/q8/vocab.json",
+        sha256: "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076",
+    },
+];
+
 /// SpeechBrain ECAPA-TDNN VoxLingua107 lang-id ONNX. Hashes pinned from
 /// `huggingface.co/drakulavich/SpeechBrain-coreml`.
 pub(super) const LANG_ID_FILES: &[ModelFile] = &[
@@ -457,7 +519,7 @@ macro_rules! ane_en_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2568276a60ff6e7f312afce3dc9e3f07521cb48d/",
+                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
                 "ANE/",
                 $rel
             ),
@@ -592,6 +654,26 @@ pub(super) const ANE_EN_FILES: &[ModelFile] = &[
         "6d1f96eb50218ab687b12d6d862d2ae854c12b7165c3cd9b6b5cef261ef02ff1"
     ),
     ane_en_file!(
+        "KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin",
+        "adef3747bd00e98eb1835a6d4f5d3255f0e7b8a4fb2c9978fd25f23f164f489b"
+    ),
+    ane_en_file!(
+        "KokoroVocoder_v2.mlmodelc/coremldata.bin",
+        "25bfff2648761222286f9030cd961a617ab877e5e46d7d609645db2496c5e447"
+    ),
+    ane_en_file!(
+        "KokoroVocoder_v2.mlmodelc/metadata.json",
+        "2e7a96ceb2ed6c639117972069a6cca3bc09580de6dfad23e001cc03f2a63913"
+    ),
+    ane_en_file!(
+        "KokoroVocoder_v2.mlmodelc/model.mil",
+        "3553255bc5a7a5236518f1a59d5725e4c79a0189b6121af3e39716febbcc4444"
+    ),
+    ane_en_file!(
+        "KokoroVocoder_v2.mlmodelc/weights/weight.bin",
+        "0a923a2f471764073d584ac9eea41b74f6e92ad39a746b3222121a2aed0eb3aa"
+    ),
+    ane_en_file!(
         "KokoroTail_v2.mlmodelc/analytics/coremldata.bin",
         "a06e4b91c2b8a8be3ff701558a5f1f6484921f948202663fe6df78f248d42222"
     ),
@@ -627,7 +709,7 @@ macro_rules! kokoro_g2p_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2568276a60ff6e7f312afce3dc9e3f07521cb48d/",
+                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
                 "",
                 $rel
             ),
@@ -700,7 +782,7 @@ macro_rules! ane_zh_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2568276a60ff6e7f312afce3dc9e3f07521cb48d/",
+                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
                 "ANE-zh/",
                 $rel
             ),
@@ -837,6 +919,26 @@ pub(super) const ANE_ZH_FILES: &[ModelFile] = &[
         "daa560673b32e3efce3ca99299d083c42c5844dd8022a8a847c23f2d00b20c6b"
     ),
     ane_zh_file!(
+        "KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin",
+        "6e71e554b33c99af3c5751b0f37275e5fe824bf255c14c984db4b65882f34d60"
+    ),
+    ane_zh_file!(
+        "KokoroVocoder_v2.mlmodelc/coremldata.bin",
+        "b37798b3b5336325c7d4170fcd1b03a652513124a394cd0ed05105f5ba56b2ff"
+    ),
+    ane_zh_file!(
+        "KokoroVocoder_v2.mlmodelc/metadata.json",
+        "2e7a96ceb2ed6c639117972069a6cca3bc09580de6dfad23e001cc03f2a63913"
+    ),
+    ane_zh_file!(
+        "KokoroVocoder_v2.mlmodelc/model.mil",
+        "693d8ef9b8032c91ed0108b8208dd1bed117f6e7d14712b0c5f6e5158006fa05"
+    ),
+    ane_zh_file!(
+        "KokoroVocoder_v2.mlmodelc/weights/weight.bin",
+        "cfbf00f898a9bcb71863f5b4ad264b2483ec3757b401722c2d20e2e7e946e983"
+    ),
+    ane_zh_file!(
         "KokoroTail_v2.mlmodelc/analytics/coremldata.bin",
         "cbffea509dfcba72fae7a9dc7ae424e19f8af08eabc70360fe30fd7c1de09151"
     ),
@@ -904,7 +1006,7 @@ macro_rules! ane_zh_asset {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2568276a60ff6e7f312afce3dc9e3f07521cb48d/",
+                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
                 $remote
             ),
             sha256: $sha,
@@ -1070,6 +1172,7 @@ mod manifest_tests {
         assert_plan_paths(&plan, "vad", VAD_FILES);
 
         assert_plan_paths(&plan, "diarize", DIARIZE_FILES);
+        assert_plan_paths(&plan, "cohere", COHERE_FILES);
 
         #[cfg(feature = "tts")]
         assert_plan_paths(&plan, "voskRu", VOSK_RU_FILES);
@@ -1176,6 +1279,36 @@ mod manifest_tests {
             f.sha256,
             "download-vad.sh's SHA256= assignment does not match the pinned sha256"
         );
+    }
+
+    // FluidAudio 0.18.6 `ModelNames.CohereTranscribe.requiredModels`, all read from one directory.
+    #[test]
+    fn cohere_manifest_holds_what_fluidaudio_loads_in_one_dir() {
+        let dir = "models/cohere-transcribe-2.0-nano/";
+        for f in COHERE_FILES {
+            let rel = f
+                .rel_path
+                .strip_prefix(dir)
+                .unwrap_or_else(|| panic!("{f:?} is outside {dir}"));
+            assert!(
+                rel == "vocab.json"
+                    || rel.starts_with("cohere_encoder.mlmodelc/")
+                    || rel.starts_with("cohere_decoder_cache_external_v3.mlmodelc/"),
+                "{rel} is not a file FluidAudio loads"
+            );
+        }
+        for weights in [
+            "cohere_encoder.mlmodelc/weights/weight.bin",
+            "cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin",
+            "vocab.json",
+        ] {
+            assert!(
+                COHERE_FILES
+                    .iter()
+                    .any(|f| f.rel_path == format!("{dir}{weights}")),
+                "{weights} missing from COHERE_FILES"
+            );
+        }
     }
 
     #[test]
@@ -1325,6 +1458,9 @@ mod manifest_tests {
         for f in DIARIZE_FILES {
             assert_pins_immutable_revision(f);
         }
+        for f in COHERE_FILES {
+            assert_pins_immutable_revision(f);
+        }
         for f in LANG_ID_FILES {
             assert_pins_immutable_revision(f);
         }
@@ -1447,13 +1583,14 @@ mod tts_tests {
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     #[test]
     fn staged_manifests_cover_what_fluidaudio_requires() {
-        const CHAIN: [&str; 7] = [
+        const CHAIN: [&str; 8] = [
             "KokoroAlbert.mlmodelc",
             "KokoroPostAlbert.mlmodelc",
             "KokoroAlignment.mlmodelc",
             "KokoroProsody_v2.mlmodelc",
             "KokoroNoise_v2.mlmodelc",
             "KokoroVocoder.mlmodelc",
+            "KokoroVocoder_v2.mlmodelc",
             "KokoroTail_v2.mlmodelc",
         ];
         // A CoreML ML Program bundle is only loadable with all five of these;
@@ -1551,7 +1688,7 @@ mod tts_tests {
                 );
                 assert!(
                     f.url.starts_with(
-                        "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2568276a60ff6e7f312afce3dc9e3f07521cb48d/"
+                        "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/"
                     ),
                     "{f:?} must come from the FluidInference repo FluidAudio itself uses"
                 );

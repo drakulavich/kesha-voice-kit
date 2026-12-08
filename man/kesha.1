@@ -78,6 +78,9 @@ Output format: transcript | json | toon (long\-form alias for \-\-json / \-\-too
 .B \-\-lang
 Expected language code, e.g. en or en\-us (see docs/languages.md); warn if mismatch
 .TP
+.B \-\-asr
+Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install \-\-cohere)
+.TP
 .B \-\-debug
 Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)
 .TP
@@ -147,6 +150,9 @@ Also install Silero VAD (~2.3MB) for long\-audio preprocessing
 .TP
 .B \-\-diarize
 Also install the Sortformer streaming\-diarization model (~245MB, darwin\-arm64 only — #199)
+.TP
+.B \-\-cohere
+Also install Cohere Transcribe 2.0 Nano (~530MB, darwin\-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech
 .TP
 .B \-\-engine\-version
 Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)

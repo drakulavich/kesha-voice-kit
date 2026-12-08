@@ -179,7 +179,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the 24-minute ceiling.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the 24-minute ceiling. `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
 
 ### Exit 4
 

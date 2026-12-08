@@ -30,6 +30,8 @@ export interface InstallOptions {
   vad?: boolean;
   /** `--diarize`: the speaker-diarization model; darwin-arm64 only. */
   diarize?: boolean;
+  /** `--cohere`: Cohere Transcribe 2.0 Nano for Arabic, Chinese, Japanese, Korean and Vietnamese speech; darwin-arm64 only. */
+  cohere?: boolean;
   /** `--no-cache`: re-download even what is cached. */
   noCache?: boolean;
   /** `--coreml` / `--onnx`: refused unless it is the backend this platform ships. */
@@ -94,7 +96,7 @@ export function install(options: InstallOptions = {}): Promise<void> {
         throw new KeshaError("E_INVALID_ARG", errorMessage(err));
       }
     }
-    assertPlatformCanInstall({ diarize: options.diarize });
+    assertPlatformCanInstall({ diarize: options.diarize, cohere: options.cohere });
     const refusal = unavailableBackendRefusal(options.backend);
     if (refusal) throw refusal;
     await installEngine({
@@ -103,6 +105,7 @@ export function install(options: InstallOptions = {}): Promise<void> {
       ttsLangs,
       vad: options.vad ?? false,
       diarize: options.diarize ?? false,
+      cohere: options.cohere ?? false,
       version,
     });
   });

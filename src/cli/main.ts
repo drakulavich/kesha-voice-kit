@@ -30,7 +30,8 @@ import { diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
-import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning } from "../language-routing";
+import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
+import { type AsrModel, asrFlagError, type CohereState, cohereAwareWarning } from "../asr-routing";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -66,6 +67,7 @@ interface MainCommandArgs {
   "include-errors": boolean;
   format?: string;
   lang?: string;
+  asr?: string;
   quiet: boolean;
   "no-color": boolean;
 }
@@ -116,11 +118,6 @@ export function resolveOutputFormat(input: { json?: boolean; toon?: boolean; for
     };
   }
   return { ok: true, format: input.json ? "json" : input.toon ? "toon" : (input.format ?? "text") };
-}
-
-/** Case-folded primary subtag: `en-US`, `EN` and `en_us` all reduce to `en`; a three-letter `eng` stays `eng`. */
-function primaryLanguageSubtag(code: string): string {
-  return code.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
 }
 
 export function checkLanguageMismatch(expected: string | undefined, detected: string): string | null {
@@ -197,6 +194,8 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
   }
   const langError = langFlagError(args.lang);
   if (langError) return { ok: false, error: langError };
+  const asrError = asrFlagError(args.asr);
+  if (asrError) return { ok: false, error: asrError };
 
   const vadMode: ValidatedTranscribeArgs["vadMode"] = vad ? "on" : noVad ? "off" : "auto";
   return { ok: true, vadMode, outputFormat: fmt.format };
@@ -219,6 +218,10 @@ async function detectLanguages(
     warn: (message: string) => void;
     stats: StatsRecorder;
     transcriptDurationSeconds: number | null;
+    /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
+    preDetected?: LangDetectResult;
+    asrModel: AsrModel;
+    cohere?: CohereState;
   },
 ): Promise<{
   audioLanguage: LangDetectResult | undefined;
@@ -226,10 +229,12 @@ async function detectLanguages(
   lang: string;
   ranAudioLangId: boolean;
 }> {
-  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds } = options;
+  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel, cohere } = options;
 
   let audioResult: LangDetectResult | null = null;
-  if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
+  if (preDetected) {
+    audioResult = preDetected;
+  } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   } else if (wantsLangId) {
     log.debug(
@@ -261,8 +266,9 @@ async function detectLanguages(
   }
 
   const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult);
-  if (unsupportedWarning) {
-    warn(`${file}: ${unsupportedWarning}`);
+  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModel, cohere);
+  if (languageWarning) {
+    warn(`${file}: ${languageWarning}`);
   }
 
   const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult });
@@ -289,13 +295,14 @@ type ProcessFileOptions = {
   itn: boolean;
   wantsLangId: boolean;
   expectedLang?: string;
+  asr?: AsrModel;
   reportProgress: boolean;
 };
 
 type ProcessFileSuccess = { ok: true; result: TranscribeResult };
 type ProcessFileFailure = { ok: false; error: TranscribeErrorRecord; exitCode: number };
 
-/** An argument the CLI itself rejected exits by its code (2); every runtime failure keeps the batch's operational 1 (S9-F1). */
+/** An argument the CLI rejected, or one the Engine refused with exit 2, exits 2; every runtime failure keeps the batch's operational 1 (S9-F1). */
 /** `kesha <dir>/*.ogg`, pasteable: a name starting with `-` would parse as a flag, and only Windows separates with `\`. */
 export function folderGlobHint(dir: string): string {
   const trimmed = dir.replace(process.platform === "win32" ? /[\\/]+$/ : /\/+$/, "");
@@ -305,12 +312,13 @@ export function folderGlobHint(dir: string): string {
 }
 
 function failureExitCode(err: unknown): number {
-  const usage = err instanceof KeshaError && err.origin === "cli" && err.code === "E_INVALID_ARG";
-  return usage ? exitCodeFor(err) : 1;
+  if (!(err instanceof KeshaError) || err.code !== "E_INVALID_ARG") return 1;
+  if (err.origin === "cli") return exitCodeFor(err);
+  return err.exitCode === 2 ? 2 : 1;
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, reportProgress } = options;
+  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress } = options;
   const { stats, diagnosticLog } = recorders;
 
   if (file === "-") {
@@ -406,6 +414,8 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         timestamps,
         speakers,
         itn,
+        asr,
+        expectedLang,
         onProgressLine: showProgressLine,
         onWarning: warn,
       }),
@@ -419,6 +429,9 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       warn,
       stats,
       transcriptDurationSeconds,
+      preDetected: transcript.audioLanguage,
+      asrModel: transcript.asrModel,
+      cohere: transcript.cohere,
     });
 
     const sttTimeMs = Math.round(performance.now() - startedAt);
@@ -608,6 +621,10 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         type: "string",
         description: "Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch",
       },
+      asr: {
+        type: "string",
+        description: "Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install --cohere)",
+      },
       debug: {
         type: "boolean",
         description: "Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)",
@@ -712,6 +729,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 itn: args.itn,
                 wantsLangId,
                 expectedLang: args.lang,
+                asr: args.asr === "cohere" || args.asr === "parakeet" ? args.asr : undefined,
                 reportProgress,
               },
               session,

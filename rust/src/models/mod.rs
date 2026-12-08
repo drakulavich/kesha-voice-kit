@@ -4,6 +4,8 @@ mod paths;
 mod progress;
 mod staging;
 
+#[cfg(feature = "coreml")]
+pub use download::download_cohere;
 #[cfg(feature = "tts")]
 pub use download::download_tts;
 pub use download::{apply_mirror, download_vad, init_mirror_logging, model_mirror};
@@ -25,17 +27,19 @@ pub use paths::fluidaudio_bridge;
 #[cfg(feature = "system_diarize")]
 pub use paths::fluidaudio_diarize_location;
 pub use paths::{
-    cache_dir, fluidaudio_location, fluidaudio_models_root, is_cached, is_cached_in, join_rel,
-    model_dir, model_dir_at, stale_legacy_notice, FluidAudioLocation, ModelKind,
-    FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
+    cache_dir, cohere_state, fluidaudio_location, fluidaudio_models_root, is_cached, is_cached_in,
+    join_rel, model_dir, model_dir_at, stale_legacy_notice, CohereState, FluidAudioLocation,
+    ModelKind, FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
+};
+#[cfg(feature = "coreml")]
+pub use paths::{
+    cohere_model_dir, fluidaudio_asr_dir, fluidaudio_asr_location, fluidaudio_asr_ready,
 };
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub use paths::{
     fluidaudio_ane_kokoro_dir, fluidaudio_ane_zh_kokoro_dir, fluidaudio_kokoro_cache_dir,
     fluidaudio_kokoro_g2p_dir, fluidaudio_kokoro_location,
 };
-#[cfg(feature = "coreml")]
-pub use paths::{fluidaudio_asr_dir, fluidaudio_asr_location, fluidaudio_asr_ready};
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub use staging::{
     incomplete_ane_bundle_names, missing_kokoro_assets, purge_incomplete_ane_bundles,

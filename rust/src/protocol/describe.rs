@@ -90,6 +90,16 @@ pub fn gate_rows() -> Vec<GateRow> {
             "itn",
             Gate::One(crate::transcribe::TRANSCRIBE_ITN_FEATURE),
         ),
+        row(
+            "transcribe",
+            "asr",
+            Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
+        ),
+        row(
+            "transcribe",
+            "lang",
+            Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
+        ),
         GateRow {
             conflicts: &["live"],
             ..row("record", "out", Gate::None)
@@ -144,6 +154,7 @@ pub fn gate_rows() -> Vec<GateRow> {
             "diarize",
             Gate::One(crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE),
         ),
+        row("install", "cohere", Gate::None),
         row("say", "voice", Gate::One("tts")),
         row("say", "lang", Gate::One("tts")),
         row("say", "out", Gate::One("tts")),
@@ -174,9 +185,11 @@ pub fn gate_rows() -> Vec<GateRow> {
     // clap only carries these flags on builds with the feature (`cli/install.rs`, `cli/say.rs`), and the parity test holds both ways.
     const TTS_BUILD: bool = cfg!(feature = "tts");
     const DIARIZE_BUILD: bool = cfg!(feature = "system_diarize");
+    const COHERE_BUILD: bool = cfg!(feature = "coreml");
     rows.retain(|r| match (r.command, r.flag) {
         ("say", _) | ("install", "tts") => TTS_BUILD,
         ("install", "diarize") => DIARIZE_BUILD,
+        ("install", "cohere") => COHERE_BUILD,
         _ => true,
     });
     rows

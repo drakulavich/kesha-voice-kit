@@ -19,6 +19,7 @@ export interface InstallCommandArgs extends SharedInstallArgs {
   _?: string[];
   /** `init` deliberately has no such flag: an override is an expert action, not a guided one. */
   "engine-version"?: string;
+  cohere?: boolean;
 }
 
 /** TTS languages every build installs. */
@@ -173,13 +174,14 @@ export interface PerformInstallOptions {
   ttsLangs: string[];
   vad?: boolean;
   diarize?: boolean;
+  cohere?: boolean;
   plan?: boolean;
   /** Engine release to install instead of the pin, for this invocation only. */
   engineVersion?: string;
 }
 
 export async function performInstall(options: PerformInstallOptions) {
-  const { noCache, backend, ttsLangs, vad = false, diarize = false, plan = false, engineVersion } = options;
+  const { noCache, backend, ttsLangs, vad = false, diarize = false, cohere = false, plan = false, engineVersion } = options;
   // A plan for an unavailable backend previews what its own printed command rejects (#684).
   const backendError = unavailableBackendRefusal(backend);
   if (plan) {
@@ -188,7 +190,7 @@ export async function performInstall(options: PerformInstallOptions) {
       process.exitCode = exitCodeFor(backendError);
       return;
     }
-    log.info(await renderInstallPlan({ noCache, backend, ttsLangs, vad, diarize, engineVersion }));
+    log.info(await renderInstallPlan({ noCache, backend, ttsLangs, vad, diarize, cohere, engineVersion }));
     return;
   }
 
@@ -204,11 +206,12 @@ export async function performInstall(options: PerformInstallOptions) {
       tts: ttsLangs.length > 0,
       vad,
       diarize,
+      cohere,
       engineVersionOverride: engineVersion !== undefined,
     });
 
     try {
-      assertPlatformCanInstall({ diarize });
+      assertPlatformCanInstall({ diarize, cohere });
     } catch (err) {
       errorKind = "validation_failed";
       throw err;
@@ -217,7 +220,7 @@ export async function performInstall(options: PerformInstallOptions) {
       errorKind = "validation_failed";
       throw backendError;
     }
-    await installEngine({ noCache, backend, ttsLangs, vad, diarize, version: engineVersion });
+    await installEngine({ noCache, backend, ttsLangs, vad, diarize, cohere, version: engineVersion });
     if (!log.quietEnabled) await maybeAskForStar(getEngineBinPath(), packageVersion, { info: log.progress, warn: log.warn });
     finishInstallDiagnostic(diagnosticLog, startedAt, "success");
   } catch (err: unknown) {
@@ -274,6 +277,11 @@ export const installCommand = defineCommand({
       description: "Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199)",
       default: false,
     },
+    cohere: {
+      type: "boolean",
+      description: "Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech",
+      default: false,
+    },
     "engine-version": {
       type: "string",
       description: "Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)",
@@ -304,6 +312,7 @@ export const installCommand = defineCommand({
       ttsLangs,
       vad: args.vad,
       diarize: args.diarize,
+      cohere: args.cohere,
       plan: args.plan,
       engineVersion,
     });

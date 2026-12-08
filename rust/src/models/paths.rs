@@ -352,6 +352,9 @@ pub enum ModelKind {
     /// FluidAudio Sortformer streaming diarizer (`.mlpackage`).
     #[cfg(feature = "system_diarize")]
     Diarize,
+    /// Cohere Transcribe 2.0 Nano Core ML, run through FluidAudio.
+    #[cfg(feature = "coreml")]
+    Cohere,
 }
 
 impl ModelKind {
@@ -365,6 +368,8 @@ impl ModelKind {
             ModelKind::VoskRu => "models/vosk-ru",
             #[cfg(feature = "system_diarize")]
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
+            #[cfg(feature = "coreml")]
+            ModelKind::Cohere => "models/cohere-transcribe-2.0-nano",
         }
     }
 }
@@ -411,7 +416,74 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::VoskRu => has_vosk_ru_layout(dir),
         #[cfg(feature = "system_diarize")]
         ModelKind::Diarize => has_diarize_layout(dir),
+        #[cfg(feature = "coreml")]
+        ModelKind::Cohere => has_manifest_layout(dir, ModelKind::Cohere.subdir(), COHERE_FILES),
     }
+}
+
+/// The Cohere model directory FluidAudio loads from, or `E_MODEL_MISSING` until
+/// `kesha install --cohere` has put every pinned file there.
+#[cfg(feature = "coreml")]
+pub fn cohere_model_dir() -> Result<PathBuf> {
+    cohere_model_dir_in(cache_dir())
+}
+
+/// Whether `--asr cohere` can run here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CohereState {
+    Installed,
+    Missing,
+    Unsupported,
+}
+
+impl CohereState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CohereState::Installed => "installed",
+            CohereState::Missing => "missing",
+            CohereState::Unsupported => "unsupported",
+        }
+    }
+}
+
+#[cfg(feature = "coreml")]
+pub fn cohere_state() -> CohereState {
+    match cache_dir() {
+        Ok(cache) if is_cached_in(ModelKind::Cohere, &model_dir_at(ModelKind::Cohere, &cache)) => {
+            CohereState::Installed
+        }
+        _ => CohereState::Missing,
+    }
+}
+
+#[cfg(not(feature = "coreml"))]
+pub fn cohere_state() -> CohereState {
+    CohereState::Unsupported
+}
+
+/// Takes the cache-root resolution so a null home stays `E_INTERNAL`, as `lang_id_model_dir` does (#969).
+#[cfg(feature = "coreml")]
+fn cohere_model_dir_in(cache: Result<PathBuf>) -> Result<PathBuf> {
+    let dir = model_dir_at(ModelKind::Cohere, &cache?);
+    if !is_cached_in(ModelKind::Cohere, &dir) {
+        coded_bail!(
+            ErrorCode::ModelMissing,
+            "Cohere Transcribe model not installed. Run: kesha install --cohere"
+        );
+    }
+    Ok(dir)
+}
+
+/// Every manifest file at its path under `dir`; `has_all_files` would only see basenames,
+/// and the two `.mlmodelc` trees share theirs.
+#[cfg(feature = "coreml")]
+fn has_manifest_layout(dir: &Path, subdir: &str, files: &[ModelFile]) -> bool {
+    files.iter().all(|f| {
+        f.rel_path
+            .strip_prefix(subdir)
+            .and_then(|rel| rel.strip_prefix('/'))
+            .is_some_and(|rel| join_rel(dir, rel).exists())
+    })
 }
 
 /// Every file in `VOSK_RU_FILES` — the same set `Vosk::load` opens — checked at
@@ -511,4 +583,58 @@ mod tts_tests {
     }
 
     use crate::util::test_env::EnvGuard;
+}
+
+#[cfg(all(test, feature = "coreml"))]
+mod cohere_tests {
+    use super::*;
+    use crate::errors::code_of;
+
+    fn stage(dir: &Path, skip: Option<&str>) {
+        for f in COHERE_FILES.iter().filter(|f| Some(f.rel_path) != skip) {
+            let rel = f
+                .rel_path
+                .strip_prefix("models/cohere-transcribe-2.0-nano/")
+                .unwrap();
+            let path = join_rel(dir, rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+    }
+
+    #[test]
+    fn cohere_model_dir_is_the_staged_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        stage(&tmp.path().join("models/cohere-transcribe-2.0-nano"), None);
+        assert_eq!(
+            cohere_model_dir_in(Ok(tmp.path().to_path_buf())).unwrap(),
+            tmp.path().join("models").join("cohere-transcribe-2.0-nano")
+        );
+    }
+
+    #[test]
+    fn cohere_model_dir_needs_every_pinned_file() {
+        for missing in COHERE_FILES {
+            let tmp = tempfile::tempdir().unwrap();
+            stage(
+                &tmp.path().join("models/cohere-transcribe-2.0-nano"),
+                Some(missing.rel_path),
+            );
+            let err = cohere_model_dir_in(Ok(tmp.path().to_path_buf())).expect_err(&format!(
+                "{} missing must not read as installed",
+                missing.rel_path
+            ));
+            assert_eq!(code_of(&err), ErrorCode::ModelMissing, "{err:#}");
+            assert!(
+                format!("{err:#}").contains("kesha install --cohere"),
+                "hint must name the install flag: {err:#}"
+            );
+        }
+    }
+
+    #[test]
+    fn cohere_model_dir_with_unresolvable_home_is_internal() {
+        let err = cohere_model_dir_in(cache_dir_from(None, None)).unwrap_err();
+        assert_eq!(code_of(&err), ErrorCode::Internal, "{err:#}");
+    }
 }

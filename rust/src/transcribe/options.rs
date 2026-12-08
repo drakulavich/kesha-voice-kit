@@ -49,6 +49,11 @@ impl<S> TranscribeOptionsBuilder<S> {
         self
     }
 
+    pub fn asr(mut self, asr: super::AsrChoice) -> Self {
+        self.options.asr = asr;
+        self
+    }
+
     /// Finalise into a [`TranscribeOptions`]. Segments and speakers reflect
     /// the state transitions taken, never the order the setters were called in.
     pub fn build(self) -> TranscribeOptions {

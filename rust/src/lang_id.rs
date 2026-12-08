@@ -5,13 +5,30 @@ use crate::models;
 use anyhow::{Context, Result};
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LangDetectResult {
     pub code: String,
     pub confidence: f32,
 }
 
 const MAX_SECONDS: f32 = 10.0;
+
+/// Lang-id inside `transcribe`, whose stderr must stay events only: onnxruntime's own lines come back as warn events.
+pub fn detect_for_routing(audio_path: &str) -> Option<LangDetectResult> {
+    #[cfg(any(
+        darwin_native,
+        system_diarize,
+        all(system_kokoro, target_arch = "aarch64")
+    ))]
+    let result = crate::fluid_stderr::with_relayed_stderr(|| detect_audio_language(audio_path));
+    #[cfg(not(any(
+        darwin_native,
+        system_diarize,
+        all(system_kokoro, target_arch = "aarch64")
+    )))]
+    let result = detect_audio_language(audio_path);
+    result.ok()
+}
 
 pub fn detect_audio_language(audio_path: &str) -> Result<LangDetectResult> {
     audio::ensure_audio_track(audio_path)?;

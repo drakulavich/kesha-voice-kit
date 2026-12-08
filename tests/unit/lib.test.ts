@@ -96,6 +96,7 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav", { timestamps: true })).resolves.toEqual({
         text: "ok",
         segments: [{ start: 0, end: 1, text: "ok" }],
+        asrModel: "parakeet",
       });
     });
   });
@@ -105,6 +106,7 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav")).resolves.toEqual({
         text: "ok",
         segments: [],
+        asrModel: "parakeet",
       });
     });
   });
@@ -127,12 +129,70 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav", { itn: true })).resolves.toEqual({
         text: "ok",
         segments: [],
+        asrModel: "parakeet",
       });
     });
   });
 });
 
 // Exploratory S8-1: abort was the one rejection on this surface that was not a KeshaError.
+describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)", () => {
+  let restore: (() => void) | undefined;
+  afterEach(() => restore?.());
+
+  /** An engine that writes `asrEvent` to stderr and echoes its transcribe argv. */
+  function routedEngine(features: string[], asrEvent: string): void {
+    restore = isolateEngineCache();
+    process.env.KESHA_ENGINE_BIN = writeTranscribingEngine("kesha-routed-", features, `  shift\n  printf '%s\\n' '${asrEvent}' >&2\n  printf '%s\\n' "$*"`);
+  }
+
+  fakeEngineIt("passes --lang to an Engine that routes, and reports the model it picked", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","cohere":"installed"}');
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja" });
+    expect(out.text).toBe("--asr auto --lang ja -- audio.wav");
+    expect(out.asrModel).toBe("cohere");
+    expect(out.cohere).toBe("installed");
+    expect(out.audioLanguage).toBeUndefined();
+  });
+
+  fakeEngineIt("returns the language the Engine detected, for reuse", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}');
+    const out = await transcribeWithSegments("audio.wav");
+    expect(out.text).toBe("--asr auto -- audio.wav");
+    expect(out.audioLanguage).toEqual({ code: "ja", confidence: 0.93 });
+  });
+
+  fakeEngineIt("the segments path reports the pick too", async () => {
+    restore = isolateEngineCache();
+    process.env.KESHA_ENGINE_BIN = writeTranscribingEngine(
+      "kesha-routed-json-",
+      ["transcribe.cohere", "transcribe.segments"],
+      `  printf '%s\\n' '{"kind":"asr","model":"cohere","cohere":"installed"}' >&2\n  printf '%s\\n' '{"text":"x","segments":[]}'`,
+    );
+    const out = await transcribeWithSegments("audio.wav", { timestamps: true });
+    expect(out.asrModel).toBe("cohere");
+  });
+
+  fakeEngineIt("an Engine without Cohere gets neither --lang nor --asr parakeet, and the model is Parakeet", async () => {
+    routedEngine([], '{"kind":"progress","message":"x"}');
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja", asr: "parakeet" });
+    expect(out.text).toBe("-- audio.wav");
+    expect(out.asrModel).toBe("parakeet");
+    expect(out.cohere).toBeUndefined();
+  });
+
+  fakeEngineIt("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
+    routedEngine([], '{"kind":"progress","message":"x"}');
+    await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+  });
+
+  fakeEngineIt("--asr parakeet reaches an Engine that routes, so it does not pick Cohere", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"parakeet","cohere":"installed"}');
+    const out = await transcribeWithSegments("audio.wav", { asr: "parakeet" });
+    expect(out.text).toBe("--asr parakeet -- audio.wav");
+  });
+});
+
 describe("transcribe() abort", () => {
   fakeEngineIt("an aborted call rejects with E_INTERRUPTED and leaves no engine running", async () => {
     const dir = tempDir("kesha-lib-abort-");
