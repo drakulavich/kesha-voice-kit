@@ -84,7 +84,11 @@ if (process.env.KESHA_FAKE_FAIL_COMMAND === args[0]) {
 }
 
 if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))});
+  console.log(
+    process.env.KESHA_FAKE_COHERE
+      ? ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "tts"] }))}
+      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))},
+  );
   process.exit(0);
 }
 
@@ -96,7 +100,7 @@ if (args[0] === "detect-lang") {
   if (process.env.KESHA_FAKE_DETECT_LANG_MARKER) {
     await Bun.write(process.env.KESHA_FAKE_DETECT_LANG_MARKER, "called");
   }
-  console.log(JSON.stringify({ code: "ru", confidence: Number(process.env.KESHA_FAKE_DETECT_LANG_CONFIDENCE ?? "0.99") }));
+  console.log(JSON.stringify({ code: process.env.KESHA_FAKE_DETECT_LANG_CODE ?? "ru", confidence: Number(process.env.KESHA_FAKE_DETECT_LANG_CONFIDENCE ?? "0.99") }));
   process.exit(0);
 }
 
@@ -105,7 +109,7 @@ if (args[0] === "detect-text-lang") {
     console.error("detect-text-lang is only available on macOS");
     process.exit(1);
   }
-  console.log(JSON.stringify({ code: "ru", confidence: Number(process.env.KESHA_FAKE_TEXT_LANG_CONFIDENCE ?? "0.98") }));
+  console.log(JSON.stringify({ code: process.env.KESHA_FAKE_TEXT_LANG_CODE ?? "ru", confidence: Number(process.env.KESHA_FAKE_TEXT_LANG_CONFIDENCE ?? "0.98") }));
   process.exit(0);
 }
 
@@ -120,6 +124,7 @@ if (args[0] === "transcribe") {
     }));
     process.exit(42);
   }
+  if (process.env.KESHA_FAKE_ASR_EVENT) console.error(process.env.KESHA_FAKE_ASR_EVENT);
   const text = args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа";
   if (args.includes("--speakers")) {
     const end = Number(process.env.KESHA_FAKE_SEGMENT_END || "1.2");
@@ -2061,6 +2066,55 @@ process.exit(99);
     expect(parsed[0].textLanguage).toEqual({ code: "ru", confidence: 0.98, source: "engine" });
     expect(parsed[0].segments[0].end).toBe(900);
     expect(existsSync(detectLangMarker)).toBe(false);
+  });
+
+  describe("the Engine's asr event (add-cohere-asr)", () => {
+    function cohereRun(name: string, extra: Record<string, string>) {
+      const dir = makeTempDir(`kesha-cli-contract-asr-${name}-`);
+      const mediaPath = join(dir, "memo.ogg");
+      writeFileSync(mediaPath, "fake media");
+      const marker = join(dir, "detect-lang-called");
+      const env = {
+        ...isolatedEnv(dir),
+        KESHA_ENGINE_BIN: createFakeEngine(dir),
+        KESHA_FAKE_COHERE: "1",
+        KESHA_FAKE_DETECT_LANG_MARKER: marker,
+        KESHA_FAKE_DETECT_LANG_CODE: "ja",
+        KESHA_FAKE_TEXT_LANG_CODE: "ja",
+        ...extra,
+      };
+      return { mediaPath, marker, env };
+    }
+
+    test("the language the Engine detected is reused, and Japanese transcribed by Cohere draws no warning", async () => {
+      const { mediaPath, marker, env } = cohereRun("cohere", {
+        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.95},"cohere":"installed"}',
+      });
+      const run = await runCli(["--json", mediaPath], { env });
+      expectContract(run, { exitCode: 0, stderrNotContains: ["is not one kesha can transcribe"] });
+      expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "ja", confidence: 0.95 });
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    test("without a language in the event the CLI detects it once, and a missing Cohere is named in the warning", async () => {
+      const { mediaPath, marker, env } = cohereRun("missing", {
+        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","cohere":"missing"}',
+      });
+      const run = await runCli(["--json", mediaPath], { env });
+      expectContract(run, {
+        exitCode: 0,
+        stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
+      });
+      expect(existsSync(marker)).toBe(true);
+    });
+
+    test("a language the Engine refuses for --asr cohere is a usage error, exit 2", async () => {
+      const { mediaPath, env } = cohereRun("refused", {
+        KESHA_FAKE_TRANSCRIBE_ERROR: 'error [E_INVALID_ARG]: --asr cohere: Cohere Transcribe does not transcribe "ru"',
+      });
+      const run = await runCli(["--asr", "cohere", "--lang", "ru", mediaPath], { env });
+      expectContract(run, { exitCode: 2, stderrContains: ["E_INVALID_ARG", 'does not transcribe "ru"'] });
+    });
   });
 
   test("a reported audio language-ID failure warns once with an install hint and the transcript still lands", async () => {

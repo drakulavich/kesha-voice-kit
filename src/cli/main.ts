@@ -302,7 +302,7 @@ type ProcessFileOptions = {
 type ProcessFileSuccess = { ok: true; result: TranscribeResult };
 type ProcessFileFailure = { ok: false; error: TranscribeErrorRecord; exitCode: number };
 
-/** An argument the CLI itself rejected exits by its code (2); every runtime failure keeps the batch's operational 1 (S9-F1). */
+/** An argument the CLI or the Engine rejected exits 2; every runtime failure keeps the batch's operational 1 (S9-F1). */
 /** `kesha <dir>/*.ogg`, pasteable: a name starting with `-` would parse as a flag, and only Windows separates with `\`. */
 export function folderGlobHint(dir: string): string {
   const trimmed = dir.replace(process.platform === "win32" ? /[\\/]+$/ : /\/+$/, "");
@@ -312,8 +312,8 @@ export function folderGlobHint(dir: string): string {
 }
 
 function failureExitCode(err: unknown): number {
-  const usage = err instanceof KeshaError && err.origin === "cli" && err.code === "E_INVALID_ARG";
-  return usage ? exitCodeFor(err) : 1;
+  if (!(err instanceof KeshaError) || err.code !== "E_INVALID_ARG") return 1;
+  return err.origin === "cli" ? exitCodeFor(err) : 2;
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
