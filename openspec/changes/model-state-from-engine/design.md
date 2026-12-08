@@ -4,7 +4,7 @@
 flowchart LR
   S[kesha status / doctor / install --plan] --> Q{Engine answers describe<br/>with the models feature?}
   Q -- yes --> M[kesha-engine models --json<br/>is_cached_in per kind]
-  Q -- no --> F[directory exists and is non-empty]
+  Q -- no --> F[today's file lists and sizes]
 ```
 
 `models --json` calls the same `is_cached_in` the Engine calls before it loads a model, so the answer cannot disagree with what `transcribe` or `say` will do. For the FluidAudio Kokoro chain it also lists the languages whose voice pack is missing, which `doctor` needs for "Languages missing a voice pack".
@@ -13,8 +13,4 @@ The command is not cached: it stats a few dozen files and returns in millisecond
 
 ## Fallback without an Engine
 
-With no Engine there is nothing to transcribe with, so `status` already reports the Engine as missing. For the model rows it says whether each model's directory holds anything, so the user still sees where the state lives, and it makes no claim that the model is ready.
-
-## Open Issues
-
-- `install --plan` uses `filesCached` to tell `cached` from `refresh` per component. With an Engine, that answer comes from `models --json`. With no Engine, every model component counts as to be downloaded, since the plan installs an Engine first anyway.
+With no Engine, `status`, `doctor` and `install --plan` keep today's checks unchanged: the TS file lists and `filesCached`. The lists can still drift, but only on a machine that has no Engine to run a model with, and there `status` already reports the Engine as missing. `install --plan` keeps marking a staged component `cached` (the `installation` spec's plan requirement holds). With an Engine it takes `cached` versus to-download for each model component from `models --json`.

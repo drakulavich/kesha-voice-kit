@@ -2,7 +2,13 @@
 
 ### Requirement: Model install state comes from the Engine's own checks
 
-When an installed Engine advertises `models`, `kesha status`, `kesha doctor` and `kesha install --plan` SHALL report each model as installed exactly when the Engine's own check before loading it would pass, and the CLI SHALL keep no list of a model's required files.
+When an installed Engine advertises `models`, `kesha status`, `kesha doctor` and `kesha install --plan` SHALL report each model as installed exactly when the Engine's own check before loading it would pass.
+
+#### Scenario: Maks checks status on a working install
+
+- GIVEN Maks's Mac where the Engine's `models --json` reports every installed model ready
+- WHEN Maks runs `kesha status --check`
+- THEN every installed model reads ready and the check exits 0
 
 #### Scenario: Maks checks status after FluidAudio renamed a file
 
@@ -21,8 +27,13 @@ When an installed Engine advertises `models`, `kesha status`, `kesha doctor` and
 
 - GIVEN Ira's runner with no Engine binary
 - WHEN Ira runs `kesha status`
-- THEN the Engine row reads missing and each model row says only whether its directory holds files
-- AND the process exits as it does today for a missing Engine
+- THEN the output is the same as today's for a missing Engine, with model rows from the CLI's own file checks
+
+#### Scenario: Maks plans an install over a staged model
+
+- GIVEN an Engine whose `models --json` reports the English ANE chain installed
+- WHEN Maks runs `kesha install --plan --tts en`
+- THEN that component is marked `cached` and adds nothing to the download total
 
 > *Technical Note — Engine: `rust/src/cli/models.rs` over
 > `rust/src/models/paths.rs::is_cached_in`; CLI readers: `src/status.ts`,

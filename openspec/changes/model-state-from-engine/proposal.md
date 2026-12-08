@@ -5,8 +5,8 @@
 ## What Changes
 
 - New Engine command `kesha-engine models --json` prints each model's install state from the Engine's own checks: `{"models":[{"kind":"asr","installed":true},{"kind":"kokoroAne","installed":false,"missingLanguages":["es"]},…]}`. It is advertised as the `models` feature.
-- `kesha status`, `kesha doctor` and `kesha install --plan` read that command whenever an Engine answers. Their file-list checks remain only for the case where no Engine is installed.
-- `src/fluid-asr-cache.ts` and `src/kokoro-ane.ts` lose their required-file lists. The no-Engine fallback asks only whether the model's directory exists and is non-empty, which is all `status` can know without an Engine.
+- `kesha status`, `kesha doctor` and `kesha install --plan` read that command whenever an Engine answers.
+- With no Engine installed they behave exactly as today: the required-file lists in `src/fluid-asr-cache.ts` and `src/kokoro-ane.ts`, and `filesCached`, are used only on that path.
 
 ## Non-goals
 
