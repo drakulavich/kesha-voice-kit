@@ -268,7 +268,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-cat > /dev/null
+${command === "record" ? "" : "cat > /dev/null"}
 printf 'RIFF' > "$out"
 `,
   );
