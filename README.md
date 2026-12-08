@@ -14,7 +14,7 @@
 
 <p align="center"><b>Kesha listens and talks back.</b><br>Your agent gets a voice message, Kesha turns it into text on your machine, and speaks the reply once you add <code>kesha install --tts</code> (<a href="docs/use-cases.md#sending-voice-replies">voice replies</a>). Fastest on Apple Silicon with CoreML, and it runs on Linux and Windows through ONNX.</p>
 
-- **Transcribe locally** — [25 languages](docs/languages.md#speech-to-text-25), up to ~19x faster than Whisper on Apple Silicon, ~10x on an x86 CPU
+- **Transcribe locally** — [25 languages](docs/languages.md#speech-to-text-25), plus [Arabic, Chinese, Japanese, Korean and Vietnamese](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) on Apple Silicon; up to ~19x faster than Whisper on Apple Silicon, ~10x on an x86 CPU
 - **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech)
 - **Plug into agents** — ship voice workflows as CLI commands, an MCP server, an <a href="docs/openclaw.md">OpenClaw</a> skill, or a <a href="docs/hermes.md">Hermes</a> agent
 - **Small Rust engine** — single ~74 MB binary, no ffmpeg, no Python, no native Node addons
@@ -25,7 +25,7 @@
 
 ## Quick start
 
-Runtime: **[Bun](https://bun.sh)** >= 1.4.0.
+Runtime: **[Bun](https://bun.sh)** >= 1.4.4.
 
 ```bash
 # 1. Install Bun (skip if you have it)
@@ -56,6 +56,7 @@ All three targets transcribe, detect the spoken language, run VAD, and speak. Th
 | | macOS arm64 | Linux x64 | Windows x64 |
 |---|:---:|:---:|:---:|
 | Transcribe · audio language ID · [VAD](docs/vad.md) | CoreML / ANE | ONNX CPU | ONNX CPU |
+| Arabic, Chinese, Japanese, Korean, Vietnamese speech ([Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon)) | ✅ | — | — |
 | TTS — `en` `ru` `es` `fr` `it` `pt` | ✅ | ✅ | ✅ |
 | TTS — `hi` `ja` `zh` and macOS system voices | ✅ | — | — |
 | Mic capture and live dictation (`kesha record`) | ✅ | — | — |
@@ -99,7 +100,7 @@ $ kesha freedom.ogg tahiti.ogg
 - **Live dictation (darwin-arm64):** `kesha record --live | pbcopy` prints the transcript as you speak; `--auto-stop` ends it after silence once VAD is installed. Ctrl-C still prints what you dictated. See [docs/stt.md](docs/stt.md#live-dictation-darwin-arm64).
 - **Long / silence-heavy audio:** install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD, long audio falls back to fixed ASR chunks. See [docs/vad.md](docs/vad.md).
 - **Speaker diarization (darwin-arm64):** `kesha install --diarize`, then `kesha --json --speakers meeting.m4a` stamps each segment with a `speaker` id. See [docs/stt.md](docs/stt.md#speaker-diarization-darwin-arm64).
-- **Arabic, Chinese, Japanese, Korean and Vietnamese speech (darwin-arm64):** `kesha install --cohere` adds Cohere Transcribe 2.0 Nano (~530 MB).
+- **Arabic, Chinese, Japanese, Korean and Vietnamese speech (darwin-arm64):** `kesha install --cohere` adds Cohere Transcribe 2.0 Nano (~530 MB). The engine then sends speech in those five languages to Cohere on its own, from `--lang` or the detected language; `--asr cohere` or `--asr parakeet` picks the model yourself. Cohere's transcripts have no word timings. See [docs/languages.md](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon).
 - **Word-level timestamps (every platform):** `kesha --json --timestamps audio.ogg` adds a `words` array to each segment. See [docs/stt.md](docs/stt.md#word-level-timestamps-every-platform).
 - **Text-language detection:** JSON and TOON results include `textLanguage`, separate from the spoken `audioLanguage`. See [docs/stt.md](docs/stt.md#text-language-detection).
 - **Written-form numbers:** `--itn` turns spelled-out English numbers into digits (`"two hundred thirty two"` → `"232"`). See [docs/stt.md](docs/stt.md#written-form-numbers---itn).
