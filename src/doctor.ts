@@ -17,6 +17,7 @@ import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, stal
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { collectStatusPaths, type StatusPaths } from "./status";
 import { getDiagnosticLogStatus, resolveDiagnosticLogDir, type DiagnosticLogStatus } from "./diagnostic-log";
+import modelPlan from "../model-plan.json" with { type: "json" };
 
 const KNOWN_ENV_KEYS = [
   "KESHA_HOME",
@@ -57,6 +58,8 @@ interface OptionalComponent extends PathSummary {
   runnable?: boolean;
   /** Staged asset sets only: required entries that are not on disk (#831). */
   missing?: string[];
+  /** The `kesha install` flag that restores a missing entry; `--tts` when absent. */
+  installFlag?: string;
   /** Staged asset sets only: Kokoro languages with a voice pack under this path (T2-7). */
   languagesStaged?: string[];
 }
@@ -124,6 +127,15 @@ export interface DoctorReport {
   diagnosticLogs: DoctorDiagnosticLogStatus;
   env: Record<string, string | null>;
   paths: StatusPaths;
+}
+
+const COHERE_DIR = "models/cohere-transcribe-2.0-nano";
+
+/** The plan's files absent under `dir`, the set `kesha install --cohere` stages and the Engine requires whole. */
+function missingPlanFiles(cache: string, dir: string, files: { relPath: string }[]): { missing?: string[] } {
+  if (!existsSync(join(cache, dir))) return {};
+  const missing = files.filter((f) => !existsSync(join(cache, f.relPath))).map((f) => f.relPath.slice(dir.length + 1));
+  return missing.length > 0 ? { missing } : {};
 }
 
 function pathSummary(path: string): PathSummary {
@@ -318,7 +330,9 @@ async function collectOptionalComponents(redact: boolean, homeDir?: string): Pro
     {
       name: "ASR (Cohere Transcribe)",
       note: "enabled with `kesha install --cohere` (darwin-arm64); runs in-engine",
-      ...pathSummary(join(cache, "models/cohere-transcribe-2.0-nano")),
+      ...pathSummary(join(cache, COHERE_DIR)),
+      installFlag: "--cohere",
+      ...missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere),
     },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];
@@ -427,7 +441,7 @@ function formatComponentState(component: OptionalComponent): string {
   if (!component.exists) return "missing";
   if (component.runnable === false) return CORRUPT_STATE;
   if (component.missing?.length) {
-    return `incomplete - missing ${component.missing.join(", ")}; re-run \`kesha install --tts\``;
+    return `incomplete - missing ${component.missing.join(", ")}; re-run \`kesha install ${component.installFlag ?? "--tts"}\``;
   }
   return "installed";
 }

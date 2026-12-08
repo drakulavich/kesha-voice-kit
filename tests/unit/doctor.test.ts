@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import modelPlan from "../../model-plan.json" with { type: "json" };
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -183,6 +184,27 @@ describe("collectDoctorReport", () => {
       expect(root?.path).toBe(join(dir, ".cache", "fluidaudio"));
       expect(root?.subsystems.map((s) => s.path)).toEqual([join(dir, ".cache", "fluidaudio", "Models", "kokoro")]);
       expect(report.cache.grandTotalBytes).toBe(report.cache.totalBytes + root!.sizeBytes);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("names the Cohere files a partial install lacks", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-cohere-test-"));
+    try {
+      process.env.HOME = dir;
+      process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
+      process.env.KESHA_CACHE_DIR = join(dir, ".cache", "kesha");
+      process.env.KESHA_STATS_DB = join(dir, "stats.sqlite");
+      const cache = join(dir, ".cache", "kesha");
+      for (const file of modelPlan.cohere) {
+        if (file.relPath.endsWith("/vocab.json")) continue;
+        mkdirSync(dirname(join(cache, file.relPath)), { recursive: true });
+        writeFileSync(join(cache, file.relPath), "staged");
+      }
+
+      const report = formatDoctorReport(await collectDoctorReport({ redact: false }));
+      expect(report).toContain("ASR (Cohere Transcribe): incomplete - missing vocab.json; re-run `kesha install --cohere`");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
