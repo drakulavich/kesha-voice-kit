@@ -51,7 +51,6 @@ impl TranscribeBackend for CohereBackend {
         self.sink.settle();
         Ok(result
             .context("Cohere transcription failed")?
-            .text
             .trim()
             .to_string()
             .into())
@@ -68,7 +67,6 @@ impl TranscribeBackend for CohereBackend {
         self.sink.settle();
         Ok(result
             .context("Cohere transcription failed")?
-            .text
             .trim()
             .to_string()
             .into())
