@@ -428,6 +428,39 @@ pub fn cohere_model_dir() -> Result<PathBuf> {
     cohere_model_dir_in(cache_dir())
 }
 
+/// Whether `--asr cohere` can run here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CohereState {
+    Installed,
+    Missing,
+    Unsupported,
+}
+
+impl CohereState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CohereState::Installed => "installed",
+            CohereState::Missing => "missing",
+            CohereState::Unsupported => "unsupported",
+        }
+    }
+}
+
+#[cfg(feature = "coreml")]
+pub fn cohere_state() -> CohereState {
+    match cache_dir() {
+        Ok(cache) if is_cached_in(ModelKind::Cohere, &model_dir_at(ModelKind::Cohere, &cache)) => {
+            CohereState::Installed
+        }
+        _ => CohereState::Missing,
+    }
+}
+
+#[cfg(not(feature = "coreml"))]
+pub fn cohere_state() -> CohereState {
+    CohereState::Unsupported
+}
+
 /// Takes the cache-root resolution so a null home stays `E_INTERNAL`, as `lang_id_model_dir` does (#969).
 #[cfg(feature = "coreml")]
 fn cohere_model_dir_in(cache: Result<PathBuf>) -> Result<PathBuf> {

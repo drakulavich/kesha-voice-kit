@@ -30,5 +30,5 @@
 
 ## 6. Routing in the Engine
 
-- [ ] 6.1 `kesha-engine transcribe --asr auto` (the default) routes by `--lang` or its own lang-id and writes the `asr` event; table tests for `route`
+- [x] 6.1 `kesha-engine transcribe --asr auto` (the default) routes by `--lang` or its own lang-id and writes the `asr` event; table tests for `route`
 - [ ] 6.2 The CLI drops its pre-detection and reads the `asr` event; `src/asr-routing.ts` keeps only `asrFlagError` and the warning

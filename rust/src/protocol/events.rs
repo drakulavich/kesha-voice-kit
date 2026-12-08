@@ -49,6 +49,12 @@ pub enum Event<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         hint: Option<&'a str>,
     },
+    Asr {
+        model: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        language: Option<&'a crate::lang_id::LangDetectResult>,
+        cohere: &'a str,
+    },
     Debug {
         t_ms: u128,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +94,18 @@ impl<'a> Event<'a> {
             code: code.as_str(),
             message: message.into(),
             hint,
+        }
+    }
+
+    pub fn asr(
+        model: &'a str,
+        language: Option<&'a crate::lang_id::LangDetectResult>,
+        cohere: &'a str,
+    ) -> Self {
+        Event::Asr {
+            model,
+            language,
+            cohere,
         }
     }
 
@@ -175,6 +193,22 @@ mod tests {
         assert_eq!(
             v["message"],
             "hint: audio is 400s; `kesha install --vad` would improve accuracy"
+        );
+    }
+
+    #[test]
+    fn an_asr_line_has_a_language_only_when_detection_found_one() {
+        let ja = crate::lang_id::LangDetectResult {
+            code: "ja".into(),
+            confidence: 0.93,
+        };
+        assert_eq!(
+            Event::asr("cohere", Some(&ja), "installed").render(),
+            r#"{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}"#
+        );
+        assert_eq!(
+            Event::asr("parakeet", None, "missing").render(),
+            r#"{"kind":"asr","model":"parakeet","cohere":"missing"}"#
         );
     }
 

@@ -45,8 +45,16 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             lang,
         }) => {
             kesha_engine::parent_watch::exit_when_parent_exits();
-            let asr = cli::transcribe::asr_choice(asr, lang.as_deref())?;
-            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, asr)?
+            let cohere = kesha_engine::models::cohere_state();
+            let routed = cli::transcribe::route(asr, lang.as_deref(), cohere, || {
+                kesha_engine::lang_id::detect_audio_language(&audio_path).ok()
+            })?;
+            let model = match routed.choice {
+                kesha_engine::transcribe::AsrChoice::Parakeet => "parakeet",
+                kesha_engine::transcribe::AsrChoice::Cohere { .. } => "cohere",
+            };
+            events::Event::asr(model, routed.language.as_ref(), cohere.as_str()).emit();
+            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, routed.choice)?
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,
         Some(Commands::DetectTextLang { text }) => cli::detect_text_lang::run(text)?,

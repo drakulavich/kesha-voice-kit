@@ -5,7 +5,7 @@ use crate::models;
 use anyhow::{Context, Result};
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct LangDetectResult {
     pub code: String,
     pub confidence: f32,

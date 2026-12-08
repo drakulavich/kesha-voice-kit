@@ -95,14 +95,11 @@ pub fn gate_rows() -> Vec<GateRow> {
             "asr",
             Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
         ),
-        GateRow {
-            requires: &["asr"],
-            ..row(
-                "transcribe",
-                "lang",
-                Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
-            )
-        },
+        row(
+            "transcribe",
+            "lang",
+            Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
+        ),
         GateRow {
             conflicts: &["live"],
             ..row("record", "out", Gate::None)
