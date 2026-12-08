@@ -2,28 +2,27 @@
 
 ```mermaid
 flowchart TD
-  A[transcribe file] --> S{--asr?}
+  A[kesha-engine transcribe] --> S{--asr}
   S -- parakeet --> P[Parakeet]
   S -- cohere --> K2[Cohere, told --lang if given, else it detects]
-  S -- absent --> B{darwin-arm64 and Cohere installed?}
+  S -- auto, the default --> B{Cohere installed?}
   B -- no --> P
   B -- yes --> C{--lang given?}
   C -- yes --> L[language = --lang primary subtag]
   C -- no --> D[Audio language detection, first 10 s]
   D --> E{confidence >= 0.8?}
-  E -- no --> U[language unknown]
+  E -- no --> P
   E -- yes --> L
   L --> F{which set?}
   F -- ar ja ko vi zh --> K[Cohere]
   F -- other --> P
-  U --> P
 ```
 
-`--asr` skips the pre-detection: `parakeet` runs Parakeet, `cohere` runs Cohere and lets it detect the language unless `--lang` names one. `--asr cohere` with a `--lang` Cohere does not support is a usage error (exit 2). The CLI holds the only list of Cohere's languages; the Engine passes `--lang` to the model as given.
+The Engine picks the model. It already holds the lang-id model, knows whether Cohere's files are in place (`has_manifest_layout`) and loads the model, so the choice sits next to what it depends on, in one pure function (`route` in `rust/src/cli/transcribe.rs`) with table tests. The Engine holds the only list of Cohere's languages and refuses `--asr cohere --lang <code>` outside it with `E_INVALID_ARG`.
 
-The detection result is reused for the output's `audioLanguage`, so a routed file runs lang-id once.
+Before it transcribes, the Engine writes one `asr` event to stderr: `{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}`. `language` is there only when the Engine's own detection found one; `cohere` is `installed`, `missing` or `unsupported`.
 
-Routing lives in the CLI (`src/asr-routing.ts`), not the Engine: the CLI already owns `--lang`, lang-id and the install state, and the Engine only obeys `--asr`/`--lang`. The programmatic `transcribe()` and the MCP tool get it through `transcribeWithSegments`.
+The CLI passes `--asr` when the user gave it and `--lang` when the Engine advertises `transcribe.cohere`. From the `asr` event it takes the model for the unsupported-language warning and the language for `audioLanguage`, so a routed file runs lang-id once; without a `language` in the event the CLI runs its own lang-id as before. The CLI keeps two checks of its own: `--asr` names `parakeet` or `cohere`, and `--asr cohere` off darwin-arm64 is `E_UNSUPPORTED_PLATFORM` before an Engine without the flag answers. The `kesha install --cohere` hint in the warning needs Cohere's five extra languages on the CLI side too.
 
 ## Long audio
 

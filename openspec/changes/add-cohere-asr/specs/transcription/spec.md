@@ -31,10 +31,10 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 - WHEN Ira runs `kesha --lang ko-KR call.wav`
 - THEN the Transcription runs on Cohere with language `ko` and Audio language detection does not run before it
 
-> *Technical Note — routing: `resolveAsrModel` in `src/asr-routing.ts`; the
-> pre-detection reuses `detectAudioLanguageEngine` (`src/engine.ts`) and its
-> result fills `audioLanguage`. Engine side: `--asr`/`--lang` on `transcribe`
-> (`rust/src/cli/args.rs`), `backend::create_backend_for` and
+> *Technical Note — routing: the Engine's `route` in
+> `rust/src/cli/transcribe.rs` (`--asr auto`, the default), which reports its choice
+> as an `asr` stderr event; the CLI reads it in `src/transcribe.ts` and fills
+> `audioLanguage` from it. Model loading: `backend::create_backend_for` and
 > `rust/src/backend/cohere.rs`.*
 
 ### Requirement: `--asr` forces the ASR model
@@ -74,7 +74,7 @@ The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL
 - THEN stderr names the accepted values `parakeet` and `cohere`, with error code `E_INVALID_ARG`
 - AND the process exits 2
 
-> *Technical Note — flag parsing and the usage errors: `src/cli/main.ts`
-> and `resolveAsrModel` in `src/asr-routing.ts`. The only list of Cohere's
-> languages: `COHERE_ONLY_LANGUAGES` and `SHARED_LANGUAGES` there, from the
-> model card; the Engine passes `--lang` through unchecked.*
+> *Technical Note — the value check and the platform check: `asrFlagError` in
+> `src/asr-routing.ts`; the language check and `E_MODEL_MISSING`: `route` in
+> `rust/src/cli/transcribe.rs`, which holds the list of Cohere's languages from
+> the model card.*

@@ -27,3 +27,8 @@
 - [ ] 5.3 CI `coreml-regression` passes `cohere_transcribes_japanese_after_install_cohere` (rust/tests/cohere_e2e.rs): `install --cohere`, then a Japanese clip transcribed with and without `--lang ja`
 - [x] 5.4 `bun test ./tests/unit/cli.test.ts -t asr` passes: `--asr cohere --lang ru` is a usage error before the Engine runs
 - [ ] 5.5 `bun run lint` and CI green
+
+## 6. Routing in the Engine
+
+- [ ] 6.1 `kesha-engine transcribe --asr auto` (the default) routes by `--lang` or its own lang-id and writes the `asr` event; table tests for `route`
+- [ ] 6.2 The CLI drops its pre-detection and reads the `asr` event; `src/asr-routing.ts` keeps only `asrFlagError` and the warning
