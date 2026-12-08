@@ -91,6 +91,8 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "no-vad", { gate: null, conflicts: ["vad"] }],
   ["transcribe", "speakers", { gate: "transcribe.diarize", requires: ["json"], conflicts: ["no-vad"] }],
   ["transcribe", "itn", { gate: "transcribe.itn" }],
+  ["transcribe", "asr", { gate: "transcribe.cohere" }],
+  ["transcribe", "lang", { gate: "transcribe.cohere", requires: ["asr"] }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
   ["record", "max-seconds", { gate: null }],
@@ -136,6 +138,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   for (const [command, flag, schema] of DESCRIBE_ROWS) {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "diarize" && !diarizeBuild) continue;
+    if (command === "transcribe" && (flag === "asr" || flag === "lang") && !features.includes("transcribe.cohere")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
   }

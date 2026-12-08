@@ -136,6 +136,47 @@ describe("transcribe.ts internals", () => {
 });
 
 // Exploratory S8-1: abort was the one rejection on this surface that was not a KeshaError.
+// Cohere routes only on darwin-arm64 (`cohereAvailability`), so these assert on the macOS unit lane.
+const cohereIt = process.platform === "darwin" && process.arch === "arm64" ? it : it.skip;
+
+describe("transcribeWithSegments picks the speech model (add-cohere-asr)", () => {
+  let restore: (() => void) | undefined;
+  afterEach(() => restore?.());
+
+  /** An engine that echoes its transcribe argv, detects `detected`, with Cohere installed in the cache. */
+  function routedEngine(detected: string): string {
+    restore = isolateEngineCache();
+    const cohereDir = join(process.env.KESHA_CACHE_DIR!, "models", "cohere-transcribe-2.0-nano");
+    mkdirSync(cohereDir, { recursive: true });
+    writeFileSync(join(cohereDir, "vocab.json"), "{}");
+    const engine = writeTranscribingEngine("kesha-routed-", ["transcribe.cohere"], `  shift\n  printf '%s\\n' "$*"`, detected);
+    process.env.KESHA_ENGINE_BIN = engine;
+    return engine;
+  }
+
+  cohereIt("--lang ja sends Cohere the language and runs no lang-id", async () => {
+    routedEngine("en");
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja" });
+    expect(out.text).toBe("--asr cohere --lang ja -- audio.wav");
+    expect(out.asrModel).toBe("cohere");
+    expect(out.audioLanguage).toBeUndefined();
+  });
+
+  cohereIt("detected Japanese goes to Cohere and the detection is returned for reuse", async () => {
+    routedEngine("ja");
+    const out = await transcribeWithSegments("audio.wav");
+    expect(out.text).toBe("--asr cohere --lang ja -- audio.wav");
+    expect(out.audioLanguage?.code).toBe("ja");
+  });
+
+  cohereIt("detected English stays on Parakeet with the argv older Engines know", async () => {
+    routedEngine("en");
+    const out = await transcribeWithSegments("audio.wav");
+    expect(out.text).toBe("-- audio.wav");
+    expect(out.asrModel).toBe("parakeet");
+  });
+});
+
 describe("transcribe() abort", () => {
   fakeEngineIt("an aborted call rejects with E_INTERRUPTED and leaves no engine running", async () => {
     const dir = tempDir("kesha-lib-abort-");
