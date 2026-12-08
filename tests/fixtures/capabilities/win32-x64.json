@@ -124,11 +124,17 @@
     },
     "transcribe": {
       "flags": {
+        "asr": {
+          "gate": "transcribe.cohere"
+        },
         "itn": {
           "gate": "transcribe.itn"
         },
         "json": {
           "gate": null
+        },
+        "lang": {
+          "gate": "transcribe.cohere"
         },
         "no-vad": {
           "gate": null,
