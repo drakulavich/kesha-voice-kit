@@ -136,6 +136,12 @@ pub fn download_diarize(no_cache: bool) -> Result<()> {
     download_manifest(DIARIZE_FILES, no_cache)
 }
 
+/// Download Cohere Transcribe 2.0 Nano (`kesha install --cohere`); only the `coreml` build runs it.
+#[cfg(feature = "coreml")]
+pub fn download_cohere(no_cache: bool) -> Result<()> {
+    download_manifest(COHERE_FILES, no_cache)
+}
+
 /// Hash-verified parallel download of a static manifest into the cache dir.
 fn download_manifest(files: &[ModelFile], no_cache: bool) -> Result<()> {
     let cache = cache_dir()?;
