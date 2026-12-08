@@ -25,6 +25,10 @@ The detection result is reused for the output's `audioLanguage`, so a routed fil
 
 Routing lives in the CLI (`src/asr-routing.ts`), not the Engine: the CLI already owns `--lang`, lang-id and the install state, and the Engine only obeys `--asr`/`--lang`. The programmatic `transcribe()` and the MCP tool get it through `transcribeWithSegments`.
 
+## Long audio
+
+Cohere never takes the fixed-window chunked path: `CoherePipeline.transcribeLong` windows long audio itself, and the chunked path's overlap trim needs whitespace-separated words that Japanese and Chinese lack. Without VAD, long audio goes to Cohere whole, with the `kesha install --vad` hint.
+
 ## Transcript mode
 
 Cohere runs in `clean` mode (drops fillers and false starts), the closest to Parakeet's output style for voice notes. No flag exposes `verbatim` yet.

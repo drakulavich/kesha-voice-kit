@@ -232,6 +232,15 @@ fn decide(mode: VadMode, duration_s: Option<f32>, vad_installed: bool) -> VadDec
     }
 }
 
+/// CoherePipeline.transcribeLong windows long audio itself; fixed windows would repeat words at
+/// their seams, since the overlap trim needs whitespace-separated words that ja/zh lack.
+fn for_asr(decision: VadDecision, asr: &AsrChoice) -> VadDecision {
+    match (decision, asr) {
+        (VadDecision::ChunkedWithHint, AsrChoice::Cohere { .. }) => VadDecision::PlainWithHint,
+        (decision, _) => decision,
+    }
+}
+
 fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> Option<VadDecision> {
     if mode != VadMode::Auto || !text.trim().is_empty() {
         return None;
@@ -367,7 +376,7 @@ pub fn transcribe_with_options(
         AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
         AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
     };
-    let decision = decide(mode, duration, vad_installed);
+    let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
         duration
@@ -1839,6 +1848,24 @@ mod tests {
             ),
             VadDecision::ChunkedWithHint
         );
+    }
+
+    #[test]
+    fn cohere_takes_very_long_audio_without_vad_whole_rather_than_in_fixed_windows() {
+        let very_long = decide(
+            VadMode::Auto,
+            Some(FULL_FILE_SINGLE_PASS_MAX_SECONDS),
+            false,
+        );
+        let cohere = AsrChoice::Cohere {
+            language: Some("ja".to_owned()),
+        };
+        assert_eq!(for_asr(very_long, &cohere), VadDecision::PlainWithHint);
+        assert_eq!(
+            for_asr(very_long, &AsrChoice::Parakeet),
+            VadDecision::ChunkedWithHint
+        );
+        assert_eq!(for_asr(VadDecision::Vad, &cohere), VadDecision::Vad);
     }
 
     #[test]
