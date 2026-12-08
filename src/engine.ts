@@ -263,7 +263,7 @@ export interface TranscribeEngineOptions {
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
   /** The speech model; absent, an Engine with `transcribe.cohere` picks it by language. */
-  asr?: "parakeet" | "cohere";
+  asr?: "auto" | "parakeet" | "cohere";
   /** The audio's language; it picks the model and Cohere is told it. Only for an Engine with `transcribe.cohere`. */
   lang?: string;
   /** Receives the model the Engine picked. */

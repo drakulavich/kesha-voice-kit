@@ -31,9 +31,9 @@ The exported types are `TranscribeResult`, `TranscribeOptions`, `TranscribeError
 `kesha --json`: the engine's on macOS (`textLanguage.source` is `"engine"`), else
 the CLI-side `tinyld` (`"tinyld"`). The result has no `audioLanguage`, and `lang`
 can differ from what `kesha --json` reports when the CLI falls back to the audio language.
-With Cohere installed (`cohere: true`, darwin-arm64) and no `expectedLang`, `transcribe`
-runs the engine's audio language ID first and sends Arabic, Chinese, Japanese, Korean
-and Vietnamese to Cohere; `expectedLang` names the language instead. Without Cohere,
+With Cohere installed (`cohere: true`, darwin-arm64), the engine picks the speech model:
+without `expectedLang` it detects the audio language itself and sends Arabic, Chinese,
+Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. Without Cohere,
 speech in a language outside the [speech-to-text set](languages.md) gives unreliable
 `lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 

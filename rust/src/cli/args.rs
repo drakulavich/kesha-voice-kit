@@ -43,11 +43,12 @@ pub enum Commands {
         /// languages pass through unchanged (#710).
         #[arg(long)]
         itn: bool,
-        /// Speech model: auto (default) picks Cohere for ar, ja, ko, vi and zh when it
-        /// is installed (`kesha install --cohere`, darwin-arm64) and Parakeet otherwise;
-        /// parakeet or cohere force one.
-        #[arg(long, value_enum, default_value_t = AsrArg::Auto)]
-        asr: AsrArg,
+        /// Speech model: auto (the default when absent) picks Cohere for ar, ja, ko, vi
+        /// and zh when it is installed (`kesha install --cohere`, darwin-arm64) and
+        /// Parakeet otherwise; parakeet or cohere force one. Given, the engine reports
+        /// its pick as an `asr` event.
+        #[arg(long, value_enum)]
+        asr: Option<AsrArg>,
         /// ISO 639-1 language of the audio. Cohere is told it and `--asr auto` routes
         /// by it; omitted, the engine detects the language. Parakeet ignores it.
         #[arg(long)]

@@ -113,3 +113,35 @@ fn forced_vad_on_silence_falls_back_to_an_empty_transcript() {
         "stderr was:\n{stderr}"
     );
 }
+
+/// A protocol-4 CLI sends no `--asr` and rejects event kinds it does not know.
+#[test]
+fn the_asr_event_is_written_only_when_asr_is_given() {
+    if !common::asr_model_or_skip("the_asr_event_is_written_only_when_asr_is_given") {
+        return;
+    }
+    let asr_events = |extra: &[&str]| {
+        let out = Command::new(common::engine_bin())
+            .arg("transcribe")
+            .args(extra)
+            .arg(fixture())
+            .output()
+            .expect("spawn engine");
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|v| v["kind"] == "asr")
+            .collect::<Vec<_>>()
+    };
+
+    assert!(asr_events(&[]).is_empty());
+    let announced = asr_events(&["--asr", "parakeet"]);
+    assert_eq!(announced.len(), 1, "{announced:?}");
+    assert_eq!(announced[0]["model"], "parakeet");
+}

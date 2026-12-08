@@ -149,7 +149,7 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
   fakeEngineIt("passes --lang to an Engine that routes, and reports the model it picked", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","cohere":"installed"}');
     const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja" });
-    expect(out.text).toBe("--lang ja -- audio.wav");
+    expect(out.text).toBe("--asr auto --lang ja -- audio.wav");
     expect(out.asrModel).toBe("cohere");
     expect(out.cohere).toBe("installed");
     expect(out.audioLanguage).toBeUndefined();
@@ -158,7 +158,7 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
   fakeEngineIt("returns the language the Engine detected, for reuse", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}');
     const out = await transcribeWithSegments("audio.wav");
-    expect(out.text).toBe("-- audio.wav");
+    expect(out.text).toBe("--asr auto -- audio.wav");
     expect(out.audioLanguage).toEqual({ code: "ja", confidence: 0.93 });
   });
 

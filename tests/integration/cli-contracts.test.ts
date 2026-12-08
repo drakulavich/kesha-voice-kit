@@ -122,7 +122,7 @@ if (args[0] === "transcribe") {
       code: coded ? coded[1] : "E_TRANSCRIBE_FAILED",
       message: coded ? coded[2] : raw,
     }));
-    process.exit(42);
+    process.exit(Number(process.env.KESHA_FAKE_TRANSCRIBE_EXIT ?? "42"));
   }
   if (process.env.KESHA_FAKE_ASR_EVENT) console.error(process.env.KESHA_FAKE_ASR_EVENT);
   const text = args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа";
@@ -2111,9 +2111,19 @@ process.exit(99);
     test("a language the Engine refuses for --asr cohere is a usage error, exit 2", async () => {
       const { mediaPath, env } = cohereRun("refused", {
         KESHA_FAKE_TRANSCRIBE_ERROR: 'error [E_INVALID_ARG]: --asr cohere: Cohere Transcribe does not transcribe "ru"',
+        KESHA_FAKE_TRANSCRIBE_EXIT: "2",
       });
       const run = await runCli(["--asr", "cohere", "--lang", "ru", mediaPath], { env });
       expectContract(run, { exitCode: 2, stderrContains: ["E_INVALID_ARG", 'does not transcribe "ru"'] });
+    });
+
+    test("an E_INVALID_ARG the Engine raises at run time keeps exit 1", async () => {
+      const { mediaPath, env } = cohereRun("runtime", {
+        KESHA_FAKE_TRANSCRIBE_ERROR: "error [E_INVALID_ARG]: --no-vad: audio is 30 min, past the 24-minute single-pass ceiling",
+        KESHA_FAKE_TRANSCRIBE_EXIT: "1",
+      });
+      const run = await runCli(["--no-vad", mediaPath], { env });
+      expectContract(run, { exitCode: 1, stderrContains: ["E_INVALID_ARG"] });
     });
   });
 

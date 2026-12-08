@@ -164,7 +164,7 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
     onAsr: (event: AsrEvent) => {
       picked = event;
     },
-    ...(opts.asr === "cohere" || (opts.asr && routes) ? { asr: opts.asr } : {}),
+    ...(routes ? { asr: opts.asr ?? ("auto" as const) } : {}),
     ...(routes && opts.expectedLang ? { lang: opts.expectedLang } : {}),
   };
   const output =
