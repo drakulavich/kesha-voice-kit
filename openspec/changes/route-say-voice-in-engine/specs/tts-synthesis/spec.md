@@ -72,6 +72,11 @@ listing every prefix the build routes. One `kesha say` SHALL start one Engine pr
 - WHEN the synthesis succeeds
 - THEN the reply's `voice` is `es-em_alex`, taken from the Engine's `voice` event
 
+#### Scenario: The MCP tool reports the voice the caller named
+
+- WHEN Sona's agent calls `synthesize_speech` with `voice: "es-em_alex"`
+- THEN the reply's `voice` is `es-em_alex`
+
 #### Scenario: An older Engine without voice routing
 
 - GIVEN an Engine installed with `--engine-version` whose `describe` lacks `tts.voice_routing`
@@ -105,4 +110,7 @@ listing every prefix the build routes. One `kesha say` SHALL start one Engine pr
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → Vosk; `macos-*` → AVSpeech.*
+> elsewhere; `ru-*` → Vosk (the `vosk-` infix is optional; speakers map `f01→0, f02→1, f03→2,
+> m01→3, m02→4`, `rust/src/tts/voices.rs::resolve_vosk_ru`); `macos-*` → AVSpeech (suffix
+> forwarded as identifier or language code; empty suffix rejected). The routing function takes
+> the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
