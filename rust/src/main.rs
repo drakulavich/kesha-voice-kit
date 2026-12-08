@@ -53,8 +53,9 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 kesha_engine::transcribe::AsrChoice::Parakeet => "parakeet",
                 kesha_engine::transcribe::AsrChoice::Cohere { .. } => "cohere",
             };
+            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, routed.choice)?;
+            // After success only: a failed run's stderr is its one error event.
             events::Event::asr(model, routed.language.as_ref(), cohere.as_str()).emit();
-            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, routed.choice)?
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,
         Some(Commands::DetectTextLang { text }) => cli::detect_text_lang::run(text)?,

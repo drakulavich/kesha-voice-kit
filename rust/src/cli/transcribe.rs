@@ -20,7 +20,8 @@ pub struct Route {
 }
 
 fn primary_subtag(lang: &str) -> String {
-    lang.split(['-', '_'])
+    lang.trim()
+        .split(['-', '_'])
         .next()
         .unwrap_or_default()
         .to_lowercase()
@@ -214,6 +215,7 @@ mod tests {
     fn auto_with_lang_uses_its_primary_subtag_and_never_detects() {
         let cases = [
             ("ko-KR", cohere("ko")),
+            (" ja ", cohere("ja")),
             ("zh_TW", cohere("zh")),
             ("JA", cohere("ja")),
             ("en", AsrChoice::Parakeet),
