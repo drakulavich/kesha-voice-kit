@@ -2,7 +2,7 @@
 
 ### Requirement: Audio language detection is skipped for long transcripts
 
-During transcription with an Engine that lacks `transcribe.lang_id`, the CLI SHALL skip the audio Language detection (audio)
+During transcription with an Engine that lacks `transcribe.lang_id`, the CLI SHALL skip the Language detection (audio)
 call and log a diagnostic when the estimated transcript duration exceeds
 10 minutes (600 s). With an Engine that has it, the CLI SHALL get the audio language from the
 transcribing Engine for any duration. The transcription itself still completes; without an audio result the language
@@ -26,6 +26,12 @@ fields in the output are populated from the text-language result or the
 - WHEN Ira runs `kesha --json lecture.mp3`
 - THEN one Engine process transcribes it and reports the audio language in its `asr` event
 - AND no `detect-lang` process starts
+- AND with `--lang en` on Russian speech detected above 0.8, stderr carries the language-mismatch warning
+
+#### Scenario: A plain transcription runs no lang-id
+
+- WHEN Maks runs `kesha note.ogg` with no `--lang`, `--verbose` or structured format on a current Engine
+- THEN the Engine runs no Language detection (audio) and writes no `asr` event
 
 #### Scenario: Short recording triggers audio lang-id normally
 

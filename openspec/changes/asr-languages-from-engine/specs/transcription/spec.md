@@ -13,9 +13,20 @@ The CLI SHALL decide whether audio is in a language Kesha can transcribe from th
 #### Scenario: Japanese audio on a Mac without Cohere
 
 - GIVEN Cohere lists `ja`, Parakeet does not, and Cohere is not installed
-- WHEN Maks runs `kesha memo.ogg` on Japanese speech detected at 0.99
+- WHEN Maks runs `kesha --json memo.ogg` on Japanese speech detected at 0.99
 - THEN stderr carries the unsupported-language warning with the `kesha install --cohere` hint
 - AND the process exits 0
+
+#### Scenario: Confident text detection in a supported language keeps the warning off
+
+- GIVEN Parakeet lists `en` and not `ja`
+- WHEN Ira runs `kesha --json clip.ogg`, audio lang-id finds `ja` at 0.99 and text detection finds `en` at 0.6
+- THEN no unsupported-language warning is printed
+
+#### Scenario: Audio detection below 0.95 never warns
+
+- WHEN Ira runs `kesha --json clip.ogg` and audio lang-id finds a language no model lists at 0.90
+- THEN no unsupported-language warning is printed
 
 #### Scenario: A language the Engine added
 
