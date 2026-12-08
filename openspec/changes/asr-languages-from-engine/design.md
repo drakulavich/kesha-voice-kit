@@ -16,7 +16,7 @@ sequenceDiagram
 
 ## `--lang-id`
 
-`transcribe --lang-id` runs the same VoxLingua107 check `detect-lang` runs, on the first 10 s of audio the Engine has already decoded, and puts the result in the `asr` event. When `--asr auto` routing has already run detection, the Engine reuses that result and does not detect twice. `--lang-id` without `--asr` makes the Engine write the `asr` event anyway, since the flag is the CLI's opt-in to that event. A plain `kesha note.ogg` passes neither, so it gets no event and runs no lang-id. The long-transcript skip (600 s) existed because `detect-lang` decoded the file a second time. Inside `transcribe` the audio is already in memory, so the skip applies only when the CLI falls back to `detect-lang`.
+`transcribe --lang-id` runs the same VoxLingua107 check `detect-lang` runs, after the Transcription, on a second decode that stops after the first ~11 s of the file, and puts the result in the `asr` event. When `--asr auto` routing has already run detection, the Engine reuses that result and does not detect twice. `--lang-id` without `--asr` makes the Engine write the `asr` event anyway, since the flag is the CLI's opt-in to that event. A plain `kesha note.ogg` passes no `--lang-id`, so `--lang-id` adds no detection there; a CoreML Engine with Cohere installed still runs the detection its `--asr auto` routing needs. The long-transcript skip (600 s) existed because `detect-lang` decoded the whole file a second time. The truncated decode costs the same for any duration, so the skip applies only when the CLI falls back to `detect-lang`. When the detection `--lang-id` asked for fails, the Engine writes a `W_GENERIC` warning with the remedy `detect-lang` gave, and still returns the transcript.
 
 ## The warning
 

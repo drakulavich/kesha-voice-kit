@@ -28,10 +28,11 @@ fields in the output are populated from the text-language result or the
 - AND no `detect-lang` process starts
 - AND with `--lang en` on Russian speech detected above 0.8, stderr carries the language-mismatch warning
 
-#### Scenario: A plain transcription runs no lang-id
+#### Scenario: A plain transcription asks for no lang-id
 
 - WHEN Maks runs `kesha note.ogg` with no `--lang`, `--verbose` or structured format on a current Engine
-- THEN the Engine runs no Language detection (audio) and writes no `asr` event
+- THEN the CLI passes no `--lang-id`, so `--lang-id` adds no Language detection (audio)
+- AND a CoreML Engine with Cohere installed still runs the detection its `--asr auto` routing needs
 
 #### Scenario: Short recording triggers audio lang-id normally
 

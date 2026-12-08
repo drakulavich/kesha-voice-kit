@@ -14,7 +14,7 @@ The CLI decides which languages Kesha can transcribe from two lists it keeps by 
 - Changing which languages each model supports, or the warning's wording and thresholds (0.95 audio, 0.5 text).
 - Running lang-id on a plain `kesha file.ogg` that asks for no language. The CLI asks for it in the same cases as today.
 - Text language detection (`detect-text-lang`) stays a separate call.
-- An Engine without `transcribe.lang_id` (only `--engine-version <older>` gives one) keeps today's `detect-lang` process. That Engine's `describe` has no `asr.models`, so the warning there names no languages and gives no Cohere hint.
+- An Engine without `transcribe.lang_id` (only `--engine-version <older>` gives one) keeps today's `detect-lang` process. That Engine's `describe` has no `asr.models`, so the CLI has no languages to judge by: it prints no unsupported-language warning and no Cohere hint.
 
 ## Capabilities
 
@@ -27,4 +27,3 @@ The CLI decides which languages Kesha can transcribe from two lists it keeps by 
 
 - Engine: `rust/src/capabilities.rs`, `rust/src/protocol/describe.rs`, `rust/src/models/manifest.rs`, `rust/src/cli/{args,transcribe}.rs`, `rust/src/protocol/events.rs`.
 - CLI: `src/language-routing.ts`, `src/asr-routing.ts`, `src/cli/main.ts`, `src/transcribe.ts`, `src/engine.ts`, `src/engine-health.ts` (`describeToCapabilities`).
-- Docs: `docs/languages.md` is generated from, or checked against, `describe`'s lists.
