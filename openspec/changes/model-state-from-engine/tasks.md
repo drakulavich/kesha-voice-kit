@@ -13,4 +13,4 @@
 - [x] 3.2 `bun test tests/unit/install-plan.test.ts -t "Engine model state"` passes: with a fake `models --json`, a component the Engine calls installed is `cached` though a file's size differs from `model-plan.json`, and one it calls missing is a download though every file exists
 - [x] 3.3 `cd rust && cargo nextest run models_json` passes in CI: an empty cache reports every kind not installed, a staged one installed
 - [x] 3.4 `bun test tests/unit/status.test.ts -t "Engine model state"` passes both ways: a fake Engine whose `models --json` says ASR is missing makes `status --check` fail though every file `FLUID_ASR_REQUIRED` lists exists, and one that says installed makes it pass though those files are absent
-- [ ] 3.5 `bun run check:fast` and CI green
+- [x] 3.5 `bun run check:fast` and CI green
