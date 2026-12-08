@@ -4,6 +4,10 @@ import { KeshaError } from "./engine/events";
 import { isDarwinArm64 } from "./engine-targets";
 import { primaryLanguageSubtag } from "./language-routing";
 import { keshaCacheDir } from "./paths";
+import modelPlan from "../model-plan.json" with { type: "json" };
+
+/** Every pinned Cohere file, as `kesha install --cohere` lays them out; one missing means not installed. */
+export const COHERE_PLAN_PATHS: readonly string[] = modelPlan.cohere.map((file) => file.relPath);
 
 export type AsrModel = "parakeet" | "cohere";
 
@@ -13,13 +17,13 @@ const COHERE_ONLY_LANGUAGES = new Set(["ar", "ja", "ko", "vi", "zh"]);
 /** Both models transcribe these; Parakeet keeps them unless `--asr cohere` (model card, 14 languages). */
 const SHARED_LANGUAGES = new Set(["de", "el", "en", "es", "fr", "it", "nl", "pl", "pt"]);
 
-export function isCohereLanguage(code: string): boolean {
+function isCohereLanguage(code: string): boolean {
   return COHERE_ONLY_LANGUAGES.has(code) || SHARED_LANGUAGES.has(code);
 }
 
 const COHERE_LANGUAGE_LIST = [...COHERE_ONLY_LANGUAGES, ...SHARED_LANGUAGES].sort().join(", ");
 
-export function isCohereOnlyLanguage(code: string): boolean {
+function isCohereOnlyLanguage(code: string): boolean {
   return COHERE_ONLY_LANGUAGES.has(code);
 }
 
@@ -49,9 +53,17 @@ export function asrFlagError(asr: unknown, lang: unknown): string | null {
   return isCohereLanguage(code) ? null : `--asr cohere: Cohere Transcribe does not transcribe "${code}"; its languages are ${COHERE_LANGUAGE_LIST}.`;
 }
 
+/** The unsupported-language warning once Cohere is known: none when Cohere transcribed the language, an install hint when it could. */
+export function cohereAwareWarning(warning: string, audioCode: string | undefined, asrModel: AsrModel, cohere: CohereAvailability): string | null {
+  if (audioCode === undefined) return warning;
+  if (asrModel === "cohere" && isCohereLanguage(audioCode)) return null;
+  return isCohereOnlyLanguage(audioCode) && cohere === "missing" ? `${warning}; \`kesha install --cohere\` adds it on this Mac` : warning;
+}
+
 export function cohereAvailability(platform: string = process.platform, arch: string = process.arch): CohereAvailability {
   if (!isDarwinArm64(platform, arch)) return "unsupported-platform";
-  return existsSync(join(keshaCacheDir(), "models", "cohere-transcribe-2.0-nano", "vocab.json")) ? "installed" : "missing";
+  const cache = keshaCacheDir();
+  return COHERE_PLAN_PATHS.every((relPath) => existsSync(join(cache, relPath))) ? "installed" : "missing";
 }
 
 /** Lang-id before the Transcription is worth its run only when its answer can change the model. */

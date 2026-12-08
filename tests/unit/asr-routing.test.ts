@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { asrFlagError, needsLanguageDetection, resolveAsrModel } from "../../src/asr-routing";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { asrFlagError, COHERE_PLAN_PATHS, cohereAvailability, cohereAwareWarning, needsLanguageDetection, resolveAsrModel } from "../../src/asr-routing";
+import { isolateEngineCache } from "../helpers/fake-engine";
 import { buildTranscribeArgs } from "../../src/engine";
 import { KeshaError } from "../../src/engine/events";
 
@@ -115,5 +118,49 @@ describe("buildTranscribeArgs", () => {
     expect(buildTranscribeArgs("a.wav", { asr: "cohere", lang: "ja" })).toEqual(["transcribe", "--asr", "cohere", "--lang", "ja", "--", "a.wav"]);
     expect(buildTranscribeArgs("a.wav", { asr: "cohere" })).toEqual(["transcribe", "--asr", "cohere", "--", "a.wav"]);
     expect(buildTranscribeArgs("a.wav", { asr: "parakeet", lang: "ja" })).toEqual(["transcribe", "--", "a.wav"]);
+  });
+});
+
+describe("cohereAvailability", () => {
+  test("installed only when every pinned file is in the cache; off darwin-arm64 never", () => {
+    const restore = isolateEngineCache();
+    try {
+      const cache = process.env.KESHA_CACHE_DIR!;
+      for (const relPath of COHERE_PLAN_PATHS) {
+        mkdirSync(dirname(join(cache, relPath)), { recursive: true });
+        writeFileSync(join(cache, relPath), "");
+      }
+      expect(COHERE_PLAN_PATHS.length).toBe(11);
+      expect(cohereAvailability("darwin", "arm64")).toBe("installed");
+      expect(cohereAvailability("linux", "x64")).toBe("unsupported-platform");
+      rmSync(
+        join(
+          cache,
+          COHERE_PLAN_PATHS.find((p) => p.endsWith("weights/weight.bin"))!,
+        ),
+      );
+      expect(cohereAvailability("darwin", "arm64")).toBe("missing");
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("cohereAwareWarning", () => {
+  const base = 'warning: audio is "ja"';
+
+  test("silent when Cohere transcribed a language it knows", () => {
+    expect(cohereAwareWarning(base, "ja", "cohere", "installed")).toBeNull();
+  });
+
+  test("names kesha install --cohere when Cohere would take the language but is missing", () => {
+    expect(cohereAwareWarning(base, "ja", "parakeet", "missing")).toBe(`${base}; \`kesha install --cohere\` adds it on this Mac`);
+  });
+
+  test("unchanged where Cohere cannot help", () => {
+    expect(cohereAwareWarning(base, "ja", "parakeet", "unsupported-platform")).toBe(base);
+    expect(cohereAwareWarning(base, "hi", "parakeet", "missing")).toBe(base);
+    expect(cohereAwareWarning(base, "hi", "cohere", "installed")).toBe(base);
+    expect(cohereAwareWarning(base, undefined, "cohere", "installed")).toBe(base);
   });
 });

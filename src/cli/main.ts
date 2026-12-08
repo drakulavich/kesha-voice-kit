@@ -31,7 +31,7 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, asrFlagError, cohereAvailability, isCohereLanguage, isCohereOnlyLanguage } from "../asr-routing";
+import { type AsrModel, asrFlagError, cohereAvailability, cohereAwareWarning } from "../asr-routing";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -219,7 +219,7 @@ async function detectLanguages(
     stats: StatsRecorder;
     transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
-    preDetected?: LangDetectResult;
+    preDetected?: LangDetectResult | null;
     asrModel: AsrModel;
   },
 ): Promise<{
@@ -231,7 +231,7 @@ async function detectLanguages(
   const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel } = options;
 
   let audioResult: LangDetectResult | null = null;
-  if (preDetected) {
+  if (preDetected !== undefined) {
     audioResult = preDetected;
   } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
@@ -265,11 +265,9 @@ async function detectLanguages(
   }
 
   const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult);
-  const cohereTranscribed = asrModel === "cohere" && audioLanguage !== undefined && isCohereLanguage(audioLanguage.code);
-  if (unsupportedWarning && !cohereTranscribed) {
-    const cohereHint =
-      audioLanguage && isCohereOnlyLanguage(audioLanguage.code) && cohereAvailability() === "missing" ? "; `kesha install --cohere` adds it on this Mac" : "";
-    warn(`${file}: ${unsupportedWarning}${cohereHint}`);
+  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModel, cohereAvailability());
+  if (languageWarning) {
+    warn(`${file}: ${languageWarning}`);
   }
 
   const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult });

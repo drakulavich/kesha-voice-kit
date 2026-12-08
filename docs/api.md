@@ -29,12 +29,13 @@ The exported types are `TranscribeResult`, `TranscribeOptions`, `TranscribeError
 
 `transcribe`'s `lang` and `textLanguage` come from the same text detector as
 `kesha --json`: the engine's on macOS (`textLanguage.source` is `"engine"`), else
-the CLI-side `tinyld` (`"tinyld"`). The API does not run the engine's audio
-language ID, so `audioLanguage` is absent, and `lang` can differ from what
-`kesha --json` reports when the CLI falls back to the audio language.
-The API also gives no signal for speech in a language outside the
-[speech-to-text set](languages.md) (Chinese, Japanese and others), so its `lang` and
-`text` are unreliable for such audio; `kesha --json` warns and reports the audio language.
+the CLI-side `tinyld` (`"tinyld"`). The result has no `audioLanguage`, and `lang`
+can differ from what `kesha --json` reports when the CLI falls back to the audio language.
+With Cohere installed (`cohere: true`, darwin-arm64) and no `expectedLang`, `transcribe`
+runs the engine's audio language ID first and sends Arabic, Chinese, Japanese, Korean
+and Vietnamese to Cohere; `expectedLang` names the language instead. Without Cohere,
+speech in a language outside the [speech-to-text set](languages.md) gives unreliable
+`lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 
 A WAV whose header declares more audio than the file holds is transcribed as far as
 the data goes, and `transcribe` writes the same warning the CLI prints to stderr:

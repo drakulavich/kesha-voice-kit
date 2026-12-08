@@ -116,7 +116,8 @@ export interface TranscribeOptions {
 /** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere transcribed. */
 export interface RoutedTranscription extends TranscriptionOutput {
   asrModel: AsrModel;
-  audioLanguage?: LangDetectResult;
+  /** `null`: lang-id ran before the Transcription and found nothing, so it is not run again. */
+  audioLanguage?: LangDetectResult | null;
 }
 
 /** The refusals the CLI makes before it spawns anything, so an agent branching on the documented code sees it on every surface. */
@@ -149,9 +150,9 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
 export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<RoutedTranscription> {
   const request = { asr: opts.asr, expectedLang: opts.expectedLang, cohere: cohereAvailability() };
   const audioLanguage = needsLanguageDetection(request)
-    ? ((await detectAudioLanguageEngine(audioPath, { signal: opts.signal, onWarning: opts.onWarning })) ?? undefined)
+    ? await detectAudioLanguageEngine(audioPath, { signal: opts.signal, onWarning: opts.onWarning })
     : undefined;
-  const route = resolveAsrModel(request, audioLanguage);
+  const route = resolveAsrModel(request, audioLanguage ?? undefined);
   const model = route.model === "cohere" ? { asr: route.model, lang: route.lang } : {};
 
   const output =
@@ -176,5 +177,5 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
           }),
           segments: [],
         };
-  return { ...output, asrModel: route.model, ...(audioLanguage ? { audioLanguage } : {}) };
+  return { ...output, asrModel: route.model, ...(audioLanguage !== undefined ? { audioLanguage } : {}) };
 }

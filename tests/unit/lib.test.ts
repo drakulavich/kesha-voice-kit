@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { COHERE_PLAN_PATHS } from "../../src/asr-routing";
 import {
   capabilities,
   install,
@@ -144,11 +145,13 @@ describe("transcribeWithSegments picks the speech model (add-cohere-asr)", () =>
   afterEach(() => restore?.());
 
   /** An engine that echoes its transcribe argv, detects `detected`, with Cohere installed in the cache. */
-  function routedEngine(detected: string): string {
+  function routedEngine(detected: string | undefined): string {
     restore = isolateEngineCache();
-    const cohereDir = join(process.env.KESHA_CACHE_DIR!, "models", "cohere-transcribe-2.0-nano");
-    mkdirSync(cohereDir, { recursive: true });
-    writeFileSync(join(cohereDir, "vocab.json"), "{}");
+    for (const relPath of COHERE_PLAN_PATHS) {
+      const file = join(process.env.KESHA_CACHE_DIR!, relPath);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "");
+    }
     const engine = writeTranscribingEngine("kesha-routed-", ["transcribe.cohere"], `  shift\n  printf '%s\\n' "$*"`, detected);
     process.env.KESHA_ENGINE_BIN = engine;
     return engine;
@@ -174,6 +177,13 @@ describe("transcribeWithSegments picks the speech model (add-cohere-asr)", () =>
     const out = await transcribeWithSegments("audio.wav");
     expect(out.text).toBe("-- audio.wav");
     expect(out.asrModel).toBe("parakeet");
+  });
+
+  cohereIt("a lang-id that found nothing comes back as null, so the CLI does not run it again", async () => {
+    routedEngine(undefined);
+    const out = await transcribeWithSegments("audio.wav");
+    expect(out.text).toBe("-- audio.wav");
+    expect(out.audioLanguage).toBeNull();
   });
 });
 
