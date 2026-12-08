@@ -31,7 +31,6 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { installHint } from "../install-hint";
 import { type AsrModel, asrFlagError, cohereAvailability, isCohereLanguage, isCohereOnlyLanguage } from "../asr-routing";
 import { langFlagError, renderInvalidArg } from "./options";
 
@@ -269,9 +268,7 @@ async function detectLanguages(
   const cohereTranscribed = asrModel === "cohere" && audioLanguage !== undefined && isCohereLanguage(audioLanguage.code);
   if (unsupportedWarning && !cohereTranscribed) {
     const cohereHint =
-      audioLanguage && isCohereOnlyLanguage(audioLanguage.code) && cohereAvailability() === "missing"
-        ? `; \`${installHint("--cohere")}\` adds it on this Mac`
-        : "";
+      audioLanguage && isCohereOnlyLanguage(audioLanguage.code) && cohereAvailability() === "missing" ? "; `kesha install --cohere` adds it on this Mac" : "";
     warn(`${file}: ${unsupportedWarning}${cohereHint}`);
   }
 

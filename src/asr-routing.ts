@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { KeshaError } from "./engine/events";
 import { isDarwinArm64 } from "./engine-targets";
-import { installHint } from "./install-hint";
 import { primaryLanguageSubtag } from "./language-routing";
 import { keshaCacheDir } from "./paths";
 
@@ -68,7 +67,7 @@ function assertCohereUsable(cohere: CohereAvailability): void {
   }
   if (cohere === "missing") {
     throw new KeshaError("E_MODEL_MISSING", "--asr cohere: the Cohere Transcribe 2.0 Nano model is not installed", {
-      hint: `run \`${installHint("--cohere")}\``,
+      hint: "run `kesha install --cohere`",
     });
   }
 }

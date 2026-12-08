@@ -44,7 +44,7 @@ impl TranscribeBackend for CohereBackend {
         let result = with_silenced_stdout(self.sink.fd(), || {
             self.audio.transcribe_cohere_file(
                 audio_path,
-                self.language,
+                self.language.as_deref(),
                 CohereTranscriptMode::Clean,
             )
         });
@@ -61,7 +61,7 @@ impl TranscribeBackend for CohereBackend {
         let result = with_silenced_stdout(self.sink.fd(), || {
             self.audio.transcribe_cohere_samples(
                 samples,
-                self.language,
+                self.language.as_deref(),
                 CohereTranscriptMode::Clean,
             )
         });
