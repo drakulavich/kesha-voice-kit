@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
+import type { ModelStates } from "./engine";
 
 /**
  * What darwin-arm64 Kokoro actually needs on disk, and who puts it there. Since #856 these
@@ -136,8 +137,13 @@ export interface KokoroTtsLanguages {
  * the question `doctor --json` could not answer while the ANE component reported `missing: []`
  * for an install where seven of the eight languages failed E_MODEL_MISSING (T2-7).
  */
-export function kokoroTtsLanguages(options: KokoroAneOptions = {}): KokoroTtsLanguages {
+export function kokoroTtsLanguages(options: KokoroAneOptions = {}, states: ModelStates | null = null): KokoroTtsLanguages {
   if (!isDarwinArm64(options.platform, options.arch)) return { staged: [], missing: [] };
+  if (states) {
+    const voices = states.aneVoices;
+    const staged = KOKORO_LANGUAGES.filter((lang) => (lang === "zh" ? states.aneZh === true : typeof voices === "object" && voices[lang] === true));
+    return { staged, missing: KOKORO_LANGUAGES.filter((lang) => !staged.includes(lang)) };
+  }
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const roots = { homeDir, cacheRoot: options.cacheRoot };
   const staged = new Set([...stagedLanguagesIn(kokoroAneDir(roots)), ...stagedLanguagesIn(join(kokoroAneZhDir(roots), "voices"))]);

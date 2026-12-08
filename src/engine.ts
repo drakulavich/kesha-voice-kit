@@ -201,6 +201,33 @@ export async function getDescribe(opts: RunEngineOptions = {}): Promise<Describe
   return doc;
 }
 
+const MODELS_FEATURE = "models";
+
+/** One component's install state; voice packs report each language on its own. */
+type ModelState = boolean | Record<string, boolean>;
+
+/** Keyed like `model-plan.json`, holding only the components the Engine's build uses. */
+export type ModelStates = Record<string, ModelState>;
+
+/** Install state from the Engine's own checks (#1677); null when `features` lacks `models`. */
+export async function engineModelStates(features: string[], opts: RunEngineOptions = {}): Promise<ModelStates | null> {
+  if (!features.includes(MODELS_FEATURE)) return null;
+  const run = await runEngine(["models", "--json"], opts);
+  if (failed(run)) throw engineFailure("models", run, run.exitCode);
+  let components: unknown;
+  try {
+    components = (JSON.parse(run.stdout) as { components?: unknown }).components;
+  } catch {
+    components = undefined;
+  }
+  if (typeof components !== "object" || components === null) {
+    throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${getEngineBinPath()} did not answer \`models --json\``, {
+      hint: replaceEngineHint(),
+    });
+  }
+  return components as ModelStates;
+}
+
 /** Generous because macOS Gatekeeper can take several seconds to scan a freshly written binary on its first run. */
 export const ENGINE_PROBE_TIMEOUT_MS = 15_000;
 

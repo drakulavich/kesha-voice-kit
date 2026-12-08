@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { isEngineInstalled, getEngineBinPath, getDescribe, ENGINE_PROBE_TIMEOUT_MS, type EngineCapabilities } from "./engine";
+import { isEngineInstalled, getEngineBinPath, getDescribe, engineModelStates, ENGINE_PROBE_TIMEOUT_MS, type EngineCapabilities } from "./engine";
 import { KeshaError, replaceEngineHint } from "./engine/events";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, type EngineFunctionalHealth } from "./engine-health";
 import { cacheComponents, cacheTotalBytes } from "./cache-layout";
@@ -248,13 +248,19 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
   if (!isEngineInstalled()) throw notInstalled(`engine not installed: ${binPath}`);
   const signal = AbortSignal.timeout(timeoutMs);
   let backend: string;
+  let features: string[];
   try {
-    ({ backend } = await getDescribe({ signal }));
+    ({ backend, features } = await getDescribe({ signal }));
   } catch (err) {
     if (!signal.aborted || !(err instanceof KeshaError) || err.code !== "E_INTERRUPTED") throw err;
     throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${binPath} did not answer \`describe\` within ${timeoutMs / 1000}s`, {
       hint: replaceEngineHint(),
     });
+  }
+  const states = await engineModelStates(features, { signal });
+  if (states) {
+    if (states.asr !== true) throw notInstalled(`ASR model not installed, as ${binPath} reports it`);
+    return;
   }
   if (isCoremlBackend(backend)) {
     const asrPath = fluidAsrCachePath();

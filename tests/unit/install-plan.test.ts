@@ -6,6 +6,7 @@ import { renderInstallPlan } from "../../src/install-plan";
 import { engineVersion } from "../../src/package-info";
 import { downloadedAssetNames } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
+import { writeModelStateEngine } from "../helpers/fake-engine";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
 const savedEnv = {
@@ -487,6 +488,51 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain(`(${bundleBytes} bytes, cached,`);
     } finally {
       rmSync(staged.home, { recursive: true, force: true });
+    }
+  });
+});
+
+// #1677: with an Engine that advertises `models`, the plan takes cached-or-needed from it, not from file sizes.
+describe("Engine model state", () => {
+  const posixTest = process.platform === "win32" ? test.skip : test;
+  const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
+
+  function stage(prefix: string, langId: boolean): { dir: string; cache: string } {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const cache = join(dir, "cache");
+    const binDir = join(dir, "engine", "bin");
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = cache;
+    process.env.KESHA_ENGINE_BIN = writeModelStateEngine(binDir, { asr: false, langId, vad: false });
+    return { dir, cache };
+  }
+
+  function seedLangId(cache: string, size: (pinned: number) => number): void {
+    for (const file of modelPlan.langId) {
+      const path = join(cache, file.relPath);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, "");
+      truncateSync(path, size(file.sizeBytes));
+    }
+  }
+
+  posixTest("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-installed-", true);
+    try {
+      seedLangId(cache, (pinned) => pinned + 1);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
+    try {
+      seedLangId(cache, (pinned) => pinned);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

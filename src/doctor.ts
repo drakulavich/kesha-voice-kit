@@ -3,7 +3,7 @@ import { cacheComponents, cacheTotalBytes, KOKORO_ONNX_UNUSED_NOTE } from "./cac
 import { errorMessage } from "./error-utils";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
-import { getEngineBinPath, isEngineInstalled, type EngineCapabilities } from "./engine";
+import { engineModelStates, getEngineBinPath, isEngineInstalled, type EngineCapabilities, type ModelStates } from "./engine";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, probeExecutable } from "./engine-health";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
@@ -339,8 +339,8 @@ async function collectOptionalComponents(redact: boolean, homeDir?: string): Pro
   return components.map((component) => redactComponent(component, redact));
 }
 
-async function collectTts(homeDir?: string): Promise<DoctorTts> {
-  const languages = kokoroTtsLanguages({ homeDir, cacheRoot: keshaCacheDir() });
+async function collectTts(states: ModelStates | null, homeDir?: string): Promise<DoctorTts> {
+  const languages = kokoroTtsLanguages({ homeDir, cacheRoot: keshaCacheDir() }, states);
   return {
     voices: await installedVoiceIds(),
     languagesStaged: languages.staged,
@@ -401,6 +401,8 @@ function collectEnv(redact: boolean): DoctorReport["env"] {
 export async function collectDoctorReport(options: DoctorOptions = {}): Promise<DoctorReport> {
   const redact = options.redact === true;
   const engine = await collectEngine(redact);
+  // A diagnostic must still report on an Engine that advertises `models` and fails it.
+  const states = engine.capabilities ? await engineModelStates(engine.capabilities.features).catch(() => null) : null;
   return {
     generatedAt: new Date().toISOString(),
     redacted: redact,
@@ -413,7 +415,7 @@ export async function collectDoctorReport(options: DoctorOptions = {}): Promise<
     engine,
     cache: collectCache(redact, engine.capabilities?.backend, options.homeDir),
     optionalComponents: await collectOptionalComponents(redact, options.homeDir),
-    tts: await collectTts(options.homeDir),
+    tts: await collectTts(states, options.homeDir),
     stats: collectStats(redact),
     diagnosticLogs: collectDiagnosticLogs(redact),
     env: collectEnv(redact),

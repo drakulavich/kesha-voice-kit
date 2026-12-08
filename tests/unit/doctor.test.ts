@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { collectDoctorReport, engineVersionState, formatDoctorReport, redactDiagnosticValue, type DoctorReport } from "../../src/doctor";
 import { collectStatus } from "../../src/status";
-import { describeDocument, describeJson, saveEngineEnv, stageEngineHome, writeVoiceListingEngine } from "../helpers/fake-engine";
+import { describeDocument, describeJson, saveEngineEnv, stageEngineHome, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { describeToCapabilities } from "../../src/engine/describe";
 import { createSupportBundle } from "../../src/support-bundle";
 import { engineVersion, packageName, packageVersion } from "../../src/package-info";
@@ -1342,5 +1342,29 @@ describe("doctor reports the TTS voices and languages", () => {
     expect(report.tts.languagesStaged).toEqual(["en", "es"]);
     expect(report.tts.languagesMissing).toEqual(["fr", "hi", "it", "ja", "pt", "zh"]);
     expect(formatDoctorReport(report)).toContain("Languages staged: en, es");
+  });
+});
+
+// #1677: Sona's English chain is staged and her Spanish pack is not; the Engine says so, whatever sits on disk.
+describe("doctor takes the TTS languages from the Engine model state", () => {
+  const restoreEnv = saveEngineEnv();
+
+  beforeEach(restoreEnv);
+  afterEach(restoreEnv);
+
+  const darwinArmTest = isDarwinArm64() ? test : test.skip;
+
+  darwinArmTest("names es missing when the Engine reports its pack missing, though a file of it is on disk", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-languages-");
+    const aneVoices = { en: true, es: false, fr: false, hi: false, it: false, ja: false, pt: false };
+    writeModelStateEngine(home.binDir, { asr: true, aneEn: true, kokoroG2p: true, aneVoices, aneZh: false, aneZhG2p: false }, "coreml");
+    const ane = join(home.cache, "fluidaudio", "kokoro-82m-coreml", "ANE");
+    mkdirSync(ane, { recursive: true });
+    writeFileSync(join(ane, "em_alex.bin"), "pack");
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+
+    expect(report.tts.languagesStaged).toEqual(["en"]);
+    expect(report.tts.languagesMissing).toEqual(["es", "fr", "hi", "it", "ja", "pt", "zh"]);
   });
 });

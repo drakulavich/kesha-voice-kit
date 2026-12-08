@@ -100,6 +100,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["record", "auto-stop-silence-ms", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
   ["record", "auto-stop-threshold", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
   ["record", "auto-stop-min-speech-ms", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
+  ["models", "json", { gate: "models" }],
   ["install", "no-cache", { gate: null }],
   ["install", "vad", { gate: null }],
   ["install", "no-warmup", { gate: null }],
@@ -140,6 +141,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "diarize" && !diarizeBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
+    if (command === "models" && !features.includes("models")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
   }
@@ -172,6 +174,28 @@ export function writeFakeEngine(binDir: string, features: string[] | null = ["tt
       ? ""
       : `if [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "fake-coreml", profile: "darwin", features })}'\n  exit 0\nfi\n`;
   writeFileSync(binPath, `#!/bin/sh\n${body}exit 2\n`);
+  chmodSync(binPath, 0o755);
+  return binPath;
+}
+
+/** Advertises `models` and answers `models --json` with `components`, so a caller reads install state from it alone. */
+export function writeModelStateEngine(binDir: string, components: Record<string, unknown>, backend = "onnx"): string {
+  mkdirSync(binDir, { recursive: true });
+  const binPath = join(binDir, "kesha-engine");
+  writeFileSync(
+    binPath,
+    `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  printf "%s\\n" '${describeJson({ backend, features: ["models"] })}'
+  exit 0
+fi
+if [ "$1" = "models" ] && [ "$2" = "--json" ]; then
+  printf "%s\\n" '${JSON.stringify({ components })}'
+  exit 0
+fi
+exit 2
+`,
+  );
   chmodSync(binPath, 0o755);
   return binPath;
 }
