@@ -16,7 +16,7 @@
 - [x] 3.3 `cd rust && cargo nextest run describe_publishes_asr_languages` passes in CI: Parakeet's 25 codes, and Cohere's 14 on the CoreML build
 - [x] 3.4 `bun test tests/unit/cli.test.ts -t "no detect-lang process"` passes: a fake Engine that logs its argv sees one `transcribe … --lang-id` and no `detect-lang` for `kesha --json note.ogg`
 - [x] 3.5 `bun test tests/unit/language-routing.test.ts -t "languages from describe"` passes: with audio at 0.99, a language added only to a fake `describe` stops the warning; audio at 0.90 never warns; text `en` at 0.6 keeps it off
-- [ ] 3.6 `bun run check:fast` and CI green
+- [x] 3.6 `bun run check:fast` and CI green
 
 ## 4. Archive
 
