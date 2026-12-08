@@ -19,8 +19,9 @@
 #    package.json#version names: an older one prints a text-language warning
 #    from its protocol above every transcript. Warm the engine once before recording
 #    (an English transcribe, the Japanese one, one `kesha say`): the first Parakeet and the
-#    first Cohere transcribe and the first Kokoro synthesis each take 15-20 s of model load, and the video should show steady-state
-#    latency, which is well under a second for these fixtures.
+#    first Cohere transcribe and the first Kokoro synthesis each take 15-20 s of model
+#    load, and the video should show steady-state latency, which is well under a second
+#    for these fixtures.
 #
 # 2. Build the animated WebP the README shows. This ffmpeg has no libwebp encoder, so
 #    the frames go through the libwebp tools; -d 83 is the frame delay in ms at 12 fps.
