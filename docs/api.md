@@ -48,14 +48,15 @@ The result carries no field for it.
 | `tts: ["en", "ru"]` | `--tts en ru` (empty or absent: no TTS) |
 | `vad: true` | `--vad` |
 | `diarize: true` | `--diarize` (darwin-arm64 only) |
+| `cohere: true` | `--cohere` (darwin-arm64 only) |
 | `noCache: true` | `--no-cache` |
 | `backend: "coreml" \| "onnx"` | `--coreml` / `--onnx` |
 | `engineVersion: "1.26.0"` | `--engine-version 1.26.0` |
 
 `install()` makes the refusals `kesha install` makes before anything downloads, with
 the same codes: a malformed `engineVersion`, a TTS language the platform cannot serve
-or a backend it does not ship is `E_INVALID_ARG`; `diarize` off darwin-arm64 is
-`E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
+or a backend it does not ship is `E_INVALID_ARG`; `diarize` or `cohere` off
+darwin-arm64 is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
 `say` and `capabilities` never install anything, and reject with `E_ENGINE_SPAWN` when
 the engine is missing.
 

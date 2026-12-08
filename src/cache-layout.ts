@@ -104,6 +104,7 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
   const coremlRows = [
     { label: "FluidAudio (in cache)", path: join(cacheRoot, "fluidaudio") },
     { label: "Diarization (Sortformer)", path: join(cacheRoot, "models/diarize") },
+    { label: "ASR (Cohere Transcribe)", path: join(cacheRoot, "models/cohere-transcribe-2.0-nano") },
   ];
   const onnxRows = [
     { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-v3") },

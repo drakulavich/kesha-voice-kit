@@ -178,5 +178,18 @@
       "relPath": "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
       "sizeBytes": 235580992
     }
+  ],
+  "cohere": [
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/coremldata.bin", "sizeBytes": 1127 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/metadata.json", "sizeBytes": 8727 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/model.mil", "sizeBytes": 198499 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v3.mlmodelc/weights/weight.bin", "sizeBytes": 167981120 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/coremldata.bin", "sizeBytes": 540 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/metadata.json", "sizeBytes": 2869 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/model.mil", "sizeBytes": 1301280 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder.mlmodelc/weights/weight.bin", "sizeBytes": 359977728 },
+    { "relPath": "models/cohere-transcribe-2.0-nano/vocab.json", "sizeBytes": 322131 }
   ]
 }

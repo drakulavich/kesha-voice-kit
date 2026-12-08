@@ -347,6 +347,7 @@ OPTIONS
                               --tts    Also install TTS models (English only; add codes for more, e.g. --tts en ru (preview sizes: kesha install --plan)) (Default: false)
                               --vad    Also install Silero VAD (~2.3MB) for long-audio preprocessing (Default: false)
                           --diarize    Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199) (Default: false)
+                           --cohere    Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech (Default: false)
   --engine-version=<engine_version>    Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)`);
   });
 
