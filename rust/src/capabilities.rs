@@ -21,11 +21,25 @@ pub struct TtsCapabilities {
     pub languages: Vec<TtsLanguage>,
 }
 
+#[derive(Serialize)]
+pub struct AsrModel {
+    pub name: &'static str,
+    pub languages: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+pub struct AsrCapabilities {
+    pub models: Vec<AsrModel>,
+}
+
 /// The compile-time feature table `describe` serves.
 pub struct Capabilities {
     pub backend: &'static str,
     pub features: Vec<&'static str>,
     pub tts: Option<TtsCapabilities>,
+    pub asr: AsrCapabilities,
 }
 
 pub fn get_capabilities() -> Capabilities {
@@ -89,7 +103,24 @@ pub fn get_capabilities() -> Capabilities {
         backend: backend_name(),
         features,
         tts,
+        asr: asr_capabilities(),
     }
+}
+
+fn asr_capabilities() -> AsrCapabilities {
+    #[allow(unused_mut)]
+    let mut models = vec![AsrModel {
+        name: "parakeet",
+        languages: crate::models::asr_languages().to_vec(),
+        state: None,
+    }];
+    #[cfg(feature = "coreml")]
+    models.push(AsrModel {
+        name: "cohere",
+        languages: crate::cli::transcribe::cohere_languages(),
+        state: Some(crate::models::cohere_state().as_str()),
+    });
+    AsrCapabilities { models }
 }
 
 fn backend_name() -> &'static str {

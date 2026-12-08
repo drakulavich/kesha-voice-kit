@@ -243,6 +243,7 @@ pub struct Describe {
     pub warnings: Vec<WarnEntry>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tts: Option<crate::capabilities::TtsCapabilities>,
+    pub asr: crate::capabilities::AsrCapabilities,
 }
 
 /// Codes the TS wrapper raises on its own; the engine never emits them.
@@ -354,6 +355,7 @@ pub fn document() -> Describe {
             .map(|&(code, title)| WarnEntry { code, title })
             .collect(),
         tts: caps.tts,
+        asr: caps.asr,
     }
 }
 
@@ -496,6 +498,47 @@ mod tests {
             ]
         );
         assert_eq!(d.errors.len(), crate::errors::ErrorCode::ALL.len() + 5);
+    }
+
+    #[test]
+    fn describe_publishes_asr_languages() {
+        let v: serde_json::Value = serde_json::from_str(&render().unwrap()).unwrap();
+        let models = v["asr"]["models"].as_array().expect("asr.models array");
+        let languages = |m: &serde_json::Value| -> Vec<String> {
+            m["languages"]
+                .as_array()
+                .expect("languages array")
+                .iter()
+                .map(|l| l.as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(models[0]["name"], "parakeet");
+        assert_eq!(
+            languages(&models[0]),
+            [
+                "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt",
+                "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"
+            ]
+        );
+        assert!(models[0].get("state").is_none(), "{}", models[0]);
+        if cfg!(feature = "coreml") {
+            assert_eq!(models.len(), 2, "{models:?}");
+            assert_eq!(models[1]["name"], "cohere");
+            assert_eq!(
+                languages(&models[1]),
+                [
+                    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi",
+                    "zh"
+                ]
+            );
+            assert!(
+                matches!(models[1]["state"].as_str(), Some("installed" | "missing")),
+                "{}",
+                models[1]
+            );
+        } else {
+            assert_eq!(models.len(), 1, "{models:?}");
+        }
     }
 
     #[test]
