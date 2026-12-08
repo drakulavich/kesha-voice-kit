@@ -4,9 +4,9 @@
 
 ## What Changes
 
-- New Engine command `kesha-engine models --json` prints each model's install state from the Engine's own checks: `{"models":[{"kind":"asr","installed":true},{"kind":"kokoroAne","installed":false,"missingLanguages":["es"]},…]}`. It is advertised as the `models` feature.
-- `kesha status`, `kesha doctor` and `kesha install --plan` read that command whenever an Engine answers.
-- With no Engine installed they behave exactly as today: the required-file lists in `src/fluid-asr-cache.ts` and `src/kokoro-ane.ts`, and `filesCached`, are used only on that path.
+- New Engine command `kesha-engine models --json` prints the install state of every component `model-plan.json` names that this build uses, keyed the same way, from the Engine's own file manifests (`ASR_FILES`, `ANE_EN_FILES`, `KOKORO_G2P_FILES`, …): `{"components":{"asr":true,"aneEn":true,"kokoroG2p":true,"aneVoices":{"en":true,"es":false},…}}`. Per-language parts (`aneVoices`, `kokoroVoices`) report each language on its own. It is advertised as the `models` feature.
+- `kesha status --check`, `kesha doctor` and `kesha install --plan` read that command whenever the Engine advertises `models`.
+- With no Engine, or one without `models`, they behave exactly as today: the required-file lists in `src/fluid-asr-cache.ts` and `src/kokoro-ane.ts`, and `filesCached`, are used only on that path.
 
 ## Non-goals
 

@@ -1,11 +1,11 @@
 ## 1. Engine
 
-- [ ] 1.1 `kesha-engine models --json`: every `ModelKind` the build has, from `is_cached_in`; FluidAudio Kokoro missing languages; `models` feature in `describe`
+- [ ] 1.1 `kesha-engine models --json`: every `model-plan.json` key the build uses, each from the manifest the Engine loads it from, voice packs per language; `models` feature in `describe`; a Rust test that its keys equal the build's keys in `model-plan.json`
 
 ## 2. CLI
 
-- [ ] 2.1 `status --check`, `status`, `doctor` and `install --plan` read `models --json` when the Engine has `models`
-- [ ] 2.2 `FLUID_ASR_REQUIRED`, `KOKORO_ANE_EN_REQUIRED`, `KOKORO_G2P_REQUIRED` and `filesCached` are reached only when no Engine answers
+- [ ] 2.1 `status --check`, `doctor` (`collectOptionalComponents` and `collectTts`) and `install --plan` read `models --json` when the Engine has `models`
+- [ ] 2.2 `FLUID_ASR_REQUIRED`, `KOKORO_ANE_EN_REQUIRED`, `KOKORO_G2P_REQUIRED` and `filesCached` are reached only when no Engine advertises `models`
 
 ## 3. Definition of Done
 
