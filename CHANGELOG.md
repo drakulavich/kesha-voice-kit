@@ -8,6 +8,11 @@ From 2.0.0 one version names the CLI and the engine, and one `vX.Y.Z` tag
 releases both. Before 2.0.0 they were versioned separately, and `-cli` tags
 were CLI-only releases that reused the previous engine binary.
 
+## [Unreleased]
+
+### Changed
+- **BREAKING (`@drakulavich/kesha-voice-kit`):** `pickVoiceForLang` is no longer exported from the package root. Voice routing moved into the Engine, which picks the voice from `--lang` or the text it is given ([#1676](https://github.com/drakulavich/kesha-voice-kit/issues/1676)). Run `kesha say` without `--voice`, or call the MCP `synthesize_speech` tool without a voice: both route in the Engine and report the voice that spoke.
+
 ## [2.1.0] — 2026-10-01
 
 ### Changed
