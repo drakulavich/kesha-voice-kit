@@ -774,9 +774,8 @@ describe("validateTranscribeArgs guards", () => {
     for (const lang of ["en", "EN", "en-US", "en_US", "yue"]) expectAccepted({ lang }, ["--lang", lang], okFmt());
   });
 
-  test("--asr names a speech model, and with cohere a language it transcribes", () => {
+  test("--asr names a speech model; the Engine checks the language", () => {
     expect(expectRejected({ asr: "whisper" }, ["--asr", "whisper"], okFmt())).toBe('--asr "whisper" is not a speech model; pass parakeet or cohere.');
-    expect(expectRejected({ asr: "cohere", lang: "ru" }, ["--asr", "cohere", "--lang", "ru"], okFmt())).toContain('does not transcribe "ru"');
     expectAccepted({ asr: "cohere", lang: "ja" }, ["--asr", "cohere", "--lang", "ja"], okFmt());
     expectAccepted({ asr: "parakeet", lang: "ru" }, ["--asr", "parakeet", "--lang", "ru"], okFmt());
   });

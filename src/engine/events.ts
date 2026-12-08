@@ -24,7 +24,15 @@ export interface DebugEvent {
   message: string;
   fields?: unknown;
 }
-export type EngineEvent = ProgressEvent | WarnEvent | ErrorEvent | DebugEvent;
+/** The speech model `transcribe` picked, written once before it transcribes. */
+export interface AsrEvent {
+  kind: "asr";
+  model: "parakeet" | "cohere";
+  /** Only when the Engine's own lang-id found a language. */
+  language?: { code: string; confidence: number };
+  cohere: "installed" | "missing" | "unsupported";
+}
+export type EngineEvent = ProgressEvent | WarnEvent | ErrorEvent | DebugEvent | AsrEvent;
 
 export type ParsedLine = { ok: true; event: EngineEvent } | { ok: false; raw: string };
 
@@ -42,6 +50,7 @@ export function parseEventLine(line: string): ParsedLine {
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, raw: line };
   const o = parsed as Record<string, unknown>;
+  if (o.kind === "asr") return parseAsrEvent(o, line);
   if (typeof o.message !== "string") return { ok: false, raw: line };
   const message = o.message;
   switch (o.kind) {
@@ -77,6 +86,18 @@ export function parseEventLine(line: string): ParsedLine {
   }
 }
 
+function parseAsrEvent(o: Record<string, unknown>, line: string): ParsedLine {
+  if (o.model !== "parakeet" && o.model !== "cohere") return { ok: false, raw: line };
+  if (o.cohere !== "installed" && o.cohere !== "missing" && o.cohere !== "unsupported") return { ok: false, raw: line };
+  const event: AsrEvent = { kind: "asr", model: o.model, cohere: o.cohere };
+  if (o.language !== undefined) {
+    const l = o.language as Record<string, unknown> | null;
+    if (!l || typeof l.code !== "string" || typeof l.confidence !== "number") return { ok: false, raw: line };
+    event.language = { code: l.code, confidence: l.confidence };
+  }
+  return { ok: true, event };
+}
+
 /** The one place the human `error [CODE]: message` line is written. */
 export function renderError(e: { code: string; message: string; hint?: string }): string {
   const line = `error [${e.code}]: ${e.message}`;
@@ -95,6 +116,8 @@ export function renderEvent(event: EngineEvent): string {
       return renderError(event);
     case "debug":
       return `[debug/engine +${event.t_ms}ms] ${event.message}`;
+    case "asr":
+      return `speech model: ${event.model}`;
   }
 }
 
@@ -147,6 +170,7 @@ export interface EventSinks {
   onProgress?: (line: string, event: ProgressEvent) => void;
   /** Warnings on a minutes-long spawn are advice about what is happening now, so a sink renders them as they arrive. A warning taken this way is dropped from the returned `stderr`, so a later failure report cannot show it a second time. */
   onWarn?: (line: string, event: WarnEvent) => void;
+  onAsr?: (event: AsrEvent) => void;
 }
 
 export interface StderrOutcome {
@@ -177,6 +201,10 @@ export async function readEvents(stream: ReadableStream<Uint8Array>, sinks: Even
     if (event.kind === "debug") {
       if (debugSink) debugSink(event);
       else log.debug(renderEvent(event));
+      return;
+    }
+    if (event.kind === "asr") {
+      sinks.onAsr?.(event);
       return;
     }
     if (event.kind === "error") outcome.error = event;

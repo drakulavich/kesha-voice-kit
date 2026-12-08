@@ -92,7 +92,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "speakers", { gate: "transcribe.diarize", requires: ["json"], conflicts: ["no-vad"] }],
   ["transcribe", "itn", { gate: "transcribe.itn" }],
   ["transcribe", "asr", { gate: "transcribe.cohere" }],
-  ["transcribe", "lang", { gate: "transcribe.cohere", requires: ["asr"] }],
+  ["transcribe", "lang", { gate: "transcribe.cohere" }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
   ["record", "max-seconds", { gate: null }],

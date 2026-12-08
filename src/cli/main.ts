@@ -31,7 +31,7 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, asrFlagError, cohereAvailability, cohereAwareWarning } from "../asr-routing";
+import { type AsrModel, asrFlagError, type CohereState, cohereAwareWarning } from "../asr-routing";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -194,7 +194,7 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
   }
   const langError = langFlagError(args.lang);
   if (langError) return { ok: false, error: langError };
-  const asrError = asrFlagError(args.asr, args.lang);
+  const asrError = asrFlagError(args.asr);
   if (asrError) return { ok: false, error: asrError };
 
   const vadMode: ValidatedTranscribeArgs["vadMode"] = vad ? "on" : noVad ? "off" : "auto";
@@ -219,8 +219,9 @@ async function detectLanguages(
     stats: StatsRecorder;
     transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
-    preDetected?: LangDetectResult | null;
+    preDetected?: LangDetectResult;
     asrModel: AsrModel;
+    cohere?: CohereState;
   },
 ): Promise<{
   audioLanguage: LangDetectResult | undefined;
@@ -228,10 +229,10 @@ async function detectLanguages(
   lang: string;
   ranAudioLangId: boolean;
 }> {
-  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel } = options;
+  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel, cohere } = options;
 
   let audioResult: LangDetectResult | null = null;
-  if (preDetected !== undefined) {
+  if (preDetected) {
     audioResult = preDetected;
   } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
@@ -265,7 +266,7 @@ async function detectLanguages(
   }
 
   const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult);
-  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModel, cohereAvailability());
+  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModel, cohere);
   if (languageWarning) {
     warn(`${file}: ${languageWarning}`);
   }
@@ -429,6 +430,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
       asrModel: transcript.asrModel,
+      cohere: transcript.cohere,
     });
 
     const sttTimeMs = Math.round(performance.now() - startedAt);

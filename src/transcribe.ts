@@ -1,8 +1,8 @@
-import { type AsrModel, cohereAvailability, needsLanguageDetection, resolveAsrModel } from "./asr-routing";
+import type { AsrModel, CohereState } from "./asr-routing";
+import { isDarwinArm64 } from "./engine-targets";
 import {
   assertSpeakerModelsInstalled,
   buildTranscribeArgs,
-  detectAudioLanguageEngine,
   engineMissingError,
   getDescribe,
   isEngineInstalled,
@@ -13,7 +13,7 @@ import {
   type VadMode,
 } from "./engine";
 import { validateArgv } from "./engine/describe";
-import { KeshaError } from "./engine/events";
+import { type AsrEvent, KeshaError } from "./engine/events";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
@@ -107,7 +107,7 @@ export interface TranscribeOptions {
   onProgressLine?: (line: string) => void;
   /** Receives each warning the engine or the language detectors raise for this file, in place of stderr. */
   onWarning?: (message: string) => void;
-  /** Force a speech model; without it the language picks one (`src/asr-routing.ts`). */
+  /** Force a speech model; without it the Engine picks one by language. */
   asr?: AsrModel;
   /** The caller's expected language (`--lang`); it also picks the speech model. */
   expectedLang?: string;
@@ -116,8 +116,9 @@ export interface TranscribeOptions {
 /** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere transcribed. */
 export interface RoutedTranscription extends TranscriptionOutput {
   asrModel: AsrModel;
-  /** `null`: lang-id ran before the Transcription and found nothing, so it is not run again. */
-  audioLanguage?: LangDetectResult | null;
+  /** The language the Engine detected to pick the model; absent when it did not run lang-id. */
+  audioLanguage?: LangDetectResult;
+  cohere?: CohereState;
 }
 
 /** The refusals the CLI makes before it spawns anything, so an agent branching on the documented code sees it on every surface. */
@@ -148,34 +149,34 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
 }
 
 export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<RoutedTranscription> {
-  const request = { asr: opts.asr, expectedLang: opts.expectedLang, cohere: cohereAvailability() };
-  const audioLanguage = needsLanguageDetection(request)
-    ? await detectAudioLanguageEngine(audioPath, { signal: opts.signal, onWarning: opts.onWarning })
-    : undefined;
-  const route = resolveAsrModel(request, audioLanguage ?? undefined);
-  const model = route.model === "cohere" ? { asr: route.model, lang: route.lang } : {};
-
+  if (opts.asr === "cohere" && !isDarwinArm64()) {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only", {
+      hint: "Cohere Transcribe runs on Apple Silicon Macs; drop --asr to use Parakeet",
+    });
+  }
+  const routes = (await getDescribe({ signal: opts.signal })).features.includes("transcribe.cohere");
+  let picked: AsrEvent | undefined;
+  const engineOpts = {
+    vad: opts.vad,
+    signal: opts.signal,
+    itn: opts.itn,
+    onProgressLine: opts.onProgressLine,
+    onWarning: opts.onWarning,
+    onAsr: (event: AsrEvent) => {
+      picked = event;
+    },
+    ...(opts.asr === "cohere" || (opts.asr && routes) ? { asr: opts.asr } : {}),
+    ...(routes && opts.expectedLang ? { lang: opts.expectedLang } : {}),
+  };
   const output =
     opts.timestamps || opts.speakers
-      ? await transcribeEngineWithSegments(audioPath, {
-          vad: opts.vad,
-          signal: opts.signal,
-          speakers: opts.speakers,
-          itn: opts.itn,
-          onProgressLine: opts.onProgressLine,
-          onWarning: opts.onWarning,
-          ...model,
-        })
-      : {
-          text: await transcribeEngine(audioPath, {
-            vad: opts.vad,
-            signal: opts.signal,
-            itn: opts.itn,
-            onProgressLine: opts.onProgressLine,
-            onWarning: opts.onWarning,
-            ...model,
-          }),
-          segments: [],
-        };
-  return { ...output, asrModel: route.model, ...(audioLanguage !== undefined ? { audioLanguage } : {}) };
+      ? await transcribeEngineWithSegments(audioPath, { ...engineOpts, speakers: opts.speakers })
+      : { text: await transcribeEngine(audioPath, engineOpts), segments: [] };
+  const asr = picked as AsrEvent | undefined;
+  return {
+    ...output,
+    asrModel: asr?.model ?? "parakeet",
+    ...(asr?.language ? { audioLanguage: asr.language } : {}),
+    ...(asr ? { cohere: asr.cohere } : {}),
+  };
 }

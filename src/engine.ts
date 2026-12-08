@@ -9,7 +9,16 @@ import { defaultEngineBinPath, keshaCacheDir } from "./paths";
 import { engineAbortError, interruptedRun } from "./process-tree";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
-import { engineFailure, KeshaError, quoteInvalidLine, renderError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent } from "./engine/events";
+import {
+  engineFailure,
+  KeshaError,
+  quoteInvalidLine,
+  renderError,
+  replaceEngineHint,
+  SUPPORT_BUNDLE_HINT,
+  type ErrorEvent,
+  type AsrEvent,
+} from "./engine/events";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { describeToCapabilities, parseDescribe, protocolMismatch, validateArgv, type DescribeDocument, type EngineCapabilities } from "./engine/describe";
 
@@ -90,6 +99,7 @@ export interface RunEngineOptions {
   onProgressLine?: (line: string) => void;
   /** Takes delivery of each warning in place of stderr, so the caller can both show it and keep it (#1581). */
   onWarning?: (message: string) => void;
+  onAsr?: (event: AsrEvent) => void;
 }
 
 interface EngineRun {
@@ -106,7 +116,7 @@ async function runEngine(args: string[], opts: RunEngineOptions = {}): Promise<E
     stdio: [opts.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     stdin: opts.stdin,
     readStdout: (stream) => new Response(stream).text(),
-    sinks: { onProgress: opts.onProgressLine, onWarn: opts.onWarning },
+    sinks: { onProgress: opts.onProgressLine, onWarn: opts.onWarning, onAsr: opts.onAsr },
     signal: opts.signal,
   });
   if (run.aborted) {
@@ -252,10 +262,12 @@ export interface TranscribeEngineOptions {
   onProgressLine?: (line: string) => void;
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
-  /** The speech model; Parakeet when absent, so older Engines see the argv they know. */
+  /** The speech model; absent, an Engine with `transcribe.cohere` picks it by language. */
   asr?: "parakeet" | "cohere";
-  /** The language Cohere is told; absent, Cohere detects it. Ignored for Parakeet. */
+  /** The audio's language; it picks the model and Cohere is told it. Only for an Engine with `transcribe.cohere`. */
   lang?: string;
+  /** Receives the model the Engine picked. */
+  onAsr?: (event: AsrEvent) => void;
 }
 
 function defaultDiarizeModelPath(): string {
@@ -315,10 +327,8 @@ export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOpt
   const args = ["transcribe", ...(json ? ["--json"] : []), ...vadArg(opts.vad)];
   if (opts.itn) args.push("--itn");
   if (json && opts.speakers) args.push("--speakers");
-  if (opts.asr === "cohere") {
-    args.push("--asr", "cohere");
-    if (opts.lang) args.push("--lang", opts.lang);
-  }
+  if (opts.asr) args.push("--asr", opts.asr);
+  if (opts.lang) args.push("--lang", opts.lang);
   args.push("--", audioPath);
   return args;
 }
@@ -352,7 +362,7 @@ function transcribeFailure(command: string, run: EngineRun): KeshaError {
 
 export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
   const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
-  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning });
+  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr });
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;
 }
@@ -399,7 +409,7 @@ export function parseTranscriptionOutput(stdout: string): TranscriptionOutput {
 export async function transcribeEngineWithSegments(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<TranscriptionOutput> {
   const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, true), { signal: opts.signal, onWarning: opts.onWarning });
   if (opts.speakers) assertSpeakerModelsInstalled();
-  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning });
+  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr });
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   try {
     return parseTranscriptionOutput(run.stdout);

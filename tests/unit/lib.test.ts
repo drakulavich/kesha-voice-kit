@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { COHERE_PLAN_PATHS } from "../../src/asr-routing";
+import { join } from "node:path";
 import {
   capabilities,
   install,
@@ -137,53 +136,55 @@ describe("transcribe.ts internals", () => {
 });
 
 // Exploratory S8-1: abort was the one rejection on this surface that was not a KeshaError.
-// Cohere routes only on darwin-arm64 (`cohereAvailability`), so these assert on the macOS unit lane.
-const cohereIt = process.platform === "darwin" && process.arch === "arm64" ? it : it.skip;
-
-describe("transcribeWithSegments picks the speech model (add-cohere-asr)", () => {
+describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)", () => {
   let restore: (() => void) | undefined;
   afterEach(() => restore?.());
 
-  /** An engine that echoes its transcribe argv, detects `detected`, with Cohere installed in the cache. */
-  function routedEngine(detected: string | undefined): string {
+  /** An engine that writes `asrEvent` to stderr and echoes its transcribe argv. */
+  function routedEngine(features: string[], asrEvent: string): void {
     restore = isolateEngineCache();
-    for (const relPath of COHERE_PLAN_PATHS) {
-      const file = join(process.env.KESHA_CACHE_DIR!, relPath);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, "");
-    }
-    const engine = writeTranscribingEngine("kesha-routed-", ["transcribe.cohere"], `  shift\n  printf '%s\\n' "$*"`, detected);
-    process.env.KESHA_ENGINE_BIN = engine;
-    return engine;
+    process.env.KESHA_ENGINE_BIN = writeTranscribingEngine("kesha-routed-", features, `  shift\n  printf '%s\\n' '${asrEvent}' >&2\n  printf '%s\\n' "$*"`);
   }
 
-  cohereIt("--lang ja sends Cohere the language and runs no lang-id", async () => {
-    routedEngine("en");
+  it("passes --lang to an Engine that routes, and reports the model it picked", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","cohere":"installed"}');
     const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja" });
-    expect(out.text).toBe("--asr cohere --lang ja -- audio.wav");
+    expect(out.text).toBe("--lang ja -- audio.wav");
     expect(out.asrModel).toBe("cohere");
+    expect(out.cohere).toBe("installed");
     expect(out.audioLanguage).toBeUndefined();
   });
 
-  cohereIt("detected Japanese goes to Cohere and the detection is returned for reuse", async () => {
-    routedEngine("ja");
+  it("returns the language the Engine detected, for reuse", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}');
     const out = await transcribeWithSegments("audio.wav");
-    expect(out.text).toBe("--asr cohere --lang ja -- audio.wav");
-    expect(out.audioLanguage?.code).toBe("ja");
+    expect(out.text).toBe("-- audio.wav");
+    expect(out.audioLanguage).toEqual({ code: "ja", confidence: 0.93 });
   });
 
-  cohereIt("detected English stays on Parakeet with the argv older Engines know", async () => {
-    routedEngine("en");
-    const out = await transcribeWithSegments("audio.wav");
+  it("the segments path reports the pick too", async () => {
+    restore = isolateEngineCache();
+    process.env.KESHA_ENGINE_BIN = writeTranscribingEngine(
+      "kesha-routed-json-",
+      ["transcribe.cohere", "transcribe.segments"],
+      `  printf '%s\\n' '{"kind":"asr","model":"cohere","cohere":"installed"}' >&2\n  printf '%s\\n' '{"text":"x","segments":[]}'`,
+    );
+    const out = await transcribeWithSegments("audio.wav", { timestamps: true });
+    expect(out.asrModel).toBe("cohere");
+  });
+
+  it("an Engine without Cohere gets neither --lang nor --asr parakeet, and the model is Parakeet", async () => {
+    routedEngine([], '{"kind":"progress","message":"x"}');
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ja", asr: "parakeet" });
     expect(out.text).toBe("-- audio.wav");
     expect(out.asrModel).toBe("parakeet");
+    expect(out.cohere).toBeUndefined();
   });
 
-  cohereIt("a lang-id that found nothing comes back as null, so the CLI does not run it again", async () => {
-    routedEngine(undefined);
-    const out = await transcribeWithSegments("audio.wav");
-    expect(out.text).toBe("-- audio.wav");
-    expect(out.audioLanguage).toBeNull();
+  it("--asr parakeet reaches an Engine that routes, so it does not pick Cohere", async () => {
+    routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"parakeet","cohere":"installed"}');
+    const out = await transcribeWithSegments("audio.wav", { asr: "parakeet" });
+    expect(out.text).toBe("--asr parakeet -- audio.wav");
   });
 });
 

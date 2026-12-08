@@ -22,7 +22,6 @@ import { engineTarget } from "../../src/engine-targets";
 import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
-import { COHERE_PLAN_PATHS } from "../../src/asr-routing";
 import { DEFAULT_TIMEOUT_MS, installFakeDiarizeModel, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
 // bun's 5 s per-test default sits below the harness budget, so a scenario dies by
@@ -85,11 +84,7 @@ if (process.env.KESHA_FAKE_FAIL_COMMAND === args[0]) {
 }
 
 if (args[0] === "describe") {
-  console.log(
-    process.env.KESHA_FAKE_COHERE
-      ? ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "tts"] }))}
-      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))},
-  );
+  console.log(${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))});
   process.exit(0);
 }
 
@@ -2087,29 +2082,6 @@ process.exit(99);
     expectContract(run, { exitCode: 0, stderrContains: [warning] });
     expect(run.stderr.split("Audio language detection failed").length - 1).toBe(1);
     expect(JSON.parse(run.stdout)[0].audioLanguage).toBeUndefined();
-  });
-
-  const onDarwinArm64 = process.platform === "darwin" && process.arch === "arm64" ? test : test.skip;
-  onDarwinArm64("with Cohere installed, a lang-ID failure before the transcription is not retried after it", async () => {
-    const dir = makeTempDir("kesha-cli-contract-cohere-lang-id-failure-");
-    const enginePath = createFakeEngine(dir);
-    const mediaPath = join(dir, "workshop.mp4");
-    writeFileSync(mediaPath, "fake media");
-    const env = {
-      ...isolatedEnv(dir),
-      KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_COHERE: "1",
-      KESHA_FAKE_DETECT_LANG_ERROR: "lang-id model not installed",
-    };
-    for (const relPath of COHERE_PLAN_PATHS) {
-      mkdirSync(dirname(join(env.KESHA_CACHE_DIR, relPath)), { recursive: true });
-      writeFileSync(join(env.KESHA_CACHE_DIR, relPath), "");
-    }
-
-    const run = await runCli(["--json", mediaPath], { env });
-
-    expectContract(run, { exitCode: 0, stderrContains: ["Audio language detection failed"] });
-    expect(run.stderr.split("Audio language detection failed").length - 1).toBe(1);
   });
 
   test("textLanguage names the detector that produced it (#941)", async () => {
