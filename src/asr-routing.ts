@@ -1,9 +1,7 @@
+import type { AsrModelCapability } from "./engine/describe";
+
 export type AsrModel = "parakeet" | "cohere";
 export type CohereState = "installed" | "missing" | "unsupported";
-
-// Mirror the Engine's lists in rust/src/cli/transcribe.rs; here they only shape the language warning.
-const COHERE_ONLY_LANGUAGES = new Set(["ar", "ja", "ko", "vi", "zh"]);
-const SHARED_LANGUAGES = new Set(["de", "el", "en", "es", "fr", "it", "nl", "pl", "pt"]);
 
 /** The usage error `--asr` raises before anything runs; null when the value is valid. The Engine checks `--lang`. */
 export function asrFlagError(asr: unknown): string | null {
@@ -11,9 +9,24 @@ export function asrFlagError(asr: unknown): string | null {
   return `--asr ${JSON.stringify(asr)} is not a speech model; pass parakeet or cohere.`;
 }
 
-/** The unsupported-language warning once the model is known: none when Cohere transcribed a language it knows, an install hint when it could. */
-export function cohereAwareWarning(warning: string, audioCode: string | undefined, asrModel: AsrModel, cohere: CohereState | undefined): string | null {
-  if (audioCode === undefined) return warning;
-  if (asrModel === "cohere" && (COHERE_ONLY_LANGUAGES.has(audioCode) || SHARED_LANGUAGES.has(audioCode))) return null;
-  return COHERE_ONLY_LANGUAGES.has(audioCode) && cohere === "missing" ? `${warning}; \`kesha install --cohere\` adds it on this Mac` : warning;
+function languagesOf(models: AsrModelCapability[], name: AsrModel): string[] {
+  return models.find((m) => m.name === name)?.languages ?? [];
+}
+
+/** What the run could transcribe, from `describe`'s `asr.models`: Parakeet's languages, plus Cohere's when Cohere ran; undefined when the Engine lists none. */
+export function transcribableLanguages(models: AsrModelCapability[] | undefined, asrModel: AsrModel): ReadonlySet<string> | undefined {
+  if (!models) return undefined;
+  return new Set([...languagesOf(models, "parakeet"), ...(asrModel === "cohere" ? languagesOf(models, "cohere") : [])]);
+}
+
+/** The unsupported-language warning with an install hint when Cohere lists the language, Parakeet does not, and Cohere is missing. */
+export function cohereAwareWarning(
+  warning: string,
+  audioCode: string | undefined,
+  models: AsrModelCapability[] | undefined,
+  cohere: CohereState | undefined,
+): string {
+  if (audioCode === undefined || !models || cohere !== "missing") return warning;
+  const cohereOnly = languagesOf(models, "cohere").includes(audioCode) && !languagesOf(models, "parakeet").includes(audioCode);
+  return cohereOnly ? `${warning}; \`kesha install --cohere\` adds it on this Mac` : warning;
 }

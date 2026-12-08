@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DescribeDocument, FlagSchema, TtsLanguageCapability } from "../../src/engine/describe";
+import type { AsrModelCapability, DescribeDocument, FlagSchema, TtsLanguageCapability } from "../../src/engine/describe";
 import { engineChecksums } from "../../src/engine-install";
 import { tempDir } from "./temp-dir";
 
@@ -127,6 +127,7 @@ export interface DescribeOptions {
   profile?: string;
   features?: string[];
   tts?: { languages: TtsLanguageCapability[] };
+  asr?: { models: AsrModelCapability[] };
   protocolVersion?: number;
 }
 
@@ -156,6 +157,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     commands: sorted,
   };
   if (opts.tts) doc.tts = opts.tts;
+  if (opts.asr) doc.asr = opts.asr;
   return doc;
 }
 

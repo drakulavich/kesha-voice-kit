@@ -11,7 +11,7 @@ import {
   type TranscriptionOutput,
   type VadMode,
 } from "./engine";
-import { validateArgv } from "./engine/describe";
+import { type AsrModelCapability, validateArgv } from "./engine/describe";
 import { type AsrEvent, KeshaError } from "./engine/events";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -118,6 +118,8 @@ export interface RoutedTranscription extends TranscriptionOutput {
   /** The language the Engine detected to pick the model; absent when it did not run lang-id. */
   audioLanguage?: LangDetectResult;
   cohere?: CohereState;
+  /** Each speech model's languages from `describe`; absent from an Engine that publishes none. */
+  asrModels?: AsrModelCapability[];
 }
 
 /** The refusals the CLI makes before it spawns anything, so an agent branching on the documented code sees it on every surface. */
@@ -148,7 +150,8 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
 }
 
 export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<RoutedTranscription> {
-  const routes = (await getDescribe({ signal: opts.signal })).features.includes("transcribe.cohere");
+  const doc = await getDescribe({ signal: opts.signal });
+  const routes = doc.features.includes("transcribe.cohere");
   if (opts.asr === "cohere" && !routes) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only", {
       hint: "Cohere Transcribe runs on Apple Silicon Macs; drop --asr to use Parakeet",
@@ -177,5 +180,6 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
     asrModel: asr?.model ?? "parakeet",
     ...(asr?.language ? { audioLanguage: asr.language } : {}),
     ...(asr ? { cohere: asr.cohere } : {}),
+    ...(doc.asr ? { asrModels: doc.asr.models } : {}),
   };
 }

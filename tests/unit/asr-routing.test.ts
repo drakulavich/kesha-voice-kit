@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { asrFlagError, cohereAwareWarning } from "../../src/asr-routing";
+import { asrFlagError, cohereAwareWarning, transcribableLanguages } from "../../src/asr-routing";
 import { buildTranscribeArgs } from "../../src/engine";
 import { parseEventLine } from "../../src/engine/events";
 
@@ -43,22 +43,35 @@ describe("the asr event", () => {
   });
 });
 
+const models = [
+  { name: "parakeet", languages: ["en", "ru"] },
+  { name: "cohere", languages: ["en", "ja"], state: "missing" as const },
+];
+
+describe("transcribableLanguages", () => {
+  test("Parakeet's languages, plus Cohere's when Cohere ran", () => {
+    expect(transcribableLanguages(models, "parakeet")).toEqual(new Set(["en", "ru"]));
+    expect(transcribableLanguages(models, "cohere")).toEqual(new Set(["en", "ru", "ja"]));
+  });
+
+  test("none from an Engine that publishes no asr.models", () => {
+    expect(transcribableLanguages(undefined, "parakeet")).toBeUndefined();
+  });
+});
+
 describe("cohereAwareWarning", () => {
   const base = 'warning: audio is "ja"';
 
-  test("silent when Cohere transcribed a language it knows", () => {
-    expect(cohereAwareWarning(base, "ja", "cohere", "installed")).toBeNull();
-  });
-
-  test("names kesha install --cohere when Cohere would take the language but is missing", () => {
-    expect(cohereAwareWarning(base, "ja", "parakeet", "missing")).toBe(`${base}; \`kesha install --cohere\` adds it on this Mac`);
+  test("names kesha install --cohere when Cohere lists the language, Parakeet does not and Cohere is missing", () => {
+    expect(cohereAwareWarning(base, "ja", models, "missing")).toBe(`${base}; \`kesha install --cohere\` adds it on this Mac`);
   });
 
   test("unchanged where Cohere cannot help", () => {
-    expect(cohereAwareWarning(base, "ja", "parakeet", "unsupported")).toBe(base);
-    expect(cohereAwareWarning(base, "ja", "parakeet", undefined)).toBe(base);
-    expect(cohereAwareWarning(base, "hi", "parakeet", "missing")).toBe(base);
-    expect(cohereAwareWarning(base, "hi", "cohere", "installed")).toBe(base);
-    expect(cohereAwareWarning(base, undefined, "cohere", "installed")).toBe(base);
+    expect(cohereAwareWarning(base, "ja", models, "unsupported")).toBe(base);
+    expect(cohereAwareWarning(base, "ja", models, undefined)).toBe(base);
+    expect(cohereAwareWarning(base, "hi", models, "missing")).toBe(base);
+    expect(cohereAwareWarning(base, "en", models, "missing")).toBe(base);
+    expect(cohereAwareWarning(base, "ja", undefined, "missing")).toBe(base);
+    expect(cohereAwareWarning(base, undefined, models, "missing")).toBe(base);
   });
 });
