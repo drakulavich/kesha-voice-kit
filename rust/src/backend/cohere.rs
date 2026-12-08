@@ -12,14 +12,14 @@ use super::{TranscribeBackend, TranscriptionChunk};
 pub struct CohereBackend {
     audio: FluidAudio,
     /// ISO 639-1; `None` lets the model detect the language.
-    language: Option<&'static str>,
+    language: Option<String>,
     sink: crate::fluid_stdout::Sink,
     /// Last, so it outlives the FluidAudio instance (#1316).
     _stderr: crate::fluid_stderr::StderrRelay,
 }
 
 impl CohereBackend {
-    pub fn new(language: Option<&'static str>) -> Result<Self> {
+    pub fn new(language: Option<String>) -> Result<Self> {
         let model_dir = crate::models::cohere_model_dir()?;
         let audio = crate::fluid_stderr::with_relayed_stderr(|| {
             let audio =

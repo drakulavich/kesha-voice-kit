@@ -75,13 +75,13 @@ impl TranscribeBackend for SilenceGuard {
 /// The backend for `asr`: Parakeet through [`create_backend`], or Cohere on CoreML builds.
 pub fn create_backend_for(
     model_dir: &Path,
-    asr: crate::transcribe::AsrChoice,
+    asr: &crate::transcribe::AsrChoice,
 ) -> Result<Box<dyn TranscribeBackend>> {
     match asr {
         crate::transcribe::AsrChoice::Parakeet => create_backend(model_dir),
         #[cfg(feature = "coreml")]
         crate::transcribe::AsrChoice::Cohere { language } => {
-            Ok(Box::new(cohere::CohereBackend::new(language)?))
+            Ok(Box::new(cohere::CohereBackend::new(language.clone())?))
         }
         #[cfg(not(feature = "coreml"))]
         crate::transcribe::AsrChoice::Cohere { .. } => crate::coded_bail!(

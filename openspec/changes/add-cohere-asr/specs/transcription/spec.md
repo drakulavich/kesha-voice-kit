@@ -75,5 +75,6 @@ The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL
 - AND the process exits 2
 
 > *Technical Note — flag parsing and the usage errors: `src/cli/main.ts`
-> and `resolveAsrModel` in `src/asr-routing.ts`. Cohere's language list:
-> `COHERE_LANGUAGES` there, from the model card.*
+> and `resolveAsrModel` in `src/asr-routing.ts`. The only list of Cohere's
+> languages: `COHERE_ONLY_LANGUAGES` and `SHARED_LANGUAGES` there, from the
+> model card; the Engine passes `--lang` through unchecked.*

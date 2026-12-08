@@ -39,23 +39,13 @@ pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
 /// FluidAudio, so only CoreML builds carry it.
 pub const TRANSCRIBE_COHERE_FEATURE: &str = "transcribe.cohere";
 
-/// Cohere Transcribe 2.0 Nano's 14 languages (model card); `&'static` keeps [`TranscribeOptions`] `Copy`.
-const COHERE_LANGUAGES: [&str; 14] = [
-    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
-];
-
-/// The model's own spelling of an ISO 639-1 code, or `None` when Cohere does not transcribe it.
-pub fn cohere_language(code: &str) -> Option<&'static str> {
-    COHERE_LANGUAGES.iter().copied().find(|c| *c == code)
-}
-
 /// Which speech model a Transcription runs on.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum AsrChoice {
     #[default]
     Parakeet,
-    /// `language: None` lets the model detect it.
-    Cohere { language: Option<&'static str> },
+    /// `language: None` lets the model detect it; the CLI checks the code before it gets here.
+    Cohere { language: Option<String> },
 }
 
 /// Capability flag for per-word timings inside `--json --timestamps` segments.
@@ -199,7 +189,7 @@ pub struct TranscriptionOutput {
 /// the builder lifts the `with_speakers => with_segments` constraint into
 /// the type system (F18). The runtime [`anyhow::ensure!`] guard inside
 /// [`transcribe_with_options`] still fires on direct misuse.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct TranscribeOptions {
     /// VAD preprocessing selector (Auto / On / Off).
     pub mode: VadMode,
@@ -309,7 +299,7 @@ pub fn transcribe_with_options(
         with_segments: timestamps_required,
         with_speakers: speakers_required,
         itn: itn_required,
-        asr,
+        ref asr,
     } = *opts;
     // Reject the `{with_speakers: true, with_segments: false}` combination
     // explicitly. On the plain path `transcribe_plain` returns an empty
@@ -383,9 +373,7 @@ pub fn transcribe_with_options(
     let mut output = match decision {
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
-            &model_dir,
-            asr,
-            None,
+            || create_timed_backend(&model_dir, asr),
             &vad_dir,
             VadConfig::default(),
             !speakers_required,
@@ -402,9 +390,7 @@ pub fn transcribe_with_options(
                     dtrace!("asr::empty_plain_retry decision=Vad");
                     transcribe_via_vad(
                         audio_path,
-                        &model_dir,
-                        asr,
-                        Some(be),
+                        move || Ok(be),
                         &vad_dir,
                         VadConfig::default(),
                         true,
@@ -490,7 +476,7 @@ fn finalize_output(
 /// Shared by plain and chunked paths to avoid duplicate timing+logging+create_backend blocks.
 fn create_timed_backend(
     model_dir: &Path,
-    asr: AsrChoice,
+    asr: &AsrChoice,
 ) -> Result<Box<dyn backend::TranscribeBackend>> {
     // A cold ASR load runs into tens of seconds; without a live event a wired-up spinner reads as a hang (Exploratory S8-8).
     events::progress(Some("transcribe"), "loading the speech model");
@@ -540,7 +526,7 @@ fn transcribe_plain(
 fn transcribe_chunked(
     audio_path: &str,
     model_dir: &Path,
-    asr: AsrChoice,
+    asr: &AsrChoice,
     timestamps_required: bool,
 ) -> Result<TranscriptionOutput> {
     let t_audio = Instant::now();
@@ -571,9 +557,7 @@ fn transcribe_chunked(
 /// threshold never silently drops input and never forces unsafe full-file ASR.
 fn transcribe_via_vad(
     audio_path: &str,
-    model_dir: &Path,
-    asr: AsrChoice,
-    loaded: Option<Box<dyn backend::TranscribeBackend>>,
+    backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
     vad_dir: &str,
     cfg: VadConfig,
     pack_windows: bool,
@@ -599,10 +583,7 @@ fn transcribe_via_vad(
         spans.len()
     );
 
-    let mut be = match loaded {
-        Some(be) => be,
-        None => create_timed_backend(model_dir, asr)?,
-    };
+    let mut be = backend()?;
 
     if spans.is_empty() {
         let min_speech_samples =

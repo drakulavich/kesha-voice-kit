@@ -11,16 +11,9 @@ pub fn asr_choice(asr: AsrArg, lang: Option<&str>) -> Result<AsrChoice> {
             crate::errors::ErrorCode::InvalidArg,
             "--lang requires --asr cohere"
         ),
-        (AsrArg::Cohere, None) => Ok(AsrChoice::Cohere { language: None }),
-        (AsrArg::Cohere, Some(code)) => match transcribe::cohere_language(code) {
-            Some(language) => Ok(AsrChoice::Cohere {
-                language: Some(language),
-            }),
-            None => crate::coded_bail!(
-                crate::errors::ErrorCode::InvalidArg,
-                "--asr cohere: Cohere Transcribe does not transcribe {code:?}"
-            ),
-        },
+        (AsrArg::Cohere, language) => Ok(AsrChoice::Cohere {
+            language: language.map(str::to_owned),
+        }),
     }
 }
 
@@ -81,7 +74,7 @@ mod tests {
     use crate::errors::{code_of, ErrorCode};
 
     #[test]
-    fn asr_choice_tells_cohere_only_a_language_it_transcribes() {
+    fn asr_choice_passes_lang_to_cohere_and_refuses_it_for_parakeet() {
         assert_eq!(
             asr_choice(AsrArg::Parakeet, None).unwrap(),
             AsrChoice::Parakeet
@@ -93,12 +86,9 @@ mod tests {
         assert_eq!(
             asr_choice(AsrArg::Cohere, Some("ja")).unwrap(),
             AsrChoice::Cohere {
-                language: Some("ja")
+                language: Some("ja".to_owned())
             }
         );
-        let ru = asr_choice(AsrArg::Cohere, Some("ru")).expect_err("Cohere lacks ru");
-        assert_eq!(code_of(&ru), ErrorCode::InvalidArg, "{ru:#}");
-        assert!(format!("{ru:#}").contains("\"ru\""), "{ru:#}");
         let lang_alone = asr_choice(AsrArg::Parakeet, Some("ja")).expect_err("--lang needs cohere");
         assert_eq!(
             code_of(&lang_alone),
