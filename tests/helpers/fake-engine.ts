@@ -180,17 +180,19 @@ export function writeFakeEngine(binDir: string, features: string[] | null = ["tt
 
 /**
  * Advertises `models` and answers `models --json` with `components`, so a caller reads install state from it alone.
- * `null` fails that command with E_CACHE_CORRUPT; `"hang"` never answers it.
+ * `null` fails that command with E_CACHE_CORRUPT; `"hang"` never answers it; `"garbage"` answers what is not JSON.
  */
-export function writeModelStateEngine(binDir: string, components: Record<string, unknown> | null | "hang", backend = "onnx"): string {
+export function writeModelStateEngine(binDir: string, components: Record<string, unknown> | null | "hang" | "garbage", backend = "onnx"): string {
   mkdirSync(binDir, { recursive: true });
   const binPath = join(binDir, "kesha-engine");
   const answer =
     components === "hang"
       ? "exec sleep 30"
-      : components === null
-        ? `printf "%s\\n" '{"kind":"error","code":"E_CACHE_CORRUPT","message":"models dir unreadable"}' >&2\n  exit 1`
-        : `printf "%s\\n" '${JSON.stringify({ components })}'\n  exit 0`;
+      : components === "garbage"
+        ? `printf "%s\\n" 'not json'\n  exit 0`
+        : components === null
+          ? `printf "%s\\n" '{"kind":"error","code":"E_CACHE_CORRUPT","message":"models dir unreadable"}' >&2\n  exit 1`
+          : `printf "%s\\n" '${JSON.stringify({ components })}'\n  exit 0`;
   writeFileSync(
     binPath,
     `#!/bin/sh

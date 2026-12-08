@@ -1395,6 +1395,18 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(text).toContain("TTS (Vosk RU): installed");
   });
 
+  posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-models-redact-");
+    writeModelStateEngine(home.binDir, "garbage");
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "doctor", "--redact"], { stdout: "pipe", stderr: "pipe", cwd: `${import.meta.dir}/../..`, env });
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("`kesha-engine models --json` failed (E_ENGINE_PROTOCOL): kesha-engine at ~/.cache/kesha/engine/bin/kesha-engine");
+    expect(stderr).not.toContain(home.dir);
+  });
+
   posixTest("an Engine whose models command fails is named with its error code, and doctor still reports", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-fail-");
     writeModelStateEngine(home.binDir, null);

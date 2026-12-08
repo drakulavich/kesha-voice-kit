@@ -421,16 +421,18 @@ function collectEnv(redact: boolean): DoctorReport["env"] {
 }
 
 /** A diagnostic still reports on an Engine that advertises `models` and fails it: with the CLI's own checks, saying so. */
-function modelsFailed(err: unknown): null {
-  const code = err instanceof KeshaError ? err.code : "E_INTERNAL";
-  log.warn(`\`kesha-engine models --json\` failed (${code}): ${errorMessage(err)}; model state below comes from the CLI's own file checks`);
+function modelsFailed(err: unknown, redact: boolean): null {
+  const [code, message] = err instanceof KeshaError ? [err.code, err.message] : ["E_INTERNAL", errorMessage(err)];
+  log.warn(
+    `\`kesha-engine models --json\` failed (${code}): ${redactString("modelsError", message, redact)}; model state below comes from the CLI's own file checks`,
+  );
   return null;
 }
 
 export async function collectDoctorReport(options: DoctorOptions = {}): Promise<DoctorReport> {
   const redact = options.redact === true;
   const engine = await collectEngine(redact);
-  const states = engine.capabilities ? await engineModelStates(engine.capabilities.features).catch(modelsFailed) : null;
+  const states = engine.capabilities ? await engineModelStates(engine.capabilities.features).catch((err: unknown) => modelsFailed(err, redact)) : null;
   return {
     generatedAt: new Date().toISOString(),
     redacted: redact,
