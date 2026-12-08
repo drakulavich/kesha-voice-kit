@@ -91,8 +91,7 @@ When an MCP client cancels an in-flight `transcribe_audio` or `synthesize_speech
 > *Technical Note — `src/mcp/tools.ts::registerTools` forwards the request's
 > `extra.signal` into `transcribeWithSegments` (`src/transcribe.ts`, after the
 > same `assertAudioFileArgument` refusals the Core API makes)
-> and into `say` (`src/synth.ts::say`, which accepts `SayOptions.signal`) and
-> `resolveSayVoice` (`src/voice-routing.ts`). Every spawn goes through
+> and into `src/synth.ts::sayRouted`, which accepts `SayOptions.signal`. Every spawn goes through
 > `src/engine/spawn.ts::runEngineProcess`, which wires the signal to
 > `src/process-tree.ts::abortOnSignal`, and the cancelled call rejects with
 > `E_INTERRUPTED`. `list_voices` and `list_languages` do not take the signal:
@@ -193,10 +192,11 @@ and a text summary, and `structuredContent` with `uri`, `path`, `format`,
 > `src/mcp/tools.ts::registerTools`, which rejects a `rate` outside
 > `(0.5-2.0)` and applies `chmodSync(outPath, 0o600)` once synthesis returns.
 > `src/mcp/audio-output.ts::allocAudioPath` creates the MCP audio directory
-> (`src/state-paths.ts::resolveStatePaths`) with mode `0o700` and names the file `<uuid>.<ext>`. The voice is resolved before
-> the engine is spawned by `src/voice-routing.ts::resolveSayVoice` — the same
-> function `kesha say` uses — falling back to `DEFAULT_VOICE_ID`, and passed to
-> the engine explicitly so the reported id is the one that spoke (#942).*
+> (`src/state-paths.ts::resolveStatePaths`) with mode `0o700` and names the file `<uuid>.<ext>`. With no voice,
+> `src/synth.ts::sayRouted` — the same function `kesha say` uses — passes `--voice auto`
+> to an Engine that lists `tts.voice_routing` and reports the voice from its `voice` event,
+> so the reported id is the one that spoke (#942); a missing event is `E_ENGINE_PROTOCOL`.
+> An Engine without voice routing gets no `--voice` and is reported as `DEFAULT_VOICE_ID`.*
 
 ### Requirement: `synthesize_speech` writes each file privately to the MCP audio directory
 
@@ -244,10 +244,10 @@ placeholder.
 - THEN `structuredContent.voice` is `ru-vosk-m02`
 - AND a follow-up call passing that `voice` succeeds with the same voice
 
-> *Technical Note — auto-routing is `src/voice-routing.ts::resolveSayVoice`,
+> *Technical Note — auto-routing is `rust/src/tts/voices.rs::route_voice` in the Engine,
 > which defaults English to `en-am_michael` and Russian to `ru-vosk-m02` off
-> darwin (Milena on darwin). The resolved id is passed to the engine
-> explicitly, so the reported id is the one that spoke (#942).*
+> darwin (Milena on darwin). `src/synth.ts::sayRouted` reports the id the Engine's
+> `voice` event names, so the reported id is the one that spoke (#942).*
 
 ### Requirement: `list_voices` returns installed voice metadata
 
