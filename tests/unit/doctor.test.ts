@@ -1395,6 +1395,19 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(text).toContain("TTS (Vosk RU): installed");
   });
 
+  // Review finding #1757: an ONNX Engine names no `cohere` key, so the plan files still decide.
+  posixTest("an empty Cohere dir under an ONNX-shaped answer is reported with its missing plan files", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-no-cohere-key-");
+    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: true });
+    const dir = "models/cohere-transcribe-2.0-nano";
+    mkdirSync(join(home.cache, dir), { recursive: true });
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+    const cohere = report.optionalComponents.find((c) => c.name === "ASR (Cohere Transcribe)");
+
+    expect(cohere?.missing).toEqual(modelPlan.cohere.map((f) => f.relPath.slice(dir.length + 1)));
+  });
+
   posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-redact-");
     writeModelStateEngine(home.binDir, "garbage");

@@ -526,6 +526,22 @@ describe("Engine model state", () => {
     }
   });
 
+  // Review finding #1756: the ONNX Engine's `asr` says nothing about FluidAudio, so its own check decides.
+  posixTest("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
+    const { dir } = stage("kesha-install-plan-engine-other-backend-", true);
+    try {
+      const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+      mkdirSync(fluid, { recursive: true });
+      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+        writeFileSync(join(fluid, name), "");
+      }
+      const plan = await renderInstallPlan({ backend: "coreml" });
+      expect(/ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(plan)?.[1]).toBe("cached");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
     try {

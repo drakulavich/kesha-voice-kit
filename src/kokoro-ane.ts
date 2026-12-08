@@ -89,7 +89,12 @@ export function kokoroAneComponents(options: KokoroAneOptions = {}, states: Mode
   ].map(({ required, engineKey, engineLabel, ...component }) => ({
     ...component,
     exists: existsSync(component.path),
-    missing: states ? (states[engineKey] === false ? [engineLabel] : []) : required.filter((entry) => !existsSync(join(component.path, entry))),
+    missing:
+      typeof states?.[engineKey] === "boolean"
+        ? states[engineKey]
+          ? []
+          : [engineLabel]
+        : required.filter((entry) => !existsSync(join(component.path, entry))),
     languagesStaged: stagedLanguagesIn(component.path),
     sizeBytes: dirSizeBytes(component.path),
   }));
@@ -143,9 +148,9 @@ export interface KokoroTtsLanguages {
  */
 export function kokoroTtsLanguages(options: KokoroAneOptions = {}, states: ModelStates | null = null): KokoroTtsLanguages {
   if (!isDarwinArm64(options.platform, options.arch)) return { staged: [], missing: [] };
-  if (states) {
-    const voices = states.aneVoices;
-    const staged = KOKORO_LANGUAGES.filter((lang) => (lang === "zh" ? states.aneZh === true : typeof voices === "object" && voices[lang] === true));
+  const voices = states?.aneVoices;
+  if (states && typeof voices === "object") {
+    const staged = KOKORO_LANGUAGES.filter((lang) => (lang === "zh" ? states.aneZh === true : voices[lang] === true));
     return { staged, missing: KOKORO_LANGUAGES.filter((lang) => !staged.includes(lang)) };
   }
   const homeDir = options.homeDir ?? diagnosticHomeDir();

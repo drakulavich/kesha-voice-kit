@@ -247,3 +247,20 @@ describe("Engine model state", () => {
     });
   });
 });
+
+// #1677 review finding #1758: an Engine whose build has no ANE names no ANE key, so the file check still decides.
+describe("Engine model state without the ANE keys", () => {
+  test("an ANE dir without KokoroAlbert.mlmodelc is incomplete under an ONNX-shaped answer", () => {
+    withHome((home, cacheRoot) => {
+      stage(
+        freshAne(cacheRoot),
+        KOKORO_ANE_EN_REQUIRED.filter((e) => e !== "KokoroAlbert.mlmodelc"),
+      );
+      stage(freshG2p(cacheRoot), KOKORO_G2P_REQUIRED);
+
+      const components = kokoroAneComponents({ ...DARWIN, homeDir: home, cacheRoot }, { asr: true, langId: true, vad: true });
+      const missing = Object.fromEntries(components.map((c) => [c.label, c.missing]));
+      expect(missing).toEqual({ "TTS (Kokoro ANE)": ["KokoroAlbert.mlmodelc"], "TTS (Kokoro G2P)": [] });
+    });
+  });
+});

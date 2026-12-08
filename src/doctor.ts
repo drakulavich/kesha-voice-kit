@@ -142,9 +142,17 @@ const ENGINE_LABELS: Record<string, string> = {
   cohere: "Cohere model",
 };
 
-/** The Engine's verdict on a component that is on disk; nothing when it gave none for `key`. */
-function engineMissing(states: ModelStates, key: string, path: string, installFlag?: string): Pick<OptionalComponent, "missing" | "installFlag"> {
-  if (states[key] !== false || !existsSync(path)) return {};
+/** The Engine's verdict on a component that is on disk; `fallback` when its answer names no such key. */
+function engineMissing(
+  states: ModelStates | null,
+  key: string,
+  path: string,
+  installFlag?: string,
+  fallback: Pick<OptionalComponent, "missing" | "installFlag"> = {},
+): Pick<OptionalComponent, "missing" | "installFlag"> {
+  const state = states?.[key];
+  if (typeof state !== "boolean") return fallback;
+  if (state || !existsSync(path)) return {};
   return { missing: [ENGINE_LABELS[key]!], ...(installFlag ? { installFlag } : {}) };
 }
 
@@ -310,7 +318,8 @@ async function sidecarComponent(spec: (typeof SIDECAR_COMPONENTS)[number], sidec
 async function collectOptionalComponents(redact: boolean, states: ModelStates | null, homeDir?: string): Promise<OptionalComponent[]> {
   const cache = keshaCacheDir();
   const sidecarDir = dirname(getEngineBinPath());
-  const fromEngine = (key: string, dir: string, installFlag?: string) => (states ? engineMissing(states, key, join(cache, dir), installFlag) : {});
+  const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
+    engineMissing(states, key, join(cache, dir), installFlag, fallback);
   const components: OptionalComponent[] = [
     {
       name: "VAD (Silero)",
@@ -354,7 +363,7 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
       note: "enabled with `kesha install --cohere` (darwin-arm64); runs in-engine",
       ...pathSummary(join(cache, COHERE_DIR)),
       installFlag: "--cohere",
-      ...(states ? fromEngine("cohere", COHERE_DIR, "--cohere") : missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere)),
+      ...fromEngine("cohere", COHERE_DIR, "--cohere", missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere)),
     },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];

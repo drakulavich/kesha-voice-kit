@@ -234,7 +234,10 @@ export async function engineModelStates(features: string[], timeoutMs = ENGINE_P
       hint: replaceEngineHint(),
     });
   }
-  return components as ModelStates;
+  // A value of any other shape is dropped, so its component falls back to the CLI's own check.
+  const isState = (v: unknown): v is ModelState =>
+    typeof v === "boolean" || (typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "boolean"));
+  return Object.fromEntries(Object.entries(components).filter(([, v]) => isState(v)));
 }
 
 /** Generous because macOS Gatekeeper can take several seconds to scan a freshly written binary on its first run. */

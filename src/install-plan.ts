@@ -118,19 +118,28 @@ export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
   });
 }
 
-/** Whether the Engine reports a component installed; asked only when it advertises `models` (#1677). */
-type Verdict = (states: ModelStates) => boolean;
+/** Whether the Engine reports a component installed (#1677); undefined when its answer names no such key, so the file check decides. */
+type Verdict = (states: ModelStates) => boolean | undefined;
 
 const whole =
   (key: string): Verdict =>
-  (states) =>
-    states[key] === true;
+  (states) => {
+    const state = states[key];
+    return typeof state === "boolean" ? state : undefined;
+  };
 
 const everyLanguage =
   (key: string, langs: string[]): Verdict =>
   (states) => {
     const perLang = states[key];
-    return typeof perLang === "object" && langs.every((l) => perLang[l] === true);
+    return typeof perLang === "object" ? langs.every((l) => perLang[l] === true) : undefined;
+  };
+
+const both =
+  (a: Verdict, b: Verdict): Verdict =>
+  (states) => {
+    const [x, y] = [a(states), b(states)];
+    return x === undefined || y === undefined ? undefined : x && y;
   };
 
 function bundleComponent(input: {
@@ -147,7 +156,7 @@ function bundleComponent(input: {
     name: input.name,
     source: input.source,
     sizeBytes: sumFiles(input.files),
-    cached: input.states ? input.installed(input.states) : filesCached(input.root, input.files),
+    cached: (input.states ? input.installed(input.states) : undefined) ?? filesCached(input.root, input.files),
     refresh: input.refresh,
     note: input.note,
   };
@@ -182,7 +191,7 @@ function fluidAsrComponent(states: ModelStates | null): PlanComponent {
     name: "ASR Parakeet TDT v3 (CoreML)",
     source: "FluidAudio cache",
     sizeBytes: FLUID_ASR_BUNDLE_BYTES,
-    cached: states ? states.asr === true : fluidAsrCacheReady(fluidAsrCachePath()),
+    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath()),
     // `--no-cache` is a Kesha-cache flag; FluidAudio's bundle is not re-fetched by it.
     refresh: false,
     external: true,
@@ -298,7 +307,7 @@ function buildTtsComponents(
           source: "FluidAudio bundle",
           files: [...ANE_ZH_FILES, ...ANE_ZH_G2P_FILES],
           states,
-          installed: (s) => whole("aneZh")(s) && whole("aneZhG2p")(s),
+          installed: both(whole("aneZh"), whole("aneZhG2p")),
           refresh: noCache,
           note: "Mandarin runs its own CoreML chain and pinyin dictionaries",
         }),
@@ -552,7 +561,10 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const coreml = planBackendIsCoreml(options, probed);
   const engineStates = probed ? await engineModelStates(probed.features) : null;
   // The Engine's `asr` is its own backend's model; a plan for the other backend cannot reuse it.
-  const states = engineStates && isCoremlBackend(probed?.backend) !== coreml ? { ...engineStates, asr: false } : engineStates;
+  const states =
+    engineStates && isCoremlBackend(probed?.backend) !== coreml
+      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr"))
+      : engineStates;
   const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
   const components = assembleComponents({
     cacheRoot,
