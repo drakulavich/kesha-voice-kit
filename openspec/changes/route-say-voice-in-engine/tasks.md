@@ -14,7 +14,7 @@
 - [x] 3.1 `openspec validate route-say-voice-in-engine --strict` passes
 - [x] 3.2 `grep -cE 'DARWIN_KOKORO_DEFAULTS|ONNX_KOKORO_DEFAULTS|RU_DARWIN_FALLBACK_VOICE' src/voice-routing.ts` prints 0
 - [x] 3.3 `cd rust && cargo nextest run route_voice` passes in CI: every routing row on darwin-arm64, darwin-x64 and Linux
-- [x] 3.4 `bun test tests/unit/say-cli.test.ts -t "one Engine process"` passes: a fake Engine that logs its argv sees exactly `say --voice auto …` for `kesha say "Привет"`
+- [x] 3.4 `bun test tests/unit/say-cli.test.ts -t "one Engine process"` passes: a fake Engine that logs its argv sees exactly `say --voice auto …` for `kesha say "Привет"`, one Engine process besides the `describe` the CLI caches
 - [x] 3.5 `bun test tests/unit/say-cli.test.ts -t "older Engine"` passes: a fake Engine whose `describe` lacks `tts.voice_routing` sees `say` with no `--voice` for `kesha say "Hola"`, and the run exits 0
 - [x] 3.6 `bun test tests/unit/mcp -t "voice event"` passes: `synthesize_speech` reports the event's voice on an `auto` run, the caller's voice when it passed one, and fails with `E_ENGINE_PROTOCOL` when a capable Engine writes no event
 - [ ] 3.7 `bun run check:fast` and CI green

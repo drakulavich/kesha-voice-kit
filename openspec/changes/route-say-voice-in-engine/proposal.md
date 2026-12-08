@@ -7,7 +7,7 @@ The default TTS voice for each language is written down in three places that can
 - Voice routing moves into the Engine. With `--voice auto`, `kesha-engine say` picks the voice the way `resolveSayVoice` picks it today: `--lang`, else its own text-language detection at confidence 0.5 or more, else `ru` for mostly Cyrillic text, else the Default voice. Native-script `ja`/`hi` text on macOS goes to an installed AVSpeech voice, as now.
 - After synthesis succeeds, the Engine writes one `voice` event to stderr naming the Voice id that spoke: `{"kind":"voice","voice":"ja-jm_kumo"}`. It writes it only for `--voice auto`, because an older CLI rejects event kinds it does not know.
 - `describe` advertises `tts.voice_routing`.
-- `kesha say` and the MCP `synthesize_speech` tool pass `--voice auto` (or the user's `--voice`) and `--lang`. They take the voice for `--verbose` and for the MCP reply from the `voice` event. One `kesha say` starts one Engine process.
+- `kesha say` and the MCP `synthesize_speech` tool pass `--voice auto` (or the user's `--voice`) and `--lang`. They take the voice for `--verbose` and for the MCP reply from the `voice` event. One `kesha say` starts one Engine process besides the `describe` the CLI caches.
 - `src/voice-routing.ts` keeps no voice table and no detection: the TS tables, `pickVoiceForLang`, `nativeScriptOverride` and `mostlyCyrillicWords` go. `DEFAULT_VOICE_ID` stays for the install warm-up (`src/engine-install.ts`).
 
 ## Non-goals
@@ -20,7 +20,7 @@ The default TTS voice for each language is written down in three places that can
 
 ### Modified Capabilities
 
-- `tts-synthesis`: Voice routing runs in the Engine; one Engine process per `kesha say`.
+- `tts-synthesis`: Voice routing runs in the Engine; one Engine process per `kesha say` besides the `describe` the CLI caches.
 
 ## Impact
 

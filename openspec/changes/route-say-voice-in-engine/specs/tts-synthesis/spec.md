@@ -7,7 +7,7 @@ to its language's default voice with no Language detection (text), the Engine
 default if unmapped; a detection result of confidence 0.5 or more, mapped the
 same way; `ru` when most words are Cyrillic; the Engine's Default voice,
 `en-am_michael`. An unparseable or unsupported Voice id SHALL fail with `E_VOICE_UNKNOWN`, exit 1,
-listing every prefix the build routes. One `kesha say` SHALL start one Engine process.
+listing every prefix the build routes. One `kesha say` SHALL start one Engine process besides the `describe` the CLI caches.
 
 #### Scenario: Explicit voice beats explicit language
 
@@ -29,7 +29,7 @@ listing every prefix the build routes. One `kesha say` SHALL start one Engine pr
 - THEN text-language detection identifies `ru`
 - AND the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena`
   (zero-install AVSpeech path; `--voice ru-vosk-m02` opts into Vosk quality)
-- AND `kesha say` started exactly one Engine process
+- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
 
 #### Scenario: Low-confidence detection falls back to the engine default
 
