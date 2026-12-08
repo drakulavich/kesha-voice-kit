@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use kesha_engine::errors::ErrorCode;
+use kesha_engine::lang_id::LangDetectResult;
 use kesha_engine::protocol::events::{Event, W_VAD_NO_SPEECH};
 
 fn fixture_path() -> PathBuf {
@@ -13,6 +14,10 @@ fn fixture_path() -> PathBuf {
 }
 
 fn one_of_each_kind() -> Vec<Event<'static>> {
+    let detected: &'static LangDetectResult = Box::leak(Box::new(LangDetectResult {
+        code: "ja".to_string(),
+        confidence: 0.93,
+    }));
     vec![
         Event::progress_pct(Some("download"), "GET model.onnx", 12),
         Event::warn(W_VAD_NO_SPEECH, "no speech found"),
@@ -21,6 +26,7 @@ fn one_of_each_kind() -> Vec<Event<'static>> {
             "the ASR model is missing",
             Some("kesha install"),
         ),
+        Event::asr("cohere", Some(detected), "installed"),
         Event::Debug {
             t_ms: 7,
             event: Some("asr.backend_loaded"),
