@@ -25,6 +25,7 @@ export const KOKORO_ANE_EN_REQUIRED = [
   "KokoroProsody_v2.mlmodelc",
   "KokoroTail_v2.mlmodelc",
   "KokoroVocoder.mlmodelc",
+  "KokoroVocoder_v2.mlmodelc",
   "af_heart.bin",
   "vocab.json",
 ];
