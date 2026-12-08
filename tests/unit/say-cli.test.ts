@@ -471,3 +471,71 @@ describe("kesha say --list-voices speaks protocol 4", () => {
     expect(stdout).toBe("");
   });
 });
+
+/**
+ * A stub engine that logs the argv of every call but `describe`, one line per call, answers `say` with
+ * audio, and writes `voiceEvent` as the `voice` event when it was handed `--voice auto`.
+ */
+function routingEngine(features: string[], voiceEvent?: string): { calls: () => string[] } {
+  const dir = tempDir("kesha-say-routing-");
+  const binPath = join(dir, "kesha-engine");
+  const log = join(dir, "calls");
+  const event = voiceEvent === undefined ? "" : `printf '%s\\n' '{"kind":"voice","voice":"${voiceEvent}"}' >&2`;
+  writeFileSync(
+    binPath,
+    `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  printf '%s\\n' '${describeJson({ features })}'
+  exit 0
+fi
+printf '%s\\n' "$*" >> '${log}'
+cat > /dev/null
+case " $* " in *" --voice auto "*) ${event || ":"} ;; esac
+printf RIFF
+exit 0
+`,
+  );
+  chmodSync(binPath, 0o755);
+  cleanups.push(saveEngineEnv());
+  process.env.KESHA_ENGINE_BIN = binPath;
+  return { calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) };
+}
+
+describe("kesha say leaves the voice to the Engine (#1676)", () => {
+  skipOnWin32("one Engine process: an Engine with voice routing is asked once, for say --voice auto", async () => {
+    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-vosk-m02");
+    const { exitCode, stderr } = await runSay({ text: "Привет", rate: "1.0" });
+    expect(stderr).toBe("");
+    expect(exitCode).toBe(0);
+    expect(engine.calls()).toEqual(["say --voice auto"]);
+  });
+
+  skipOnWin32("one Engine process: --lang still reaches the Engine beside --voice auto", async () => {
+    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-vosk-m02");
+    const { exitCode } = await runSay({ text: "Сборка прошла успешно", lang: "ru", rate: "1.0" });
+    expect(exitCode).toBe(0);
+    expect(engine.calls()).toEqual(["say --voice auto --lang ru"]);
+  });
+
+  skipOnWin32("an explicit --voice is passed as given and never replaced by auto", async () => {
+    const engine = routingEngine(["tts", "tts.voice_routing"]);
+    const { exitCode } = await runSay({ text: "Привет", voice: "ru-vosk-f01", rate: "1.0" });
+    expect(exitCode).toBe(0);
+    expect(engine.calls()).toEqual(["say --voice ru-vosk-f01"]);
+  });
+
+  skipOnWin32("older Engine: without tts.voice_routing the CLI passes no --voice and the run exits 0", async () => {
+    const engine = routingEngine(["tts"]);
+    const { exitCode, stderr } = await runSay({ text: "Hola", rate: "1.0" });
+    expect(stderr).toBe("");
+    expect(exitCode).toBe(0);
+    expect(engine.calls()).toEqual(["say"]);
+  });
+
+  skipOnWin32("--verbose names the voice the Engine's voice event reported", async () => {
+    routingEngine(["tts", "tts.voice_routing"], "macos-com.apple.voice.compact.ja-JP.Otoya");
+    const { exitCode, stderr } = await runSay({ text: "こんにちは世界", rate: "1.0", verbose: true });
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("Voice: macos-com.apple.voice.compact.ja-JP.Otoya\n");
+  });
+});

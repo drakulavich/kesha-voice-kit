@@ -21,7 +21,6 @@ export { manpageCommand } from "./cli/manpage";
 export { noRecordingBackendMessage, recordCommand, resolveRecordArgs } from "./cli/record";
 export type { ResolvedRecordArgs } from "./cli/record";
 export { sayCommand } from "./cli/say";
-export { pickVoiceForLang } from "./voice-routing";
 export { statusCommand } from "./cli/status";
 export { statsCommand } from "./cli/stats";
 export { supportBundleCommand } from "./cli/support-bundle";

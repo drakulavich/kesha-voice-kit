@@ -33,7 +33,7 @@ export interface AsrEvent {
   cohere: "installed" | "missing" | "unsupported";
 }
 /** The voice `say --voice auto` spoke with, written once after a successful synthesis. */
-export interface VoiceEvent {
+interface VoiceEvent {
   kind: "voice";
   voice: string;
 }
