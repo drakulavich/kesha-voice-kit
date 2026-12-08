@@ -52,7 +52,7 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 asr.unwrap_or(cli::args::AsrArg::Auto),
                 lang.as_deref(),
                 cohere,
-                || kesha_engine::lang_id::detect_audio_language(&audio_path).ok(),
+                || kesha_engine::lang_id::detect_for_routing(&audio_path),
             ) {
                 Ok(routed) => routed,
                 Err(err) => {
