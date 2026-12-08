@@ -325,6 +325,7 @@ OPTIONS
           --verbose    Show language detection details (Default: false)
   --format=<format>    Output format: transcript | json | toon (long-form alias for --json / --toon)
       --lang=<lang>    Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch
+        --asr=<asr>    Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install --cohere)
             --debug    Trace engine subprocess calls on stderr (or KESHA_DEBUG=1) (Default: false)
               --vad    Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s. (Default: false)
            --no-vad    Skip VAD and transcribe the whole file in one pass; audio measured at 24 minutes or more is refused. Incompatible with --speakers (Default: false)
@@ -770,6 +771,13 @@ describe("validateTranscribeArgs guards", () => {
     expect(expectRejected({ lang: "xx" }, ["--lang", "xx"], okFmt())).toBe('--lang "xx" is not a language code; pass one such as en, ru or pt-BR.');
     expect(expectRejected({ lang: "" }, ["--lang", ""], okFmt())).toBe('--lang "" is not a language code; pass one such as en, ru or pt-BR.');
     for (const lang of ["en", "EN", "en-US", "en_US", "yue"]) expectAccepted({ lang }, ["--lang", lang], okFmt());
+  });
+
+  test("--asr names a speech model, and with cohere a language it transcribes", () => {
+    expect(expectRejected({ asr: "whisper" }, ["--asr", "whisper"], okFmt())).toBe('--asr "whisper" is not a speech model; pass parakeet or cohere.');
+    expect(expectRejected({ asr: "cohere", lang: "ru" }, ["--asr", "cohere", "--lang", "ru"], okFmt())).toContain('does not transcribe "ru"');
+    expectAccepted({ asr: "cohere", lang: "ja" }, ["--asr", "cohere", "--lang", "ja"], okFmt());
+    expectAccepted({ asr: "parakeet", lang: "ru" }, ["--asr", "parakeet", "--lang", "ru"], okFmt());
   });
 
   test("--timestamps without machine-readable output is rejected", () => {

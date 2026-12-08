@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import type { AsrModel } from "./asr-routing";
 import { existsSync, statSync, type Stats } from "node:fs";
 import { errorMessage } from "./error-utils";
 import { join } from "node:path";
@@ -252,6 +253,10 @@ export interface TranscribeEngineOptions {
   onProgressLine?: (line: string) => void;
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
+  /** The speech model; Parakeet when absent, so older Engines see the argv they know. */
+  asr?: AsrModel;
+  /** The language Cohere is told; absent, Cohere detects it. Ignored for Parakeet. */
+  lang?: string;
 }
 
 function defaultDiarizeModelPath(): string {
@@ -311,6 +316,10 @@ export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOpt
   const args = ["transcribe", ...(json ? ["--json"] : []), ...vadArg(opts.vad)];
   if (opts.itn) args.push("--itn");
   if (json && opts.speakers) args.push("--speakers");
+  if (opts.asr === "cohere") {
+    args.push("--asr", "cohere");
+    if (opts.lang) args.push("--lang", opts.lang);
+  }
   args.push("--", audioPath);
   return args;
 }

@@ -1,14 +1,18 @@
+import { type AsrModel, cohereAvailability, needsLanguageDetection, resolveAsrModel } from "./asr-routing";
 import {
   assertSpeakerModelsInstalled,
   buildTranscribeArgs,
+  detectAudioLanguageEngine,
   engineMissingError,
   getDescribe,
   isEngineInstalled,
   transcribeEngine,
   transcribeEngineWithSegments,
+  type LangDetectResult,
   type TranscriptionOutput,
   type VadMode,
 } from "./engine";
+import { log } from "./log";
 import { validateArgv } from "./engine/describe";
 import { KeshaError } from "./engine/events";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
@@ -104,6 +108,16 @@ export interface TranscribeOptions {
   onProgressLine?: (line: string) => void;
   /** Receives each warning the engine or the language detectors raise for this file, in place of stderr. */
   onWarning?: (message: string) => void;
+  /** Force a speech model; without it the language picks one (`src/asr-routing.ts`). */
+  asr?: AsrModel;
+  /** The caller's expected language (`--lang`); it also picks the speech model. */
+  expectedLang?: string;
+}
+
+/** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere transcribed. */
+export interface RoutedTranscription extends TranscriptionOutput {
+  asrModel: AsrModel;
+  audioLanguage?: LangDetectResult;
 }
 
 /** The refusals the CLI makes before it spawns anything, so an agent branching on the documented code sees it on every surface. */
@@ -133,24 +147,36 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
   if (opts.speakers) assertSpeakerModelsInstalled();
 }
 
-export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<TranscriptionOutput> {
-  if (opts.timestamps || opts.speakers) {
-    return transcribeEngineWithSegments(audioPath, {
-      vad: opts.vad,
-      signal: opts.signal,
-      speakers: opts.speakers,
-      itn: opts.itn,
-      onProgressLine: opts.onProgressLine,
-      onWarning: opts.onWarning,
-    });
-  }
+export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<RoutedTranscription> {
+  const request = { asr: opts.asr, expectedLang: opts.expectedLang, cohere: cohereAvailability() };
+  const audioLanguage = needsLanguageDetection(request)
+    ? ((await detectAudioLanguageEngine(audioPath, { signal: opts.signal, onWarning: opts.onWarning })) ?? undefined)
+    : undefined;
+  const route = resolveAsrModel(request, audioLanguage);
+  if (route.warning) (opts.onWarning ?? log.warn)(route.warning);
+  const model = route.model === "cohere" ? { asr: route.model, lang: route.lang } : {};
 
-  const text = await transcribeEngine(audioPath, {
-    vad: opts.vad,
-    signal: opts.signal,
-    itn: opts.itn,
-    onProgressLine: opts.onProgressLine,
-    onWarning: opts.onWarning,
-  });
-  return { text, segments: [] };
+  const output =
+    opts.timestamps || opts.speakers
+      ? await transcribeEngineWithSegments(audioPath, {
+          vad: opts.vad,
+          signal: opts.signal,
+          speakers: opts.speakers,
+          itn: opts.itn,
+          onProgressLine: opts.onProgressLine,
+          onWarning: opts.onWarning,
+          ...model,
+        })
+      : {
+          text: await transcribeEngine(audioPath, {
+            vad: opts.vad,
+            signal: opts.signal,
+            itn: opts.itn,
+            onProgressLine: opts.onProgressLine,
+            onWarning: opts.onWarning,
+            ...model,
+          }),
+          segments: [],
+        };
+  return { ...output, asrModel: route.model, ...(audioLanguage ? { audioLanguage } : {}) };
 }

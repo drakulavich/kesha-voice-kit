@@ -96,6 +96,7 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav", { timestamps: true })).resolves.toEqual({
         text: "ok",
         segments: [{ start: 0, end: 1, text: "ok" }],
+        asrModel: "parakeet",
       });
     });
   });
@@ -105,6 +106,7 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav")).resolves.toEqual({
         text: "ok",
         segments: [],
+        asrModel: "parakeet",
       });
     });
   });
@@ -127,6 +129,7 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeWithSegments("audio.wav", { itn: true })).resolves.toEqual({
         text: "ok",
         segments: [],
+        asrModel: "parakeet",
       });
     });
   });
