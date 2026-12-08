@@ -92,6 +92,12 @@ pub enum Commands {
     },
     /// Print the protocol schema as JSON
     Describe,
+    /// Print whether each model component is installed, as JSON
+    Models {
+        /// The only output form.
+        #[arg(long, required = true)]
+        json: bool,
+    },
     /// Download models
     Install(crate::cli::install::InstallArgs),
     /// Synthesize speech from text (TTS)

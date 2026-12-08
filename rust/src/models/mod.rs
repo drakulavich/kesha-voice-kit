@@ -27,9 +27,9 @@ pub use paths::fluidaudio_bridge;
 #[cfg(feature = "system_diarize")]
 pub use paths::fluidaudio_diarize_location;
 pub use paths::{
-    cache_dir, cohere_state, fluidaudio_location, fluidaudio_models_root, is_cached, is_cached_in,
-    join_rel, model_dir, model_dir_at, stale_legacy_notice, CohereState, FluidAudioLocation,
-    ModelKind, FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
+    cache_dir, cohere_state, component_states, fluidaudio_location, fluidaudio_models_root,
+    is_cached, is_cached_in, join_rel, model_dir, model_dir_at, stale_legacy_notice, CohereState,
+    FluidAudioLocation, ModelKind, ModelRoots, FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
 };
 #[cfg(feature = "coreml")]
 pub use paths::{

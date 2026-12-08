@@ -142,6 +142,11 @@ pub fn gate_rows() -> Vec<GateRow> {
                 Gate::One(crate::record::RECORD_LIVE_AUTO_STOP_FEATURE),
             )
         },
+        row(
+            "models",
+            "json",
+            Gate::One(crate::cli::models::MODELS_FEATURE),
+        ),
         row("install", "no-cache", Gate::None),
         row("install", "vad", Gate::None),
         row("install", "no-warmup", Gate::None),

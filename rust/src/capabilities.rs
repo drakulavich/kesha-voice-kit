@@ -36,6 +36,7 @@ pub fn get_capabilities() -> Capabilities {
         TRANSCRIBE_ITN_FEATURE,
         "detect-lang",
         "vad",
+        crate::cli::models::MODELS_FEATURE,
     ];
 
     #[cfg(target_os = "macos")]

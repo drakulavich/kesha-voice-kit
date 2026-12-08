@@ -99,6 +99,7 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             kesha_engine::dtrace!("describe: rendered {} bytes", s.len());
             println!("{s}");
         }
+        Some(Commands::Models { .. }) => cli::models::run()?,
         Some(Commands::Install(args)) => cli::install::run(args)?,
         #[cfg(feature = "tts")]
         Some(Commands::Say(args)) => {
