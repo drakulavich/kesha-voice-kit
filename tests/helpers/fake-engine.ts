@@ -178,10 +178,14 @@ export function writeFakeEngine(binDir: string, features: string[] | null = ["tt
   return binPath;
 }
 
-/** Advertises `models` and answers `models --json` with `components`, so a caller reads install state from it alone. */
-export function writeModelStateEngine(binDir: string, components: Record<string, unknown>, backend = "onnx"): string {
+/** Advertises `models` and answers `models --json` with `components`, so a caller reads install state from it alone; `null` fails that command with E_CACHE_CORRUPT. */
+export function writeModelStateEngine(binDir: string, components: Record<string, unknown> | null, backend = "onnx"): string {
   mkdirSync(binDir, { recursive: true });
   const binPath = join(binDir, "kesha-engine");
+  const answer =
+    components === null
+      ? `printf "%s\\n" '{"kind":"error","code":"E_CACHE_CORRUPT","message":"models dir unreadable"}' >&2\n  exit 1`
+      : `printf "%s\\n" '${JSON.stringify({ components })}'\n  exit 0`;
   writeFileSync(
     binPath,
     `#!/bin/sh
@@ -190,8 +194,7 @@ if [ "$1" = "describe" ]; then
   exit 0
 fi
 if [ "$1" = "models" ] && [ "$2" = "--json" ]; then
-  printf "%s\\n" '${JSON.stringify({ components })}'
-  exit 0
+  ${answer}
 fi
 exit 2
 `,

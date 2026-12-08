@@ -64,7 +64,7 @@ export interface KokoroAneOptions {
  * That per-file check gates synthesis and must be exact; this one answers "is this install
  * whole" without mirroring ~40 file names into a second language for a diagnostic (#828).
  */
-export function kokoroAneComponents(options: KokoroAneOptions = {}): KokoroAneComponent[] {
+export function kokoroAneComponents(options: KokoroAneOptions = {}, states: ModelStates | null = null): KokoroAneComponent[] {
   if (!isDarwinArm64(options.platform, options.arch)) return [];
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const roots = { homeDir, cacheRoot: options.cacheRoot };
@@ -75,17 +75,21 @@ export function kokoroAneComponents(options: KokoroAneOptions = {}): KokoroAneCo
       path: kokoroAneDir(roots),
       note: "darwin-arm64 Kokoro synthesizes from here, not from the ONNX Kokoro cache",
       required: KOKORO_ANE_EN_REQUIRED,
+      engineKey: "aneEn",
+      engineLabel: "Kokoro ANE chain",
     },
     {
       label: "TTS (Kokoro G2P)",
       path: kokoroG2pDir(roots),
       note: "shared English G2P, beside the Kokoro ANE bundle",
       required: KOKORO_G2P_REQUIRED,
+      engineKey: "kokoroG2p",
+      engineLabel: "G2P bundle",
     },
-  ].map(({ required, ...component }) => ({
+  ].map(({ required, engineKey, engineLabel, ...component }) => ({
     ...component,
     exists: existsSync(component.path),
-    missing: required.filter((entry) => !existsSync(join(component.path, entry))),
+    missing: states ? (states[engineKey] === false ? [engineLabel] : []) : required.filter((entry) => !existsSync(join(component.path, entry))),
     languagesStaged: stagedLanguagesIn(component.path),
     sizeBytes: dirSizeBytes(component.path),
   }));

@@ -305,7 +305,7 @@ function buildTtsComponents(
       );
     }
     if (wantsAnyKokoro) {
-      const paths = kokoroAneComponents({ cacheRoot }).map((c) => c.path);
+      const paths = kokoroAneComponents({ cacheRoot }, states).map((c) => c.path);
       warmups.push({
         name: "TTS Kokoro (ANE)",
         note: `${KOKORO_ANE_NOTE} (${paths.join(", ")})`,

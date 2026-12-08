@@ -1368,3 +1368,42 @@ describe("doctor takes the TTS languages from the Engine model state", () => {
     expect(report.tts.languagesMissing).toEqual(["es", "fr", "hi", "it", "ja", "pt", "zh"]);
   });
 });
+
+// #1677: a directory on disk is not an install the Engine can load from.
+describe("doctor's optional components follow the Engine model state", () => {
+  const restoreEnv = saveEngineEnv();
+
+  beforeEach(restoreEnv);
+  afterEach(restoreEnv);
+
+  const posixTest = process.platform === "win32" ? test.skip : test;
+
+  posixTest("a VAD directory the Engine reports missing is incomplete, named by its label and its install flag", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-vad-");
+    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: false, voskRu: true });
+    mkdirSync(join(home.cache, "models", "silero-vad"), { recursive: true });
+    writeFileSync(join(home.cache, "models", "silero-vad", "silero_vad.onnx"), "weights");
+    mkdirSync(join(home.cache, "models", "vosk-ru"), { recursive: true });
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+    const byName = Object.fromEntries(report.optionalComponents.map((c) => [c.name, c]));
+
+    expect(byName["VAD (Silero)"]?.missing).toEqual(["Silero VAD model"]);
+    expect(byName["TTS (Vosk RU)"]?.missing).toBeUndefined();
+    const text = formatDoctorReport(report);
+    expect(text).toContain("VAD (Silero): incomplete - missing Silero VAD model; re-run `kesha install --vad`");
+    expect(text).toContain("TTS (Vosk RU): installed");
+  });
+
+  posixTest("an Engine whose models command fails is named with its error code, and doctor still reports", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-models-fail-");
+    writeModelStateEngine(home.binDir, null);
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "doctor"], { stdout: "pipe", stderr: "pipe", cwd: `${import.meta.dir}/../..`, env });
+    const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("`kesha-engine models --json` failed (E_CACHE_CORRUPT)");
+    expect(stdout).toContain("Optional components:");
+  });
+});
