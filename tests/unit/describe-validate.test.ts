@@ -37,6 +37,12 @@ const DOC: DescribeDocument = {
     describe: { flags: {} },
   },
   tts: { languages: [{ code: "en", engines: ["kokoro"] }] },
+  asr: {
+    models: [
+      { name: "parakeet", languages: ["en", "ru"] },
+      { name: "cohere", languages: ["en", "ja"], state: "missing" },
+    ],
+  },
 };
 
 function failure(fn: () => unknown): KeshaError {
@@ -165,6 +171,22 @@ describe("parseDescribe", () => {
         tts: { languages: [{ code: "en" }] },
       },
     ],
+    ["an asr key without models", { protocolVersion: 4, backend: "onnx", profile: "linux", features: [], commands: {}, asr: {} }],
+    [
+      "an asr model with no languages",
+      { protocolVersion: 4, backend: "onnx", profile: "linux", features: [], commands: {}, asr: { models: [{ name: "parakeet" }] } },
+    ],
+    [
+      "an asr model with an unknown state",
+      {
+        protocolVersion: 4,
+        backend: "onnx",
+        profile: "linux",
+        features: [],
+        commands: {},
+        asr: { models: [{ name: "cohere", languages: ["ja"], state: "maybe" }] },
+      },
+    ],
   ] as const) {
     test(`${shape} is not a describe document`, () => {
       expect(parseDescribe(payload)).toBeNull();
@@ -196,7 +218,14 @@ test("describeToCapabilities keeps the capabilities shape the status and init sc
     backend: "onnx",
     features: DOC.features,
     tts: { languages: [{ code: "en", engines: ["kokoro"] }] },
+    asr: {
+      models: [
+        { name: "parakeet", languages: ["en", "ru"] },
+        { name: "cohere", languages: ["en", "ja"], state: "missing" },
+      ],
+    },
   });
-  const { tts: _tts, ...noTts } = DOC;
-  expect(describeToCapabilities(noTts)).not.toHaveProperty("tts");
+  const { tts: _tts, asr: _asr, ...older } = DOC;
+  expect(describeToCapabilities(older)).not.toHaveProperty("tts");
+  expect(describeToCapabilities(older)).not.toHaveProperty("asr");
 });

@@ -21,11 +21,19 @@ export interface TtsLanguageCapability {
   engines: string[];
 }
 
+/** A speech model and the languages it transcribes; `state` is Cohere's install state. */
+export interface AsrModelCapability {
+  name: string;
+  languages: string[];
+  state?: "installed" | "missing" | "unsupported";
+}
+
 export interface EngineCapabilities {
   protocolVersion: number;
   backend: string;
   features: string[];
   tts?: { languages: TtsLanguageCapability[] };
+  asr?: { models: AsrModelCapability[] };
 }
 
 export interface DescribeDocument {
@@ -35,6 +43,7 @@ export interface DescribeDocument {
   features: string[];
   commands: Record<string, CommandSchema>;
   tts?: { languages: TtsLanguageCapability[] };
+  asr?: { models: AsrModelCapability[] };
 }
 
 const UPGRADE_CLI = "bun add -g @drakulavich/kesha-voice-kit@latest";
@@ -118,10 +127,27 @@ function parseTtsLanguages(raw: unknown): TtsLanguageCapability[] | null {
   return out;
 }
 
+function parseAsrModels(raw: unknown): AsrModelCapability[] | null {
+  const models = (raw as { models?: unknown } | null | undefined)?.models;
+  if (!Array.isArray(models)) return null;
+  const out: AsrModelCapability[] = [];
+  for (const entry of models) {
+    const m = entry as Record<string, unknown> | null;
+    if (typeof m?.name !== "string" || !isStringArray(m.languages)) return null;
+    const model: AsrModelCapability = { name: m.name, languages: m.languages };
+    if (m.state !== undefined) {
+      if (m.state !== "installed" && m.state !== "missing" && m.state !== "unsupported") return null;
+      model.state = m.state;
+    }
+    out.push(model);
+  }
+  return out;
+}
+
 /** A non-null return means the engine described itself; every field the CLI reads is rebuilt, never cast (#647, #928). */
 export function parseDescribe(parsed: unknown): DescribeDocument | null {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const { protocolVersion, backend, profile, features, commands, tts } = parsed as Record<string, unknown>;
+  const { protocolVersion, backend, profile, features, commands, tts, asr } = parsed as Record<string, unknown>;
   if (typeof protocolVersion !== "number") return null;
   if (typeof backend !== "string" || typeof profile !== "string") return null;
   if (!isStringArray(features)) return null;
@@ -132,6 +158,11 @@ export function parseDescribe(parsed: unknown): DescribeDocument | null {
     const languages = parseTtsLanguages(tts);
     if (!languages) return null;
     doc.tts = { languages };
+  }
+  if (asr !== undefined) {
+    const models = parseAsrModels(asr);
+    if (!models) return null;
+    doc.asr = { models };
   }
   return doc;
 }
@@ -156,6 +187,7 @@ export function describeToCapabilities(doc: DescribeDocument): EngineCapabilitie
     features: doc.features,
   };
   if (doc.tts) caps.tts = doc.tts;
+  if (doc.asr) caps.asr = doc.asr;
   return caps;
 }
 
