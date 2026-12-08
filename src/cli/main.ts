@@ -30,7 +30,7 @@ import { diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
-import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning } from "../language-routing";
+import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -116,11 +116,6 @@ export function resolveOutputFormat(input: { json?: boolean; toon?: boolean; for
     };
   }
   return { ok: true, format: input.json ? "json" : input.toon ? "toon" : (input.format ?? "text") };
-}
-
-/** Case-folded primary subtag: `en-US`, `EN` and `en_us` all reduce to `en`; a three-letter `eng` stays `eng`. */
-function primaryLanguageSubtag(code: string): string {
-  return code.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
 }
 
 export function checkLanguageMismatch(expected: string | undefined, detected: string): string | null {
