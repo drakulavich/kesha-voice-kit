@@ -60,29 +60,6 @@ exit 2
   return path;
 }
 
-/** Echoes the `transcribe` argv it was handed as the transcript, so a test can assert which flags were forwarded. */
-async function argEchoEngine(features: string[]): Promise<string> {
-  const dir = tempDir("kesha-engine-argecho-");
-  const path = join(dir, "kesha-engine");
-  await Bun.write(
-    path,
-    `#!/bin/sh
-if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ features })}'
-  exit 0
-fi
-if [ "$1" = "transcribe" ]; then
-  shift
-  printf '%s\\n' "$*"
-  exit 0
-fi
-exit 2
-`,
-  );
-  chmodSync(path, 0o755);
-  return path;
-}
-
 function capsEngineWithVersion(protocolVersion: number): string {
   const path = join(tempDir("kesha-engine-proto-"), "kesha-engine");
   writeFileSync(
