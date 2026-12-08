@@ -362,7 +362,11 @@ pub fn transcribe_with_options(
     };
     validate_plain_transcribe_safety(mode, duration, vad_installed)?;
 
-    let model_dir = ensure_asr_installed(models::cache_dir())?;
+    // Cohere finds its own model (`models::cohere_model_dir`), so it must not need Parakeet installed.
+    let model_dir = match asr {
+        AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
+        AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
+    };
     let decision = decide(mode, duration, vad_installed);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
