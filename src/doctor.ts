@@ -315,6 +315,11 @@ async function collectOptionalComponents(redact: boolean, homeDir?: string): Pro
       note: "enabled with `kesha install --diarize` (darwin-arm64); runs in-engine",
       ...pathSummary(join(cache, "models/diarize")),
     },
+    {
+      name: "ASR (Cohere Transcribe)",
+      note: "enabled with `kesha install --cohere` (darwin-arm64); runs in-engine",
+      ...pathSummary(join(cache, "models/cohere-transcribe-2.0-nano")),
+    },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];
   return components.map((component) => redactComponent(component, redact));

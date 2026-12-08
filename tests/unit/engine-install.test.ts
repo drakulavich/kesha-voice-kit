@@ -97,6 +97,9 @@ describe("buildEngineInstallArgs (#517)", () => {
     expect(buildEngineInstallArgs({ noCache: false, vad: true, diarize: true })).toEqual(["install", "--vad", "--diarize"]);
     expect(buildEngineInstallArgs({ noCache: false, vad: true })).toEqual(["install", "--vad"]);
   });
+  test("--cohere reaches the engine on its own", () => {
+    expect(buildEngineInstallArgs({ noCache: false, cohere: true })).toEqual(["install", "--cohere"]);
+  });
 });
 
 describe("engine-install retired sidecar cleanup (#438)", () => {
@@ -161,6 +164,13 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
     expect(err.message).toBe("--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
     expect(err.hint).toBe("speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)");
+  });
+
+  test("--cohere on any host but darwin-arm64 is E_UNSUPPORTED_PLATFORM", () => {
+    const err = rejection(() => assertPlatformCanInstall({ cohere: true }, "linux", "x64"));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
+    expect(() => assertPlatformCanInstall({ cohere: true }, "darwin", "arm64")).not.toThrow();
   });
 
   test("the same request on darwin-arm64, and a plain request anywhere, pass", () => {

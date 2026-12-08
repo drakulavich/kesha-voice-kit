@@ -19,6 +19,7 @@ export interface InstallPlanOptions {
   ttsLangs?: string[];
   vad?: boolean;
   diarize?: boolean;
+  cohere?: boolean;
   /** `--engine-version`; the plan must preview the release the real install would fetch. */
   engineVersion?: string;
 }
@@ -42,6 +43,7 @@ interface ModelPlan {
   kokoroVoices: Record<string, PlanFile>;
   voskRu: PlanFile[];
   diarize: PlanFile[];
+  cohere: PlanFile[];
 }
 
 interface PlanComponent {
@@ -73,6 +75,7 @@ const {
   kokoroVoices: KOKORO_VOICE_FILES,
   voskRu: VOSK_RU_FILES,
   diarize: DIARIZE_FILES,
+  cohere: COHERE_FILES,
   aneEn: ANE_EN_FILES,
   kokoroG2p: KOKORO_G2P_FILES,
   aneVoices: ANE_VOICE_FILES,
@@ -361,6 +364,17 @@ function assembleComponents(input: {
       ),
     );
   }
+  if (options.cohere) {
+    components.push(
+      modelBundle(
+        "ASR Cohere Transcribe 2.0 Nano",
+        COHERE_FILES,
+        isDarwinArm64()
+          ? "Arabic, Chinese, Japanese, Korean and Vietnamese speech"
+          : "darwin-arm64 only; install will reject this flag on the current platform",
+      ),
+    );
+  }
   return components;
 }
 
@@ -447,6 +461,7 @@ export function installCommandTokens(options: InstallPlanOptions, ttsLangs: stri
     ...(ttsLangs.length > 0 ? ["--tts", ...ttsLangs] : []),
     options.vad ? "--vad" : "",
     options.diarize ? "--diarize" : "",
+    options.cohere ? "--cohere" : "",
   ].filter(Boolean);
 }
 
