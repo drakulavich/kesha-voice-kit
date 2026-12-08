@@ -1,6 +1,6 @@
 # Release dogfood run
 
-Run Kesha the way a user does before every stable tag. `just release-tag` refuses notes without a `## Dogfood` section in which every item below is ticked, so paste the checklist into `notes.md` and tick each item as it passes. An item that fails is a bug to fix before the tag, or an issue linked next to the item.
+Run Kesha the way a user does before every stable tag. `just release-tag` refuses notes without a `## Dogfood` section in which every item below is ticked, so paste the checklist into `notes.md` and tick each item as it passes. The helper leaves the section out of the tag annotation, so it never reaches the release page. An item that fails is a bug to fix before the tag, or an issue linked next to the item.
 
 Use the release candidate from `main`, real voice notes from Telegram or WhatsApp (not synthesized speech, which only tests TTS), and listen to every reply yourself.
 
