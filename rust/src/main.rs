@@ -59,7 +59,7 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 asr.unwrap_or(cli::args::AsrArg::Auto),
                 lang.as_deref(),
                 cohere,
-                &detect,
+                detect,
             ) {
                 Ok(routed) => routed,
                 Err(err) => {
