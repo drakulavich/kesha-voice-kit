@@ -1,4 +1,10 @@
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum AsrArg {
+    Parakeet,
+    Cohere,
+}
 
 #[derive(Parser)]
 #[command(name = "kesha-engine", version)]
@@ -36,6 +42,13 @@ pub enum Commands {
         /// languages pass through unchanged (#710).
         #[arg(long)]
         itn: bool,
+        /// Speech model: parakeet (default) or cohere (Cohere Transcribe 2.0 Nano,
+        /// darwin-arm64, `kesha install --cohere`).
+        #[arg(long, value_enum, default_value_t = AsrArg::Parakeet)]
+        asr: AsrArg,
+        /// ISO 639-1 language Cohere transcribes in; omitted, Cohere detects it.
+        #[arg(long)]
+        lang: Option<String>,
     },
     /// Detect spoken language from audio
     DetectLang {

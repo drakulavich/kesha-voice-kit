@@ -64,6 +64,9 @@ pub fn get_capabilities() -> Capabilities {
     #[cfg(system_diarize)]
     features.push(TRANSCRIBE_DIARIZE_FEATURE);
 
+    #[cfg(feature = "coreml")]
+    features.push(crate::transcribe::TRANSCRIBE_COHERE_FEATURE);
+
     // Mirrors `create_backend`: both decoders keep the emission frame of every
     // token, so any build with an ASR backend can time its words (#720).
     #[cfg(any(feature = "coreml", feature = "onnx"))]

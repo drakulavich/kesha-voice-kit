@@ -5,6 +5,8 @@ use anyhow::Result;
 use crate::transcribe::WordTiming;
 
 #[cfg(feature = "coreml")]
+pub mod cohere;
+#[cfg(feature = "coreml")]
 pub mod fluidaudio;
 #[cfg(portable)]
 pub mod onnx;
@@ -67,6 +69,25 @@ impl TranscribeBackend for SilenceGuard {
             return Ok(String::new().into());
         }
         self.0.transcribe_samples(samples)
+    }
+}
+
+/// The backend for `asr`: Parakeet through [`create_backend`], or Cohere on CoreML builds.
+pub fn create_backend_for(
+    model_dir: &Path,
+    asr: crate::transcribe::AsrChoice,
+) -> Result<Box<dyn TranscribeBackend>> {
+    match asr {
+        crate::transcribe::AsrChoice::Parakeet => create_backend(model_dir),
+        #[cfg(feature = "coreml")]
+        crate::transcribe::AsrChoice::Cohere { language } => {
+            Ok(Box::new(cohere::CohereBackend::new(language)?))
+        }
+        #[cfg(not(feature = "coreml"))]
+        crate::transcribe::AsrChoice::Cohere { .. } => crate::coded_bail!(
+            crate::errors::ErrorCode::UnsupportedPlatform,
+            "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only"
+        ),
     }
 }
 

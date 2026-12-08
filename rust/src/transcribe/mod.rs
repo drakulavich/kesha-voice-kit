@@ -35,6 +35,29 @@ pub const TRANSCRIBE_DIARIZE_FEATURE: &str = "transcribe.diarize";
 /// for engine-version skew only (#710).
 pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
 
+/// Capability flag for `--asr cohere`: Cohere Transcribe 2.0 Nano runs through
+/// FluidAudio, so only CoreML builds carry it.
+pub const TRANSCRIBE_COHERE_FEATURE: &str = "transcribe.cohere";
+
+/// Cohere Transcribe 2.0 Nano's 14 languages (model card); `&'static` keeps [`TranscribeOptions`] `Copy`.
+const COHERE_LANGUAGES: [&str; 14] = [
+    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
+];
+
+/// The model's own spelling of an ISO 639-1 code, or `None` when Cohere does not transcribe it.
+pub fn cohere_language(code: &str) -> Option<&'static str> {
+    COHERE_LANGUAGES.iter().copied().find(|c| *c == code)
+}
+
+/// Which speech model a Transcription runs on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AsrChoice {
+    #[default]
+    Parakeet,
+    /// `language: None` lets the model detect it.
+    Cohere { language: Option<&'static str> },
+}
+
 /// Capability flag for per-word timings inside `--json --timestamps` segments.
 /// Backend-gated rather than platform-gated: both TDT decoders keep the emission
 /// frame of each token, so every published binary carries it — but a segment can
@@ -191,6 +214,8 @@ pub struct TranscribeOptions {
     /// Rewrite spoken-form numbers, money, dates and times in the transcript
     /// to written form. Off by default; segment timing is unaffected (#710).
     pub itn: bool,
+    /// The speech model; Parakeet unless the caller routed the audio to Cohere.
+    pub asr: AsrChoice,
 }
 
 /// Pure decision function so the auto-trigger rules can be unit-tested
@@ -284,6 +309,7 @@ pub fn transcribe_with_options(
         with_segments: timestamps_required,
         with_speakers: speakers_required,
         itn: itn_required,
+        asr,
     } = *opts;
     // Reject the `{with_speakers: true, with_segments: false}` combination
     // explicitly. On the plain path `transcribe_plain` returns an empty
@@ -358,6 +384,7 @@ pub fn transcribe_with_options(
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
             &model_dir,
+            asr,
             None,
             &vad_dir,
             VadConfig::default(),
@@ -368,7 +395,7 @@ pub fn transcribe_with_options(
         // doesn't re-open the file (#248). On `On`/`Off` modes we didn't probe,
         // so it's `None` and the helper does the work.
         VadDecision::Plain => {
-            let mut be = create_timed_backend(&model_dir)?;
+            let mut be = create_timed_backend(&model_dir, asr)?;
             let plain = transcribe_plain(be.as_mut(), audio_path, duration, timestamps_required)?;
             match decide_after_empty_plain(mode, &plain.text, vad_installed) {
                 Some(VadDecision::Vad) => {
@@ -376,6 +403,7 @@ pub fn transcribe_with_options(
                     transcribe_via_vad(
                         audio_path,
                         &model_dir,
+                        asr,
                         Some(be),
                         &vad_dir,
                         VadConfig::default(),
@@ -402,7 +430,7 @@ pub fn transcribe_with_options(
                 ),
             );
             transcribe_plain(
-                create_timed_backend(&model_dir)?.as_mut(),
+                create_timed_backend(&model_dir, asr)?.as_mut(),
                 audio_path,
                 duration,
                 timestamps_required,
@@ -417,7 +445,7 @@ pub fn transcribe_with_options(
                      Run `kesha install --vad` for better long-audio boundaries."
                 ),
             );
-            transcribe_chunked(audio_path, &model_dir, timestamps_required)
+            transcribe_chunked(audio_path, &model_dir, asr, timestamps_required)
         }
     }?;
 
@@ -460,12 +488,16 @@ fn finalize_output(
 }
 
 /// Shared by plain and chunked paths to avoid duplicate timing+logging+create_backend blocks.
-fn create_timed_backend(model_dir: &Path) -> Result<Box<dyn backend::TranscribeBackend>> {
+fn create_timed_backend(
+    model_dir: &Path,
+    asr: AsrChoice,
+) -> Result<Box<dyn backend::TranscribeBackend>> {
     // A cold ASR load runs into tens of seconds; without a live event a wired-up spinner reads as a hang (Exploratory S8-8).
     events::progress(Some("transcribe"), "loading the speech model");
     let t0 = Instant::now();
-    let be: Box<dyn backend::TranscribeBackend> =
-        Box::new(backend::SilenceGuard(backend::create_backend(model_dir)?));
+    let be: Box<dyn backend::TranscribeBackend> = Box::new(backend::SilenceGuard(
+        backend::create_backend_for(model_dir, asr)?,
+    ));
     let dt_ms = t0.elapsed().as_millis() as u64;
     dtrace!("asr::backend_loaded dt={dt_ms}ms");
     dtrace_json!("asr.backend_loaded", { "dt_ms": dt_ms });
@@ -508,6 +540,7 @@ fn transcribe_plain(
 fn transcribe_chunked(
     audio_path: &str,
     model_dir: &Path,
+    asr: AsrChoice,
     timestamps_required: bool,
 ) -> Result<TranscriptionOutput> {
     let t_audio = Instant::now();
@@ -518,7 +551,7 @@ fn transcribe_chunked(
         samples.len()
     );
 
-    let mut be = create_timed_backend(model_dir)?;
+    let mut be = create_timed_backend(model_dir, asr)?;
 
     transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice)).map(
         |mut output| {
@@ -539,6 +572,7 @@ fn transcribe_chunked(
 fn transcribe_via_vad(
     audio_path: &str,
     model_dir: &Path,
+    asr: AsrChoice,
     loaded: Option<Box<dyn backend::TranscribeBackend>>,
     vad_dir: &str,
     cfg: VadConfig,
@@ -567,7 +601,7 @@ fn transcribe_via_vad(
 
     let mut be = match loaded {
         Some(be) => be,
-        None => create_timed_backend(model_dir)?,
+        None => create_timed_backend(model_dir, asr)?,
     };
 
     if spans.is_empty() {
@@ -2096,6 +2130,7 @@ mod tests {
             with_segments: false,
             with_speakers: true,
             itn: false,
+            asr: AsrChoice::Parakeet,
         };
         let err = transcribe_with_options("/dev/null", &opts)
             .expect_err("speakers-without-segments must error");

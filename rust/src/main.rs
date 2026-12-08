@@ -41,9 +41,12 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             no_vad,
             speakers,
             itn,
+            asr,
+            lang,
         }) => {
             kesha_engine::parent_watch::exit_when_parent_exits();
-            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn)?
+            let asr = cli::transcribe::asr_choice(asr, lang.as_deref())?;
+            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, asr)?
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,
         Some(Commands::DetectTextLang { text }) => cli::detect_text_lang::run(text)?,
