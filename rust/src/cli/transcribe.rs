@@ -31,6 +31,13 @@ fn is_cohere_language(code: &str) -> bool {
     COHERE_ONLY.contains(&code) || SHARED.contains(&code)
 }
 
+/// Cohere Transcribe 2.0 Nano's languages, sorted: the `asr.models` row `describe` publishes for it.
+pub fn cohere_languages() -> Vec<&'static str> {
+    let mut all: Vec<&str> = COHERE_ONLY.iter().chain(SHARED).copied().collect();
+    all.sort_unstable();
+    all
+}
+
 /// `--asr`, `--lang` and what is installed, as one choice. `detect` runs only for `auto` with Cohere
 /// installed and no `--lang`.
 pub fn route(
@@ -60,12 +67,10 @@ pub fn route(
             }
             if let Some(code) = &given {
                 if !is_cohere_language(code) {
-                    let mut all: Vec<&str> = COHERE_ONLY.iter().chain(SHARED).copied().collect();
-                    all.sort_unstable();
                     crate::coded_bail!(
                         crate::errors::ErrorCode::InvalidArg,
                         "--asr cohere: Cohere Transcribe does not transcribe \"{code}\"; its languages are {}",
-                        all.join(", ")
+                        cohere_languages().join(", ")
                     );
                 }
             }
