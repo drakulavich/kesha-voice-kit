@@ -14,20 +14,23 @@ pub struct LangDetectResult {
 const MAX_SECONDS: f32 = 10.0;
 
 /// Lang-id inside `transcribe`, whose stderr must stay events only: onnxruntime's own lines come back as warn events.
-pub fn detect_for_routing(audio_path: &str) -> Option<LangDetectResult> {
+pub fn detect_for_routing(audio_path: &str) -> Result<LangDetectResult> {
     #[cfg(any(
         darwin_native,
         system_diarize,
         all(system_kokoro, target_arch = "aarch64")
     ))]
-    let result = crate::fluid_stderr::with_relayed_stderr(|| detect_audio_language(audio_path));
+    {
+        crate::fluid_stderr::with_relayed_stderr(|| detect_audio_language(audio_path))
+    }
     #[cfg(not(any(
         darwin_native,
         system_diarize,
         all(system_kokoro, target_arch = "aarch64")
     )))]
-    let result = detect_audio_language(audio_path);
-    result.ok()
+    {
+        detect_audio_language(audio_path)
+    }
 }
 
 pub fn detect_audio_language(audio_path: &str) -> Result<LangDetectResult> {

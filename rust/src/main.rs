@@ -52,14 +52,17 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             let detected = std::cell::OnceCell::new();
             let detect = || {
                 detected
-                    .get_or_init(|| kesha_engine::lang_id::detect_for_routing(&audio_path))
+                    .get_or_init(|| {
+                        kesha_engine::lang_id::detect_for_routing(&audio_path)
+                            .map_err(|err| format!("{err:#}"))
+                    })
                     .clone()
             };
             let routed = match cli::transcribe::route(
                 asr.unwrap_or(cli::args::AsrArg::Auto),
                 lang.as_deref(),
                 cohere,
-                detect,
+                || detect().ok(),
             ) {
                 Ok(routed) => routed,
                 Err(err) => {
@@ -84,7 +87,13 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             )?;
             // After success only: a failed run's stderr is its one error event.
             if announce {
-                let language = if lang_id { detect() } else { routed.language };
+                let language = if lang_id {
+                    cli::transcribe::lang_id_language(detect(), |message| {
+                        events::warn(events::W_GENERIC, message)
+                    })
+                } else {
+                    routed.language
+                };
                 events::Event::asr(model, language.as_ref(), cohere.as_str()).emit();
             }
         }

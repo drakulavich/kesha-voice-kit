@@ -925,6 +925,20 @@ esac
     expect(JSON.parse(run.stdout)[0].lang).toBe("ru");
   });
 
+  posixTest("a failed --lang-id detection reaches stderr and the warnings with its remedy", async () => {
+    const warning = JSON.stringify({
+      kind: "warn",
+      code: "W_GENERIC",
+      message: "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
+    });
+    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) }, warning);
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toContain("Audio language detection failed: lang-id model not installed");
+    expect(JSON.parse(run.stdout)[0].warnings).toContain(
+      "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
+    );
+  });
+
   posixTest("Japanese audio on a Mac without Cohere names kesha install --cohere", async () => {
     const run = await runKesha(
       ["--json"],
