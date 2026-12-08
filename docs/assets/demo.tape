@@ -14,7 +14,7 @@
 #      PATH="$DIR/bin:$PATH" kesha --version      # must print package.json#version
 #      PATH="$DIR/bin:$PATH" vhs docs/assets/demo.tape
 #
-#    Use vhs 0.11.0. Version 0.12.0 exits 0 and writes no file
+#    Use vhs 0.11.0 or 0.12.1 (0.12.1 recorded v2.7.0). Version 0.12.0 exits 0 and writes no file
 #    (https://github.com/charmbracelet/vhs/issues/787). The engine on PATH must be the one
 #    package.json#version names: an older one prints a text-language warning
 #    from its protocol above every transcript. Warm the engine once before recording
