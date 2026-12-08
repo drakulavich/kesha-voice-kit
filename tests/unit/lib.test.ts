@@ -181,6 +181,11 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
     expect(out.cohere).toBeUndefined();
   });
 
+  it("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
+    routedEngine([], '{"kind":"progress","message":"x"}');
+    await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+  });
+
   it("--asr parakeet reaches an Engine that routes, so it does not pick Cohere", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"parakeet","cohere":"installed"}');
     const out = await transcribeWithSegments("audio.wav", { asr: "parakeet" });

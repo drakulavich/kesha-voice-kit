@@ -1,5 +1,4 @@
 import type { AsrModel, CohereState } from "./asr-routing";
-import { isDarwinArm64 } from "./engine-targets";
 import {
   assertSpeakerModelsInstalled,
   buildTranscribeArgs,
@@ -149,12 +148,12 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
 }
 
 export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions = {}): Promise<RoutedTranscription> {
-  if (opts.asr === "cohere" && !isDarwinArm64()) {
+  const routes = (await getDescribe({ signal: opts.signal })).features.includes("transcribe.cohere");
+  if (opts.asr === "cohere" && !routes) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only", {
       hint: "Cohere Transcribe runs on Apple Silicon Macs; drop --asr to use Parakeet",
     });
   }
-  const routes = (await getDescribe({ signal: opts.signal })).features.includes("transcribe.cohere");
   let picked: AsrEvent | undefined;
   const engineOpts = {
     vad: opts.vad,
