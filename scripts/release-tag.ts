@@ -121,8 +121,10 @@ async function waitForWorkflow(runner: CommandRunner, tag: string, target: strin
   fail(`no push-triggered release.yml run appeared for ${tag} at ${target}; release.yml refuses a stable dispatch, so check the Actions tab before re-tagging`);
 }
 
+const DOGFOOD = /^## Dogfood\n([\s\S]*?)(?=^## |(?![\s\S]))/m;
+
 function dogfoodRefusal(notes: string): string | null {
-  const section = /^## Dogfood\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(notes)?.[1] ?? "";
+  const section = DOGFOOD.exec(notes)?.[1] ?? "";
   const open = section.split("\n").filter((line) => line.startsWith("- [ ]"));
   const ticked = section.split("\n").filter((line) => /^- \[[xX]\]/.test(line)).length;
   const required = readFileSync(new URL("../docs/dogfood.md", import.meta.url), "utf8").match(/^- \[ \]/gm)?.length ?? 0;
@@ -137,6 +139,7 @@ export async function createStableTag(options: Options, notes: string, runner: C
   if (npm.length > 0) fail(npm.join("\n"));
   const dogfood = dogfoodRefusal(notes);
   if (dogfood) fail(dogfood);
+  const annotation = `${notes.replace(DOGFOOD, "").trimEnd()}\n`;
   await shell(runner, "git", "fetch", "origin", "main");
   const target = await shell(runner, "git", "rev-parse", "origin/main");
   if (!/^[0-9a-f]{40}$/i.test(target)) fail("origin/main did not resolve to a commit SHA");
@@ -150,7 +153,7 @@ export async function createStableTag(options: Options, notes: string, runner: C
   if (!identity.name || !identity.email) fail("git user.name and user.email must be configured");
 
   if (options.mode === "push") {
-    await shell(runner, "git", "tag", "-a", options.tag, target, "--cleanup=verbatim", "-F", options.notesPath);
+    requireSuccess(await runner(["git", "tag", "-a", options.tag, target, "--cleanup=verbatim", "-F", "-"], annotation), "git tag -a");
     const pushed = await runner(["git", "push", "origin", `refs/tags/${options.tag}`]);
     if (pushed.code !== 0) {
       fail(`standard tag push failed; remote state is uncertain, so API fallback was not attempted. Verify ${options.tag} remotely before retrying`);
@@ -161,7 +164,7 @@ export async function createStableTag(options: Options, notes: string, runner: C
         ["gh", "api", "--method", "POST", `repos/${REPO}/git/tags`, "--input", "-"],
         JSON.stringify({
           tag: options.tag,
-          message: notes,
+          message: annotation,
           object: target,
           type: "commit",
           tagger: { ...identity, date: new Date().toISOString() },
@@ -174,7 +177,7 @@ export async function createStableTag(options: Options, notes: string, runner: C
     await shell(runner, "gh", "api", "--method", "POST", `repos/${REPO}/git/refs`, "-f", `ref=refs/tags/${options.tag}`, "-f", `sha=${tagSha}`);
   }
 
-  await verifyRemoteTag(runner, options.tag, target, notes, identity);
+  await verifyRemoteTag(runner, options.tag, target, annotation, identity);
   await waitForWorkflow(runner, options.tag, target);
   console.log(`Verified annotated tag ${options.tag} at ${target}; release.yml was triggered.`);
 }
