@@ -331,8 +331,25 @@ pub fn load_audio(path: &Path) -> Result<Vec<f32>> {
     resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)
 }
 
+/// Decodes only what the first `max_seconds` need, so a long recording is not decoded whole.
 pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
-    let samples = load_audio(Path::new(path))?;
+    let path = Path::new(path);
+    let params = open_format(path)?.codec_params;
+    let rate = params.sample_rate.unwrap_or(TARGET_SAMPLE_RATE);
+    let channels = params.channels.as_ref().map_or(1, |c| c.count());
+    // A second past the window keeps the resampler's zero-padded flush out of it.
+    let keep = ((max_seconds + 1.0) * rate as f32) as usize * channels;
+    let mut interleaved: Vec<f32> = Vec::new();
+    let (sample_rate, channels) = decode_packets(path, |samples| {
+        interleaved.extend_from_slice(samples);
+        if interleaved.len() >= keep {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })?;
+    let mono = mix_to_mono(&interleaved, channels);
+    let samples = resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)?;
     let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
     Ok(samples.into_iter().take(max_samples).collect())
 }
@@ -451,6 +468,31 @@ mod tests {
 
         let header_only = write_wav(dir.path(), "header-only.wav", &[]);
         assert!(!matches!(is_digital_silence(&header_only), Ok(true)));
+    }
+
+    #[test]
+    fn truncated_load_matches_the_start_of_a_full_decode() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stereo-44k-15s.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).unwrap();
+        for i in 0..44_100 * 15 {
+            let t = i as f32 / 44_100.0;
+            let v = (t * 440.0 * std::f32::consts::TAU).sin() * 0.5;
+            w.write_sample((v * 32767.0) as i16).unwrap();
+            w.write_sample((v * 16383.0) as i16).unwrap();
+        }
+        w.finalize().unwrap();
+
+        let full = load_audio(&path).unwrap();
+        let truncated = load_audio_truncated(path.to_str().unwrap(), 10.0).unwrap();
+        assert_eq!(truncated.len(), 160_000);
+        assert_eq!(truncated, full[..160_000]);
     }
 
     #[test]
