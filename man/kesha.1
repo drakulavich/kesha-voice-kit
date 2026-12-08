@@ -78,6 +78,9 @@ Output format: transcript | json | toon (long\-form alias for \-\-json / \-\-too
 .B \-\-lang
 Expected language code, e.g. en or en\-us (see docs/languages.md); warn if mismatch
 .TP
+.B \-\-asr
+Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install \-\-cohere)
+.TP
 .B \-\-debug
 Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)
 .TP
