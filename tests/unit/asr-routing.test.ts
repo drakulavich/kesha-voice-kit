@@ -22,6 +22,7 @@ describe("buildTranscribeArgs", () => {
     expect(buildTranscribeArgs("a.wav", { asr: "cohere", lang: "ja" })).toEqual(["transcribe", "--asr", "cohere", "--lang", "ja", "--", "a.wav"]);
     expect(buildTranscribeArgs("a.wav", { lang: "ja" })).toEqual(["transcribe", "--lang", "ja", "--", "a.wav"]);
     expect(buildTranscribeArgs("a.wav", {})).toEqual(["transcribe", "--", "a.wav"]);
+    expect(buildTranscribeArgs("a.wav", { langId: true })).toEqual(["transcribe", "--lang-id", "--", "a.wav"]);
   });
 });
 

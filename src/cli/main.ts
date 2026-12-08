@@ -221,6 +221,8 @@ async function detectLanguages(
     transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
     preDetected?: LangDetectResult;
+    /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
+    engineRanLangId: boolean;
     asrModel: AsrModel;
     cohere?: CohereState;
     asrModels?: AsrModelCapability[];
@@ -232,12 +234,14 @@ async function detectLanguages(
   ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel, cohere, asrModels } = options;
+  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
   if (preDetected) {
     audioResult = preDetected;
+  } else if (engineRanLangId) {
+    audioResult = null;
   } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   } else if (wantsLangId) {
@@ -421,6 +425,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         itn,
         asr,
         expectedLang,
+        langId: wantsLangId,
         onProgressLine: showProgressLine,
         onWarning: warn,
       }),
@@ -435,6 +440,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       stats,
       transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
+      engineRanLangId: transcript.langIdRan,
       asrModel: transcript.asrModel,
       cohere: transcript.cohere,
       asrModels: transcript.asrModels,

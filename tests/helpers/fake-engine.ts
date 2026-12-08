@@ -93,6 +93,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "itn", { gate: "transcribe.itn" }],
   ["transcribe", "asr", { gate: "transcribe.cohere" }],
   ["transcribe", "lang", { gate: "transcribe.cohere" }],
+  ["transcribe", "lang-id", { gate: "transcribe.lang_id" }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
   ["record", "max-seconds", { gate: null }],
@@ -141,6 +142,8 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "diarize" && !diarizeBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
+    // The recorded pacts predate --lang-id; every Engine that has the flag advertises the feature.
+    if (command === "transcribe" && flag === "lang-id" && !features.includes("transcribe.lang_id")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
   }
