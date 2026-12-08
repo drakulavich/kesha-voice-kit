@@ -210,9 +210,18 @@ type ModelState = boolean | Record<string, boolean>;
 export type ModelStates = Record<string, ModelState>;
 
 /** Install state from the Engine's own checks (#1677); null when `features` lacks `models`. */
-export async function engineModelStates(features: string[], opts: RunEngineOptions = {}): Promise<ModelStates | null> {
+export async function engineModelStates(features: string[], timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<ModelStates | null> {
   if (!features.includes(MODELS_FEATURE)) return null;
-  const run = await runEngine(["models", "--json"], opts);
+  const signal = AbortSignal.timeout(timeoutMs);
+  let run: EngineRun;
+  try {
+    run = await runEngine(["models", "--json"], { signal });
+  } catch (err) {
+    if (!signal.aborted || !(err instanceof KeshaError) || err.code !== "E_INTERRUPTED") throw err;
+    throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${getEngineBinPath()} did not answer \`models --json\` within ${timeoutMs / 1000}s`, {
+      hint: replaceEngineHint(),
+    });
+  }
   if (failed(run)) throw engineFailure("models", run, run.exitCode);
   let components: unknown;
   try {

@@ -1388,6 +1388,26 @@ describe("kesha status --check", () => {
       15_000,
     );
 
+    posixEngineTest("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
+      const restoreEnv = saveEngineEnv();
+      const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-models-hang-"));
+      try {
+        const binPath = writeModelStateEngine(dir, "hang");
+        process.env.KESHA_ENGINE_BIN = binPath;
+        const err = await assertReady(2000).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(err).toBeInstanceOf(KeshaError);
+        const { code, message } = err as KeshaError;
+        expect({ code, exit: exitCodeFor(err) }).toEqual({ code: "E_ENGINE_PROTOCOL", exit: 1 });
+        expect(message).toContain(`${binPath} did not answer \`models --json\` within 2s`);
+      } finally {
+        restoreEnv();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     posixEngineTest(
       "an Engine that reports ASR installed passes the check though no ASR file is on disk",
       async () => {

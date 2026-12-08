@@ -257,7 +257,7 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
       hint: replaceEngineHint(),
     });
   }
-  const states = await engineModelStates(features, { signal });
+  const states = await engineModelStates(features, timeoutMs);
   if (states) {
     if (states.asr !== true) throw notInstalled(`ASR model not installed, as ${binPath} reports it`);
     return;
