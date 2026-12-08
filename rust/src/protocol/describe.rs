@@ -100,6 +100,11 @@ pub fn gate_rows() -> Vec<GateRow> {
             "lang",
             Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
         ),
+        row(
+            "transcribe",
+            "lang-id",
+            Gate::One(crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE),
+        ),
         GateRow {
             conflicts: &["live"],
             ..row("record", "out", Gate::None)
@@ -416,6 +421,10 @@ mod tests {
         assert_eq!(speakers.requires, &["json"]);
         let vad = &d.commands["transcribe"].flags["vad"];
         assert_eq!(vad.conflicts, &["no-vad"]);
+        assert_eq!(
+            d.commands["transcribe"].flags["lang-id"].gate,
+            Gate::One("transcribe.lang_id")
+        );
         assert!(d.features.contains(&"transcribe"));
         #[cfg(feature = "tts")]
         {

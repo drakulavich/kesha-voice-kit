@@ -48,6 +48,7 @@ pub fn get_capabilities() -> Capabilities {
         "transcribe",
         TRANSCRIBE_SEGMENTS_FEATURE,
         TRANSCRIBE_ITN_FEATURE,
+        crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
         "detect-lang",
         "vad",
     ];
@@ -145,7 +146,13 @@ mod caps_tests {
         let caps = get_capabilities();
         // `transcribe.itn` is here rather than in a coreml-only row on purpose:
         // the ITN pass is pure Rust, so every build shape must advertise it.
-        for must in ["transcribe", "detect-lang", "vad", TRANSCRIBE_ITN_FEATURE] {
+        for must in [
+            "transcribe",
+            "detect-lang",
+            "vad",
+            TRANSCRIBE_ITN_FEATURE,
+            crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
+        ] {
             assert!(
                 caps.features.contains(&must),
                 "{must} missing: {:?}",

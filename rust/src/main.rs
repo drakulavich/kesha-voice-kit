@@ -43,16 +43,23 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             itn,
             asr,
             lang,
+            lang_id,
         }) => {
             kesha_engine::parent_watch::exit_when_parent_exits();
             let cohere = kesha_engine::models::cohere_state();
-            // Only a CLI that sends --asr knows the asr event; protocol 4 CLIs reject unknown kinds.
-            let announce = asr.is_some();
+            // Only a CLI that sends --asr or --lang-id knows the asr event; protocol 4 CLIs reject unknown kinds.
+            let announce = asr.is_some() || lang_id;
+            let detected = std::cell::OnceCell::new();
+            let detect = || {
+                detected
+                    .get_or_init(|| kesha_engine::lang_id::detect_for_routing(&audio_path))
+                    .clone()
+            };
             let routed = match cli::transcribe::route(
                 asr.unwrap_or(cli::args::AsrArg::Auto),
                 lang.as_deref(),
                 cohere,
-                || kesha_engine::lang_id::detect_for_routing(&audio_path),
+                &detect,
             ) {
                 Ok(routed) => routed,
                 Err(err) => {
@@ -66,10 +73,19 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 kesha_engine::transcribe::AsrChoice::Parakeet => "parakeet",
                 kesha_engine::transcribe::AsrChoice::Cohere { .. } => "cohere",
             };
-            cli::transcribe::run(audio_path, json, vad, no_vad, speakers, itn, routed.choice)?;
+            cli::transcribe::run(
+                audio_path.clone(),
+                json,
+                vad,
+                no_vad,
+                speakers,
+                itn,
+                routed.choice,
+            )?;
             // After success only: a failed run's stderr is its one error event.
             if announce {
-                events::Event::asr(model, routed.language.as_ref(), cohere.as_str()).emit();
+                let language = if lang_id { detect() } else { routed.language };
+                events::Event::asr(model, language.as_ref(), cohere.as_str()).emit();
             }
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,
