@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { chmodSync, existsSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listVoiceIds, buildSayArgs, engineCrashMessage, MAX_TEXT_CHARS, say, validateSayText, type SayOptions } from "../../src/synth";
 import { getDescribe } from "../../src/engine";
@@ -240,6 +240,30 @@ describe("say on protocol 4", () => {
     try {
       const audio = await say({ text: "hi" });
       expect(new TextDecoder().decode(audio)).toBe("RIFF");
+    } finally {
+      restore();
+    }
+  });
+});
+
+describe("say() leaves routing to its callers (#1676)", () => {
+  const posixIt = process.platform === "win32" ? it.skip : it;
+
+  posixIt("passes no --voice to an engine that routes, and asks for no voice event", async () => {
+    const dir = tempDir("kesha-say-lib-routing-");
+    const path = join(dir, "kesha-engine");
+    const argvPath = join(dir, "say-argv");
+    writeFileSync(
+      path,
+      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts", "tts.voice_routing"] })}'\n  exit 0\nfi\nprintf '%s\\n' "$*" > '${argvPath}'\ncat > /dev/null\nprintf RIFF\n`,
+    );
+    chmodSync(path, 0o755);
+    const restore = saveEngineEnv();
+    process.env.KESHA_ENGINE_BIN = path;
+    try {
+      const audio = await say({ text: "hi" });
+      expect(new TextDecoder().decode(audio)).toBe("RIFF");
+      expect(readFileSync(argvPath, "utf8")).toBe("say\n");
     } finally {
       restore();
     }

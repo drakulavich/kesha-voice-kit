@@ -89,6 +89,7 @@ describe("rendering", () => {
     expect(renderEvent({ kind: "warn", code: "W_GENERIC", message: "warning: careful" })).toBe("warning: careful");
     expect(renderEvent({ kind: "error", code: "E_BAD_AUDIO", message: "cannot decode" })).toBe("error [E_BAD_AUDIO]: cannot decode");
     expect(renderEvent({ kind: "debug", t_ms: 7, message: "x" })).toBe("[debug/engine +7ms] x");
+    expect(renderEvent({ kind: "voice", voice: "es-em_alex" })).toBe("voice: es-em_alex");
   });
 
   test("a pct lands in parentheses after the message", () => {
