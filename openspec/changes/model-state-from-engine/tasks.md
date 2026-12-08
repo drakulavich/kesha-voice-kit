@@ -4,8 +4,8 @@
 
 ## 2. CLI
 
-- [ ] 2.1 `status --check`, `doctor` (`collectOptionalComponents` and `collectTts`) and `install --plan` read `models --json` when the Engine has `models`
-- [ ] 2.2 `FLUID_ASR_REQUIRED`, `KOKORO_ANE_EN_REQUIRED`, `KOKORO_G2P_REQUIRED` and `filesCached` are reached only when no Engine advertises `models`
+- [x] 2.1 `status --check`, `doctor` (`collectOptionalComponents` and `collectTts`) and `install --plan` read `models --json` when the Engine has `models`
+- [x] 2.2 `FLUID_ASR_REQUIRED`, `KOKORO_ANE_EN_REQUIRED`, `KOKORO_G2P_REQUIRED` and `filesCached` are reached only when no Engine advertises `models`
 
 ## 3. Definition of Done
 
