@@ -4,8 +4,9 @@
 # messages. That is the rule, not a convenience: the recording is published, so every
 # word in a frame must be a fixture's.
 #
-# 1. Record the mp4. The `kesha` on PATH must be this checkout, not a globally installed
-#    package, so build a throwaway directory whose bin/kesha is a two-line sh wrapper:
+# 1. Record the mp4. The Japanese scene needs `kesha install --cohere` (darwin-arm64).
+#    The `kesha` on PATH must be this checkout, not a globally installed package,
+#    so build a throwaway directory whose bin/kesha is a two-line sh wrapper:
 #
 #      DIR=$(mktemp -d) && mkdir "$DIR/bin"
 #      printf '#!/bin/sh\nexec bun run %s/bin/kesha.js "$@"\n' "$PWD" > "$DIR/bin/kesha"
@@ -13,13 +14,14 @@
 #      PATH="$DIR/bin:$PATH" kesha --version      # must print package.json#version
 #      PATH="$DIR/bin:$PATH" vhs docs/assets/demo.tape
 #
-#    Use vhs 0.11.0. Version 0.12.0 exits 0 and writes no file
+#    Use vhs 0.11.0 or 0.12.1 (0.12.1 recorded v2.7.0). Version 0.12.0 exits 0 and writes no file
 #    (https://github.com/charmbracelet/vhs/issues/787). The engine on PATH must be the one
 #    package.json#version names: an older one prints a text-language warning
 #    from its protocol above every transcript. Warm the engine once before recording
-#    (one transcribe, one `kesha say`): the first CoreML transcribe and the first Kokoro
-#    synthesis each take 15-20 s of model load, and the video should show steady-state
-#    latency, which is well under a second for these fixtures.
+#    (an English transcribe, the Japanese one, one `kesha say`): the first Parakeet and the
+#    first Cohere transcribe and the first Kokoro synthesis each take 15-20 s of model
+#    load, and the video should show steady-state latency, which is well under a second
+#    for these fixtures.
 #
 # 2. Build the animated WebP the README shows. This ffmpeg has no libwebp encoder, so
 #    the frames go through the libwebp tools; -d 83 is the frame delay in ms at 12 fps.
@@ -48,7 +50,7 @@ Output docs/assets/demo.mp4
 Set Shell "bash"
 Set Theme "Catppuccin Mocha"
 Set Padding 24
-Set TypingSpeed 50ms
+Set TypingSpeed 30ms
 Set Width 1500
 Set Height 800
 Set FontSize 22
@@ -73,9 +75,17 @@ Sleep 500ms
 Type "kesha --json tests/fixtures/benchmark/03-ty-dobavil-sebe-v-pamyat.ogg"
 Sleep 300ms
 Enter
-Sleep 6s
+Sleep 5s
 
-# 4. the other direction: text in, a wav out, on the default male voice
+# 4. Japanese, which Parakeet lacks: the engine detects it and routes it to Cohere
+Ctrl+L
+Sleep 500ms
+Type "kesha --format transcript rust/tests/fixtures/cohere-ja-kyoko.wav"
+Sleep 300ms
+Enter
+Sleep 3s
+
+# 5. the other direction: text in, a wav out, on the default male voice
 Ctrl+L
 Sleep 500ms
 Type `kesha say "Hi, I am Kesha. Nice to meet you." --out hello.wav`
