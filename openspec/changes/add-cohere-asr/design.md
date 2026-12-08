@@ -2,8 +2,11 @@
 
 ```mermaid
 flowchart TD
-  A[transcribe file] --> B{darwin-arm64 and Cohere installed?}
-  B -- no --> P[Parakeet]
+  A[transcribe file] --> S{--asr?}
+  S -- parakeet --> P[Parakeet]
+  S -- cohere --> K2[Cohere, told --lang if given, else it detects]
+  S -- absent --> B{darwin-arm64 and Cohere installed?}
+  B -- no --> P
   B -- yes --> C{--lang given?}
   C -- yes --> L[language = --lang primary subtag]
   C -- no --> D[Audio language detection, first 10 s]
@@ -12,16 +15,11 @@ flowchart TD
   E -- yes --> L
   L --> F{which set?}
   F -- ar ja ko vi zh --> K[Cohere]
-  F -- de el en es fr it nl pl pt --> G{--asr cohere?}
-  G -- yes --> K
-  G -- no --> P
   F -- other --> P
-  U --> H{--asr cohere?}
-  H -- yes --> K2[Cohere, model detects]
-  H -- no --> P
+  U --> P
 ```
 
-`--asr parakeet` always wins and skips the pre-detection. `--asr cohere` with a `--lang` Cohere does not support is a usage error (exit 2); with a detected language Cohere does not support it runs Parakeet and warns.
+`--asr` skips the pre-detection: `parakeet` runs Parakeet, `cohere` runs Cohere and lets it detect the language unless `--lang` names one. `--asr cohere` with a `--lang` Cohere does not support is a usage error (exit 2). The CLI holds the only list of Cohere's languages; the Engine passes `--lang` to the model as given.
 
 The detection result is reused for the output's `audioLanguage`, so a routed file runs lang-id once.
 

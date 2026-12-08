@@ -55,18 +55,12 @@ describe("resolveAsrModel with --asr", () => {
     expect(resolveAsrModel({ cohere: "installed", asr: "parakeet", expectedLang: "ja" })).toEqual({ model: "parakeet" });
   });
 
-  test("--asr cohere takes a shared language", () => {
-    expect(resolveAsrModel({ cohere: "installed", asr: "cohere" }, { code: "en", confidence: 0.99 })).toEqual({ model: "cohere", lang: "en" });
+  test("--asr cohere takes a shared language from --lang", () => {
+    expect(resolveAsrModel({ cohere: "installed", asr: "cohere", expectedLang: "en" })).toEqual({ model: "cohere", lang: "en" });
   });
 
-  test("--asr cohere with an unknown language lets the model detect", () => {
-    expect(resolveAsrModel({ cohere: "installed", asr: "cohere" }, { code: "en", confidence: 0.4 })).toEqual({ model: "cohere" });
-  });
-
-  test("--asr cohere with a detected language Cohere lacks runs Parakeet and warns", () => {
-    const route = resolveAsrModel({ cohere: "installed", asr: "cohere" }, { code: "ru", confidence: 0.97 });
-    expect(route.model).toBe("parakeet");
-    expect(route.warning).toContain('"ru"');
+  test("--asr cohere without --lang lets the model detect the language", () => {
+    expect(resolveAsrModel({ cohere: "installed", asr: "cohere" })).toEqual({ model: "cohere" });
   });
 
   test("--asr cohere --lang ru is a usage error", () => {
@@ -106,9 +100,9 @@ describe("asrFlagError", () => {
 });
 
 describe("needsLanguageDetection", () => {
-  test("runs only when Cohere is installed, nothing forces Parakeet and --lang is absent", () => {
+  test("runs only when Cohere is installed and neither --asr nor --lang is given", () => {
     expect(needsLanguageDetection({ cohere: "installed" })).toBe(true);
-    expect(needsLanguageDetection({ cohere: "installed", asr: "cohere" })).toBe(true);
+    expect(needsLanguageDetection({ cohere: "installed", asr: "cohere" })).toBe(false);
     expect(needsLanguageDetection({ cohere: "installed", expectedLang: "ja" })).toBe(false);
     expect(needsLanguageDetection({ cohere: "installed", asr: "parakeet" })).toBe(false);
     expect(needsLanguageDetection({ cohere: "missing" })).toBe(false);

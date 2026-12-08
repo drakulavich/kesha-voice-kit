@@ -39,7 +39,6 @@ export interface AsrRoute {
   model: AsrModel;
   /** The language Cohere is told; absent, Cohere detects it. */
   lang?: string;
-  warning?: string;
 }
 
 /** The usage errors `--asr` can raise before anything runs; null when the pair is valid. */
@@ -58,7 +57,7 @@ export function cohereAvailability(platform: string = process.platform, arch: st
 
 /** Lang-id before the Transcription is worth its run only when its answer can change the model. */
 export function needsLanguageDetection(req: AsrRequest): boolean {
-  return req.cohere === "installed" && req.asr !== "parakeet" && !req.expectedLang;
+  return req.cohere === "installed" && req.asr === undefined && !req.expectedLang;
 }
 
 function assertCohereUsable(cohere: CohereAvailability): void {
@@ -78,24 +77,20 @@ export function resolveAsrModel(req: AsrRequest, detected?: { code: string; conf
   if (req.asr === "parakeet") return { model: "parakeet" };
 
   const given = req.expectedLang ? primaryLanguageSubtag(req.expectedLang) : undefined;
-  const confident = detected && detected.confidence >= ASR_ROUTE_CONFIDENCE ? detected.code : undefined;
 
   if (req.asr === "cohere") {
     assertCohereUsable(req.cohere);
-    if (given !== undefined) {
-      if (!isCohereLanguage(given)) {
-        throw new KeshaError("E_INVALID_ARG", `--asr cohere: Cohere Transcribe does not transcribe "${given}"`, {
-          hint: `its languages are ${COHERE_LANGUAGE_LIST}; drop --asr to use Parakeet`,
-        });
-      }
-      return { model: "cohere", lang: given };
+    if (given === undefined) return { model: "cohere" };
+    if (!isCohereLanguage(given)) {
+      throw new KeshaError("E_INVALID_ARG", `--asr cohere: Cohere Transcribe does not transcribe "${given}"`, {
+        hint: `its languages are ${COHERE_LANGUAGE_LIST}; drop --asr to use Parakeet`,
+      });
     }
-    if (confident === undefined) return { model: "cohere" };
-    if (isCohereLanguage(confident)) return { model: "cohere", lang: confident };
-    return { model: "parakeet", warning: `warning: audio language "${confident}" is not one Cohere transcribes; using Parakeet` };
+    return { model: "cohere", lang: given };
   }
 
   if (req.cohere !== "installed") return { model: "parakeet" };
+  const confident = detected && detected.confidence >= ASR_ROUTE_CONFIDENCE ? detected.code : undefined;
   const lang = given ?? confident;
   if (lang !== undefined && COHERE_ONLY_LANGUAGES.has(lang)) return { model: "cohere", lang };
   return { model: "parakeet" };

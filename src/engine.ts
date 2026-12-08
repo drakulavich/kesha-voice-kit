@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import type { AsrModel } from "./asr-routing";
 import { existsSync, statSync, type Stats } from "node:fs";
 import { errorMessage } from "./error-utils";
 import { join } from "node:path";
@@ -254,7 +253,7 @@ export interface TranscribeEngineOptions {
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
   /** The speech model; Parakeet when absent, so older Engines see the argv they know. */
-  asr?: AsrModel;
+  asr?: "parakeet" | "cohere";
   /** The language Cohere is told; absent, Cohere detects it. Ignored for Parakeet. */
   lang?: string;
 }

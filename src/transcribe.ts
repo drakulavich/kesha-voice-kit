@@ -12,7 +12,6 @@ import {
   type TranscriptionOutput,
   type VadMode,
 } from "./engine";
-import { log } from "./log";
 import { validateArgv } from "./engine/describe";
 import { KeshaError } from "./engine/events";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
@@ -153,7 +152,6 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
     ? ((await detectAudioLanguageEngine(audioPath, { signal: opts.signal, onWarning: opts.onWarning })) ?? undefined)
     : undefined;
   const route = resolveAsrModel(request, audioLanguage);
-  if (route.warning) (opts.onWarning ?? log.warn)(route.warning);
   const model = route.model === "cohere" ? { asr: route.model, lang: route.lang } : {};
 
   const output =

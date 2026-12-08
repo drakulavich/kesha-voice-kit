@@ -13,7 +13,7 @@ FluidAudio 0.18.6 (2026-12-08, FluidInference/FluidAudio#1234) ships Cohere Tran
   - The nine shared languages stay on Parakeet unless the user passes `--asr cohere`.
   - Every other language, and audio whose language is unknown, stays on Parakeet.
 - The language comes from `--lang` when given, otherwise from Audio language detection run before the Transcription (VoxLingua107, first 10 s; already installed by default), and only when it is at least 0.8 confident.
-- New CLI flag `--asr <parakeet|cohere>` forces the model. New Engine flags on `transcribe`: `--asr <parakeet|cohere>` and `--lang <code>` (passed to Cohere; omitted, Cohere detects the language itself).
+- New CLI flag `--asr <parakeet|cohere>` forces the model and skips the pre-detection. New Engine flags on `transcribe`: `--asr <parakeet|cohere>` and `--lang <code>` (passed to Cohere; omitted, Cohere detects the language itself).
 - The unsupported-language warning no longer fires for a Cohere language when Cohere ran.
 
 ## Non-goals

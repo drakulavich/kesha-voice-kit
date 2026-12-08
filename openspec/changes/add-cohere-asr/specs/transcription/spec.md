@@ -39,7 +39,7 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 
 ### Requirement: `--asr` forces the ASR model
 
-The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL run Parakeet for any language without pre-detection. `--asr cohere` SHALL run Cohere for any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt), and with an unknown language let the model detect it. Any other value is a usage error.
+The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL run Parakeet for any language without pre-detection. `--asr cohere` SHALL run Cohere for any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt), and without `--lang` let the model detect the language, with no Audio language detection before it. Any other value is a usage error.
 
 #### Scenario: Sona prefers Cohere for English
 
