@@ -295,6 +295,8 @@ jobs:
               - 'rust/src/backend/cohere.rs'
               - 'rust/tests/cohere_e2e.rs'
               - 'rust/tests/fixtures/cohere-ja-kyoko.wav'
+              # Cohere's row in describe's asr.models asserts only in this lane.
+              - 'rust/src/capabilities.rs'
               - 'rust/src/record.rs'
               - 'rust/tests/record_cli.rs'
               # The lane's diagnostics ride KESHA_DEBUG's sink selection (#841).
