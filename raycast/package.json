@@ -75,6 +75,7 @@
     "test:watch": "vitest"
   },
   "overrides": {
-    "minimatch": ">=9.0.7"
+    "minimatch": ">=9.0.7",
+    "esbuild": "^0.28.1"
   }
 }
