@@ -60,6 +60,8 @@ pub fn get_capabilities() -> Capabilities {
     // Applies to Vosk + Kokoro (incl. FluidAudio, fixed in #481); AVSpeech rejects SSML upstream so callers get a clear error (#236).
     #[cfg(feature = "tts")]
     features.push("tts.prosody_rate");
+    #[cfg(feature = "tts")]
+    features.push("tts.voice_routing");
 
     #[cfg(system_diarize)]
     features.push(TRANSCRIBE_DIARIZE_FEATURE);
@@ -199,5 +201,10 @@ mod tts_caps_tests {
         assert_eq!(ru.engines, vec!["vosk"]);
         let en = tts.languages.iter().find(|l| l.code == "en").unwrap();
         assert_eq!(en.engines, vec!["kokoro"]);
+    }
+
+    #[test]
+    fn a_tts_build_advertises_voice_routing() {
+        assert!(get_capabilities().features.contains(&"tts.voice_routing"));
     }
 }

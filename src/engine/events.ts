@@ -32,7 +32,12 @@ export interface AsrEvent {
   language?: { code: string; confidence: number };
   cohere: "installed" | "missing" | "unsupported";
 }
-export type EngineEvent = ProgressEvent | WarnEvent | ErrorEvent | DebugEvent | AsrEvent;
+/** The voice `say --voice auto` spoke with, written once after a successful synthesis. */
+export interface VoiceEvent {
+  kind: "voice";
+  voice: string;
+}
+export type EngineEvent = ProgressEvent | WarnEvent | ErrorEvent | DebugEvent | AsrEvent | VoiceEvent;
 
 export type ParsedLine = { ok: true; event: EngineEvent } | { ok: false; raw: string };
 
@@ -51,6 +56,7 @@ export function parseEventLine(line: string): ParsedLine {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { ok: false, raw: line };
   const o = parsed as Record<string, unknown>;
   if (o.kind === "asr") return parseAsrEvent(o, line);
+  if (o.kind === "voice") return typeof o.voice === "string" ? { ok: true, event: { kind: "voice", voice: o.voice } } : { ok: false, raw: line };
   if (typeof o.message !== "string") return { ok: false, raw: line };
   const message = o.message;
   switch (o.kind) {
@@ -118,6 +124,8 @@ export function renderEvent(event: EngineEvent): string {
       return `[debug/engine +${event.t_ms}ms] ${event.message}`;
     case "asr":
       return `speech model: ${event.model}`;
+    case "voice":
+      return `voice: ${event.voice}`;
   }
 }
 
@@ -171,6 +179,7 @@ export interface EventSinks {
   /** Warnings on a minutes-long spawn are advice about what is happening now, so a sink renders them as they arrive. A warning taken this way is dropped from the returned `stderr`, so a later failure report cannot show it a second time. */
   onWarn?: (line: string, event: WarnEvent) => void;
   onAsr?: (event: AsrEvent) => void;
+  onVoice?: (event: VoiceEvent) => void;
 }
 
 export interface StderrOutcome {
@@ -205,6 +214,10 @@ export async function readEvents(stream: ReadableStream<Uint8Array>, sinks: Even
     }
     if (event.kind === "asr") {
       sinks.onAsr?.(event);
+      return;
+    }
+    if (event.kind === "voice") {
+      sinks.onVoice?.(event);
       return;
     }
     if (event.kind === "error") outcome.error = event;
