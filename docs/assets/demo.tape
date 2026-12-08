@@ -18,8 +18,8 @@
 #    (https://github.com/charmbracelet/vhs/issues/787). The engine on PATH must be the one
 #    package.json#version names: an older one prints a text-language warning
 #    from its protocol above every transcript. Warm the engine once before recording
-#    (one transcribe, one `kesha say`): the first CoreML transcribe and the first Kokoro
-#    synthesis each take 15-20 s of model load, and the video should show steady-state
+#    (an English transcribe, the Japanese one, one `kesha say`): the first Parakeet and the
+#    first Cohere transcribe and the first Kokoro synthesis each take 15-20 s of model load, and the video should show steady-state
 #    latency, which is well under a second for these fixtures.
 #
 # 2. Build the animated WebP the README shows. This ffmpeg has no libwebp encoder, so
