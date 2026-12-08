@@ -25,7 +25,7 @@
 
 ## Quick start
 
-Runtime: **[Bun](https://bun.sh)** >= 1.4.0.
+Runtime: **[Bun](https://bun.sh)** >= 1.4.4.
 
 ```bash
 # 1. Install Bun (skip if you have it)
