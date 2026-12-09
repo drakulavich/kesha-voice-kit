@@ -173,7 +173,7 @@ export function registerTools(server: McpServer): void {
     "list_voices",
     {
       title: "List voices",
-      description: "List the TTS voices kesha knows, with their engine and language. Some need `kesha install --tts <lang>` before they synthesize.",
+      description: "List the installed TTS voices, with their engine and language. `kesha install --tts <lang>` adds a language.",
       inputSchema: {},
       outputSchema: {
         voices: z.array(

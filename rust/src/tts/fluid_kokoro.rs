@@ -490,6 +490,14 @@ mod tests {
         ));
         let listed = installed_voice_ids_in(Some(&ane), Some(&zh), Some(&g2p));
         assert!(listed.contains(&"es-em_alex".to_string()), "{listed:?}");
+        assert!(!listed.contains(&"zh-zm_050".to_string()), "{listed:?}");
+        stage(crate::models::missing_kokoro_assets_in(
+            &zh, &zh, "zh", "zm_050",
+        ));
+        let listed = installed_voice_ids_in(Some(&ane), Some(&zh), Some(&g2p));
+        assert!(listed.contains(&"zh-zm_050".to_string()), "{listed:?}");
+        assert!(!installed_voice_ids_in(Some(&ane), Some(&zh), None)
+            .contains(&"en-am_michael".to_string()));
         assert!(installed_voice_ids_in(None, None, None).is_empty());
     }
 
