@@ -266,7 +266,7 @@ fn avspeech_voices() -> Vec<String> {
     }
 }
 
-/// `--voice auto`: the stated `--lang`, else this text's detected language, routed by [`tts::voices::route_voice`].
+/// `--voice auto`: the stated `--lang`, else Russian for mostly Cyrillic text, else the detected language, routed by [`tts::voices::route_voice`].
 fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
     route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
 }
