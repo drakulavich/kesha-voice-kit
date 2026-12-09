@@ -304,6 +304,9 @@ jobs:
               - 'rust/src/fluid_stderr.rs'
               # The only lane that *runs* diarize's tests; everything else stops at clippy (#999).
               - 'rust/src/transcribe/diarize.rs'
+              # The only lane that runs the coreml arms of `models --json` (#1677).
+              - 'rust/src/cli/models.rs'
+              - 'rust/src/models/paths.rs'
               - 'rust/build.rs'
               - 'rust/Cargo.toml'
               - 'rust/Cargo.lock'

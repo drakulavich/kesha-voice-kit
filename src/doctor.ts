@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs";
 import { cacheComponents, cacheTotalBytes, KOKORO_ONNX_UNUSED_NOTE } from "./cache-layout";
 import { errorMessage } from "./error-utils";
+import { KeshaError } from "./engine/events";
+import { log } from "./log";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
-import { getEngineBinPath, isEngineInstalled, type EngineCapabilities } from "./engine";
+import { engineModelStates, getEngineBinPath, isEngineInstalled, type EngineCapabilities, type ModelStates } from "./engine";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, probeExecutable } from "./engine-health";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
@@ -130,6 +132,29 @@ export interface DoctorReport {
 }
 
 const COHERE_DIR = "models/cohere-transcribe-2.0-nano";
+
+/** What doctor names for a component the Engine reports not installed (#1677): a label, so an upstream file rename changes nothing here. */
+const ENGINE_LABELS: Record<string, string> = {
+  vad: "Silero VAD model",
+  kokoroGraph: "Kokoro ONNX graph",
+  voskRu: "Vosk RU model",
+  diarize: "Sortformer diarization model",
+  cohere: "Cohere model",
+};
+
+/** The Engine's verdict on a component that is on disk; `fallback` when its answer names no such key. */
+function engineMissing(
+  states: ModelStates | null,
+  key: string,
+  path: string,
+  installFlag?: string,
+  fallback: Pick<OptionalComponent, "missing" | "installFlag"> = {},
+): Pick<OptionalComponent, "missing" | "installFlag"> {
+  const state = states?.[key];
+  if (typeof state !== "boolean") return fallback;
+  if (state || !existsSync(path)) return {};
+  return { missing: [ENGINE_LABELS[key]!], ...(installFlag ? { installFlag } : {}) };
+}
 
 /** The plan's files absent under `dir`, the set `kesha install --cohere` stages and the Engine requires whole. */
 function missingPlanFiles(cache: string, dir: string, files: { relPath: string }[]): { missing?: string[] } {
@@ -290,26 +315,31 @@ async function sidecarComponent(spec: (typeof SIDECAR_COMPONENTS)[number], sidec
   return { ...base, runnable: health.status === "ok" };
 }
 
-async function collectOptionalComponents(redact: boolean, homeDir?: string): Promise<OptionalComponent[]> {
+async function collectOptionalComponents(redact: boolean, states: ModelStates | null, homeDir?: string): Promise<OptionalComponent[]> {
   const cache = keshaCacheDir();
   const sidecarDir = dirname(getEngineBinPath());
+  const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
+    engineMissing(states, key, join(cache, dir), installFlag, fallback);
   const components: OptionalComponent[] = [
     {
       name: "VAD (Silero)",
       note: "enabled with `kesha install --vad`",
       ...pathSummary(join(cache, "models/silero-vad")),
+      ...fromEngine("vad", "models/silero-vad", "--vad"),
     },
     {
       name: "TTS (Kokoro)",
       note: isDarwinArm64() ? KOKORO_ONNX_UNUSED_NOTE : "enabled with `kesha install --tts`",
       ...pathSummary(join(cache, "models/kokoro-82m")),
+      ...fromEngine("kokoroGraph", "models/kokoro-82m"),
     },
     {
       name: "TTS (Vosk RU)",
       note: "enabled with `kesha install --tts ru`",
       ...pathSummary(join(cache, "models/vosk-ru")),
+      ...fromEngine("voskRu", "models/vosk-ru", "--tts ru"),
     },
-    ...kokoroAneComponents({ homeDir, cacheRoot: cache }).map((c) => ({
+    ...kokoroAneComponents({ homeDir, cacheRoot: cache }, states).map((c) => ({
       name: c.label,
       note: c.note,
       path: c.path,
@@ -326,21 +356,22 @@ async function collectOptionalComponents(redact: boolean, homeDir?: string): Pro
       name: "Diarization (Sortformer)",
       note: "enabled with `kesha install --diarize` (darwin-arm64); runs in-engine",
       ...pathSummary(join(cache, "models/diarize")),
+      ...fromEngine("diarize", "models/diarize", "--diarize"),
     },
     {
       name: "ASR (Cohere Transcribe)",
       note: "enabled with `kesha install --cohere` (darwin-arm64); runs in-engine",
       ...pathSummary(join(cache, COHERE_DIR)),
       installFlag: "--cohere",
-      ...missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere),
+      ...fromEngine("cohere", COHERE_DIR, "--cohere", missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere)),
     },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];
   return components.map((component) => redactComponent(component, redact));
 }
 
-async function collectTts(homeDir?: string): Promise<DoctorTts> {
-  const languages = kokoroTtsLanguages({ homeDir, cacheRoot: keshaCacheDir() });
+async function collectTts(states: ModelStates | null, homeDir?: string): Promise<DoctorTts> {
+  const languages = kokoroTtsLanguages({ homeDir, cacheRoot: keshaCacheDir() }, states);
   return {
     voices: await installedVoiceIds(),
     languagesStaged: languages.staged,
@@ -398,9 +429,19 @@ function collectEnv(redact: boolean): DoctorReport["env"] {
   return env;
 }
 
+/** A diagnostic still reports on an Engine that advertises `models` and fails it: with the CLI's own checks, saying so. */
+function modelsFailed(err: unknown, redact: boolean): null {
+  const [code, message] = err instanceof KeshaError ? [err.code, err.message] : ["E_INTERNAL", errorMessage(err)];
+  log.warn(
+    `\`kesha-engine models --json\` failed (${code}): ${redactString("modelsError", message, redact)}; model state below comes from the CLI's own file checks`,
+  );
+  return null;
+}
+
 export async function collectDoctorReport(options: DoctorOptions = {}): Promise<DoctorReport> {
   const redact = options.redact === true;
   const engine = await collectEngine(redact);
+  const states = engine.capabilities ? await engineModelStates(engine.capabilities.features).catch((err: unknown) => modelsFailed(err, redact)) : null;
   return {
     generatedAt: new Date().toISOString(),
     redacted: redact,
@@ -412,8 +453,8 @@ export async function collectDoctorReport(options: DoctorOptions = {}): Promise<
     },
     engine,
     cache: collectCache(redact, engine.capabilities?.backend, options.homeDir),
-    optionalComponents: await collectOptionalComponents(redact, options.homeDir),
-    tts: await collectTts(options.homeDir),
+    optionalComponents: await collectOptionalComponents(redact, states, options.homeDir),
+    tts: await collectTts(states, options.homeDir),
     stats: collectStats(redact),
     diagnosticLogs: collectDiagnosticLogs(redact),
     env: collectEnv(redact),

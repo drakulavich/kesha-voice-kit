@@ -249,7 +249,7 @@ pub fn validate_tts_langs(langs: &[&str]) -> Result<()> {
 /// A GitHub release asset has no immutable URL form to pin, so the sha256 pinned below is
 /// the only guard against a re-upload under the same tag (#1099).
 #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
-const KOKORO_GRAPH: ModelFile = ModelFile {
+pub(super) const KOKORO_GRAPH: ModelFile = ModelFile {
     rel_path: "models/kokoro-82m/model.onnx",
     url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
     sha256: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
@@ -275,7 +275,7 @@ macro_rules! kokoro_voice {
 }
 
 #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
-const KOKORO_EN_VOICE: ModelFile = kokoro_voice!(
+pub(super) const KOKORO_EN_VOICE: ModelFile = kokoro_voice!(
     "am_michael",
     "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"
 );
@@ -284,7 +284,7 @@ const KOKORO_EN_VOICE: ModelFile = kokoro_voice!(
 /// Pinned hashes from #185 (see NOTICES.md for attribution).
 /// These 3 files enable multilingual G2P for es/fr/it/pt voices.
 #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
-const G2P_CHARSIU_FILES: &[ModelFile] = &[
+pub(super) const G2P_CHARSIU_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/g2p/byt5-tiny/encoder_model.onnx",
         url: "https://huggingface.co/klebster/g2p_multilingual_byT5_tiny_onnx/resolve/0e2cf759874353bcc0cd153d4b6886a27f61e4a7/encoder_model.onnx",

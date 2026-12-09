@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
+import type { ModelStates } from "./engine";
 
 /**
  * What darwin-arm64 Kokoro actually needs on disk, and who puts it there. Since #856 these
@@ -63,7 +64,7 @@ export interface KokoroAneOptions {
  * That per-file check gates synthesis and must be exact; this one answers "is this install
  * whole" without mirroring ~40 file names into a second language for a diagnostic (#828).
  */
-export function kokoroAneComponents(options: KokoroAneOptions = {}): KokoroAneComponent[] {
+export function kokoroAneComponents(options: KokoroAneOptions = {}, states: ModelStates | null = null): KokoroAneComponent[] {
   if (!isDarwinArm64(options.platform, options.arch)) return [];
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const roots = { homeDir, cacheRoot: options.cacheRoot };
@@ -74,17 +75,26 @@ export function kokoroAneComponents(options: KokoroAneOptions = {}): KokoroAneCo
       path: kokoroAneDir(roots),
       note: "darwin-arm64 Kokoro synthesizes from here, not from the ONNX Kokoro cache",
       required: KOKORO_ANE_EN_REQUIRED,
+      engineKey: "aneEn",
+      engineLabel: "Kokoro ANE chain",
     },
     {
       label: "TTS (Kokoro G2P)",
       path: kokoroG2pDir(roots),
       note: "shared English G2P, beside the Kokoro ANE bundle",
       required: KOKORO_G2P_REQUIRED,
+      engineKey: "kokoroG2p",
+      engineLabel: "G2P bundle",
     },
-  ].map(({ required, ...component }) => ({
+  ].map(({ required, engineKey, engineLabel, ...component }) => ({
     ...component,
     exists: existsSync(component.path),
-    missing: required.filter((entry) => !existsSync(join(component.path, entry))),
+    missing:
+      typeof states?.[engineKey] === "boolean"
+        ? states[engineKey]
+          ? []
+          : [engineLabel]
+        : required.filter((entry) => !existsSync(join(component.path, entry))),
     languagesStaged: stagedLanguagesIn(component.path),
     sizeBytes: dirSizeBytes(component.path),
   }));
@@ -136,8 +146,13 @@ export interface KokoroTtsLanguages {
  * the question `doctor --json` could not answer while the ANE component reported `missing: []`
  * for an install where seven of the eight languages failed E_MODEL_MISSING (T2-7).
  */
-export function kokoroTtsLanguages(options: KokoroAneOptions = {}): KokoroTtsLanguages {
+export function kokoroTtsLanguages(options: KokoroAneOptions = {}, states: ModelStates | null = null): KokoroTtsLanguages {
   if (!isDarwinArm64(options.platform, options.arch)) return { staged: [], missing: [] };
+  const voices = states?.aneVoices;
+  if (states && typeof voices === "object") {
+    const staged = KOKORO_LANGUAGES.filter((lang) => (lang === "zh" ? states.aneZh === true : voices[lang] === true));
+    return { staged, missing: KOKORO_LANGUAGES.filter((lang) => !staged.includes(lang)) };
+  }
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const roots = { homeDir, cacheRoot: options.cacheRoot };
   const staged = new Set([...stagedLanguagesIn(kokoroAneDir(roots)), ...stagedLanguagesIn(join(kokoroAneZhDir(roots), "voices"))]);

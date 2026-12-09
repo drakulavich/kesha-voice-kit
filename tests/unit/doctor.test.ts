@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { collectDoctorReport, engineVersionState, formatDoctorReport, redactDiagnosticValue, type DoctorReport } from "../../src/doctor";
 import { collectStatus } from "../../src/status";
-import { describeDocument, describeJson, saveEngineEnv, stageEngineHome, writeVoiceListingEngine } from "../helpers/fake-engine";
+import { describeDocument, describeJson, saveEngineEnv, stageEngineHome, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { describeToCapabilities } from "../../src/engine/describe";
 import { createSupportBundle } from "../../src/support-bundle";
 import { engineVersion, packageName, packageVersion } from "../../src/package-info";
@@ -1342,5 +1342,93 @@ describe("doctor reports the TTS voices and languages", () => {
     expect(report.tts.languagesStaged).toEqual(["en", "es"]);
     expect(report.tts.languagesMissing).toEqual(["fr", "hi", "it", "ja", "pt", "zh"]);
     expect(formatDoctorReport(report)).toContain("Languages staged: en, es");
+  });
+});
+
+// #1677: Sona's English chain is staged and her Spanish pack is not; the Engine says so, whatever sits on disk.
+describe("doctor takes the TTS languages from the Engine model state", () => {
+  const restoreEnv = saveEngineEnv();
+
+  beforeEach(restoreEnv);
+  afterEach(restoreEnv);
+
+  const darwinArmTest = isDarwinArm64() ? test : test.skip;
+
+  darwinArmTest("names es missing when the Engine reports its pack missing, though a file of it is on disk", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-languages-");
+    const aneVoices = { en: true, es: false, fr: false, hi: false, it: false, ja: false, pt: false };
+    writeModelStateEngine(home.binDir, { asr: true, aneEn: true, kokoroG2p: true, aneVoices, aneZh: false, aneZhG2p: false }, "coreml");
+    const ane = join(home.cache, "fluidaudio", "kokoro-82m-coreml", "ANE");
+    mkdirSync(ane, { recursive: true });
+    writeFileSync(join(ane, "em_alex.bin"), "pack");
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+
+    expect(report.tts.languagesStaged).toEqual(["en"]);
+    expect(report.tts.languagesMissing).toEqual(["es", "fr", "hi", "it", "ja", "pt", "zh"]);
+  });
+});
+
+// #1677: a directory on disk is not an install the Engine can load from.
+describe("doctor's optional components follow the Engine model state", () => {
+  const restoreEnv = saveEngineEnv();
+
+  beforeEach(restoreEnv);
+  afterEach(restoreEnv);
+
+  const posixTest = process.platform === "win32" ? test.skip : test;
+
+  posixTest("a VAD directory the Engine reports missing is incomplete, named by its label and its install flag", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-vad-");
+    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: false, voskRu: true });
+    mkdirSync(join(home.cache, "models", "silero-vad"), { recursive: true });
+    writeFileSync(join(home.cache, "models", "silero-vad", "silero_vad.onnx"), "weights");
+    mkdirSync(join(home.cache, "models", "vosk-ru"), { recursive: true });
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+    const byName = Object.fromEntries(report.optionalComponents.map((c) => [c.name, c]));
+
+    expect(byName["VAD (Silero)"]?.missing).toEqual(["Silero VAD model"]);
+    expect(byName["TTS (Vosk RU)"]?.missing).toBeUndefined();
+    const text = formatDoctorReport(report);
+    expect(text).toContain("VAD (Silero): incomplete - missing Silero VAD model; re-run `kesha install --vad`");
+    expect(text).toContain("TTS (Vosk RU): installed");
+  });
+
+  // Review finding #1757: an ONNX Engine names no `cohere` key, so the plan files still decide.
+  posixTest("an empty Cohere dir under an ONNX-shaped answer is reported with its missing plan files", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-no-cohere-key-");
+    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: true });
+    const dir = "models/cohere-transcribe-2.0-nano";
+    mkdirSync(join(home.cache, dir), { recursive: true });
+
+    const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
+    const cohere = report.optionalComponents.find((c) => c.name === "ASR (Cohere Transcribe)");
+
+    expect(cohere?.missing).toEqual(modelPlan.cohere.map((f) => f.relPath.slice(dir.length + 1)));
+  });
+
+  posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-models-redact-");
+    writeModelStateEngine(home.binDir, "garbage");
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "doctor", "--redact"], { stdout: "pipe", stderr: "pipe", cwd: `${import.meta.dir}/../..`, env });
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("`kesha-engine models --json` failed (E_ENGINE_PROTOCOL): kesha-engine at ~/.cache/kesha/engine/bin/kesha-engine");
+    expect(stderr).not.toContain(home.dir);
+  });
+
+  posixTest("an Engine whose models command fails is named with its error code, and doctor still reports", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-models-fail-");
+    writeModelStateEngine(home.binDir, null);
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "doctor"], { stdout: "pipe", stderr: "pipe", cwd: `${import.meta.dir}/../..`, env });
+    const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("`kesha-engine models --json` failed (E_CACHE_CORRUPT)");
+    expect(stdout).toContain("Optional components:");
   });
 });

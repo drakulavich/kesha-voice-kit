@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { formatStatusLine, activeModelMirror, assertReady, collectStatus, renderStatus, type StatusDiskUsage, type StatusReport } from "../../src/status";
 import { humanBytes } from "../../src/format";
 import { starSeenPath } from "../../src/star";
-import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
+import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
@@ -1359,6 +1359,70 @@ describe("kesha status --check", () => {
     },
     15_000,
   );
+
+  // #1677: the Engine decides, so a file list the CLI keeps cannot say ready while the Engine would download.
+  describe("Engine model state", () => {
+    const FLUID_ASR_FILES = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+
+    function writeFluidAsrBundle(home: string): void {
+      const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+      mkdirSync(dir, { recursive: true });
+      for (const name of FLUID_ASR_FILES) writeFileSync(join(dir, name), "");
+    }
+
+    posixEngineTest(
+      "an Engine that reports ASR missing fails the check though every file the CLI list names exists",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-missing-"));
+        try {
+          writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: false, langId: true }, "coreml");
+          writeFluidAsrBundle(home);
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+          expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
+          expect(stderr).toContain("kesha install");
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+
+    posixEngineTest("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
+      const restoreEnv = saveEngineEnv();
+      const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-models-hang-"));
+      try {
+        const binPath = writeModelStateEngine(dir, "hang");
+        process.env.KESHA_ENGINE_BIN = binPath;
+        const err = await assertReady(2000).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(err).toBeInstanceOf(KeshaError);
+        const { code, message } = err as KeshaError;
+        expect({ code, exit: exitCodeFor(err) }).toEqual({ code: "E_ENGINE_PROTOCOL", exit: 1 });
+        expect(message).toContain(`${binPath} did not answer \`models --json\` within 2s`);
+      } finally {
+        restoreEnv();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    posixEngineTest(
+      "an Engine that reports ASR installed passes the check though no ASR file is on disk",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-ready-"));
+        try {
+          writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: true, langId: false }, "coreml");
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+  });
 
   posixEngineTest(
     "an installed engine and ASR model exit 0 with nothing on stdout",

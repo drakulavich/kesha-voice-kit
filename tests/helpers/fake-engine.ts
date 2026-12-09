@@ -101,6 +101,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["record", "auto-stop-silence-ms", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
   ["record", "auto-stop-threshold", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
   ["record", "auto-stop-min-speech-ms", { gate: "record.live.auto-stop", requires: ["auto-stop"] }],
+  ["models", "json", { gate: "models" }],
   ["install", "no-cache", { gate: null }],
   ["install", "vad", { gate: null }],
   ["install", "no-warmup", { gate: null }],
@@ -144,6 +145,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
     // The recorded pacts predate --lang-id; every Engine that has the flag advertises the feature.
     if (command === "transcribe" && flag === "lang-id" && !features.includes("transcribe.lang_id")) continue;
+    if (command === "models" && !features.includes("models")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
   }
@@ -177,6 +179,38 @@ export function writeFakeEngine(binDir: string, features: string[] | null = ["tt
       ? ""
       : `if [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "fake-coreml", profile: "darwin", features })}'\n  exit 0\nfi\n`;
   writeFileSync(binPath, `#!/bin/sh\n${body}exit 2\n`);
+  chmodSync(binPath, 0o755);
+  return binPath;
+}
+
+/**
+ * Advertises `models` and answers `models --json` with `components`, so a caller reads install state from it alone.
+ * `null` fails that command with E_CACHE_CORRUPT; `"hang"` never answers it; `"garbage"` answers what is not JSON.
+ */
+export function writeModelStateEngine(binDir: string, components: Record<string, unknown> | null | "hang" | "garbage", backend = "onnx"): string {
+  mkdirSync(binDir, { recursive: true });
+  const binPath = join(binDir, "kesha-engine");
+  const answer =
+    components === "hang"
+      ? "exec sleep 30"
+      : components === "garbage"
+        ? `printf "%s\\n" 'not json'\n  exit 0`
+        : components === null
+          ? `printf "%s\\n" '{"kind":"error","code":"E_CACHE_CORRUPT","message":"models dir unreadable"}' >&2\n  exit 1`
+          : `printf "%s\\n" '${JSON.stringify({ components })}'\n  exit 0`;
+  writeFileSync(
+    binPath,
+    `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  printf "%s\\n" '${describeJson({ backend, features: ["models"] })}'
+  exit 0
+fi
+if [ "$1" = "models" ] && [ "$2" = "--json" ]; then
+  ${answer}
+fi
+exit 2
+`,
+  );
   chmodSync(binPath, 0o755);
   return binPath;
 }

@@ -7,6 +7,7 @@ pub mod args;
 pub mod detect_lang;
 pub mod detect_text_lang;
 pub mod install;
+pub mod models;
 pub mod record;
 pub mod transcribe;
 

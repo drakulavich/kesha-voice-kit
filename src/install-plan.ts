@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
-import { getEngineBinPath, getEngineCapabilities } from "./engine";
+import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { readInstalledEngineVersion } from "./engine-version-marker";
@@ -118,12 +118,45 @@ export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
   });
 }
 
-function bundleComponent(input: { root: string; name: string; source: string; files: PlanFile[]; refresh: boolean; note?: string }): PlanComponent {
+/** Whether the Engine reports a component installed (#1677); undefined when its answer names no such key, so the file check decides. */
+type Verdict = (states: ModelStates) => boolean | undefined;
+
+const whole =
+  (key: string): Verdict =>
+  (states) => {
+    const state = states[key];
+    return typeof state === "boolean" ? state : undefined;
+  };
+
+const everyLanguage =
+  (key: string, langs: string[]): Verdict =>
+  (states) => {
+    const perLang = states[key];
+    return typeof perLang === "object" ? langs.every((l) => perLang[l] === true) : undefined;
+  };
+
+const both =
+  (a: Verdict, b: Verdict): Verdict =>
+  (states) => {
+    const [x, y] = [a(states), b(states)];
+    return x === undefined || y === undefined ? undefined : x && y;
+  };
+
+function bundleComponent(input: {
+  root: string;
+  name: string;
+  source: string;
+  files: PlanFile[];
+  states: ModelStates | null;
+  installed: Verdict;
+  refresh: boolean;
+  note?: string;
+}): PlanComponent {
   return {
     name: input.name,
     source: input.source,
     sizeBytes: sumFiles(input.files),
-    cached: filesCached(input.root, input.files),
+    cached: (input.states ? input.installed(input.states) : undefined) ?? filesCached(input.root, input.files),
     refresh: input.refresh,
     note: input.note,
   };
@@ -147,19 +180,18 @@ const FLUID_ASR_BUNDLE_BYTES = 473 * 1024 * 1024;
  * ships (#684). The probe is optional: `--plan` must still work before any engine exists,
  * and `isCoremlBackend` falls back to the platform when it yields nothing.
  */
-async function planBackendIsCoreml(options: InstallPlanOptions): Promise<boolean> {
+function planBackendIsCoreml(options: InstallPlanOptions, probed: EngineCapabilities | null): boolean {
   if (options.backend === "coreml") return true;
   if (options.backend === "onnx") return false;
-  const probed = await getEngineCapabilities().catch(() => null);
   return isCoremlBackend(probed?.backend);
 }
 
-function fluidAsrComponent(): PlanComponent {
+function fluidAsrComponent(states: ModelStates | null): PlanComponent {
   return {
     name: "ASR Parakeet TDT v3 (CoreML)",
     source: "FluidAudio cache",
     sizeBytes: FLUID_ASR_BUNDLE_BYTES,
-    cached: fluidAsrCacheReady(fluidAsrCachePath()),
+    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath()),
     // `--no-cache` is a Kesha-cache flag; FluidAudio's bundle is not re-fetched by it.
     refresh: false,
     external: true,
@@ -208,6 +240,7 @@ function buildTtsComponents(
   cacheRoot: string,
   ttsLangs: string[],
   noCache: boolean,
+  states: ModelStates | null,
 ): { components: PlanComponent[]; warmups: PlanWarmup[]; wantsAnyKokoro: boolean } {
   if (ttsLangs.length === 0) return { components: [], warmups: [], wantsAnyKokoro: false };
 
@@ -232,6 +265,8 @@ function buildTtsComponents(
           name: "TTS Kokoro ANE chain",
           source: "FluidAudio bundle",
           files: ANE_EN_FILES,
+          states,
+          installed: whole("aneEn"),
           refresh: noCache,
           note: "the 7-stage CoreML chain every non-Mandarin ANE voice runs through",
         }),
@@ -242,6 +277,8 @@ function buildTtsComponents(
           name: "TTS Kokoro G2P (ANE)",
           source: "FluidAudio bundle",
           files: KOKORO_G2P_FILES,
+          states,
+          installed: whole("kokoroG2p"),
           refresh: noCache,
           note: "shared BART G2P and the Misaki lexicon",
         }),
@@ -254,6 +291,8 @@ function buildTtsComponents(
             name: "TTS Kokoro ANE voice packs",
             source: "FluidAudio bundle",
             files: packs,
+            states,
+            installed: everyLanguage("aneVoices", [...new Set(packs.map((f) => voicePackLanguage(f.relPath)!))]),
             refresh: noCache,
             note: `voices for ${ttsLangs.filter((l) => ANE_ENGLISH_VARIANT_LANGS.includes(l)).join(", ")}`,
           }),
@@ -267,13 +306,15 @@ function buildTtsComponents(
           name: "TTS Kokoro ANE Mandarin bundle",
           source: "FluidAudio bundle",
           files: [...ANE_ZH_FILES, ...ANE_ZH_G2P_FILES],
+          states,
+          installed: both(whole("aneZh"), whole("aneZhG2p")),
           refresh: noCache,
           note: "Mandarin runs its own CoreML chain and pinyin dictionaries",
         }),
       );
     }
     if (wantsAnyKokoro) {
-      const paths = kokoroAneComponents({ cacheRoot }).map((c) => c.path);
+      const paths = kokoroAneComponents({ cacheRoot }, states).map((c) => c.path);
       warmups.push({
         name: "TTS Kokoro (ANE)",
         note: `${KOKORO_ANE_NOTE} (${paths.join(", ")})`,
@@ -287,6 +328,13 @@ function buildTtsComponents(
           name: "TTS Kokoro graph + voices",
           source: "model cache",
           files: kokoroPlanFiles(ttsLangs),
+          states,
+          installed: (s) =>
+            whole("kokoroGraph")(s) &&
+            everyLanguage(
+              "kokoroVoices",
+              ttsLangs.filter((l) => KOKORO_VOICE_FILES[l]),
+            )(s),
           refresh: noCache,
           note: `voices for ${ttsLangs.filter((l) => l !== "ru").join(", ")}`,
         }),
@@ -299,6 +347,8 @@ function buildTtsComponents(
           name: "G2P CharsiuG2P byt5-tiny",
           source: "model cache",
           files: G2P_CHARSIU_FILES,
+          states,
+          installed: whole("g2pCharsiu"),
           refresh: noCache,
           note: "multilingual G2P for es/fr/it/pt (CC-BY 4.0)",
         }),
@@ -314,6 +364,8 @@ function buildTtsComponents(
         name: "TTS Vosk RU",
         source: "model cache",
         files: VOSK_RU_FILES,
+        states,
+        installed: whole("voskRu"),
         refresh: noCache,
         note: "Russian ru-vosk-* voices",
       }),
@@ -332,17 +384,23 @@ function assembleComponents(input: {
   coreml: boolean;
   version: string;
   ttsComponents: PlanComponent[];
+  states: ModelStates | null;
 }): PlanComponent[] {
-  const { cacheRoot, noCache, options } = input;
-  const modelBundle = (name: string, files: PlanFile[], note: string) =>
-    bundleComponent({ root: cacheRoot, name, source: "model cache", files, refresh: noCache, note });
+  const { cacheRoot, noCache, options, states } = input;
+  const modelBundle = (name: string, files: PlanFile[], note: string, key: string) =>
+    bundleComponent({ root: cacheRoot, name, source: "model cache", files, states, installed: whole(key), refresh: noCache, note });
 
   const engineCached = engineIsCached(input.binPath, input.version);
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, engineCached),
-    input.coreml ? fluidAsrComponent() : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text"),
-    modelBundle("Audio language ID ECAPA", LANG_ID_FILES, "required for --json, --toon, --format transcript, --lang, and --verbose language metadata"),
+    input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text", "asr"),
+    modelBundle(
+      "Audio language ID ECAPA",
+      LANG_ID_FILES,
+      "required for --json, --toon, --format transcript, --lang, and --verbose language metadata",
+      "langId",
+    ),
     ...input.ttsComponents,
   ];
   // #768: --diarize implies VAD — speaker labels attach to VAD-windowed segments.
@@ -352,6 +410,7 @@ function assembleComponents(input: {
         "VAD Silero v5",
         VAD_FILES,
         options.vad ? "long-audio preprocessing" : "long-audio preprocessing; --diarize installs it to window audio into labelable segments",
+        "vad",
       ),
     );
   }
@@ -361,6 +420,7 @@ function assembleComponents(input: {
         "Diarization Sortformer",
         DIARIZE_FILES,
         isDarwinArm64() ? "speaker labels for --speakers" : "darwin-arm64 only; install will reject this flag on the current platform",
+        "diarize",
       ),
     );
   }
@@ -372,6 +432,7 @@ function assembleComponents(input: {
         isDarwinArm64()
           ? "Arabic, Chinese, Japanese, Korean and Vietnamese speech"
           : "darwin-arm64 only; install will reject this flag on the current platform",
+        "cohere",
       ),
     );
   }
@@ -496,8 +557,15 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
 
   const version = options.engineVersion ?? engineVersion;
 
-  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache);
-  const coreml = await planBackendIsCoreml(options);
+  const probed = await getEngineCapabilities().catch(() => null);
+  const coreml = planBackendIsCoreml(options, probed);
+  const engineStates = probed ? await engineModelStates(probed.features) : null;
+  // The Engine's `asr` is its own backend's model; a plan for the other backend cannot reuse it.
+  const states =
+    engineStates && isCoremlBackend(probed?.backend) !== coreml
+      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr"))
+      : engineStates;
+  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
   const components = assembleComponents({
     cacheRoot,
     binPath,
@@ -507,6 +575,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     coreml,
     version,
     ttsComponents: tts.components,
+    states,
   });
 
   const lines = [

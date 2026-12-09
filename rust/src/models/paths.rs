@@ -532,6 +532,116 @@ fn has_all_files(dir: &Path, files: &[ModelFile]) -> bool {
     })
 }
 
+/// Where each part `component_states` checks is read from: the Kesha cache, and the
+/// FluidAudio directories the bridge loads from, which can sit outside it (#688).
+pub struct ModelRoots {
+    pub cache: PathBuf,
+    #[cfg(feature = "coreml")]
+    pub fluid_asr: PathBuf,
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    pub ane: PathBuf,
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    pub ane_zh: PathBuf,
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    pub kokoro_g2p: PathBuf,
+}
+
+impl ModelRoots {
+    pub fn resolve() -> Result<Self> {
+        Ok(Self {
+            cache: cache_dir()?,
+            #[cfg(feature = "coreml")]
+            fluid_asr: fluidaudio_asr_dir()?,
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ane: fluidaudio_ane_kokoro_dir()?,
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ane_zh: fluidaudio_ane_zh_kokoro_dir()?,
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            kokoro_g2p: fluidaudio_kokoro_g2p_dir()?,
+        })
+    }
+}
+
+/// Install state of every `model-plan.json` component this build uses, keyed the same way,
+/// each by the check the Engine runs before loading it. Voice packs report per language.
+pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::Value> {
+    use serde_json::Value;
+    let cache = &at.cache;
+    let kind = |k: ModelKind| Value::Bool(is_cached_in(k, &model_dir_at(k, cache)));
+    let mut out = serde_json::Map::new();
+    #[cfg(not(feature = "coreml"))]
+    out.insert("asr".into(), kind(ModelKind::Asr));
+    #[cfg(feature = "coreml")]
+    out.insert(
+        "asr".into(),
+        Value::Bool(fluidaudio_asr_ready_in(&at.fluid_asr)),
+    );
+    out.insert("langId".into(), kind(ModelKind::LangId));
+    out.insert("vad".into(), kind(ModelKind::Vad));
+    #[cfg(feature = "tts")]
+    out.insert("voskRu".into(), kind(ModelKind::VoskRu));
+    #[cfg(feature = "system_diarize")]
+    out.insert("diarize".into(), kind(ModelKind::Diarize));
+    #[cfg(feature = "coreml")]
+    out.insert("cohere".into(), kind(ModelKind::Cohere));
+    #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
+    {
+        out.insert(
+            "g2pCharsiu".into(),
+            Value::Bool(all_present(cache, G2P_CHARSIU_FILES)),
+        );
+        out.insert(
+            "kokoroGraph".into(),
+            Value::Bool(all_present(cache, &[KOKORO_GRAPH])),
+        );
+        let voices = std::iter::once(("en", KOKORO_EN_VOICE))
+            .chain(["es", "fr", "it", "pt"].map(|l| {
+                (
+                    l,
+                    multilang_voice(l).expect("a Kokoro language has a voice"),
+                )
+            }))
+            .map(|(l, f)| (l.to_string(), Value::Bool(all_present(cache, &[f]))))
+            .collect();
+        out.insert("kokoroVoices".into(), Value::Object(voices));
+    }
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    {
+        out.insert(
+            "aneEn".into(),
+            Value::Bool(all_present(&at.ane, ANE_EN_FILES)),
+        );
+        out.insert(
+            "kokoroG2p".into(),
+            Value::Bool(all_present(&at.kokoro_g2p, KOKORO_G2P_FILES)),
+        );
+        let mut voices = serde_json::Map::new();
+        for f in ANE_KOKORO_VOICES {
+            let lang = ane_voice_lang(f.rel_path).expect("every ANE voice pack has a language");
+            let staged = at.ane.join(f.rel_path).exists();
+            let others = voices.get(lang).and_then(Value::as_bool).unwrap_or(true);
+            voices.insert(lang.into(), Value::Bool(others && staged));
+        }
+        out.insert("aneVoices".into(), Value::Object(voices));
+        out.insert(
+            "aneZh".into(),
+            Value::Bool(all_present(&at.ane_zh, ANE_ZH_FILES)),
+        );
+        // The HMM tables are optional to synthesis (#1453), so `missing_kokoro_assets` skips them too.
+        out.insert(
+            "aneZhG2p".into(),
+            Value::Bool(all_present(&at.ane_zh, ANE_ZH_G2P_ASSETS)),
+        );
+    }
+    out
+}
+
+/// Every file at its `rel_path` under `base`.
+#[cfg(feature = "tts")]
+fn all_present(base: &Path, files: &[ModelFile]) -> bool {
+    files.iter().all(|f| join_rel(base, f.rel_path).exists())
+}
+
 #[cfg(all(test, windows))]
 mod join_rel_tests {
     use super::*;
@@ -636,5 +746,182 @@ mod cohere_tests {
     fn cohere_model_dir_with_unresolvable_home_is_internal() {
         let err = cohere_model_dir_in(cache_dir_from(None, None)).unwrap_err();
         assert_eq!(code_of(&err), ErrorCode::Internal, "{err:#}");
+    }
+}
+
+#[cfg(test)]
+mod models_json_tests {
+    use super::*;
+    use serde_json::Value;
+    use std::collections::BTreeSet;
+
+    fn plan() -> Value {
+        serde_json::from_str(include_str!("../../../model-plan.json")).unwrap()
+    }
+
+    fn roots(base: &Path) -> ModelRoots {
+        ModelRoots {
+            cache: base.join("cache"),
+            #[cfg(feature = "coreml")]
+            fluid_asr: base.join("fluid-asr"),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ane: base.join("ane"),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ane_zh: base.join("ane-zh"),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            kokoro_g2p: base.join("g2p"),
+        }
+    }
+
+    fn stage(base: &Path, files: &[ModelFile]) {
+        for f in files {
+            let path = join_rel(base, f.rel_path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+    }
+
+    /// Every leaf of the report, named `key` or `key.lang`.
+    fn leaves(states: &serde_json::Map<String, Value>) -> Vec<(String, Value)> {
+        states
+            .iter()
+            .flat_map(|(key, v)| match v {
+                Value::Object(langs) => langs
+                    .iter()
+                    .map(|(l, s)| (format!("{key}.{l}"), s.clone()))
+                    .collect::<Vec<_>>(),
+                _ => vec![(key.clone(), v.clone())],
+            })
+            .collect()
+    }
+
+    /// The plan keys whose manifests this build compiles; the rest belong to the other profile.
+    fn build_keys() -> BTreeSet<String> {
+        let ane = cfg!(all(system_kokoro, target_arch = "aarch64"));
+        let tts = cfg!(feature = "tts");
+        let skip = |key: &str| match key {
+            "voskRu" => !tts,
+            "g2pCharsiu" | "kokoroGraph" | "kokoroVoices" => !tts || ane,
+            "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
+            "diarize" => !cfg!(feature = "system_diarize"),
+            "cohere" => !cfg!(feature = "coreml"),
+            _ => false,
+        };
+        plan()
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| !skip(k))
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn models_json_keys_are_the_builds_model_plan_keys() {
+        let tmp = tempfile::tempdir().unwrap();
+        let states = component_states(&roots(tmp.path()));
+        let keys: BTreeSet<String> = states.keys().cloned().collect();
+        assert_eq!(keys, build_keys());
+
+        let plan = plan();
+        if let Some(Value::Object(langs)) = states.get("kokoroVoices") {
+            let reported: BTreeSet<&String> = langs.keys().collect();
+            let planned: BTreeSet<&String> =
+                plan["kokoroVoices"].as_object().unwrap().keys().collect();
+            assert_eq!(reported, planned, "kokoroVoices languages");
+        }
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+        {
+            let reported: BTreeSet<&str> = states["aneVoices"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            let planned: BTreeSet<&str> = plan["aneVoices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| ane_voice_lang(f["relPath"].as_str().unwrap()).unwrap())
+                .collect();
+            assert_eq!(reported, planned, "aneVoices languages");
+        }
+    }
+
+    #[test]
+    fn models_json_reports_every_part_of_an_empty_cache_not_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let states = component_states(&roots(tmp.path()));
+        let installed: Vec<String> = leaves(&states)
+            .into_iter()
+            .filter(|(_, v)| v != &Value::Bool(false))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(
+            installed.is_empty(),
+            "not false on an empty cache: {installed:?}"
+        );
+    }
+
+    #[test]
+    fn models_json_reports_every_part_of_a_staged_cache_installed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = roots(tmp.path());
+        stage(&at.cache, LANG_ID_FILES);
+        stage(&at.cache, VAD_FILES);
+        #[cfg(not(feature = "coreml"))]
+        stage(&at.cache, ASR_FILES);
+        #[cfg(feature = "coreml")]
+        for name in FLUID_ASR_REQUIRED {
+            fs::create_dir_all(at.fluid_asr.join(name)).unwrap();
+        }
+        #[cfg(feature = "tts")]
+        stage(&at.cache, VOSK_RU_FILES);
+        #[cfg(feature = "system_diarize")]
+        stage(&at.cache, DIARIZE_FILES);
+        #[cfg(feature = "coreml")]
+        stage(&at.cache, COHERE_FILES);
+        #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
+        {
+            stage(&at.cache, G2P_CHARSIU_FILES);
+            stage(&at.cache, &[KOKORO_GRAPH, KOKORO_EN_VOICE]);
+            for lang in ["es", "fr", "it", "pt"] {
+                stage(&at.cache, &[multilang_voice(lang).unwrap()]);
+            }
+        }
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+        {
+            stage(&at.ane, ANE_EN_FILES);
+            stage(&at.ane, ANE_KOKORO_VOICES);
+            stage(&at.kokoro_g2p, KOKORO_G2P_FILES);
+            stage(&at.ane_zh, ANE_ZH_FILES);
+            stage(&at.ane_zh, ANE_ZH_G2P_ASSETS);
+        }
+
+        let missing: Vec<String> = leaves(&component_states(&at))
+            .into_iter()
+            .filter(|(_, v)| v != &Value::Bool(true))
+            .map(|(k, _)| k)
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "not true on a staged cache: {missing:?}"
+        );
+    }
+
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    #[test]
+    fn models_json_reports_each_ane_voice_language_on_its_own() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = roots(tmp.path());
+        let english: Vec<ModelFile> = ANE_KOKORO_VOICES
+            .iter()
+            .filter(|f| ane_voice_lang(f.rel_path) == Some("en"))
+            .cloned()
+            .collect();
+        stage(&at.ane, &english);
+        let voices = &component_states(&at)["aneVoices"];
+        assert_eq!(voices["en"], Value::Bool(true));
+        assert_eq!(voices["es"], Value::Bool(false));
     }
 }

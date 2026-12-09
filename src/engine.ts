@@ -201,6 +201,45 @@ export async function getDescribe(opts: RunEngineOptions = {}): Promise<Describe
   return doc;
 }
 
+const MODELS_FEATURE = "models";
+
+/** One component's install state; voice packs report each language on its own. */
+type ModelState = boolean | Record<string, boolean>;
+
+/** Keyed like `model-plan.json`, holding only the components the Engine's build uses. */
+export type ModelStates = Record<string, ModelState>;
+
+/** Install state from the Engine's own checks (#1677); null when `features` lacks `models`. */
+export async function engineModelStates(features: string[], timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<ModelStates | null> {
+  if (!features.includes(MODELS_FEATURE)) return null;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let run: EngineRun;
+  try {
+    run = await runEngine(["models", "--json"], { signal });
+  } catch (err) {
+    if (!signal.aborted || !(err instanceof KeshaError) || err.code !== "E_INTERRUPTED") throw err;
+    throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${getEngineBinPath()} did not answer \`models --json\` within ${timeoutMs / 1000}s`, {
+      hint: replaceEngineHint(),
+    });
+  }
+  if (failed(run)) throw engineFailure("models", run, run.exitCode);
+  let components: unknown;
+  try {
+    components = (JSON.parse(run.stdout) as { components?: unknown }).components;
+  } catch {
+    components = undefined;
+  }
+  if (typeof components !== "object" || components === null) {
+    throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${getEngineBinPath()} did not answer \`models --json\``, {
+      hint: replaceEngineHint(),
+    });
+  }
+  // A value of any other shape is dropped, so its component falls back to the CLI's own check.
+  const isState = (v: unknown): v is ModelState =>
+    typeof v === "boolean" || (typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "boolean"));
+  return Object.fromEntries(Object.entries(components).filter(([, v]) => isState(v)));
+}
+
 /** Generous because macOS Gatekeeper can take several seconds to scan a freshly written binary on its first run. */
 export const ENGINE_PROBE_TIMEOUT_MS = 15_000;
 

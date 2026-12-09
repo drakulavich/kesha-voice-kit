@@ -233,3 +233,34 @@ describe("staged Kokoro languages", () => {
     });
   });
 });
+
+// #1677: with the Engine's model state, a set is incomplete when the Engine says so, whatever the CLI's list finds on disk.
+describe("Engine model state", () => {
+  test("a set the Engine reports missing is named by its label though every listed entry is staged", () => {
+    withHome((home, cacheRoot) => {
+      stage(freshAne(cacheRoot), KOKORO_ANE_EN_REQUIRED);
+      mkdirSync(freshG2p(cacheRoot), { recursive: true });
+
+      const components = kokoroAneComponents({ ...DARWIN, homeDir: home, cacheRoot }, { aneEn: false, kokoroG2p: true });
+      const missing = Object.fromEntries(components.map((c) => [c.label, c.missing]));
+      expect(missing).toEqual({ "TTS (Kokoro ANE)": ["Kokoro ANE chain"], "TTS (Kokoro G2P)": [] });
+    });
+  });
+});
+
+// #1677 review finding #1758: an Engine whose build has no ANE names no ANE key, so the file check still decides.
+describe("Engine model state without the ANE keys", () => {
+  test("an ANE dir without KokoroAlbert.mlmodelc is incomplete under an ONNX-shaped answer", () => {
+    withHome((home, cacheRoot) => {
+      stage(
+        freshAne(cacheRoot),
+        KOKORO_ANE_EN_REQUIRED.filter((e) => e !== "KokoroAlbert.mlmodelc"),
+      );
+      stage(freshG2p(cacheRoot), KOKORO_G2P_REQUIRED);
+
+      const components = kokoroAneComponents({ ...DARWIN, homeDir: home, cacheRoot }, { asr: true, langId: true, vad: true });
+      const missing = Object.fromEntries(components.map((c) => [c.label, c.missing]));
+      expect(missing).toEqual({ "TTS (Kokoro ANE)": ["KokoroAlbert.mlmodelc"], "TTS (Kokoro G2P)": [] });
+    });
+  });
+});
