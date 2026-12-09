@@ -19,6 +19,11 @@ if [ "${RUNNER_IMAGE:?}" = "macos-15" ]; then
     echo "$voices" >&2
     exit 1
   }
+  # describe lists ja only when system_kokoro is compiled in; without it, say falls back to ONNX Kokoro and synthesis smokes still pass.
+  echo "$caps" | grep -q '"code":"ja"' || {
+    echo "expected FluidAudio Kokoro (tts language ja) in describe, got: $caps" >&2
+    exit 1
+  }
   # #199: transcribe.diarize is gated on system_diarize; this is the last gate before a release ships without it.
   feats | grep -q '"transcribe\.diarize"' || {
     echo "expected transcribe.diarize in describe features, got: $caps" >&2
