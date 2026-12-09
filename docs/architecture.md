@@ -298,7 +298,7 @@ its package manager to remove.
 ## Integration surfaces
 
 - **OpenClaw:** `SKILL.md` (shipped in the npm package) documents the
-  `tools.media.audio.models` CLI route and TTS provider config;
+  `tools.media.models` CLI route and TTS provider config;
   `openclaw.plugin.json` + `openclaw-plugin.cjs` register the plugin.
 - **Raycast:** the `raycast/` extension (its own package, own lockfile).
 - **Programmatic API:** `@drakulavich/kesha-voice-kit/core` (`src/lib.ts`)

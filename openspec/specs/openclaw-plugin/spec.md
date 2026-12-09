@@ -67,7 +67,8 @@ The plugin SHALL register a single audio media-understanding provider so Kesha i
 #### Scenario: Maks's agent receives a voice message
 
 - GIVEN `kesha` is on PATH with the Engine and models installed, and
-  `tools.media.audio.models` carries the documented `type: "cli"` entry
+  `tools.media.models` carries the documented `type: "cli"` entry tagged
+  `capabilities: ["audio"]`
 - WHEN a voice message reaches OpenClaw and audio understanding is enabled
 - THEN OpenClaw's `type: "cli"` handler runs `kesha` on the audio and the agent
   sees the transcript text

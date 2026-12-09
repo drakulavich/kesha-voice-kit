@@ -9,8 +9,8 @@
 // routes audio to a media-understanding provider once model auth resolves for it
 // (an API key), which a local, keyless CLI cannot satisfy on any sane config, so
 // this provider is never selected to run. Real transcription is wired by the
-// user through the documented `type: "cli"` entry in tools.media.audio.models,
-// which runs `kesha {{MediaPath}}` directly and reads its stdout — see
+// user through the documented `type: "cli"` entry in tools.media.models,
+// which runs `kesha {{AttachmentPath}}` directly and reads its stdout — see
 // docs/openclaw.md and docs/runbooks/openclaw-plugin.md.
 //
 // The same `kesha` CLI also produces messenger-ready voice notes via

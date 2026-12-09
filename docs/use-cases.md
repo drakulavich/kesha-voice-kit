@@ -54,7 +54,7 @@ One call for the whole folder is about twice as fast as one call per file, since
 💡 **Tips:**
 
 - Supported formats: `.ogg`, `.opus`, `.mp3`, `.m4a`, `.aac`, `.wav`, `.flac`, `.aiff`, `.webm` — decoded via symphonia, no ffmpeg required.
-- For Telegram integration, configure OpenClaw's `tools.media.audio.models` to route voice messages through KESHA — transcript appears in-chat before the agent replies.
+- For Telegram integration, add a `type: "cli"` entry with `capabilities: ["audio"]` to OpenClaw's `tools.media.models` to route voice messages through KESHA — transcript appears in-chat before the agent replies.
 
 ## Sending voice replies
 
@@ -298,14 +298,15 @@ openclaw config patch --stdin <<'CONFIG'
 {
   tools: {
     media: {
+      models: [{
+        type: "cli",
+        command: "kesha",
+        args: ["{{AttachmentPath}}"],
+        timeoutSeconds: 15,
+        capabilities: ["audio"]
+      }],
       audio: {
         enabled: true,
-        models: [{
-          type: "cli",
-          command: "kesha",
-          args: ["{{MediaPath}}"],
-          timeoutSeconds: 15
-        }],
         echoTranscript: true,
         echoFormat: '🦜 "{transcript}"'
       }
@@ -358,7 +359,7 @@ claude mcp add kesha -- kesha mcp
 
 - The OpenClaw integration is the primary agent path — voice messages arrive in Telegram/WhatsApp, KESHA transcribes them locally, the agent sees the text, and can reply with TTS.
 - `echoTranscript: true` shows the transcript in-chat before the agent responds — useful for debugging and trust.
-- For JSON output with timestamps in agent mode, use: `kesha --json --timestamps {{MediaPath}}` with a higher timeout.
+- For JSON output with timestamps in agent mode, use: `kesha --json --timestamps {{AttachmentPath}}` with a higher timeout.
 
 ## Content creation & voiceovers
 

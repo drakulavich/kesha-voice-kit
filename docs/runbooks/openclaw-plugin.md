@@ -6,7 +6,7 @@ Read this when editing the OpenClaw plugin or publishing it to ClawHub.
 
 The plugin lives in `openclaw.plugin.json` + `openclaw-plugin.cjs` (+ `package.json#openclaw.extensions`).
 
-**How audio transcription actually works in OpenClaw:** the `type: "cli"` path in `tools.media.audio.models` — NOT `registerMediaUnderstandingProvider`. OpenClaw only routes audio to a media-understanding provider once model auth resolves for it (`hasProviderAuthAvailable`, ultimately an API key); a local, keyless CLI cannot satisfy that on any sane config, so the provider is never selected to run. The actual transcription routes through OpenClaw's `type: "cli"` handler, which runs `kesha {{MediaPath}}` and captures bare transcript stdout.
+**How audio transcription actually works in OpenClaw:** a `type: "cli"` entry in `tools.media.models` with `capabilities: ["audio"]` — NOT `registerMediaUnderstandingProvider`. OpenClaw only routes audio to a media-understanding provider once model auth resolves for it (`hasProviderAuthAvailable`, ultimately an API key); a local, keyless CLI cannot satisfy that on any sane config, so the provider is never selected to run. The actual transcription routes through OpenClaw's `type: "cli"` handler, which runs `kesha {{AttachmentPath}}` and captures bare transcript stdout.
 
 The plugin still registers a `MediaUnderstandingProvider` — **declaration-only, for discoverability** (`openclaw plugins inspect` shows `Shape: plain-capability`, driven by the provider id being present, not by any handler). It carries no `transcribeAudio` handler, because the documented config never reaches one (#933). If a future OpenClaw release makes a keyless local provider selectable, re-add the handler then — don't restore dead code speculatively.
 
@@ -15,11 +15,11 @@ Recommended user config:
 {
   tools: {
     media: {
+      models: [
+        {"type":"cli","command":"kesha","args":["{{AttachmentPath}}"],"timeoutSeconds":15,"capabilities":["audio"]}
+      ],
       audio: {
         enabled: true,
-        models: [
-          {"type":"cli","command":"kesha","args":["{{MediaPath}}"],"timeoutSeconds":15}
-        ],
         echoTranscript: true,
         echoFormat: '🦜 "{transcript}"'
       }
@@ -27,7 +27,7 @@ Recommended user config:
   }
 }
 ```
-This is a documented user-config default, not a plugin manifest patch.
+This is a documented user-config default, not a plugin manifest patch. OpenClaw treats `tools.media.audio.models` as a legacy key: the gateway refuses to start on it until `openclaw doctor --fix` moves it ([config migrations](https://docs.openclaw.ai/gateway/doctor/config-migrations)), and it skips a CLI entry without `capabilities`.
 
 **Scanner rules:**
 - OpenClaw's `dangerous-exec` scanner fires when a file contains BOTH a `spawn(`/`exec(`-style call AND the substring for the forbidden module name. **Comments count** — it's a naive regex, not AST-aware. Since OpenClaw `2026.7.1-2`, local `openclaw plugins install` does not run this check; ClawHub's registry scan and `openclaw security audit` do, which is why the source-level prohibition still matters.
