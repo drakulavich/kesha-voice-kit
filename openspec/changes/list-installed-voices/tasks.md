@@ -11,5 +11,5 @@
 
 - [ ] 3.1 `openspec validate list-installed-voices --strict` passes
 - [ ] 3.2 `just ane-tests` passes on darwin-arm64 and runs `list_voices_skips_uninstalled_ane_packs` (CI on pull requests does not build `system_kokoro`)
-- [ ] 3.3 With the built Engine, a fresh `KESHA_CACHE_DIR` and `kesha install --tts en`: `kesha say --list-voices | grep -cE '^(es|fr|hi|it|ja|pt|zh)-'` prints `0`, `kesha status` lists no such id, and `kesha say --list-voices | grep -c '^en-am_michael$'` prints `1`
+- [ ] 3.3 With the built Engine, a fresh `KESHA_CACHE_DIR` and `kesha install --tts en`: `kesha say --list-voices | grep -cE '^(es|fr|hi|it|ja|pt|zh)-'` prints `0`, and `kesha say --list-voices | grep -c '^en-am_michael$'` prints `1`
 - [ ] 3.4 `bun run check:fast` and CI green

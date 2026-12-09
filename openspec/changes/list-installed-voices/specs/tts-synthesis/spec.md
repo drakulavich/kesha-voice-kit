@@ -25,7 +25,6 @@ installed stdout SHALL be empty, the `kesha install --tts` hint SHALL be a
 - WHEN Ira runs `kesha say --list-voices`
 - THEN stdout lists `en-am_michael` and no `es-`, `fr-`, `hi-`, `it-`, `ja-`,
   `pt-` or `zh-` voice
-- AND `kesha status` lists the same Kokoro voices under TTS voices
 
 #### Scenario: Nothing installed yet
 
