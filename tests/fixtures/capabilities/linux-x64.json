@@ -29,6 +29,13 @@
         }
       }
     },
+    "models": {
+      "flags": {
+        "json": {
+          "gate": "models"
+        }
+      }
+    },
     "record": {
       "flags": {
         "auto-stop": {
@@ -136,6 +143,9 @@
         "lang": {
           "gate": "transcribe.cohere"
         },
+        "lang-id": {
+          "gate": "transcribe.lang_id"
+        },
         "no-vad": {
           "gate": null,
           "conflicts": [
@@ -164,13 +174,16 @@
     "transcribe",
     "transcribe.segments",
     "transcribe.itn",
+    "transcribe.lang_id",
     "detect-lang",
     "vad",
+    "models",
     "tts",
     "tts.ru_acronym_expansion",
     "tts.en_acronym_expansion",
     "tts.ru_emphasis_marker",
     "tts.prosody_rate",
+    "tts.voice_routing",
     "transcribe.words"
   ],
   "errors": [
@@ -416,6 +429,40 @@
         "code": "ru",
         "engines": [
           "vosk"
+        ]
+      }
+    ]
+  },
+  "asr": {
+    "models": [
+      {
+        "name": "parakeet",
+        "languages": [
+          "bg",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "et",
+          "fi",
+          "fr",
+          "hr",
+          "hu",
+          "it",
+          "lt",
+          "lv",
+          "mt",
+          "nl",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "sv",
+          "uk"
         ]
       }
     ]
