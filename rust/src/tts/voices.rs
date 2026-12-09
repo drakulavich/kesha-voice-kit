@@ -95,7 +95,7 @@ fn is_japanese(c: char) -> bool {
 }
 
 /// More than half of the words that hold a letter hold a Cyrillic one (#1387).
-fn mostly_cyrillic_words(text: &str) -> bool {
+pub fn mostly_cyrillic_words(text: &str) -> bool {
     let words: Vec<&str> = text
         .split_whitespace()
         .filter(|w| w.chars().any(char::is_alphabetic))
@@ -169,10 +169,7 @@ pub fn route_voice(
     avspeech_voices: impl FnOnce() -> Vec<String>,
 ) -> Option<String> {
     if confidence < 0.5 {
-        if !mostly_cyrillic_words(text) {
-            return None;
-        }
-        return voice_for_lang("ru", os, arch).map(str::to_string);
+        return None;
     }
     native_script_override(&base_lang(lang), text, os, avspeech_voices)
         .or_else(|| voice_for_lang(lang, os, arch).map(str::to_string))
@@ -903,47 +900,21 @@ mod tests {
         );
     }
 
-    // #1387: a short Russian sentence carrying a URL and a product name leaves detection inconclusive.
-    const ISSUE_TEXT: &str =
-        "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.";
-
     #[test]
-    fn route_voice_sends_mostly_cyrillic_text_to_russian_when_detection_is_inconclusive() {
-        let (os, arch) = DARWIN_ARM64;
-        assert_eq!(
-            route_voice("en", 0.367, ISSUE_TEXT, os, arch, no_voices).as_deref(),
-            Some(MILENA)
-        );
-        let (os, arch) = LINUX;
-        assert_eq!(
-            route_voice("", 0.0, ISSUE_TEXT, os, arch, no_voices).as_deref(),
-            Some("ru-vosk-m02")
-        );
+    fn mostly_cyrillic_words_counts_words_not_letters() {
+        assert!(mostly_cyrillic_words("Привет"));
+        assert!(mostly_cyrillic_words(
+            "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."
+        ));
+        assert!(!mostly_cyrillic_words("Say привет to the new release notes"));
+        assert!(!mostly_cyrillic_words("Привет Hello"));
     }
 
     #[test]
-    fn route_voice_keeps_the_default_voice_unless_most_words_are_cyrillic() {
-        let mixed = "Say привет to the new release notes";
-        let (os, arch) = DARWIN_ARM64;
-        assert_eq!(
-            route_voice("en", 0.9, mixed, os, arch, no_voices).as_deref(),
-            Some("en-am_michael")
-        );
+    fn route_voice_gives_a_stated_cyrillic_language_without_a_voice_no_voice() {
         let (os, arch) = LINUX;
-        assert_eq!(route_voice("", 0.0, mixed, os, arch, no_voices), None);
         assert_eq!(
-            route_voice("", 0.0, "Привет Hello", os, arch, no_voices),
-            None
-        );
-        assert_eq!(
-            route_voice(
-                "uk",
-                0.9,
-                "Привіт, як справи у вас сьогодні?",
-                os,
-                arch,
-                no_voices
-            ),
+            route_voice("uk", 1.0, "Привіт, як справи у вас сьогодні?", os, arch, no_voices),
             None
         );
     }

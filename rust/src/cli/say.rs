@@ -270,6 +270,8 @@ fn avspeech_voices() -> Vec<String> {
 fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
     let (code, confidence) = match lang {
         Some(code) => (code.to_string(), 1.0),
+        // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
+        None if tts::voices::mostly_cyrillic_words(text) => ("ru".to_string(), 1.0),
         None => match crate::text_lang::detect_text_language(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
@@ -548,6 +550,38 @@ pub fn run(a: SayArgs) -> i32 {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    fn russian_voice() -> String {
+        tts::voices::route_voice(
+            "ru",
+            1.0,
+            "",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            Vec::new,
+        )
+        .expect("every platform maps ru")
+    }
+
+    #[test]
+    fn route_auto_voice_sends_mostly_cyrillic_text_to_russian() {
+        for text in [
+            "Привет",
+            "Да",
+            "Привіт, як справи у вас сьогодні?",
+            "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.",
+        ] {
+            assert_eq!(route_auto_voice(None, text), russian_voice(), "{text}");
+        }
+    }
+
+    #[test]
+    fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
+        assert_eq!(
+            route_auto_voice(Some("uk"), "Привіт"),
+            tts::voices::DEFAULT_VOICE_ID
+        );
+    }
 
     #[test]
     fn explicit_format_wins_over_out_extension() {

@@ -108,7 +108,7 @@ $ kesha freedom.ogg tahiti.ogg
 
 ## Text-to-speech
 
-Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Vosk-TTS, while `macos-*` system voices need no model download. On macOS Kesha picks the voice from the text's own language; on Linux and Windows, mostly-Cyrillic text still gets the Russian voice, and for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
+Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Vosk-TTS, while `macos-*` system voices need no model download. Mostly Cyrillic text gets the Russian voice everywhere. On macOS Kesha picks the voice for other text from its own language; on Linux and Windows, for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
 
 ```bash
 kesha install --tts                              # English voices; sizes differ per platform — preview: kesha install --plan
