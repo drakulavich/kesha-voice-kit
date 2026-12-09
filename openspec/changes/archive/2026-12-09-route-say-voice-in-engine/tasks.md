@@ -17,4 +17,4 @@
 - [x] 3.4 `bun test tests/unit/say-cli.test.ts -t "one Engine process"` passes: a fake Engine that logs its argv sees exactly `say --voice auto …` for `kesha say "Привет"`, one Engine process besides the `describe` the CLI caches
 - [x] 3.5 `bun test tests/unit/say-cli.test.ts -t "older Engine"` passes: a fake Engine whose `describe` lacks `tts.voice_routing` sees `say` with no `--voice` for `kesha say "Hola"`, and the run exits 0
 - [x] 3.6 `bun test tests/unit/mcp -t "voice event"` passes: `synthesize_speech` reports the event's voice on an `auto` run, the caller's voice when it passed one, and fails with `E_ENGINE_PROTOCOL` when a capable Engine writes no event
-- [ ] 3.7 `bun run check:fast` and CI green
+- [x] 3.7 `bun run check:fast` and CI green

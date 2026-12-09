@@ -20,4 +20,4 @@
 
 ## 4. Archive
 
-- [ ] 4.1 Drop the Open Issue "Audio language detection is skipped for transcripts over 10 minutes" from `openspec/specs/transcription/spec.md`: a current Engine reports the audio language for any duration
+- [x] 4.1 Drop the Open Issue "Audio language detection is skipped for transcripts over 10 minutes" from `openspec/specs/transcription/spec.md`: a current Engine reports the audio language for any duration
