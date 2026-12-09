@@ -314,7 +314,7 @@ export const sayCommand = defineCommand({
     rate: { type: "string", description: "Speaking rate 0.5–2.0", default: "1.0" },
     "list-voices": {
       type: "boolean",
-      description: "List the voices kesha knows and exit; some need kesha install --tts <lang> first",
+      description: "List the installed voices and exit; kesha install --tts <lang> adds a language",
     },
     ssml: {
       type: "boolean",

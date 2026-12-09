@@ -77,6 +77,36 @@ pub fn available_voice_ids() -> Vec<String> {
     VOICES.iter().map(|v| v.public_id.to_string()).collect()
 }
 
+/// The catalog voices whose files synthesis checks are all staged (#1695).
+pub fn installed_voice_ids() -> Vec<String> {
+    let ane = crate::models::fluidaudio_ane_kokoro_dir().ok();
+    let zh = crate::models::fluidaudio_ane_zh_kokoro_dir().ok();
+    let g2p = crate::models::fluidaudio_kokoro_g2p_dir().ok();
+    installed_voice_ids_in(ane.as_deref(), zh.as_deref(), g2p.as_deref())
+}
+
+/// A directory that does not resolve lists none of its voices: `missing_kokoro_assets` reads that case as nothing missing.
+fn installed_voice_ids_in(
+    ane: Option<&std::path::Path>,
+    zh: Option<&std::path::Path>,
+    g2p: Option<&std::path::Path>,
+) -> Vec<String> {
+    VOICES
+        .iter()
+        .filter(|v| {
+            let dirs = if v.lang == "zh" {
+                zh.map(|d| (d, d))
+            } else {
+                ane.zip(g2p)
+            };
+            dirs.is_some_and(|(bundle, g2p)| {
+                crate::models::missing_kokoro_assets_in(bundle, g2p, v.lang, v.fluid_id).is_empty()
+            })
+        })
+        .map(|v| v.public_id.to_string())
+        .collect()
+}
+
 pub fn resolve_voice(public_id: &str) -> Option<VoiceSpec> {
     VOICES.iter().copied().find(|v| v.public_id == public_id)
 }
@@ -425,6 +455,51 @@ pub fn synthesize_pcm(text: &str, voice_id: &str, speed: f32) -> Result<Vec<f32>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "needs the system_kokoro build; run through just ane-tests"]
+    fn list_voices_skips_uninstalled_ane_packs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (ane, zh, g2p) = (
+            tmp.path().join("ANE"),
+            tmp.path().join("ANE-zh"),
+            tmp.path().join("kokoro"),
+        );
+        let stage = |paths: Vec<std::path::PathBuf>| {
+            for p in paths {
+                std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+                std::fs::write(p, b"x").unwrap();
+            }
+        };
+        stage(crate::models::missing_kokoro_assets_in(
+            &ane,
+            &g2p,
+            "en-us",
+            "am_michael",
+        ));
+        let listed = installed_voice_ids_in(Some(&ane), Some(&zh), Some(&g2p));
+        assert!(listed.contains(&"en-am_michael".to_string()), "{listed:?}");
+        for prefix in ["es-", "fr-", "hi-", "it-", "ja-", "pt-", "zh-"] {
+            assert!(
+                !listed.iter().any(|id| id.starts_with(prefix)),
+                "{prefix} in {listed:?}"
+            );
+        }
+        stage(crate::models::missing_kokoro_assets_in(
+            &ane, &g2p, "es", "em_alex",
+        ));
+        let listed = installed_voice_ids_in(Some(&ane), Some(&zh), Some(&g2p));
+        assert!(listed.contains(&"es-em_alex".to_string()), "{listed:?}");
+        assert!(!listed.contains(&"zh-zm_050".to_string()), "{listed:?}");
+        stage(crate::models::missing_kokoro_assets_in(
+            &zh, &zh, "zh", "zm_050",
+        ));
+        let listed = installed_voice_ids_in(Some(&ane), Some(&zh), Some(&g2p));
+        assert!(listed.contains(&"zh-zm_050".to_string()), "{listed:?}");
+        assert!(!installed_voice_ids_in(Some(&ane), Some(&zh), None)
+            .contains(&"en-am_michael".to_string()));
+        assert!(installed_voice_ids_in(None, None, None).is_empty());
+    }
 
     #[test]
     fn lists_supported_kesha_voice_ids() {

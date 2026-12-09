@@ -173,7 +173,7 @@ export function registerTools(server: McpServer): void {
     "list_voices",
     {
       title: "List voices",
-      description: "List the TTS voices kesha knows, with their engine and language. Some need `kesha install --tts <lang>` before they synthesize.",
+      description: "List the installed TTS voices, with their engine and language. `kesha install --tts <lang>` adds a language.",
       inputSchema: {},
       outputSchema: {
         voices: z.array(
@@ -192,10 +192,7 @@ export function registerTools(server: McpServer): void {
     async () => {
       try {
         const voices = await listVoices();
-        const text =
-          voices.length === 0
-            ? `0 voices installed. Run: ${installHint("--tts")}`
-            : `${voices.length} voices known; some need kesha install --tts <lang> before use.`;
+        const text = voices.length === 0 ? `0 voices installed. Run: ${installHint("--tts")}` : `${voices.length} voices installed.`;
         return {
           content: [{ type: "text" as const, text }],
           structuredContent: { voices },

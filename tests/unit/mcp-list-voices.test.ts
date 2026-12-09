@@ -150,6 +150,7 @@ describe("list_voices tool", () => {
     await withEngineBin(voiceListingEngine(STUB_VOICES), async () => {
       const res = await call("list_voices");
       expect(res.isError).toBeUndefined();
+      expect((res.content as Array<{ text: string }>)[0]?.text).toBe("3 voices installed.");
       const sc = res.structuredContent as {
         voices: Array<{
           voiceId: string;

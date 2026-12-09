@@ -102,7 +102,7 @@ pub fn missing_kokoro_assets(lang: &str, voice: &str) -> Vec<PathBuf> {
 /// variant's own bundle (`ANE` or `ANE-zh`); `g2p_dir` is where that variant's
 /// text frontend reads from.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
-fn missing_kokoro_assets_in(
+pub fn missing_kokoro_assets_in(
     bundle_dir: &Path,
     g2p_dir: &Path,
     lang: &str,

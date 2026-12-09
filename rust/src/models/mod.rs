@@ -42,7 +42,8 @@ pub use paths::{
 };
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub use staging::{
-    incomplete_ane_bundle_names, missing_kokoro_assets, purge_incomplete_ane_bundles,
+    incomplete_ane_bundle_names, missing_kokoro_assets, missing_kokoro_assets_in,
+    purge_incomplete_ane_bundles,
 };
 
 use anyhow::Result;
