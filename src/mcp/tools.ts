@@ -195,7 +195,7 @@ export function registerTools(server: McpServer): void {
         const text =
           voices.length === 0
             ? `0 voices installed. Run: ${installHint("--tts")}`
-            : `${voices.length} voices known; some need kesha install --tts <lang> before use.`;
+            : `${voices.length} voices installed.`;
         return {
           content: [{ type: "text" as const, text }],
           structuredContent: { voices },
