@@ -906,7 +906,9 @@ mod tests {
         assert!(mostly_cyrillic_words(
             "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."
         ));
-        assert!(!mostly_cyrillic_words("Say привет to the new release notes"));
+        assert!(!mostly_cyrillic_words(
+            "Say привет to the new release notes"
+        ));
         assert!(!mostly_cyrillic_words("Привет Hello"));
     }
 
@@ -914,7 +916,14 @@ mod tests {
     fn route_voice_gives_a_stated_cyrillic_language_without_a_voice_no_voice() {
         let (os, arch) = LINUX;
         assert_eq!(
-            route_voice("uk", 1.0, "Привіт, як справи у вас сьогодні?", os, arch, no_voices),
+            route_voice(
+                "uk",
+                1.0,
+                "Привіт, як справи у вас сьогодні?",
+                os,
+                arch,
+                no_voices
+            ),
             None
         );
     }
