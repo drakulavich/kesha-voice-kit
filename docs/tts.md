@@ -13,7 +13,7 @@ kesha say --lang es "Hola, mundo" > hola.wav   # route by stated language, skip 
 kesha say --list-voices
 ```
 
-Voice selection precedence: `--voice <id>` (explicit) → `--lang <code>` (route to that language's default voice, skipping detection — also the way to route on Linux/Windows, where text-language detection is macOS-only) → macOS text-language auto-detection → Russian when detection is inconclusive or unavailable and most words are Cyrillic ([#1387](https://github.com/drakulavich/kesha-voice-kit/issues/1387)) → engine default (`en-am_michael`). A `--lang` whose language has no mapped voice on the current platform (e.g. `hi` on Linux) falls to the engine default rather than re-detecting.
+Voice selection precedence: `--voice <id>` (explicit) → `--lang <code>` (route to that language's default voice, skipping detection — also the way to route on Linux/Windows, where text-language detection is macOS-only) → macOS text-language auto-detection → Russian when detection is inconclusive or unavailable and most words are Cyrillic ([#1387](https://github.com/drakulavich/kesha-voice-kit/issues/1387)) → engine default (`en-am_michael`). The Engine does this routing itself: with no `--voice` the CLI passes `--voice auto` and reads back the voice that spoke. On macOS, text that is mostly Devanagari or kana/kanji goes to an installed AVSpeech `hi-IN` / `ja-JP` voice ([languages.md](languages.md#text-to-speech)). A `--lang` whose language has no mapped voice on the current platform (e.g. `hi` on Linux) falls to the engine default rather than re-detecting.
 
 Output format: WAV (default, mono float32 — 24 kHz for Kokoro, 22.05 kHz for Vosk), OGG/Opus (`--format ogg-opus`), and FLAC (`--format flac`) are all supported. An `--out` extension other than `.wav`, `.ogg`, `.opus`, `.oga` or `.flac` (such as `.mp3`) is refused with `E_INVALID_ARG`; a name with no extension gets WAV. MP3/AAC output were evaluated and rejected on licensing/patent grounds — see [docs/decision-log.md](decision-log.md).
 
@@ -68,7 +68,7 @@ On Linux and Windows the TTS models land in Kesha's model cache. On darwin-arm64
 
 ## macOS system voices
 
-`kesha say --voice macos-*` routes through `AVSpeechSynthesizer` on macOS, so you get voice synthesis with no model download, from any of the 180+ voices already on your Mac. The sidecar binary ships alongside `kesha-engine` on darwin-arm64 releases ([#141](https://github.com/drakulavich/kesha-voice-kit/issues/141)); `kesha install` places both in `~/.cache/kesha/bin/`.
+`kesha say --voice macos-*` routes through `AVSpeechSynthesizer` on macOS, so you get voice synthesis with no model download, from any of the 180+ voices already on your Mac. The sidecar binary ships alongside `kesha-engine` on darwin-arm64 releases ([#141](https://github.com/drakulavich/kesha-voice-kit/issues/141)); `kesha install` places both in `~/.cache/kesha/engine/bin/` (under `KESHA_CACHE_DIR` when it is set).
 
 ```bash
 kesha say --list-voices | grep ^macos-                                       # discover installed voices
@@ -131,7 +131,7 @@ kesha say --voice ru-vosk-m02 'ОН пришёл.'         # audible: "ОН пр
 
 The rule fires when the token is length ≤ 2 (`ИП` → "и пэ"), has 0 vowels (`ФСБ` → "эф эс бэ"), or has 2+ consecutive vowels / consonants (`ОАЭ` → "о а э", `США` → "сэ шэ а"). Tokens with strict CVC/CVCV alternation pass through (`ВОЗ`, `НАТО`, `ОПЕК`). Letter-name forms tuned to user-validated Vosk pronunciation: `Ф` → "эф", `Ш` → "шэ", `Л` → "эл", `С` → "сэ" at start / "эс" elsewhere. Stop-list of ~25 common short words (`ОН`, `МЫ`, `КАК`, `ЧТО`, …) prevents false positives. Tokens containing `Ъ`/`Ь` are passed through literally.
 
-Opt-out per call with `--no-expand-abbrev`. `<say-as interpret-as="characters">…</say-as>` always wins. Engine reports `tts.ru_acronym_expansion: true` ([#232](https://github.com/drakulavich/kesha-voice-kit/issues/232)).
+Opt-out per call with `--no-expand-abbrev`. `<say-as interpret-as="characters">…</say-as>` always wins. Engine lists `tts.ru_acronym_expansion` in its `describe` features ([#232](https://github.com/drakulavich/kesha-voice-kit/issues/232)).
 
 ## Russian numbers
 
@@ -183,7 +183,7 @@ kesha say --voice ru-vosk-m02 --ssml \
   '<speak><emphasis level="none">дом+а</emphasis></speak>'  # default ДО́ма (suppress)
 ```
 
-Once-per-process stderr warning fires when `<emphasis>` content lacks any `+` marker. `<emphasis>` on Kokoro voices strips `+` and warns once (Kokoro has no `+`-marker analog); AVSpeech rejects every SSML request with `E_SSML_UNSUPPORTED`. Engine reports `tts.ru_emphasis_marker: true` ([#233](https://github.com/drakulavich/kesha-voice-kit/issues/233)).
+Once-per-process stderr warning fires when `<emphasis>` content lacks any `+` marker. `<emphasis>` on Kokoro voices strips `+` and warns once (Kokoro has no `+`-marker analog); AVSpeech rejects every SSML request with `E_SSML_UNSUPPORTED`. Engine lists `tts.ru_emphasis_marker` in its `describe` features ([#233](https://github.com/drakulavich/kesha-voice-kit/issues/233)).
 
 ## Speech rate (`<prosody rate>`)
 
@@ -204,7 +204,7 @@ kesha say --voice en-am_michael --ssml \
 | Named | `x-slow` `slow` `medium` `fast` `x-fast` `default` | 0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 1.0 |
 | Absolute percent | `100%` `150%` `200%` | `N / 100` |
 
-Range clamped to 0.5×–2.0×; values outside the range are clamped silently. `--rate <float>` (CLI flag) and `<prosody rate>` (SSML) compose multiplicatively — final speed = `cli_rate × ssml_rate`, then clamped.
+Range clamped to 0.5×–2.0×; a value outside the range is clamped with a one-time `compose-rate-clamped` warning on stderr. `--rate <float>` (CLI flag) and `<prosody rate>` (SSML) compose multiplicatively — final speed = `cli_rate × ssml_rate`, then clamped.
 
 **Not supported yet:**
 - Relative percent (`+25%` / `-25%`) is NOT supported. The upstream `ssml-parser` strips the sign on parse, so `+N%` would silently produce the absolute `N%` rate. `kesha say --ssml` rejects relative-percent input with a clear error pointing users at absolute percent or named values. Tracked in [#236](https://github.com/drakulavich/kesha-voice-kit/issues/236).

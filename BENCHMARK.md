@@ -190,7 +190,7 @@ Both engines preserve enough signal for downstream agents to act on the content 
 
 ## G2P backend (TTS)
 
-| | espeak-ng (≤ v1.3.0) | CharsiuG2P ByT5-tiny (v1.4.0–v1.4.x) | Current (v1.5.0+) |
+| | espeak-ng (≤ v1.3.0) | CharsiuG2P ByT5-tiny (v1.4.0–v1.4.x) | v1.5.0 |
 |---|---|---|---|
 | English G2P | espeak subprocess | misaki-rs (embedded, post-#207) | misaki-rs (embedded) |
 | Russian G2P | espeak subprocess | espeak subprocess (post-#210) | Vosk internal (BERT + dictionary) |

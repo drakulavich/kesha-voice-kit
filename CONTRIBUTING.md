@@ -22,7 +22,7 @@ equivalent:
 bun install
 bun link
 kesha install            # downloads the engine binary + ASR / lang-id models
-kesha install --tts      # opt-in: Kokoro + Vosk-TTS (~990 MB)
+kesha install --tts      # opt-in: English Kokoro; --tts en ru adds Russian (sizes: kesha install --plan)
 kesha install --vad      # opt-in: Silero VAD model
 ```
 
@@ -104,7 +104,7 @@ profile; lint it on Apple Silicon with Xcode Command Line Tools installed via
 kesha-voice-kit/
 ├── bin/kesha.js                # shebang entry
 ├── src/                        # Bun/TypeScript CLI + library
-│   ├── cli.ts                  # citty argument parsing, --format, install/transcribe/status
+│   ├── cli.ts                  # re-export shim; subcommands live in cli/*.ts (dispatch.ts routes them)
 │   ├── lib.ts                  # public API at @drakulavich/kesha-voice-kit/core
 │   ├── engine.ts               # subprocess wrapper, capability cache, IPC types
 │   ├── engine-install.ts       # engine binary download, verified against the injected pin
@@ -166,8 +166,8 @@ kesha-voice-kit/
   `console.log()` / `process.stdout.write()` for piped output.
 - Relative imports (`./engine`, not `src/engine`).
 - Rust: `cargo fmt` + `cargo clippy --all-targets -- -D warnings` are
-  CI-fatal. Don't suppress lints with `#[allow(dead_code)]` — see
-  [`CLAUDE.md`](./CLAUDE.md) "NO SPECULATIVE FIELDS OR ENUM VARIANTS".
+  CI-fatal. Don't suppress lints with `#[allow(dead_code)]`: delete the
+  unused field or variant instead.
 
 ## Error handling
 
@@ -241,9 +241,8 @@ The survivor classes they taught remain the triage rule: the argv synthesised
 for the engine subprocess (retired as a contract in #163), TTY write cadence and
 code unreachable by construction are correct to leave alive. Treat survivors on
 critical paths (engine spawn, capability checks, install hints, stdout/stderr
-contracts, voice routing) as real design debt. The behavioural,
-structure-insensitive test quality bar is in [`CLAUDE.md`](./CLAUDE.md) under
-"TESTS COME FIRST, AND ARE JUDGED BY WHAT THEY CATCH".
+contracts, voice routing) as real design debt. Test lanes and their guards are
+in [`.claude/rules/testing.md`](./.claude/rules/testing.md).
 
 Handy loops:
 

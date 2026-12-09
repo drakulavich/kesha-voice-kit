@@ -62,8 +62,8 @@ Three possible scenarios:
 **A. Upstream legitimately re-published.** Verify by checking the HF repo's commit history:
 
 ```bash
-# the URL in models/manifest.rs already points at /resolve/main/<file> — get the latest commit:
-curl -sIL "<url>" | grep -i 'x-repo-commit:'
+# the URL in models/manifest.rs pins a commit (/resolve/<sha>/<file>); ask for main to see the latest:
+curl -sIL "https://huggingface.co/<owner>/<repo>/resolve/main/<file>" | grep -i 'x-repo-commit:'
 # then inspect the commit:
 gh api "repos/<owner>/<repo>/commits/<sha>" --jq '.commit.message'
 ```
@@ -81,7 +81,7 @@ Edit `rust/src/models/manifest.rs`:
 ```rust
 ModelFile {
     rel_path: "models/<subdir>/<file>",
-    url: "https://huggingface.co/.../resolve/main/<file>",
+    url: "https://huggingface.co/.../resolve/<new-commit-sha>/<file>",
     sha256: "<NEW HASH>",  // bumped <reason> per <upstream commit / mirror version>
 },
 ```
