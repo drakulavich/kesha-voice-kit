@@ -268,11 +268,19 @@ fn avspeech_voices() -> Vec<String> {
 
 /// `--voice auto`: the stated `--lang`, else this text's detected language, routed by [`tts::voices::route_voice`].
 fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
+    route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
+}
+
+fn route_auto_voice_with(
+    lang: Option<&str>,
+    text: &str,
+    detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
+) -> String {
     let (code, confidence) = match lang {
         Some(code) => (code.to_string(), 1.0),
         // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
         None if tts::voices::mostly_cyrillic_words(text) => ("ru".to_string(), 1.0),
-        None => match crate::text_lang::detect_text_language(text) {
+        None => match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
                 // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
@@ -563,24 +571,47 @@ mod tests {
         .expect("every platform maps ru")
     }
 
+    fn no_detection(text: &str) -> anyhow::Result<crate::text_lang::TextLangResult> {
+        panic!("detection ran for {text:?}")
+    }
+
     #[test]
-    fn route_auto_voice_sends_mostly_cyrillic_text_to_russian() {
+    fn route_auto_voice_sends_mostly_cyrillic_text_to_russian_without_detection() {
         for text in [
             "Привет",
             "Да",
             "Привіт, як справи у вас сьогодні?",
             "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.",
         ] {
-            assert_eq!(route_auto_voice(None, text), russian_voice(), "{text}");
+            assert_eq!(
+                route_auto_voice_with(None, text, no_detection),
+                russian_voice(),
+                "{text}"
+            );
         }
     }
 
     #[test]
     fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
         assert_eq!(
-            route_auto_voice(Some("uk"), "Привіт"),
+            route_auto_voice_with(Some("uk"), "Привіт", no_detection),
             tts::voices::DEFAULT_VOICE_ID
         );
+    }
+
+    #[test]
+    fn route_auto_voice_detects_text_that_is_not_mostly_cyrillic() {
+        let mut detected = None;
+        let voice =
+            route_auto_voice_with(None, "Say привет to the new release notes", |text| {
+                detected = Some(text.to_string());
+                anyhow::bail!("no detector in this test")
+            });
+        assert_eq!(
+            detected.as_deref(),
+            Some("Say привет to the new release notes")
+        );
+        assert_eq!(voice, tts::voices::DEFAULT_VOICE_ID);
     }
 
     #[test]
