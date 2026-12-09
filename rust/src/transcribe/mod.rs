@@ -39,6 +39,9 @@ pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
 /// FluidAudio, so only CoreML builds carry it.
 pub const TRANSCRIBE_COHERE_FEATURE: &str = "transcribe.cohere";
 
+/// Capability flag for `transcribe --lang-id`: audio lang-id in the transcribing process, its result in the `asr` event.
+pub const TRANSCRIBE_LANG_ID_FEATURE: &str = "transcribe.lang_id";
+
 /// Which speech model a Transcription runs on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum AsrChoice {

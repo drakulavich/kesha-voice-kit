@@ -266,6 +266,8 @@ export interface TranscribeEngineOptions {
   asr?: "auto" | "parakeet" | "cohere";
   /** The audio's language; it picks the model and Cohere is told it. Only for an Engine with `transcribe.cohere`. */
   lang?: string;
+  /** Ask the Engine for the audio language in its `asr` event. Only for an Engine with `transcribe.lang_id`. */
+  langId?: boolean;
   /** Receives the model the Engine picked. */
   onAsr?: (event: AsrEvent) => void;
 }
@@ -329,6 +331,7 @@ export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOpt
   if (json && opts.speakers) args.push("--speakers");
   if (opts.asr) args.push("--asr", opts.asr);
   if (opts.lang) args.push("--lang", opts.lang);
+  if (opts.langId) args.push("--lang-id");
   args.push("--", audioPath);
   return args;
 }

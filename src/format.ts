@@ -40,7 +40,11 @@ export function formatVerboseDiagnostics(results: TranscribeResult[]): string {
     .join("\n")}\n`;
 }
 
-export function formatTranscriptOutput(results: TranscribeResult[]): string {
+/** `transcribableFor` gives each result's `transcribableLanguages`, so the label names the language its `lang` came from. */
+export function formatTranscriptOutput(
+  results: TranscribeResult[],
+  transcribableFor: (r: TranscribeResult) => ReadonlySet<string> | undefined = () => undefined,
+): string {
   return `${results
     .map((r, i) => {
       const lines: string[] = [];
@@ -49,7 +53,9 @@ export function formatTranscriptOutput(results: TranscribeResult[]): string {
         lines.push(`=== ${r.file} ===`);
       }
       lines.push(r.text);
-      const detected = unsupportedAudioLanguageWarning(r.audioLanguage, r.textLanguage) ? r.audioLanguage : (r.textLanguage ?? r.audioLanguage);
+      const detected = unsupportedAudioLanguageWarning(r.audioLanguage, r.textLanguage, transcribableFor(r))
+        ? r.audioLanguage
+        : (r.textLanguage ?? r.audioLanguage);
       const lang = detected?.code || r.lang;
       const confidence = detected?.confidence;
       if (lang) lines.push(`[lang: ${lang}${confidence != null ? `, confidence: ${confidence.toFixed(2)}` : ""}]`);

@@ -73,7 +73,18 @@ if (process.env.KESHA_FAKE_FAIL_COMMAND === args[0]) {
 if (args[0] === "describe") {
   console.log(
     process.env.KESHA_FAKE_COHERE
-      ? ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "tts"] }))}
+      ? ${JSON.stringify(
+        describeJson({
+          backend: "fake",
+          features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "transcribe.lang_id", "tts"],
+          asr: {
+            models: [
+              { name: "parakeet", languages: ["en", "ru"] },
+              { name: "cohere", languages: ["en", "ja"], state: "missing" },
+            ],
+          },
+        }),
+      )}
       : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))},
   );
   process.exit(0);
@@ -2083,16 +2094,16 @@ process.exit(99);
       expect(existsSync(marker)).toBe(false);
     });
 
-    test("without a language in the event the CLI detects it once, and a missing Cohere is named in the warning", async () => {
+    test("Japanese on Parakeet with Cohere missing names kesha install --cohere, and no detect-lang process starts", async () => {
       const { mediaPath, marker, env } = cohereRun("missing", {
-        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","cohere":"missing"}',
+        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
       });
       const run = await runCli(["--json", mediaPath], { env });
       expectContract(run, {
         exitCode: 0,
         stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
       });
-      expect(existsSync(marker)).toBe(true);
+      expect(existsSync(marker)).toBe(false);
     });
 
     test("a language the Engine refuses for --asr cohere is a usage error, exit 2", async () => {

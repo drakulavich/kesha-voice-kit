@@ -27,8 +27,31 @@ fn primary_subtag(lang: &str) -> String {
         .to_lowercase()
 }
 
+/// The `asr` event's language for `--lang-id`: a failed detection is a warning with the remedy `detect-lang` gave, never a failed Transcription.
+pub fn lang_id_language(
+    detected: std::result::Result<LangDetectResult, String>,
+    warn: impl FnOnce(String),
+) -> Option<LangDetectResult> {
+    match detected {
+        Ok(language) => Some(language),
+        Err(cause) => {
+            warn(format!(
+                "Audio language detection failed: {cause}\n  Fix: run `kesha install` to reinstall the engine and its language-ID model."
+            ));
+            None
+        }
+    }
+}
+
 fn is_cohere_language(code: &str) -> bool {
     COHERE_ONLY.contains(&code) || SHARED.contains(&code)
+}
+
+/// Cohere Transcribe 2.0 Nano's languages, sorted: the `asr.models` row `describe` publishes for it.
+pub fn cohere_languages() -> Vec<&'static str> {
+    let mut all: Vec<&str> = COHERE_ONLY.iter().chain(SHARED).copied().collect();
+    all.sort_unstable();
+    all
 }
 
 /// `--asr`, `--lang` and what is installed, as one choice. `detect` runs only for `auto` with Cohere
@@ -60,12 +83,10 @@ pub fn route(
             }
             if let Some(code) = &given {
                 if !is_cohere_language(code) {
-                    let mut all: Vec<&str> = COHERE_ONLY.iter().chain(SHARED).copied().collect();
-                    all.sort_unstable();
                     crate::coded_bail!(
                         crate::errors::ErrorCode::InvalidArg,
                         "--asr cohere: Cohere Transcribe does not transcribe \"{code}\"; its languages are {}",
-                        all.join(", ")
+                        cohere_languages().join(", ")
                     );
                 }
             }
@@ -233,6 +254,24 @@ mod tests {
                 "--lang {lang}"
             );
         }
+    }
+
+    #[test]
+    fn a_failed_lang_id_warns_with_the_reinstall_remedy_and_reports_no_language() {
+        let mut warned = Vec::new();
+        let got = lang_id_language(Err("lang-id model not installed".into()), |m| {
+            warned.push(m)
+        });
+        assert_eq!(got, None);
+        assert_eq!(
+            warned,
+            ["Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model."]
+        );
+
+        let got = lang_id_language(Ok(det("ru", 0.97).unwrap()), |m| {
+            panic!("warned on success: {m}")
+        });
+        assert_eq!(got, det("ru", 0.97));
     }
 
     #[test]

@@ -145,3 +145,30 @@ fn the_asr_event_is_written_only_when_asr_is_given() {
     assert_eq!(announced.len(), 1, "{announced:?}");
     assert_eq!(announced[0]["model"], "parakeet");
 }
+
+/// `--lang-id` is the CLI's opt-in to the event: it comes without `--asr` and carries the audio language.
+#[test]
+fn lang_id_reports_the_audio_language_in_the_asr_event() {
+    let test = "lang_id_reports_the_audio_language_in_the_asr_event";
+    if !common::asr_model_or_skip(test) {
+        return;
+    }
+    if !kesha_engine::models::is_cached(kesha_engine::models::ModelKind::LangId) {
+        eprintln!("lang-id model not installed (`kesha install`) — skipping {test}");
+        return;
+    }
+    let out = Command::new(common::engine_bin())
+        .args(["transcribe", "--lang-id"])
+        .arg(fixture())
+        .output()
+        .expect("spawn engine");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "stderr: {stderr}");
+    let events: Vec<serde_json::Value> = stderr
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|v| v["kind"] == "asr")
+        .collect();
+    assert_eq!(events.len(), 1, "{stderr}");
+    assert_eq!(events[0]["language"]["code"], "en", "{stderr}");
+}

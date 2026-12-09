@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DescribeDocument, FlagSchema, TtsLanguageCapability } from "../../src/engine/describe";
+import type { AsrModelCapability, DescribeDocument, FlagSchema, TtsLanguageCapability } from "../../src/engine/describe";
 import { engineChecksums } from "../../src/engine-install";
 import { tempDir } from "./temp-dir";
 
@@ -93,6 +93,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "itn", { gate: "transcribe.itn" }],
   ["transcribe", "asr", { gate: "transcribe.cohere" }],
   ["transcribe", "lang", { gate: "transcribe.cohere" }],
+  ["transcribe", "lang-id", { gate: "transcribe.lang_id" }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
   ["record", "max-seconds", { gate: null }],
@@ -127,6 +128,7 @@ export interface DescribeOptions {
   profile?: string;
   features?: string[];
   tts?: { languages: TtsLanguageCapability[] };
+  asr?: { models: AsrModelCapability[] };
   protocolVersion?: number;
 }
 
@@ -140,6 +142,8 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "diarize" && !diarizeBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
+    // The recorded pacts predate --lang-id; every Engine that has the flag advertises the feature.
+    if (command === "transcribe" && flag === "lang-id" && !features.includes("transcribe.lang_id")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
   }
@@ -156,6 +160,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     commands: sorted,
   };
   if (opts.tts) doc.tts = opts.tts;
+  if (opts.asr) doc.asr = opts.asr;
   return doc;
 }
 

@@ -184,6 +184,14 @@ pub(super) const LANG_ID_FILES: &[ModelFile] = &[
     },
 ];
 
+/// Parakeet TDT v3's languages, the `asr.models` row `describe` publishes for it.
+pub fn asr_languages() -> &'static [&'static str] {
+    &[
+        "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv",
+        "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+    ]
+}
+
 /// TTS languages installable on THIS build, in maintainer-curated order.
 /// Source of truth for `kesha-engine install --tts <lang>` validation and the
 /// `tts.languages` capabilities rows. `es/fr/it/pt` exist on both the ONNX
