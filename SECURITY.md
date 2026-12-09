@@ -48,8 +48,8 @@ When reporting, please include:
 
 - The `kesha-engine` Rust binary (model loading, audio I/O, ONNX inference,
   TTS synthesis).
-- The Bun/TypeScript CLI (`kesha`, including `transcribe`, `say`, `install`,
-  `status`, `detect-lang`, `detect-text-lang`).
+- The Bun/TypeScript CLI (`kesha`, including `transcribe`, `say`, `record`,
+  `install`, `status`, `mcp`) and the engine's `detect-lang` / `detect-text-lang`.
 - The Raycast extension (`raycast/` subtree).
 - The OpenClaw plugin entry (`openclaw-plugin.cjs`,
   `openclaw.plugin.json`).

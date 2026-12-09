@@ -118,7 +118,7 @@ They install `/usr/bin/kesha` and the license, notices and README under
 
 Native packages, Docker and the Nix `x86_64-linux` path share one feature set:
 
-- **Speech-to-text**: ONNX CPU backend (no CoreML/ANE), the same 25 languages as macOS.
+- **Speech-to-text**: ONNX CPU backend (no CoreML/ANE), the same 25 Parakeet languages as macOS; the opt-in Cohere languages (`kesha install --cohere`) are darwin-arm64 only.
 - **Text-to-speech**: English, Spanish, French, Italian, Portuguese and Russian
   (`kesha install --tts en es fr it pt ru`). Hindi, Japanese, Chinese and macOS
   system voices are darwin-arm64 only.

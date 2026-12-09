@@ -29,7 +29,7 @@ kesha install
 
 Prefer bun? `bun add -g @drakulavich/kesha-voice-kit@latest` installs the same CLI.
 
-`kesha install` downloads ~2.5 GB of engine and speech-to-text models on first
+`kesha install` downloads ~0.6 GB of engine and speech-to-text models on Apple Silicon (~2.5 GB on an Intel Mac) on first
 run, so give it a few minutes. Verify the result before using the extension:
 
 ```bash

@@ -23,9 +23,17 @@ Pinned to a commit (the `v6.2.1` tag's target at the time of pinning).
 
 ## Models downloaded by `kesha install --tts`
 
+### Cohere Transcribe 2.0 Nano (opt-in: `kesha install --cohere`, darwin-arm64)
+
+Speech-to-text for Arabic, Chinese, Japanese, Korean and Vietnamese. Apache 2.0. Core ML conversion by [FluidInference/cohere-transcribe-2.0-nano-coreml](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml).
+
+### NVIDIA Sortformer (opt-in: `kesha install --diarize`, darwin-arm64)
+
+Speaker diarization. CC BY 4.0. Core ML conversion by [FluidInference/diar-streaming-sortformer-coreml](https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml).
+
 ### Kokoro-82M
 
-Text-to-speech (English). Apache 2.0. ONNX export by [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX).
+Text-to-speech (English, Spanish, French, Italian, Portuguese; Hindi, Japanese, Chinese on darwin-arm64). Apache 2.0. ONNX export by [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX).
 
 ### Vosk-TTS (Russian, multi-speaker)
 

@@ -114,6 +114,7 @@ holder finishes.
 | SpeechBrain ECAPA-TDNN | Audio language detection | ~86MB | [HuggingFace](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) |
 | Apple NLLanguageRecognizer | Text language detection (macOS) | built-in | macOS system framework |
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |
+| Cohere Transcribe 2.0 Nano (opt-in, darwin-arm64) | Speech-to-text for Arabic, Chinese, Japanese, Korean, Vietnamese (`kesha install --cohere`) | ~530 MB | [FluidInference Core ML](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) |
 | Silero VAD v5 (opt-in) | Voice activity detection | ~2.3MB | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
 | Kokoro-82M / Vosk-TTS (opt-in) | Text-to-speech | English by default; size differs per platform — preview: `kesha install --plan` | [FluidAudio Kokoro](https://github.com/FluidInference/FluidAudio) on darwin-arm64 (staged into FluidAudio's cache by `kesha install --tts`, hash-verified like every other pin since [#856](https://github.com/drakulavich/kesha-voice-kit/pull/856)); ONNX Kokoro elsewhere · [Vosk-TTS](https://github.com/alphacep/vosk-tts) |
 
@@ -141,7 +142,8 @@ src/                  Bun/TS CLI + library
   *.ts               doctor, support-bundle, stats, diagnostic-log, paths, ...
 
 rust/src/             kesha-engine (Rust)
-  main.rs            clap CLI: transcribe / say / detect-lang / install / record / ...
+  main.rs            entry point; clap commands in cli/args.rs (transcribe, say, detect-lang,
+                     detect-text-lang, install, record, describe, models), handlers in cli/*.rs
   capabilities.rs    feature-flag table read by `describe`
   models/            HF download + cache + SHA-256 pins — manifest.rs (tables), paths.rs
                      (cache dirs), download.rs (retry/verify), staging.rs (ANE bundles),
@@ -150,14 +152,15 @@ rust/src/             kesha-engine (Rust)
   lang_id.rs         SpeechBrain ONNX audio language detection (always built)
   text_lang.rs       macOS NLLanguageRecognizer (macOS only)
   vad.rs             Silero VAD v5
-  backend/           ASR backends — onnx.rs, fluidaudio.rs (coreml), mod.rs (trait)
+  backend/           ASR backends — onnx.rs, fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
   transcribe/        transcribe pipeline + diarize.rs
   tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), vosk.rs (ru),
                      avspeech.rs (macos), charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
 
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
 rust/tests/           nextest integration binaries (tts_e2e, diarize_e2e, ssml_integration, ...)
-.github/workflows/    release, ci, security, nightly, nix-build, cache-seed, cache-cleanup
+.github/workflows/    release, ci, security, nightly, nix-build, cache-seed, cache-cleanup,
+                      greptile-gate, scorecard
 raycast/              Raycast extension (its own package.json)
 packaging/            deb/rpm nfpm config
 flake.nix             Nix build path (aarch64-darwin, x86_64-linux)
@@ -167,7 +170,7 @@ SKILL.md              OpenClaw skill manifest (shipped in the npm package)
 ## CLI ↔ engine boundary
 
 1. A `kesha <cmd>` call is parsed in `src/cli.ts` / `src/cli/dispatch.ts`.
-2. Commands that need inference (`transcribe`, `say`, `detect-lang`, `record`) forward to
+2. Commands that need inference (`transcribe`, `say`, `record`) forward to
    the engine via `src/engine.ts`, which locates the binary
    (`KESHA_ENGINE_BIN` override → installed cache path) and spawns it with
    `Bun.spawn`.
@@ -184,8 +187,13 @@ SKILL.md              OpenClaw skill manifest (shipped in the npm package)
      byte for byte so a live transcript cannot land inside the open ticker row.
      Their repeating progress repaints one row via `createLiveStatus` and stays
      silent when stderr is redirected or `--quiet` is set.
-   - `getEngineCapabilities` is a thin view over the describe document kept
-     for the status/doctor/install screens that predate `describe`.
+   - `getEngineCapabilities` is a thin view over the describe document, used by
+     `init`, `install` and the install plan. Model install state comes from
+     `kesha-engine models --json` (`engineModelStates` in `src/engine.ts`), which
+     `status`, `doctor` and `install --plan` read.
+   - `detect-lang` and `detect-text-lang` are internal engine spawns, not `kesha`
+     subcommands; `transcribe --lang-id` runs audio language ID inside the
+     transcribing Engine process.
 4. **stdout is the result** (transcript / JSON / WAV bytes); **stderr is
    progress + errors**. This keeps stdout pipe-friendly.
 5. **Assets are install-only.** `kesha install` (and opt-in `--tts` / `--vad` /
@@ -202,10 +210,12 @@ per-platform variants selected by cargo features: every `build` row of
 - ASR: exactly **one** backend per binary, no runtime fallback —
   `coreml` (FluidAudio / Apple Neural Engine, darwin-arm64) or `onnx`
   (ONNX Runtime, Linux/Windows/fallback). They're mutually exclusive at the
-  module level (`backend/mod.rs` trait, `onnx.rs`, `fluidaudio.rs`).
+  module level (`backend/mod.rs` trait, `onnx.rs`, `fluidaudio.rs`). A `coreml`
+  build also holds the opt-in Cohere model (`cohere.rs`, `--asr parakeet|cohere`).
 - `lang_id.rs` always uses ONNX regardless of ASR backend.
-- TTS (`tts` feature): routed by **voice-id prefix** in
-  `tts/voices.rs::resolve_voice`:
+- TTS (`tts` feature): with no `--voice`, `tts/voices.rs::route_voice` picks the
+  voice id from the stated or detected language; the id is then routed by
+  **voice-id prefix** in `tts/voices.rs::resolve_voice`:
   - `en-*` → ONNX Kokoro (`kokoro.rs`), or FluidAudio Kokoro (`fluid_kokoro.rs`) on darwin-arm64 `system_kokoro`;
   - `es-*` `fr-*` `it-*` `pt-*` → ONNX Kokoro with CharsiuG2P (`charsiu/`), or FluidAudio Kokoro on darwin-arm64;
   - `hi-*` `ja-*` `zh-*` → FluidAudio Kokoro, darwin-arm64 only;
@@ -285,7 +295,7 @@ its package manager to remove.
   `just test`.
 - **Rust tests:** `cargo nextest run --features tts` / `just rust-test`; nextest
   integration binaries live in `rust/tests/`. Never plain `cargo test` (CI uses
-  nextest) except `cargo test --doc`.
+  nextest) except `cargo test --doc` and the pin bump's `cargo test models::manifest`.
 - **CI:** `ci.yml` (TS and Rust gates, type check, integration, packaging),
   `security.yml` (cargo-deny + bun audit + plugin scan), `nightly.yml` (canaries
   and maintenance), `nix-build.yml`, `cache-seed.yml`, `cache-cleanup.yml`.
@@ -312,7 +322,7 @@ its package manager to remove.
 | A CLI flag / output format | `src/cli.ts`, `src/cli/*`, `src/format.ts` | `bun test && bun check` |
 | ASR pipeline | `rust/src/backend/`, `rust/src/transcribe/` | `just rust-test` + `cargo check --features coreml --no-default-features` |
 | A TTS voice/engine | `rust/src/tts/` | `just rust-test`; `cargo nextest run --features tts tts_` |
-| A model version/pin | `rust/src/models/manifest.rs` | `verify-pin-bump` skill; `cargo nextest run models::manifest` |
+| A model version/pin | `rust/src/models/manifest.rs` | `verify-pin-bump` skill; `cargo test models::manifest` |
 | Shell completions / manpage | regenerate, don't hand-edit | `bun run generate:shell-artifacts` |
 | A GitHub workflow | `.github/workflows/*` | `bun run check:workflows` + `actionlint` |
 | The OpenClaw skill | `SKILL.md` | cross-check against live `kesha <cmd> --help` |

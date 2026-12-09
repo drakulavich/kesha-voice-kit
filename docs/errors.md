@@ -84,7 +84,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 
 ## Where codes come from
 
-- **Engine codes** (everything except the four CLI-only codes below) are defined in the Rust
+- **Engine codes** (everything except the five CLI-only codes below) are defined in the Rust
   engine and emitted on its stderr as an `error` event that the CLI renders as `error [CODE]: …`.
   List them with `kesha-engine describe` (the `errors` section, each with its `origin`).
   When the engine also writes a line that is not an event, the CLI reports `E_INTERNAL` quoting

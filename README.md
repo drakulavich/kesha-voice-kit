@@ -62,7 +62,7 @@ All three targets transcribe, detect the spoken language, run VAD, and speak. Th
 | Mic capture and live dictation (`kesha record`) | ✅ | — | — |
 | Speaker diarization (`--speakers`) | ✅ | — | — |
 | Word-level timestamps (`words` in `--json`) | ✅ | ✅ | ✅ |
-| Voice auto-routing from the text's language | ✅ | pass `--lang` | pass `--lang` |
+| Voice auto-routing from the text's language | ✅ | Russian (Cyrillic) only; else pass `--lang` | Russian (Cyrillic) only; else pass `--lang` |
 
 Intel Macs get no published engine binary. Full matrix with maturity labels: [docs/product-positioning.md](docs/product-positioning.md#platform-matrix).
 
@@ -108,7 +108,7 @@ $ kesha freedom.ogg tahiti.ogg
 
 ## Text-to-speech
 
-Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Vosk-TTS, while `macos-*` system voices need no model download. On macOS Kesha picks the voice from the text's own language; on Linux and Windows, state the language with `--lang <code>` (or the voice with `--voice <id>`) — otherwise the engine default speaks.
+Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Vosk-TTS, while `macos-*` system voices need no model download. On macOS Kesha picks the voice from the text's own language; on Linux and Windows, mostly-Cyrillic text still gets the Russian voice, and for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
 
 ```bash
 kesha install --tts                              # English voices; sizes differ per platform — preview: kesha install --plan
