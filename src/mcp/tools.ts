@@ -192,10 +192,7 @@ export function registerTools(server: McpServer): void {
     async () => {
       try {
         const voices = await listVoices();
-        const text =
-          voices.length === 0
-            ? `0 voices installed. Run: ${installHint("--tts")}`
-            : `${voices.length} voices installed.`;
+        const text = voices.length === 0 ? `0 voices installed. Run: ${installHint("--tts")}` : `${voices.length} voices installed.`;
         return {
           content: [{ type: "text" as const, text }],
           structuredContent: { voices },
