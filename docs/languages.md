@@ -60,7 +60,7 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 
 ## Text-to-speech
 
-On macOS, Kesha auto-picks a voice from the text's language; pass `--voice <id>` to choose. On Linux and Windows, mostly-Cyrillic text still gets `ru-vosk-m02`; for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
+Mostly Cyrillic text gets the Russian voice on every platform (Milena on macOS, `ru-vosk-m02` on Linux and Windows). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
 
 TTS models are installed per-language via `kesha install --tts <codes>`. Bare `--tts` defaults to English only. Re-running is additive. `kesha init` presents a multi-select of available languages.
 
