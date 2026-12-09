@@ -112,7 +112,7 @@ pub(crate) fn resolve_output_format(
 fn list_kokoro_voices(_cache: &std::path::Path) -> Vec<String> {
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
-        return tts::fluid_kokoro::available_voice_ids();
+        return tts::fluid_kokoro::installed_voice_ids();
     }
     #[allow(unreachable_code)]
     {

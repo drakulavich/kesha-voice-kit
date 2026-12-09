@@ -24,9 +24,9 @@
 
 - [x] 5.1 `openspec validate add-cohere-asr --strict` passes
 - [x] 5.2 `bun test tests/unit/asr-routing.test.ts` passes: every row of the routing table in design.md, including the usage errors
-- [ ] 5.3 CI `coreml-regression` passes `cohere_transcribes_japanese_after_install_cohere` (rust/tests/cohere_e2e.rs): `install --cohere`, then a Japanese clip transcribed with and without `--lang ja`
+- [x] 5.3 CI `coreml-regression` passes `cohere_transcribes_japanese_after_install_cohere` (rust/tests/cohere_e2e.rs): `install --cohere`, then a Japanese clip transcribed with and without `--lang ja`
 - [x] 5.4 `bun test ./tests/unit/cli.test.ts -t asr` passes: `--asr cohere --lang ru` is a usage error before the Engine runs
-- [ ] 5.5 `bun run lint` and CI green
+- [x] 5.5 `bun run lint` and CI green
 
 ## 6. Routing in the Engine
 
