@@ -5,6 +5,7 @@ import { validateArgv } from "./engine/describe";
 import { engineFailure, exitCodeFor, KeshaError, SUPPORT_BUNDLE_HINT, type EventSinks } from "./engine/events";
 import { log } from "./log";
 import { engineAbortError, interruptedRun } from "./process-tree";
+import { DEFAULT_VOICE_ID } from "./voice-routing";
 
 /**
  * Wire format for the synthesized audio. Matches the engine's `--format` flag.
@@ -170,19 +171,36 @@ function missingAudio(out: string | undefined, stdoutBytes: number, before: stri
 }
 
 export async function say(opts: SayOptions): Promise<Uint8Array> {
+  return (await synthesize(opts, false)).audio;
+}
+
+/**
+ * Synthesizes and names the voice that spoke. With no voice, an engine that advertises voice routing
+ * picks one (`--voice auto`) and reports it in its `voice` event; an older one speaks with its default.
+ */
+export function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; voice: string }> {
+  return synthesize(opts, true);
+}
+
+async function synthesize(opts: SayOptions, routeVoice: boolean): Promise<{ audio: Uint8Array; voice: string }> {
   const text = opts.text ?? "";
   validateSayText(text, opts.ssml);
 
   if (!isEngineInstalled()) {
     throw engineMissingError("speech synthesis", "--tts");
   }
-  const { argv: args, warnings } = validateArgv(buildSayArgs(opts), await getDescribe({ signal: opts.signal }));
+  const describe = await getDescribe({ signal: opts.signal });
+  const auto = routeVoice && opts.voice === undefined && describe.features.includes("tts.voice_routing");
+  const voice = auto ? "auto" : opts.voice;
+  const { argv: args, warnings } = validateArgv(buildSayArgs({ ...opts, voice }), describe);
   for (const warning of warnings) log.warn(warning);
   const before = outStamp(opts.out);
+  let spoke: string | undefined;
   const { exitCode, signalCode, aborted, stdout, events } = await runEngineProcess(getEngineBinPath(), args, {
     stdio: ["pipe", "pipe", "pipe"],
     stdin: dropEmoji(text, opts.ssml),
     readStdout: (stream) => new Response(stream).arrayBuffer(),
+    sinks: { onVoice: (event) => (spoke = event.voice) },
     signal: opts.signal,
   });
   if (aborted) throw engineAbortError();
@@ -197,7 +215,12 @@ export async function say(opts: SayOptions): Promise<Uint8Array> {
         stderr: "",
         hint: SUPPORT_BUNDLE_HINT,
       });
-    return new Uint8Array(stdout);
+    if (voice === "auto" && spoke === undefined)
+      throw new KeshaError("E_ENGINE_PROTOCOL", "kesha-engine say --voice auto exited 0 without naming the voice that spoke", {
+        stderr: "",
+        hint: SUPPORT_BUNDLE_HINT,
+      });
+    return { audio: new Uint8Array(stdout), voice: spoke ?? voice ?? DEFAULT_VOICE_ID };
   }
   const interrupted = interruptedRun(exitCode);
   if (interrupted) {

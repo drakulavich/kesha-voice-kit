@@ -34,6 +34,13 @@ describe("parseEventLine", () => {
       ok: true,
       event: { kind: "debug", t_ms: 12, message: "tts::say", fields: { chars: 2 } },
     });
+    expect(parseEventLine('{"kind":"voice","voice":"ja-jm_kumo"}')).toEqual({ ok: true, event: { kind: "voice", voice: "ja-jm_kumo" } });
+  });
+
+  test("a voice event without a string voice is not an event", () => {
+    for (const line of ['{"kind":"voice"}', '{"kind":"voice","voice":7}']) {
+      expect(parseEventLine(line)).toEqual({ ok: false, raw: line });
+    }
   });
 
   test("a progress pct is a whole number, present or absent, never anything else", () => {
@@ -82,6 +89,7 @@ describe("rendering", () => {
     expect(renderEvent({ kind: "warn", code: "W_GENERIC", message: "warning: careful" })).toBe("warning: careful");
     expect(renderEvent({ kind: "error", code: "E_BAD_AUDIO", message: "cannot decode" })).toBe("error [E_BAD_AUDIO]: cannot decode");
     expect(renderEvent({ kind: "debug", t_ms: 7, message: "x" })).toBe("[debug/engine +7ms] x");
+    expect(renderEvent({ kind: "voice", voice: "es-em_alex" })).toBe("voice: es-em_alex");
   });
 
   test("a pct lands in parentheses after the message", () => {
@@ -145,6 +153,14 @@ describe("readEvents", () => {
     );
     expect(warned).toEqual(["no speech found"]);
     expect(out.stderr).toBe("error [E_TRANSCRIBE_FAILED]: boom\n");
+  });
+
+  test("hands the voice event to its sink and never into the transcript", async () => {
+    const voices: string[] = [];
+    const out = await readEvents(streamOf('{"kind":"voice","voice":"es-em_alex"}\n'), { onVoice: (event) => voices.push(event.voice) });
+    expect(voices).toEqual(["es-em_alex"]);
+    expect(out.stderr).toBe("");
+    expect(out.invalid).toEqual([]);
   });
 
   test("without a progress sink, progress stays in the transcript", async () => {

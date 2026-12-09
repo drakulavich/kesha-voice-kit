@@ -53,6 +53,10 @@ pub enum Commands {
         /// by it; omitted, the engine detects the language. Parakeet ignores it.
         #[arg(long)]
         lang: Option<String>,
+        /// Detect the audio language and report it in the `asr` event, which this
+        /// flag writes even without `--asr`. Reuses the detection `--asr auto` ran.
+        #[arg(long = "lang-id")]
+        lang_id: bool,
     },
     /// Detect spoken language from audio
     DetectLang {

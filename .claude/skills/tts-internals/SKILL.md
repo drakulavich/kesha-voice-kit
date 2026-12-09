@@ -20,7 +20,7 @@ Install Kokoro + Vosk-TTS explicitly with `kesha install --tts` (~990 MB). `maco
 - TTS models are **never auto-downloaded** — `kesha say` fails loudly with a `kesha install --tts` hint when models are missing.
 - `kesha say` writes WAV mono f32 to stdout unless `--out` is given. Stderr is progress/errors only.
 - G2P split: English (`en`/`en-us`/`en-gb`) uses embedded `misaki-rs` (Kokoro-trained inventory, no system deps, OOV letter-spell); Russian uses Vosk-TTS internals (BERT prosody + dictionary, no system deps); `es`/`fr`/`it`/`pt` use CharsiuG2P on ONNX builds and FluidAudio's own G2P on darwin-arm64 `system_kokoro` (see below); every other language bails out of `g2p::text_to_ipa_cached` with a pointer to #212 — darwin-arm64 `hi`/`ja`/`zh` never reach that function at all (#492, below).
-- Auto-routing: omitted `--voice` asks the engine to detect the text language (`detectTextLanguageEngine`) and picks `en-am_michael`, `macos-com.apple.voice.compact.ru-RU.Milena` on darwin Russian, or `ru-vosk-m02` elsewhere. Confidence < 0.5 or unmapped language falls to engine default. Routing table: `src/voice-routing.ts::pickVoiceForLang`.
+- Auto-routing: omitted `--voice` makes the CLI pass `--voice auto` to an engine that advertises `tts.voice_routing`; the engine detects the text language itself and picks `en-am_michael`, `macos-com.apple.voice.compact.ru-RU.Milena` on darwin Russian, or `ru-vosk-m02` elsewhere, then names the voice in a `voice` event on stderr. Confidence < 0.5 or unmapped language falls to engine default. Routing table: `rust/src/tts/voices.rs::route_voice`.
 - SSML (`--ssml`): `ssml-parser`; supports required `<speak>` root, `<break time="...">`, `<phoneme alphabet="ipa" ph="...">`, `<say-as interpret-as="characters">`, `<emphasis level="...">` and whole-utterance `<prosody rate="...">` (other `interpret-as` values and mid-utterance prosody warn and fall back to plain text; FluidAudio Kokoro cannot take IPA or letter-spell, so there `<phoneme>` and `<say-as characters>` warn once and read the wrapped text); rejects `<!DOCTYPE>`; unknown tags warn once and strip tags while synthesizing contained text. `tts::ssml::parse` returns `Vec<Segment>`; `tts::say()` loads the engine once, concatenates text/silence f32 samples, then calls `wav::encode_wav`. Scope/future tags: #122.
 
 ## ONNX I/O shapes
@@ -96,7 +96,7 @@ nothing is fetched at synthesis (#823). zh voices live in `ANE_ZH_FILES`, not
 `ANE_KOKORO_VOICES`, and the staging-coverage test counts them there (like `af_heart` in
 `ANE_EN_FILES`). Default zh voice: `zh-zm_050` (male). Native-script `hi`/`ja` on the Kokoro
 voices still fail fast (`E_SCRIPT_UNSUPPORTED`) — no FluidAudio KokoroAne variant for them
-yet; with no `--voice`, `src/voice-routing.ts::resolveSayVoice` routes that text on darwin to
+yet; with `--voice auto`, `rust/src/tts/voices.rs::route_voice` routes that text on darwin to
 an installed AVSpeech voice (Lekha `hi-IN`, Otoya `ja-JP`) instead. The
 `-Wl,-rpath,/usr/lib/swift` link arg in `build.rs` is emitted under
 `coreml`/`system_kokoro`/`system_diarize` so the Swift runtime loads without

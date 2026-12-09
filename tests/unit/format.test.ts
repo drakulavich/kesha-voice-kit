@@ -53,14 +53,13 @@ describe("formatTranscriptOutput", () => {
   });
 
   test("labels confident audio outside the ASR set with the audio language, as JSON lang does (#1463)", () => {
-    const out = formatTranscriptOutput([
-      result({
-        lang: "zh",
-        audioLanguage: { code: "zh", confidence: 0.999 },
-        textLanguage: { code: "vi", confidence: 0.63, source: "engine" },
-      }),
-    ]);
-    expect(out).toBe("hello\n[lang: zh, confidence: 1.00]\n");
+    const zh = result({
+      lang: "zh",
+      audioLanguage: { code: "zh", confidence: 0.999 },
+      textLanguage: { code: "vi", confidence: 0.63, source: "engine" },
+    });
+    expect(formatTranscriptOutput([zh], () => new Set(["en", "ru"]))).toBe("hello\n[lang: zh, confidence: 1.00]\n");
+    expect(formatTranscriptOutput([zh], () => new Set(["vi", "zh"]))).toBe("hello\n[lang: vi, confidence: 0.63]\n");
   });
 
   test("omits lang line when no language fields are present", () => {

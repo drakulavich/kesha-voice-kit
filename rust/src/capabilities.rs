@@ -21,11 +21,25 @@ pub struct TtsCapabilities {
     pub languages: Vec<TtsLanguage>,
 }
 
+#[derive(Serialize)]
+pub struct AsrModel {
+    pub name: &'static str,
+    pub languages: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+pub struct AsrCapabilities {
+    pub models: Vec<AsrModel>,
+}
+
 /// The compile-time feature table `describe` serves.
 pub struct Capabilities {
     pub backend: &'static str,
     pub features: Vec<&'static str>,
     pub tts: Option<TtsCapabilities>,
+    pub asr: AsrCapabilities,
 }
 
 pub fn get_capabilities() -> Capabilities {
@@ -34,6 +48,7 @@ pub fn get_capabilities() -> Capabilities {
         "transcribe",
         TRANSCRIBE_SEGMENTS_FEATURE,
         TRANSCRIBE_ITN_FEATURE,
+        crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
         "detect-lang",
         "vad",
         crate::cli::models::MODELS_FEATURE,
@@ -61,6 +76,8 @@ pub fn get_capabilities() -> Capabilities {
     // Applies to Vosk + Kokoro (incl. FluidAudio, fixed in #481); AVSpeech rejects SSML upstream so callers get a clear error (#236).
     #[cfg(feature = "tts")]
     features.push("tts.prosody_rate");
+    #[cfg(feature = "tts")]
+    features.push("tts.voice_routing");
 
     #[cfg(system_diarize)]
     features.push(TRANSCRIBE_DIARIZE_FEATURE);
@@ -90,7 +107,24 @@ pub fn get_capabilities() -> Capabilities {
         backend: backend_name(),
         features,
         tts,
+        asr: asr_capabilities(),
     }
+}
+
+fn asr_capabilities() -> AsrCapabilities {
+    #[allow(unused_mut)]
+    let mut models = vec![AsrModel {
+        name: "parakeet",
+        languages: crate::models::asr_languages().to_vec(),
+        state: None,
+    }];
+    #[cfg(feature = "coreml")]
+    models.push(AsrModel {
+        name: "cohere",
+        languages: crate::cli::transcribe::cohere_languages(),
+        state: Some(crate::models::cohere_state().as_str()),
+    });
+    AsrCapabilities { models }
 }
 
 fn backend_name() -> &'static str {
@@ -115,7 +149,13 @@ mod caps_tests {
         let caps = get_capabilities();
         // `transcribe.itn` is here rather than in a coreml-only row on purpose:
         // the ITN pass is pure Rust, so every build shape must advertise it.
-        for must in ["transcribe", "detect-lang", "vad", TRANSCRIBE_ITN_FEATURE] {
+        for must in [
+            "transcribe",
+            "detect-lang",
+            "vad",
+            TRANSCRIBE_ITN_FEATURE,
+            crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
+        ] {
             assert!(
                 caps.features.contains(&must),
                 "{must} missing: {:?}",
@@ -200,5 +240,10 @@ mod tts_caps_tests {
         assert_eq!(ru.engines, vec!["vosk"]);
         let en = tts.languages.iter().find(|l| l.code == "en").unwrap();
         assert_eq!(en.engines, vec!["kokoro"]);
+    }
+
+    #[test]
+    fn a_tts_build_advertises_voice_routing() {
+        assert!(get_capabilities().features.contains(&"tts.voice_routing"));
     }
 }

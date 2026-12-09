@@ -11,9 +11,10 @@ const notes = `## Release\n\n- safer tagging\n\n## Dogfood\n\n${ticked}\n\n## Fo
 
 const success = (stdout = ""): CommandResult => ({ code: 0, stdout, stderr: "" });
 
-function fakeRunner(failPush = false): { runner: CommandRunner; calls: string[][] } {
+function fakeRunner(failPush = false): { runner: CommandRunner; calls: string[][]; annotations: string[] } {
   const calls: string[][] = [];
-  const runner: CommandRunner = async (argv) => {
+  const annotations: string[] = [];
+  const runner: CommandRunner = async (argv, input) => {
     calls.push(argv);
     const command = argv.join(" ");
     if (command === "git fetch origin main") return success();
@@ -28,15 +29,21 @@ function fakeRunner(failPush = false): { runner: CommandRunner; calls: string[][
     if (command === `git show-ref --verify --quiet refs/tags/${tag}`) return { code: 1, stdout: "", stderr: "" };
     if (command === "git config user.name") return success("Release Maintainer\n");
     if (command === "git config user.email") return success("release@example.com\n");
-    if (command.startsWith("git tag -a")) return success();
+    if (command.startsWith("git tag -a")) {
+      annotations.push(input ?? "");
+      return success();
+    }
     if (command === `git push origin refs/tags/${tag}`) return failPush ? { code: 1, stdout: "", stderr: "timeout" } : success();
-    if (command === "gh api --method POST repos/drakulavich/kesha-voice-kit/git/tags --input -") return success(JSON.stringify({ sha: tagObject }));
+    if (command === "gh api --method POST repos/drakulavich/kesha-voice-kit/git/tags --input -") {
+      annotations.push(JSON.parse(input ?? "{}").message);
+      return success(JSON.stringify({ sha: tagObject }));
+    }
     if (command.startsWith("gh api --method POST repos/drakulavich/kesha-voice-kit/git/refs ")) return success();
     if (command === `gh api repos/drakulavich/kesha-voice-kit/git/tags/${tagObject}`) {
       return success(
         JSON.stringify({
           tag,
-          message: notes,
+          message: annotations.at(-1),
           object: { type: "commit", sha: target },
           tagger: { name: "Release Maintainer", email: "release@example.com" },
         }),
@@ -47,7 +54,7 @@ function fakeRunner(failPush = false): { runner: CommandRunner; calls: string[][
     }
     throw new Error(`unexpected command: ${command}`);
   };
-  return { runner, calls };
+  return { runner, calls, annotations };
 }
 
 describe("release tag helper", () => {
@@ -62,7 +69,7 @@ describe("release tag helper", () => {
 
     await createStableTag({ tag, notesPath: "notes.md", mode: "push" }, notes, runner);
 
-    expect(calls.some((call) => call.join(" ") === `git tag -a ${tag} ${target} --cleanup=verbatim -F notes.md`)).toBe(true);
+    expect(calls.some((call) => call.join(" ") === `git tag -a ${tag} ${target} --cleanup=verbatim -F -`)).toBe(true);
     expect(calls.some((call) => call.join(" ") === `git push origin refs/tags/${tag}`)).toBe(true);
     expect(calls.some((call) => call.includes("repos/drakulavich/kesha-voice-kit/git/tags"))).toBe(false);
   });
@@ -108,5 +115,13 @@ describe("release tag helper", () => {
     await expect(createStableTag({ tag, notesPath: "notes.md", mode: "push" }, unticked, runner)).rejects.toThrow("- [ ] English reply");
     await expect(createStableTag({ tag, notesPath: "notes.md", mode: "push" }, partial, runner)).rejects.toThrow(`tick 1 of the ${dogfoodItems.length} items`);
     expect(calls).toEqual([]);
+  });
+
+  test.each(["push", "api"] as const)("leaves the dogfood checklist out of the %s tag annotation, which becomes the release body", async (mode) => {
+    const { runner, annotations } = fakeRunner();
+
+    await createStableTag({ tag, notesPath: "notes.md", mode }, notes, runner);
+
+    expect(annotations).toEqual(["## Release\n\n- safer tagging\n\n## Follow-ups\n\n- [ ] not part of the dogfood run\n"]);
   });
 });

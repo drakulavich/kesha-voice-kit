@@ -31,6 +31,11 @@ import {
 import type { ResolvedOutputFormat, TranscribeResult } from "../../src/cli";
 import { folderGlobHint, MAIN_VAD_ARGS, normalizeMainCommandArgs } from "../../src/cli/main";
 import { getEngineBinPath } from "../../src/engine";
+import type { AsrModelCapability } from "../../src/engine/describe";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describeJson } from "../helpers/fake-engine";
+import { tempDir } from "../helpers/temp-dir";
 
 function normalizeUsage(usage: string): string {
   return (
@@ -845,5 +850,124 @@ describe("folderGlobHint (#1385)", () => {
   test("quotes spaces and escapes apostrophes", () => {
     expect(folderGlobHint("voice notes")).toBe("kesha 'voice notes'/*.ogg");
     expect(folderGlobHint("it's")).toBe("kesha 'it'\\''s'/*.ogg");
+  });
+});
+
+describe("audio language from the transcribing Engine (asr-languages-from-engine)", () => {
+  const posixTest = process.platform === "win32" ? test.skip : test;
+  const BE_EVENT = '{"kind":"asr","model":"parakeet","language":{"code":"be","confidence":0.99},"cohere":"unsupported"}';
+
+  /** Runs `kesha <args> note.ogg` against a fake Engine that logs each argv; Belarusian speech at 0.99, text detection says ru at 0.4. */
+  async function runKesha(args: string[], engine: { features: string[]; asr?: { models: AsrModelCapability[] } }, asrEvent = BE_EVENT) {
+    const dir = tempDir("kesha-lang-id-");
+    const log = join(dir, "argv.log");
+    const bin = join(dir, "kesha-engine");
+    writeFileSync(
+      bin,
+      `#!/bin/sh
+printf '%s\\n' "$*" >> '${log}'
+case "$1" in
+  describe) printf '%s\\n' '${describeJson(engine)}' ;;
+  transcribe)
+    case " $* " in *" --lang-id "*) printf '%s\\n' '${asrEvent}' >&2 ;; esac
+    printf 'dobry dzien\\n' ;;
+  detect-lang) printf '%s\\n' '{"code":"be","confidence":0.99}' ;;
+  detect-text-lang) cat > /dev/null; printf '%s\\n' '{"code":"ru","confidence":0.4}' ;;
+  *) exit 2 ;;
+esac
+`,
+    );
+    chmodSync(bin, 0o755);
+    const audio = join(dir, "note.ogg");
+    writeFileSync(audio, "OggS");
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", ...args, audio], {
+      stdout: "pipe",
+      stderr: "pipe",
+      cwd: `${import.meta.dir}/../..`,
+      env: { ...process.env, KESHA_ENGINE_BIN: bin, KESHA_CACHE_DIR: join(dir, "cache"), HOME: dir, KESHA_STATS_DB: join(dir, "stats.sqlite"), NO_COLOR: "1" },
+    });
+    const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    const spawns = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .filter((line) => !line.startsWith("describe"));
+    return { stdout, stderr, exitCode, spawns };
+  }
+
+  const parakeet = (languages: string[]) => ({ models: [{ name: "parakeet", languages }] });
+
+  posixTest("kesha --json note.ogg asks the Engine for the language and starts no detect-lang process", async () => {
+    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
+    expect(run.exitCode).toBe(0);
+    expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.stringContaining("--lang-id")]);
+    expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
+    const [result] = JSON.parse(run.stdout);
+    expect(result.audioLanguage).toEqual({ code: "be", confidence: 0.99 });
+    expect(result.lang).toBe("be");
+    expect(run.stderr).toContain('audio language "be" is not one kesha can transcribe');
+  });
+
+  posixTest("an Engine whose lang-id found nothing gets no detect-lang process either", async () => {
+    const run = await runKesha(
+      ["--json"],
+      { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) },
+      '{"kind":"asr","model":"parakeet","cohere":"unsupported"}',
+    );
+    expect(run.exitCode).toBe(0);
+    expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
+    expect(JSON.parse(run.stdout)[0].audioLanguage).toBeUndefined();
+  });
+
+  posixTest("a language the Engine's describe adds gets no unsupported-language warning", async () => {
+    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["be", "en", "ru"]) });
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).not.toContain("is not one kesha can transcribe");
+    expect(JSON.parse(run.stdout)[0].lang).toBe("ru");
+  });
+
+  posixTest("a failed --lang-id detection reaches stderr and the warnings with its remedy", async () => {
+    const warning = JSON.stringify({
+      kind: "warn",
+      code: "W_GENERIC",
+      message: "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
+    });
+    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) }, warning);
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toContain("Audio language detection failed: lang-id model not installed");
+    expect(JSON.parse(run.stdout)[0].warnings).toContain(
+      "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
+    );
+  });
+
+  posixTest("Japanese audio on a Mac without Cohere names kesha install --cohere", async () => {
+    const run = await runKesha(
+      ["--json"],
+      {
+        features: ["transcribe", "transcribe.lang_id", "transcribe.cohere"],
+        asr: {
+          models: [
+            { name: "parakeet", languages: ["en", "ru"] },
+            { name: "cohere", languages: ["en", "ja"], state: "missing" },
+          ],
+        },
+      },
+      '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
+    );
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toContain('audio language "ja" is not one kesha can transcribe');
+    expect(run.stderr).toContain("`kesha install --cohere` adds it on this Mac");
+  });
+
+  posixTest("a plain kesha note.ogg runs no lang-id", async () => {
+    const run = await runKesha([], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
+    expect(run.exitCode).toBe(0);
+    expect(run.spawns).toEqual([expect.not.stringContaining("--lang-id")]);
+  });
+
+  posixTest("an Engine without transcribe.lang_id keeps the detect-lang process", async () => {
+    const run = await runKesha(["--json"], { features: ["transcribe"] });
+    expect(run.exitCode).toBe(0);
+    expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.not.stringContaining("--lang-id")]);
+    expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toHaveLength(1);
   });
 });

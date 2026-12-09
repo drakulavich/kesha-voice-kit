@@ -288,3 +288,36 @@ fn a_macos_voice_this_mac_has_not_downloaded_exits_1_as_voice_unknown() {
         "{v}"
     );
 }
+
+/// The routed voice reaches the resolver, and a failed `auto` run leaves its error event alone.
+#[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+#[test]
+fn an_auto_voice_routes_by_the_stated_language_and_a_failed_run_names_no_voice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = say(
+        &["Hola mundo", "--voice", "auto", "--lang", "es"],
+        tmp.path(),
+    );
+    assert_eq!(out.status.code(), Some(1), "{:?}", out.status);
+    let v = common::sole_error_event(&out);
+    assert_eq!(v["code"], "E_MODEL_MISSING", "{v}");
+    assert!(
+        v["message"].as_str().unwrap().contains("'es-em_alex'"),
+        "{v}"
+    );
+}
+
+/// Off macOS there is no text detection, so mostly Cyrillic words route to the Vosk Russian voice, silently.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn an_auto_voice_without_a_language_routes_cyrillic_text_to_vosk_off_macos() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = say(&["Сборка прошла успешно", "--voice", "auto"], tmp.path());
+    assert_eq!(out.status.code(), Some(1), "{:?}", out.status);
+    let v = common::sole_error_event(&out);
+    assert_eq!(v["code"], "E_MODEL_MISSING", "{v}");
+    assert!(
+        v["message"].as_str().unwrap().contains("'ru-vosk-m02'"),
+        "{v}"
+    );
+}

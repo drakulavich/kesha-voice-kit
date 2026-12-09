@@ -97,6 +97,7 @@ describe("transcribe.ts internals", () => {
         text: "ok",
         segments: [{ start: 0, end: 1, text: "ok" }],
         asrModel: "parakeet",
+        langIdRan: false,
       });
     });
   });
@@ -107,6 +108,7 @@ describe("transcribe.ts internals", () => {
         text: "ok",
         segments: [],
         asrModel: "parakeet",
+        langIdRan: false,
       });
     });
   });
@@ -130,6 +132,7 @@ describe("transcribe.ts internals", () => {
         text: "ok",
         segments: [],
         asrModel: "parakeet",
+        langIdRan: false,
       });
     });
   });
@@ -160,6 +163,21 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
     const out = await transcribeWithSegments("audio.wav");
     expect(out.text).toBe("--asr auto -- audio.wav");
     expect(out.audioLanguage).toEqual({ code: "ja", confidence: 0.93 });
+  });
+
+  fakeEngineIt("asks for --lang-id only from an Engine that has transcribe.lang_id", async () => {
+    routedEngine(["transcribe.lang_id"], '{"kind":"asr","model":"parakeet","language":{"code":"ru","confidence":0.97},"cohere":"unsupported"}');
+    const asked = await transcribeWithSegments("audio.wav", { langId: true });
+    expect(asked.text).toBe("--lang-id -- audio.wav");
+    expect(asked.langIdRan).toBe(true);
+    expect(asked.audioLanguage).toEqual({ code: "ru", confidence: 0.97 });
+  });
+
+  fakeEngineIt("an Engine without transcribe.lang_id is not sent --lang-id", async () => {
+    routedEngine([], '{"kind":"debug","t_ms":1,"message":"older engine"}');
+    const older = await transcribeWithSegments("audio.wav", { langId: true });
+    expect(older.text).toBe("-- audio.wav");
+    expect(older.langIdRan).toBe(false);
   });
 
   fakeEngineIt("the segments path reports the pick too", async () => {

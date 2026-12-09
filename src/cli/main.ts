@@ -31,7 +31,8 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, asrFlagError, type CohereState, cohereAwareWarning } from "../asr-routing";
+import { type AsrModel, asrFlagError, type CohereState, cohereAwareWarning, transcribableLanguages } from "../asr-routing";
+import type { AsrModelCapability } from "../engine/describe";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -220,20 +221,27 @@ async function detectLanguages(
     transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
     preDetected?: LangDetectResult;
+    /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
+    engineRanLangId: boolean;
     asrModel: AsrModel;
     cohere?: CohereState;
+    asrModels?: AsrModelCapability[];
   },
 ): Promise<{
   audioLanguage: LangDetectResult | undefined;
   textLanguage: TextLangDetectResult | undefined;
   lang: string;
   ranAudioLangId: boolean;
+  transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, asrModel, cohere } = options;
+  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
+  const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
   if (preDetected) {
     audioResult = preDetected;
+  } else if (engineRanLangId) {
+    audioResult = null;
   } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   } else if (wantsLangId) {
@@ -265,13 +273,13 @@ async function detectLanguages(
     }
   }
 
-  const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult);
-  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModel, cohere);
+  const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult, transcribable);
+  const languageWarning = unsupportedWarning && cohereAwareWarning(unsupportedWarning, audioLanguage?.code, asrModels, cohere);
   if (languageWarning) {
     warn(`${file}: ${languageWarning}`);
   }
 
-  const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult });
+  const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
   const { lang } = route;
 
   // A lang taken from audio was already judged by the audio check above; warning again would double it.
@@ -285,6 +293,7 @@ async function detectLanguages(
     textLanguage: textLanguage ?? tinyldResult,
     lang,
     ranAudioLangId: audioResult !== null,
+    transcribable,
   };
 }
 
@@ -299,7 +308,7 @@ type ProcessFileOptions = {
   reportProgress: boolean;
 };
 
-type ProcessFileSuccess = { ok: true; result: TranscribeResult };
+type ProcessFileSuccess = { ok: true; result: TranscribeResult; transcribable: ReadonlySet<string> | undefined };
 type ProcessFileFailure = { ok: false; error: TranscribeErrorRecord; exitCode: number };
 
 /** An argument the CLI rejected, or one the Engine refused with exit 2, exits 2; every runtime failure keeps the batch's operational 1 (S9-F1). */
@@ -416,6 +425,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         itn,
         asr,
         expectedLang,
+        langId: wantsLangId,
         onProgressLine: showProgressLine,
         onWarning: warn,
       }),
@@ -423,15 +433,17 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     const { text, segments } = transcript;
     const transcriptDurationSeconds = estimateTranscriptDurationSeconds(segments);
 
-    const { audioLanguage, textLanguage, lang, ranAudioLangId } = await detectLanguages(file, text, {
+    const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
       expectedLang,
       warn,
       stats,
       transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
+      engineRanLangId: transcript.langIdRan,
       asrModel: transcript.asrModel,
       cohere: transcript.cohere,
+      asrModels: transcript.asrModels,
     });
 
     const sttTimeMs = Math.round(performance.now() - startedAt);
@@ -457,7 +469,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       ranTxtLangId: textLanguage !== undefined,
     });
     progress?.finish(`Transcribed ${file}`);
-    return { ok: true, result };
+    return { ok: true, result, transcribable };
   } catch (err: unknown) {
     progress?.stop();
     const code = err instanceof KeshaError ? err.code : "E_TRANSCRIBE_FAILED";
@@ -480,7 +492,7 @@ function writeOutput(
   results: TranscribeResult[],
   errors: TranscribeErrorRecord[],
   format: ValidatedTranscribeArgs["outputFormat"],
-  opts: { includeErrors: boolean; verbose: boolean },
+  opts: { includeErrors: boolean; verbose: boolean; transcribable: ReadonlyMap<TranscribeResult, ReadonlySet<string> | undefined> },
 ): void {
   if (opts.verbose) process.stderr.write(formatVerboseDiagnostics(results));
   const errorEnvelope = (format === "json" || format === "toon") && opts.includeErrors;
@@ -492,7 +504,7 @@ function writeOutput(
   } else if (format === "toon") {
     process.stdout.write(formatToonOutput(results, opts.includeErrors ? errors : undefined));
   } else if (format === "transcript") {
-    process.stdout.write(formatTranscriptOutput(results));
+    process.stdout.write(formatTranscriptOutput(results, (r) => opts.transcribable.get(r)));
   } else {
     process.stdout.write(formatTextOutput(results));
   }
@@ -710,6 +722,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         },
         async (session) => {
           const results: TranscribeResult[] = [];
+          const transcribable = new Map<TranscribeResult, ReadonlySet<string> | undefined>();
           const errors: TranscribeErrorRecord[] = [];
           let exitCode = 0;
 
@@ -736,6 +749,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
             );
             if (outcome.ok) {
               results.push(outcome.result);
+              transcribable.set(outcome.result, outcome.transcribable);
             } else {
               errors.push(outcome.error);
               exitCode = Math.max(exitCode, outcome.exitCode);
@@ -745,6 +759,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
           writeOutput(results, errors, outputFormat, {
             includeErrors: args["include-errors"],
             verbose: args.verbose,
+            transcribable,
           });
 
           return {

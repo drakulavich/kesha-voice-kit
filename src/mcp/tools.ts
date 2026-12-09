@@ -8,8 +8,7 @@ import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { assertAudioFileArgument, transcribeWithSegments, truncatedWavWarning } from "../transcribe";
 import { listVoices, aggregateLanguages } from "./voices";
-import { say, type SayFormat } from "../synth";
-import { DEFAULT_VOICE_ID, resolveSayVoice } from "../voice-routing";
+import { sayRouted, type SayFormat } from "../synth";
 import { allocAudioPath, audioDir } from "./audio-output";
 
 export function registerTools(server: McpServer): void {
@@ -91,8 +90,7 @@ export function registerTools(server: McpServer): void {
       }
       try {
         // An MCP caller has no stderr to read: the voice it is told is its only record (#942).
-        const resolvedVoice = (await resolveSayVoice(voice || undefined, undefined, text, { signal: extra.signal })) ?? DEFAULT_VOICE_ID;
-        await say({ text, voice: resolvedVoice, rate, format: fmt, out: outPath, signal: extra.signal });
+        const { voice: resolvedVoice } = await sayRouted({ text, voice: voice || undefined, rate, format: fmt, out: outPath, signal: extra.signal });
         chmodSync(outPath, 0o600);
         const bytes = statSync(outPath).size;
         const file = basename(outPath);

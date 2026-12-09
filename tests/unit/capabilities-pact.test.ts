@@ -23,7 +23,6 @@ import { parseDescribe, protocolMismatch, validateArgv, type DescribeDocument } 
 import { KeshaError } from "../../src/engine/events";
 import { buildEngineInstallArgs } from "../../src/engine-install";
 import { engineTarget, engineTargetEntries, targetKey } from "../../src/engine-targets";
-import { pickVoiceForLang } from "../../src/voice-routing";
 import { buildSayArgs, type SayOptions } from "../../src/synth";
 import { readRepoFile, repoPath } from "../helpers/repo";
 
@@ -244,26 +243,12 @@ describe("capability pact — platform behaviour derived from the recordings", (
     expect(advertising.map((t) => t.key).sort()).toEqual(["darwin-arm64"]);
   });
 
-  for (const { key, platform, arch, pact } of TARGETS) {
+  for (const { key, platform, pact } of TARGETS) {
     it(`warns on failed text detection exactly where ${key} advertises detect-text-lang`, () => {
       // #770: swallowing the failure off darwin is deliberate, warning on it is deliberate on
       // darwin — both follow from whether that build carries the sidecar at all.
       const advertised = pact.features.includes("detect-text-lang");
       expect(textLangFailureWarning("boom", platform) !== null).toBe(advertised);
-    });
-
-    it(`routes only voices ${key}'s engine can synthesise`, () => {
-      const advertised = new Set(pact.tts?.languages.map((l) => l.code) ?? []);
-      const everyLanguage = new Set(TARGETS.flatMap((t) => t.pact.tts?.languages.map((l) => l.code) ?? []));
-      const unsupported: string[] = [];
-      for (const lang of everyLanguage) {
-        const voice = pickVoiceForLang(lang, 0.95, platform, arch);
-        // `macos-*` is the AVSpeech sidecar, which serves no downloadable engine language.
-        if (!voice || voice.startsWith("macos-")) continue;
-        const code = voice.split("-", 1)[0]!;
-        if (!advertised.has(code)) unsupported.push(`${lang} -> ${voice}`);
-      }
-      expect(unsupported).toEqual([]);
     });
   }
 });

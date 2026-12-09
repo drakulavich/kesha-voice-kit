@@ -219,6 +219,7 @@ describe("kesha say (CLI)", () => {
         command: "say",
         charBucket: "lt100",
         hasVoice: true,
+        autoVoice: false,
         hasOut: true,
       });
       expect(events[1]).toMatchObject({
@@ -229,6 +230,23 @@ describe("kesha say (CLI)", () => {
       });
     });
   }
+
+  it("say --out without --voice leaves the voice to the engine and logs autoVoice (#1676)", async () => {
+    const dir = tempDir("kesha-fake-engine-");
+    const enginePath = await createFakeEngine(dir);
+    const outPath = `${dir}/reply.wav`;
+    const logDir = `${dir}/logs`;
+    await enableDiagnosticLogs(logDir);
+    const proc = spawn(["bun", CLI_PATH, "say", "--out", outPath, "Привет"], {
+      env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, KESHA_LOG_DIR: logDir, HOME: dir },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+
+    expect(await proc.exited).toBe(0);
+    expect(await new Response(proc.stderr).text()).toContain("Synthesizing the routed voice ->");
+    expect(readDiagnosticLog(logDir).events[0]).toMatchObject({ command: "say", hasVoice: false, autoVoice: true });
+  });
 
   it("--verbose --out does not duplicate timing output", async () => {
     const dir = tempDir("kesha-fake-engine-");

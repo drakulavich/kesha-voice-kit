@@ -136,7 +136,7 @@ src/                  Bun/TS CLI + library
   engine-install.ts   engine binary download (verified against the injected pin)
   transcribe.ts      thin forwarder to `kesha-engine transcribe`
   synth.ts           thin forwarder to `kesha-engine say`
-  voice-routing.ts   omitted-`--voice` language→voice picker
+  voice-routing.ts   the Engine's default voice id (routing is `rust/src/tts/voices.rs::route_voice`)
   lib.ts             public API exported at @drakulavich/kesha-voice-kit/core
   *.ts               doctor, support-bundle, stats, diagnostic-log, paths, ...
 
@@ -311,7 +311,7 @@ its package manager to remove.
 |---|---|---|
 | A CLI flag / output format | `src/cli.ts`, `src/cli/*`, `src/format.ts` | `bun test && bun check` |
 | ASR pipeline | `rust/src/backend/`, `rust/src/transcribe/` | `just rust-test` + `cargo check --features coreml --no-default-features` |
-| A TTS voice/engine | `rust/src/tts/`, `src/voice-routing.ts` | `just rust-test`; `cargo nextest run --features tts tts_` |
+| A TTS voice/engine | `rust/src/tts/` | `just rust-test`; `cargo nextest run --features tts tts_` |
 | A model version/pin | `rust/src/models/manifest.rs` | `verify-pin-bump` skill; `cargo nextest run models::manifest` |
 | Shell completions / manpage | regenerate, don't hand-edit | `bun run generate:shell-artifacts` |
 | A GitHub workflow | `.github/workflows/*` | `bun run check:workflows` + `actionlint` |
