@@ -4,7 +4,7 @@ On darwin-arm64, `kesha-engine say --list-voices` prints the whole FluidAudio Ko
 
 ## What Changes
 
-- On darwin-arm64 the Engine lists a FluidAudio Kokoro voice only when synthesis would find every file it needs: the same check `missing_kokoro_assets(lang, voice)` that refuses an uninstalled voice with `E_MODEL_MISSING`. Vosk voices keep their own install gate; `macos-*` voices are unchanged.
+- On darwin-arm64 the Engine lists a FluidAudio Kokoro voice only when synthesis would find every file it needs: the files `missing_kokoro_assets` checks before synthesis refuses an uninstalled voice with `E_MODEL_MISSING`, read from directories resolved once; when a directory does not resolve (no `HOME`), none of its voices is listed. Vosk voices keep their own install gate; `macos-*` voices are unchanged.
 - `kesha say --list-voices`, `kesha status`, `kesha status --json` and the MCP `list_voices` / `list_languages` tools read that list, so all of them follow with no CLI change.
 
 ## Non-goals

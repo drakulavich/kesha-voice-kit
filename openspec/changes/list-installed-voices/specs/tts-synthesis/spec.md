@@ -40,7 +40,7 @@ installed stdout SHALL be empty, the `kesha install --tts` hint SHALL be a
 > and the MCP `list_voices` tool: blank lines dropped, a non-event stderr line
 > is `E_INTERNAL`). Under `--quiet` the hint is silenced like any other
 > progress event, so a fresh machine prints nothing and exits 0. Partial Vosk
-> installs advertise no `ru-vosk-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when `models::missing_kokoro_assets` finds nothing missing, the check synthesis runs before it loads a model (#1695).
+> installs advertise no `ru-vosk-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when its bundle, text frontend and pack are all present in directories that resolve, the files synthesis checks before it loads a model; an unresolvable directory (no `HOME`) lists none (#1695).
 > AVSpeech enumeration is best-effort: a missing Sidecar still shows
 > Kokoro/Vosk voices. The hint stays off stdout because stdout is the list,
 > and a sentence there is a Voice id to every consumer of the list: the MCP
