@@ -122,8 +122,8 @@
           </h1>
 
           <p class="hero__sub">
-            Speech-to-text with word-level timestamps, text-to-speech, live dictation and
-            language ID. Your audio stays on your machine, and models download only when you ask
+            Speech-to-text in 30 languages, Arabic, Chinese and Japanese included on Apple
+            Silicon, with word-level timestamps, text-to-speech, live dictation and language ID. Your audio stays on your machine, and models download only when you ask
             for them. CoreML/ANE on Apple
             Silicon; ONNX on Linux and Windows. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
           </p>
@@ -184,8 +184,8 @@
           <!-- Stats row -->
           <ul class="stat-row" role="list">
             <li>
-              <span class="stat-num">30</span>
-              <span class="stat-label">STT languages</span>
+              <span class="stat-num">25 + 5</span>
+              <span class="stat-label">STT languages (+5 on Apple Silicon)</span>
             </li>
             <li>
               <span class="stat-num">107</span>
@@ -230,9 +230,9 @@
               </div>
               <h3>Speech-to-text</h3>
               <p>
-                25 languages via NVIDIA Parakeet TDT, plus Arabic, Chinese, Japanese, Korean and
-                Vietnamese through Cohere Transcribe on Apple Silicon. ~19× faster than Whisper on
-                Apple Silicon, ~10× on an x86 CPU. Auto language detection, optional VAD for long audio,
+                25 languages via NVIDIA Parakeet TDT, ~19× faster than Whisper on Apple Silicon
+                and ~10× on an x86 CPU. Apple Silicon adds Arabic, Chinese, Japanese, Korean and
+                Vietnamese through Cohere Transcribe. Auto language detection, optional VAD for long audio,
                 word-level timestamps, plain text, or LLM-friendly TOON output.
               </p>
               <ul class="chip-row" role="list">
@@ -355,7 +355,7 @@
               </p>
             </article>
 
-            <article class="feature">
+            <article class="feature feature--wide">
               <div class="feature__icon" aria-hidden="true">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
                   <path d="M3 10v4" />
@@ -367,15 +367,26 @@
               </div>
               <h3>Text-to-speech</h3>
               <p>
-                Kokoro runs through CoreML/ANE on Apple Silicon and ONNX on Linux and Windows;
-                Vosk-TTS covers Russian, and macOS system voices need no model download. macOS
-                auto-routes from the text language. On Linux and Windows mostly-Cyrillic text
-                still goes to <code>ru-vosk-m02</code>; other languages use <code>--lang</code>
-                or <code>--voice</code>. Kokoro (ANE or ONNX) and Vosk support SSML
+                Kokoro speaks English, Spanish, French, Italian and Portuguese, through CoreML/ANE
+                on Apple Silicon and ONNX on Linux and Windows. Vosk-TTS speaks Russian, and macOS
+                system voices need no model download. Chinese, Japanese and Hindi are darwin-arm64
+                only: Chinese accepts Han text, and the Kokoro Hindi and Japanese voices take
+                romanized input; Devanagari or kana/kanji text goes to an installed macOS system
+                voice. macOS picks the voice from the text language. On Linux and Windows
+                mostly-Cyrillic text goes to <code>ru-vosk-m02</code>, and other languages need
+                <code>--lang</code> or <code>--voice</code>. Text in a script the voice cannot
+                speak is refused with <code>E_SCRIPT_UNSUPPORTED</code> and a hint naming the
+                script to transliterate into. Kokoro and Vosk support SSML
                 <code>&lt;prosody rate&gt;</code> and <code>&lt;break&gt;</code>;
-                <code>&lt;emphasis&gt;</code> is Vosk-only. macOS system voices reject
+                <code>&lt;emphasis&gt;</code> is Vosk-only, and macOS system voices reject
                 <code>--ssml</code>.
               </p>
+              <ul class="chip-row" role="list">
+                <li>en · es · fr · it · pt</li>
+                <li>ru (Vosk)</li>
+                <li>hi · ja · zh (darwin-arm64)</li>
+                <li>--lang off macOS</li>
+              </ul>
             </article>
 
             <article class="feature">
@@ -490,32 +501,6 @@
                 <li>kesha logs</li>
                 <li>support-bundle</li>
                 <li>local only</li>
-              </ul>
-            </article>
-
-            <article class="feature">
-              <div class="feature__icon" aria-hidden="true">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3 12h18" />
-                  <path d="M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
-                </svg>
-              </div>
-              <h3>Multilingual TTS</h3>
-              <p>
-                Kokoro speaks English, Spanish, French, Italian and Portuguese; Vosk-TTS speaks
-                Russian. <strong>Chinese, Japanese and Hindi are darwin-arm64 only:</strong>
-                Chinese accepts Han text, and the Kokoro Hindi and Japanese voices take romanized
-                input. Devanagari or kana/kanji text goes to an installed macOS system voice
-                instead. Text in a script the voice cannot speak is refused with
-                <code>E_SCRIPT_UNSUPPORTED</code> and a hint naming the script to transliterate
-                into. On Linux and Windows, pass <code>--lang</code>.
-              </p>
-              <ul class="chip-row" role="list">
-                <li>en · es · fr · it · pt</li>
-                <li>ru (Vosk)</li>
-                <li>hi · ja · zh (darwin-arm64)</li>
-                <li>--lang off macOS</li>
               </ul>
             </article>
 
@@ -880,8 +865,8 @@ kesha install --plan && kesha install" aria-label="Copy">
 <span class="cm"># Meeting transcript with speaker IDs (darwin-arm64)</span>
 <span class="muted">$</span> kesha install --diarize && kesha --json --speakers meeting.m4a
 
-<span class="cm"># Japanese meeting on Cohere (after: kesha install --cohere)</span>
-<span class="muted">$</span> kesha meeting-ja.m4a
+<span class="cm"># Arabic voice note on Cohere (after: kesha install --cohere)</span>
+<span class="muted">$</span> kesha voice-note-ar.ogg
 
 <span class="cm"># Warn if detected language differs</span>
 <span class="muted">$</span> kesha --lang en interview.wav
@@ -1242,7 +1227,6 @@ kesha install --plan && kesha install" aria-label="Copy">
                   <path d="M16 18l6-6-6-6M8 6l-6 6 6 6" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3>Core API v2</h3>
               <p>
                 Import <code>transcribe()</code>, <code>say()</code>, <code>install()</code> and

@@ -731,7 +731,8 @@ button,
    row 2: feature--lg — Speaker diarization (span 6)
    row 3: feature--wide MCP (4) + one feature (2) = 6
    row 4: feature--wide Cohere (4) + uninstall (2) = 6
-   rows 5–7: 9 features (each span 2 = 18)
+   row 5: feature--wide Text-to-speech (4) + OGG/Opus (2) = 6
+   rows 6–7: 6 features (each span 2 = 12)
    row 8: feature--wide (4) + one feature (2) = 6
    row 9: feature--rust (4) + feature--openclaw (2) = 6 */
 
