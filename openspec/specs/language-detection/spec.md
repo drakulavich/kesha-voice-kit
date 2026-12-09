@@ -310,6 +310,3 @@ The `--lang` comparison SHALL be case-insensitive and SHALL compare only the pri
 - The 10 s audio window means accent-switched recordings (language changes
   after the first 10 s) may be mis-identified. No plan to extend the window
   today.
-- Audio lang-id is unconditionally skipped for transcripts over 10 minutes;
-  a more precise duration-based gate (based on actual audio duration rather
-  than estimated transcript duration) is a possible future improvement.
