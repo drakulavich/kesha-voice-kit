@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
-import { DEFAULT_VOICE_ID, pickVoiceForLang } from "../../src/voice-routing";
+import { DEFAULT_VOICE_ID } from "../../src/voice-routing";
 import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
 
 const skipOnWin32 = process.platform === "win32" ? test.skip : test;
+
+const rustSource = (...parts: string[]) => readFileSync(join(import.meta.dir, "..", "..", "rust", "src", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 interface SynthesizingEngine {
   binPath: string;
@@ -17,23 +19,20 @@ interface SynthesizingEngine {
 }
 
 /**
- * A stub engine that answers `detect-text-lang` with `lang` (or fails detection when it is
- * null, the Linux/Windows reality) and records the argv of the `say` it is then handed.
+ * A stub engine that advertises `features`, records the argv of the `say` it is handed, and
+ * writes `voiceEvent` as the `voice` event when that argv holds `--voice auto` (nothing when null).
  */
-function synthesizingEngine(lang: { code: string; confidence: number } | null): SynthesizingEngine {
+function synthesizingEngine(features: string[], voiceEvent: string | null): SynthesizingEngine {
   const dir = tempDir("kesha-mcp-synth-");
   const binPath = join(dir, "kesha-engine");
   const argvPath = join(dir, "say-argv");
-  const detect = lang ? `printf '%s\\n' '${JSON.stringify(lang)}'\n  exit 0` : `printf '%s\\n' 'detect-text-lang: unsupported on this build' >&2\n  exit 2`;
+  const event = voiceEvent === null ? ":" : `printf '%s\\n' '{"kind":"voice","voice":"${voiceEvent}"}' >&2`;
   writeFileSync(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ features: ["tts"] })}'
+  printf '%s\\n' '${describeJson({ features })}'
   exit 0
-fi
-if [ "$1" = "detect-text-lang" ]; then
-  ${detect}
 fi
 if [ "$1" = "say" ]; then
   cat > /dev/null
@@ -43,6 +42,7 @@ if [ "$1" = "say" ]; then
     printf '%s\\n' "$a" >> '${argvPath}'
     case "$a" in --out=*) out="\${a#--out=}" ;; esac
   done
+  case " $* " in *" --voice auto "*) ${event} ;; esac
   printf 'RIFF' > "$out"
   exit 0
 fi
@@ -56,6 +56,8 @@ exit 2
   };
 }
 
+const ROUTING = ["tts", "tts.voice_routing"];
+
 async function synthesize(engine: SynthesizingEngine, args: Record<string, unknown>) {
   const prev = process.env.KESHA_ENGINE_BIN;
   process.env.KESHA_ENGINE_BIN = engine.binPath;
@@ -66,59 +68,73 @@ async function synthesize(engine: SynthesizingEngine, args: Record<string, unkno
     const client = new Client({ name: "t", version: "0" });
     await client.connect(c);
     const res = await client.callTool({ name: "synthesize_speech", arguments: args });
-    return { res, voice: (res.structuredContent as { voice: string }).voice };
+    const text = (res.content as Array<{ type: string; text?: string }>).find((part) => part.type === "text")?.text ?? "";
+    return { res, text, voice: (res.structuredContent as { voice: string } | undefined)?.voice };
   } finally {
     if (prev === undefined) delete process.env.KESHA_ENGINE_BIN;
     else process.env.KESHA_ENGINE_BIN = prev;
   }
 }
 
-describe("synthesize_speech reports the voice it used (#942)", () => {
-  skipOnWin32("voice omitted: reports the auto-routed id, and hands the engine that same id", async () => {
-    const engine = synthesizingEngine({ code: "en", confidence: 0.99 });
-    const { res, voice } = await synthesize(engine, { text: "Meeting starts now." });
+describe("synthesize_speech reports the voice that spoke, from the voice event (#942, #1676)", () => {
+  skipOnWin32("voice omitted: hands the engine --voice auto and reports the voice event's voice", async () => {
+    const engine = synthesizingEngine(ROUTING, "es-em_alex");
+    const { res, voice } = await synthesize(engine, { text: "Hola, la reunión empieza ahora." });
 
     expect(res.isError).toBeUndefined();
-    expect(voice).toBe("en-am_michael");
-    expect(engine.sayArgs()).toContain(voice);
+    expect(voice).toBe("es-em_alex");
+    expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "auto"]);
   });
 
-  skipOnWin32("voice omitted, Russian text: routes away from the English default", async () => {
-    const engine = synthesizingEngine({ code: "ru", confidence: 0.99 });
-    const { voice } = await synthesize(engine, { text: "Совещание начинается." });
-
-    // The contract is "the same voice `kesha say` would use", so it is asserted against the
-    // routing function rather than a literal — which Russian voice is right depends on the
-    // platform, and darwin's AVSpeech Milena is a documented choice, not a defect (CLAUDE.md).
-    const routed = pickVoiceForLang("ru", 0.99);
-    expect(routed).toBeDefined();
-    expect(voice).toBe(routed as string);
-    expect(voice).not.toBe(DEFAULT_VOICE_ID);
-    expect(engine.sayArgs()).toContain(voice);
-  });
-
-  skipOnWin32("detection unavailable: reports the default voice, never a placeholder", async () => {
-    const engine = synthesizingEngine(null);
-    const { voice } = await synthesize(engine, { text: "Meeting starts now." });
-
-    expect(voice).toBe("en-am_michael");
-    expect(engine.sayArgs()).toContain(voice);
-  });
-
-  skipOnWin32("empty voice routes by language, the same as an omitted one (#1473)", async () => {
-    const engine = synthesizingEngine({ code: "ru", confidence: 0.99 });
+  skipOnWin32("empty voice routes the same as an omitted one (#1473)", async () => {
+    const engine = synthesizingEngine(ROUTING, "ru-vosk-m02");
     const { res, voice } = await synthesize(engine, { text: "Совещание начинается.", voice: "" });
 
     expect(res.isError).toBeUndefined();
-    expect(voice).toBe(pickVoiceForLang("ru", 0.99) as string);
-    expect(engine.sayArgs()).toContain(voice);
+    expect(voice).toBe("ru-vosk-m02");
+    expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "auto"]);
   });
 
-  skipOnWin32("explicit voice is echoed back verbatim", async () => {
-    const engine = synthesizingEngine({ code: "en", confidence: 0.99 });
-    const { voice } = await synthesize(engine, { text: "Привет", voice: "ru-vosk-m02" });
+  skipOnWin32("the caller's voice is echoed back verbatim, with no voice event to read", async () => {
+    const engine = synthesizingEngine(ROUTING, null);
+    const { res, voice } = await synthesize(engine, { text: "Hola", voice: "es-em_alex" });
 
-    expect(voice).toBe("ru-vosk-m02");
-    expect(engine.sayArgs()).toContain(voice);
+    expect(res.isError).toBeUndefined();
+    expect(voice).toBe("es-em_alex");
+    expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "es-em_alex"]);
+  });
+
+  skipOnWin32("a capable engine that writes no voice event is E_ENGINE_PROTOCOL, never a guessed voice", async () => {
+    const engine = synthesizingEngine(ROUTING, null);
+    const { res, text, voice } = await synthesize(engine, { text: "Meeting starts now." });
+
+    expect(res.isError).toBe(true);
+    expect(text).toContain("error [E_ENGINE_PROTOCOL]:");
+    expect(voice).toBeUndefined();
+  });
+
+  skipOnWin32("an older engine without voice routing gets no --voice and is reported as speaking the default voice", async () => {
+    const engine = synthesizingEngine(["tts"], null);
+    const { res, voice } = await synthesize(engine, { text: "Hola" });
+
+    expect(res.isError).toBeUndefined();
+    expect(voice).toBe("en-am_michael");
+    expect(engine.sayArgs()).not.toContain("--voice");
+  });
+});
+
+// The MCP server reports this voice for an engine without voice routing, as the one that
+// spoke (#942). Two things have to hold for that report to stay true, so both are parsed
+// out of the Rust source rather than copied: the constant's value, and the fact that
+// `kesha-engine say` still applies *that* constant when no --voice reaches it.
+describe("DEFAULT_VOICE_ID", () => {
+  test("matches the engine's fallback voice", () => {
+    const engineDefault = rustSource("tts", "voices.rs").match(/DEFAULT_VOICE_ID:\s*&str\s*=\s*"([^"]+)"/)?.[1];
+    expect(engineDefault).toBe(DEFAULT_VOICE_ID);
+  });
+
+  test("is what the engine's own say applies when no voice reaches it", () => {
+    const fallback = rustSource("cli", "say.rs").match(/voice_id\.unwrap_or\(([^)]*)\)/)?.[1];
+    expect(fallback).toBe("tts::voices::DEFAULT_VOICE_ID");
   });
 });

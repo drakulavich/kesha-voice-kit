@@ -202,13 +202,12 @@ listing every prefix the build routes.
 - THEN synthesis uses that `macos-*` voice and exits 0
 - AND `--verbose` names the voice that spoke
 
-> *Technical Note — precedence: `src/voice-routing.ts::resolveSayVoice` (shared
-> with the MCP server since #942); mapping:
-> `src/voice-routing.ts::pickVoiceForLang`, after which
-> `src/voice-routing.ts::nativeScriptOverride` swaps the `ja`/`hi` Kokoro voice for
-> an installed AVSpeech voice of that locale on darwin when `dominantScript` finds
-> more native letters than Latin ones (T2-10). Below 0.5 confidence,
-> `mostlyCyrillicWords` sends the text to the `ru` row (#1387). The `pickVoiceForLang` map
+> *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
+> called by `rust/src/cli/say.rs::run` for `--voice auto`, which `src/synth.ts::sayRouted`
+> passes for `kesha say` and the MCP server alike. Native-script `ja`/`hi` text swaps the
+> Kokoro voice for an installed AVSpeech voice of that locale on darwin when more of its
+> letters are native than Latin (T2-10). Below 0.5 confidence, mostly Cyrillic words send
+> the text to the `ru` row (#1387). The map
 > (confidence < 0.5 → none; base code is lowercased and split on `-`/`_`):*
 >
 > | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
@@ -223,11 +222,10 @@ listing every prefix the build routes.
 > | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
 > | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
 >
-> *The platform split differs by row: `ru` routes on `platform === "darwin"`
-> (so Intel macOS gets AVSpeech Milena, not Vosk), while the multilingual rows
-> route on `platform === "darwin" && arch === "arm64"` (so Intel macOS follows
-> the Linux/Windows ONNX column). `*(unmapped)*` means `pickVoiceForLang`
-> returns `undefined` and the Engine default applies.*
+> *The platform split differs by row: `ru` routes on macOS (so Intel macOS gets
+> AVSpeech Milena, not Vosk), while the multilingual rows route on macOS arm64 only
+> (so Intel macOS follows the Linux/Windows ONNX column). `*(unmapped)*` means
+> `route_voice` returns no voice and the Engine default applies.*
 >
 > *Engine-side routing (`rust/src/tts/voices.rs::resolve_voice`): `en-*` → Kokoro;
 > `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on the darwin-arm64
@@ -262,7 +260,7 @@ the Kokoro voice.
 > *Technical Note — the Kokoro `ja`/`hi` voices handle Latin input only, which
 > is why native-script text needs a system voice. macOS ships no male `hi-IN`
 > voice, so Hindi falls to `Lekha`, a documented exception. Override:
-> `src/voice-routing.ts::nativeScriptOverride` (T2-10).*
+> `rust/src/tts/voices.rs::route_voice` (T2-10).*
 
 ### Requirement: Default voices are male
 

@@ -27,6 +27,7 @@ fn one_of_each_kind() -> Vec<Event<'static>> {
             Some("kesha install"),
         ),
         Event::asr("cohere", Some(detected), "installed"),
+        Event::voice("ja-jm_kumo"),
         Event::Debug {
             t_ms: 7,
             event: Some("asr.backend_loaded"),

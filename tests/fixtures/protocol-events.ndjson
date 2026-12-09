@@ -2,4 +2,5 @@
 {"kind":"warn","code":"W_VAD_NO_SPEECH","message":"no speech found"}
 {"kind":"error","code":"E_MODEL_MISSING","message":"the ASR model is missing","hint":"kesha install"}
 {"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}
+{"kind":"voice","voice":"ja-jm_kumo"}
 {"kind":"debug","t_ms":7,"event":"asr.backend_loaded","message":"asr::backend_loaded dt=12ms","fields":{"dt_ms":12}}

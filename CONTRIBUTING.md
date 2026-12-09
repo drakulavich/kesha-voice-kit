@@ -218,7 +218,7 @@ untouched file and demands green, applies the mutation, restores the file, and
 exits 0 only when the mutation was caught:
 
 ```bash
-just mutate src/voice-routing.ts "!code || confidence < 0.5" "!code || confidence < 0" bun test tests/unit/voice-routing.test.ts
+just mutate src/engine/events.ts 'typeof o.voice === "string" ?' 'true ?' bun test tests/unit/engine-events.test.ts
 just mutate rust/src/errors.rs "<find>" "<replace>" cargo nextest run --manifest-path rust/Cargo.toml --all-targets -E "test(errors)"
 ```
 

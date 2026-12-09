@@ -169,6 +169,34 @@ fn resolves_from_cache_when_installed() {
     common::assert_kokoro_speech(&out.stdout, "say_from_cache");
 }
 
+#[test]
+fn an_auto_voice_names_the_voice_that_spoke_after_synthesis() {
+    let Some((model, voice)) = common::kokoro_paths_or_skip() else {
+        eprintln!("skipping: set KOKORO_MODEL + KOKORO_VOICE");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let voices_dir = tmp.path().join("models/kokoro-82m/voices");
+    std::fs::create_dir_all(&voices_dir).unwrap();
+    std::fs::copy(&model, tmp.path().join("models/kokoro-82m/model.onnx")).unwrap();
+    std::fs::copy(&voice, voices_dir.join("am_michael.bin")).unwrap();
+
+    let out = Command::new(common::engine_bin())
+        .env("KESHA_CACHE_DIR", tmp.path())
+        .env("DYLD_FALLBACK_LIBRARY_PATH", "/opt/homebrew/lib")
+        .args(["say", "--voice", "auto", "--lang", "en", "Hello"])
+        .output()
+        .expect("run");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "stderr: {stderr}");
+    common::assert_kokoro_speech(&out.stdout, "say_auto_voice");
+    assert_eq!(
+        stderr.lines().last(),
+        Some(r#"{"kind":"voice","voice":"en-am_michael"}"#),
+        "stderr: {stderr}"
+    );
+}
+
 // ONNX-path behavior: on darwin-arm64 `system_kokoro`, `--list-voices` lists the
 // statically-known FluidAudio voices (no install hint), so this fresh-cache
 // invariant is ONNX/Vosk-only.

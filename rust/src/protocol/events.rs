@@ -55,6 +55,10 @@ pub enum Event<'a> {
         language: Option<&'a crate::lang_id::LangDetectResult>,
         cohere: &'a str,
     },
+    /// The voice `say --voice auto` spoke with, written once after a successful synthesis.
+    Voice {
+        voice: &'a str,
+    },
     Debug {
         t_ms: u128,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -107,6 +111,10 @@ impl<'a> Event<'a> {
             language,
             cohere,
         }
+    }
+
+    pub fn voice(voice: &'a str) -> Self {
+        Event::Voice { voice }
     }
 
     pub fn render(&self) -> String {
@@ -209,6 +217,14 @@ mod tests {
         assert_eq!(
             Event::asr("parakeet", None, "missing").render(),
             r#"{"kind":"asr","model":"parakeet","cohere":"missing"}"#
+        );
+    }
+
+    #[test]
+    fn a_voice_line_names_only_the_voice() {
+        assert_eq!(
+            Event::voice("ja-jm_kumo").render(),
+            r#"{"kind":"voice","voice":"ja-jm_kumo"}"#
         );
     }
 

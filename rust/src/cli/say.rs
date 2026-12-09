@@ -8,7 +8,7 @@ use crate::{models, say_loop, tts};
 pub struct SayArgs {
     /// Text to synthesize (omit to read from stdin)
     pub text: Option<String>,
-    /// Voice id, e.g. `en-am_michael`
+    /// Voice id, e.g. `en-am_michael`, or `auto` to route by language
     #[arg(long)]
     pub voice: Option<String>,
     /// Override the voice's default BCP 47 language code, e.g. `en-gb`
@@ -255,6 +255,49 @@ fn resolve_voice(
     }
 }
 
+fn avspeech_voices() -> Vec<String> {
+    #[cfg(system_tts)]
+    {
+        return tts::avspeech::list_voices(None);
+    }
+    #[allow(unreachable_code)]
+    {
+        Vec::new()
+    }
+}
+
+/// `--voice auto`: the stated `--lang`, else this text's detected language, routed by [`tts::voices::route_voice`].
+fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
+    let (code, confidence) = match lang {
+        Some(code) => (code.to_string(), 1.0),
+        None => match crate::text_lang::detect_text_language(text) {
+            Ok(detected) => (detected.code, detected.confidence),
+            Err(err) => {
+                // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
+                if cfg!(target_os = "macos") {
+                    events::warn(
+                        events::W_GENERIC,
+                        format!(
+                            "Text language detection failed: {err}\n  Falling back to the default voice. \
+                             Fix: run `kesha install` to reinstall the kesha-textlang sidecar."
+                        ),
+                    );
+                }
+                (String::new(), 0.0)
+            }
+        },
+    };
+    tts::voices::route_voice(
+        &code,
+        confidence,
+        text,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        avspeech_voices,
+    )
+    .unwrap_or_else(|| tts::voices::DEFAULT_VOICE_ID.to_string())
+}
+
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
 fn engine_choice<'a>(
     resolved: &'a tts::voices::ResolvedVoice,
@@ -455,7 +498,12 @@ pub fn run(a: SayArgs) -> i32 {
         Err(code) => return code,
     };
 
-    let resolved = match resolve_voice(a.model, a.voice_file, a.voice.as_deref()) {
+    let overridden = a.model.is_some() || a.voice_file.is_some();
+    let routed = (a.voice.as_deref() == Some("auto") && !overridden)
+        .then(|| route_auto_voice(a.lang.as_deref(), &text));
+    let voice_id = routed.as_deref().or(a.voice.as_deref());
+
+    let resolved = match resolve_voice(a.model, a.voice_file, voice_id) {
         Ok(r) => r,
         Err(code) => return code,
     };
@@ -466,7 +514,7 @@ pub fn run(a: SayArgs) -> i32 {
         .unwrap_or_else(|| resolved.espeak_lang().to_string());
     let engine = engine_choice(
         &resolved,
-        a.voice.as_deref().unwrap_or(tts::voices::DEFAULT_VOICE_ID),
+        voice_id.unwrap_or(tts::voices::DEFAULT_VOICE_ID),
         a.rate,
     );
 
@@ -486,10 +534,14 @@ pub fn run(a: SayArgs) -> i32 {
     };
 
     crate::parent_watch::exit_if_parent_exited();
-    match write_output(a.out.as_deref(), &bytes) {
-        Ok(()) => 0,
-        Err(code) => code,
+    if let Err(code) = write_output(a.out.as_deref(), &bytes) {
+        return code;
     }
+    // Only for `auto`: an older CLI rejects an event kind it does not know.
+    if let Some(voice) = routed.as_deref() {
+        events::Event::voice(voice).emit();
+    }
+    0
 }
 
 #[cfg(test)]

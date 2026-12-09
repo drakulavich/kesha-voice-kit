@@ -49,6 +49,135 @@ pub fn select_style(voice: &[f32], token_count: usize) -> &[f32] {
 /// Default voice id used when neither `--voice` nor auto-routing resolves one.
 pub const DEFAULT_VOICE_ID: &str = "en-am_michael";
 
+/// Darwin's `ru` default: AVSpeech Milena, zero install. Female by design, like `fr-ff_siwis`.
+const RU_DARWIN_VOICE: &str = "macos-com.apple.voice.compact.ru-RU.Milena";
+const RU_VOSK_VOICE: &str = "ru-vosk-m02";
+
+/// Base language of a BCP 47 tag: lowercased, cut at the first `-` or `_`.
+fn base_lang(code: &str) -> String {
+    code.to_lowercase()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// One cell of the `tts-synthesis` routing table. `os`/`arch` are `std::env::consts` values;
+/// `hi`, `ja` and `zh` have a voice only on the darwin-arm64 FluidAudio pack.
+fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
+    let darwin = os == "macos";
+    let ane = darwin && arch == "aarch64";
+    match base_lang(code).as_str() {
+        "en" => Some(DEFAULT_VOICE_ID),
+        "ru" if darwin => Some(RU_DARWIN_VOICE),
+        "ru" => Some(RU_VOSK_VOICE),
+        "es" => Some("es-em_alex"),
+        "fr" => Some("fr-ff_siwis"),
+        "it" => Some("it-im_nicola"),
+        "pt" => Some("pt-pm_alex"),
+        "hi" if ane => Some("hi-hm_omega"),
+        "ja" if ane => Some("ja-jm_kumo"),
+        "zh" if ane => Some("zh-zm_050"),
+        _ => None,
+    }
+}
+
+fn is_cyrillic(c: char) -> bool {
+    matches!(c, '\u{0400}'..='\u{052F}' | '\u{1C80}'..='\u{1C8F}' | '\u{2DE0}'..='\u{2DFF}' | '\u{A640}'..='\u{A69F}')
+}
+
+fn is_devanagari(c: char) -> bool {
+    matches!(c, '\u{0900}'..='\u{097F}')
+}
+
+fn is_japanese(c: char) -> bool {
+    matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}')
+}
+
+/// More than half of the words that hold a letter hold a Cyrillic one (#1387).
+fn mostly_cyrillic_words(text: &str) -> bool {
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .collect();
+    words.iter().filter(|w| w.chars().any(is_cyrillic)).count() * 2 > words.len()
+}
+
+/// The Kokoro packs for `ja` and `hi` read Latin input only, so native-script text goes to
+/// an AVSpeech voice of the locale (T2-10).
+struct NativeScriptRoute {
+    locale: &'static str,
+    /// Apple's male voice for the locale, preferred at any quality variant.
+    preferred_name: Option<&'static str>,
+    is_native: fn(char) -> bool,
+}
+
+fn native_script_route(base: &str) -> Option<NativeScriptRoute> {
+    match base {
+        // macOS ships Lekha (female) as its only hi-IN voice: a documented exception, like Milena.
+        "hi" => Some(NativeScriptRoute {
+            locale: "hi-IN",
+            preferred_name: None,
+            is_native: is_devanagari,
+        }),
+        "ja" => Some(NativeScriptRoute {
+            locale: "ja-JP",
+            preferred_name: Some("Otoya"),
+            is_native: is_japanese,
+        }),
+        _ => None,
+    }
+}
+
+fn native_script_override(
+    base: &str,
+    text: &str,
+    os: &str,
+    avspeech_voices: impl FnOnce() -> Vec<String>,
+) -> Option<String> {
+    if os != "macos" {
+        return None;
+    }
+    let route = native_script_route(base)?;
+    let native = text.chars().filter(|&c| (route.is_native)(c)).count();
+    let latin = text.chars().filter(char::is_ascii_alphabetic).count();
+    if native <= latin {
+        return None;
+    }
+    let marker = format!(".{}.", route.locale);
+    let for_locale: Vec<String> = avspeech_voices()
+        .into_iter()
+        .filter(|id| id.starts_with("macos-") && id.contains(&marker))
+        .collect();
+    let preferred = route.preferred_name.and_then(|name| {
+        let suffix = format!(".{name}");
+        for_locale.iter().find(|id| id.ends_with(&suffix)).cloned()
+    });
+    preferred.or_else(|| for_locale.into_iter().next())
+}
+
+/// The voice `say --voice auto` speaks with, `None` for the Default voice. `lang` is the
+/// stated or detected language (`""` for none) at `confidence`; a stated one counts as 1.0.
+/// `avspeech_voices` is called only for native-script `ja`/`hi` text on macOS, and an
+/// empty list keeps the Kokoro voice.
+pub fn route_voice(
+    lang: &str,
+    confidence: f64,
+    text: &str,
+    os: &str,
+    arch: &str,
+    avspeech_voices: impl FnOnce() -> Vec<String>,
+) -> Option<String> {
+    if confidence < 0.5 {
+        if !mostly_cyrillic_words(text) {
+            return None;
+        }
+        return voice_for_lang("ru", os, arch).map(str::to_string);
+    }
+    native_script_override(&base_lang(lang), text, os, avspeech_voices)
+        .or_else(|| voice_for_lang(lang, os, arch).map(str::to_string))
+}
+
 /// Resolved engine + paths for a given voice id.
 #[derive(Debug)]
 pub enum ResolvedVoice {
@@ -685,6 +814,263 @@ mod tests {
                 "{lang}: wrong voice_path {voice_path:?}"
             );
             assert_eq!(espeak_lang, expected_espeak, "{lang}: wrong espeak_lang");
+        }
+    }
+
+    const MILENA: &str = "macos-com.apple.voice.compact.ru-RU.Milena";
+    const DARWIN_ARM64: (&str, &str) = ("macos", "aarch64");
+    const DARWIN_X64: (&str, &str) = ("macos", "x86_64");
+    const LINUX: (&str, &str) = ("linux", "x86_64");
+    const WINDOWS: (&str, &str) = ("windows", "x86_64");
+
+    fn no_voices() -> Vec<String> {
+        Vec::new()
+    }
+
+    fn route_stated(lang: &str, (os, arch): (&str, &str)) -> Option<String> {
+        route_voice(lang, 1.0, "text", os, arch, no_voices)
+    }
+
+    /// The `tts-synthesis` routing table, one row per language: darwin-arm64, darwin-x64, Linux, Windows.
+    #[test]
+    fn route_voice_maps_every_row_of_the_routing_table() {
+        let rows: &[(&str, [Option<&str>; 4])] = &[
+            ("en", [Some("en-am_michael"); 4]),
+            (
+                "ru",
+                [
+                    Some(MILENA),
+                    Some(MILENA),
+                    Some("ru-vosk-m02"),
+                    Some("ru-vosk-m02"),
+                ],
+            ),
+            ("es", [Some("es-em_alex"); 4]),
+            ("fr", [Some("fr-ff_siwis"); 4]),
+            ("hi", [Some("hi-hm_omega"), None, None, None]),
+            ("it", [Some("it-im_nicola"); 4]),
+            ("ja", [Some("ja-jm_kumo"), None, None, None]),
+            ("pt", [Some("pt-pm_alex"); 4]),
+            ("zh", [Some("zh-zm_050"), None, None, None]),
+        ];
+        for (lang, expected) in rows {
+            for (column, want) in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS]
+                .into_iter()
+                .zip(expected)
+            {
+                assert_eq!(
+                    route_stated(lang, column).as_deref(),
+                    *want,
+                    "{lang} on {column:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn route_voice_reads_the_base_language_of_a_tag() {
+        for (tag, want) in [
+            ("es-ES", "es-em_alex"),
+            ("fr-CA", "fr-ff_siwis"),
+            ("pt-BR", "pt-pm_alex"),
+            ("zh-Hans", "zh-zm_050"),
+            ("EN_us", "en-am_michael"),
+            ("en-US", "en-am_michael"),
+        ] {
+            assert_eq!(
+                route_stated(tag, DARWIN_ARM64).as_deref(),
+                Some(want),
+                "{tag}"
+            );
+        }
+    }
+
+    #[test]
+    fn route_voice_gives_the_default_voice_to_an_unmapped_or_missing_language() {
+        assert_eq!(route_stated("de", LINUX), None);
+        assert_eq!(route_stated("ko", DARWIN_ARM64), None);
+        assert_eq!(route_stated("xx", DARWIN_ARM64), None);
+        assert_eq!(route_stated("", DARWIN_ARM64), None);
+    }
+
+    #[test]
+    fn route_voice_ignores_a_detection_below_half_confidence() {
+        let (os, arch) = DARWIN_ARM64;
+        assert_eq!(route_voice("es", 0.3, "Hola", os, arch, no_voices), None);
+        assert_eq!(
+            route_voice("es", 0.5, "Hola", os, arch, no_voices).as_deref(),
+            Some("es-em_alex")
+        );
+    }
+
+    // #1387: a short Russian sentence carrying a URL and a product name leaves detection inconclusive.
+    const ISSUE_TEXT: &str =
+        "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.";
+
+    #[test]
+    fn route_voice_sends_mostly_cyrillic_text_to_russian_when_detection_is_inconclusive() {
+        let (os, arch) = DARWIN_ARM64;
+        assert_eq!(
+            route_voice("en", 0.367, ISSUE_TEXT, os, arch, no_voices).as_deref(),
+            Some(MILENA)
+        );
+        let (os, arch) = LINUX;
+        assert_eq!(
+            route_voice("", 0.0, ISSUE_TEXT, os, arch, no_voices).as_deref(),
+            Some("ru-vosk-m02")
+        );
+    }
+
+    #[test]
+    fn route_voice_keeps_the_default_voice_unless_most_words_are_cyrillic() {
+        let mixed = "Say привет to the new release notes";
+        let (os, arch) = DARWIN_ARM64;
+        assert_eq!(
+            route_voice("en", 0.9, mixed, os, arch, no_voices).as_deref(),
+            Some("en-am_michael")
+        );
+        let (os, arch) = LINUX;
+        assert_eq!(route_voice("", 0.0, mixed, os, arch, no_voices), None);
+        assert_eq!(
+            route_voice("", 0.0, "Привет Hello", os, arch, no_voices),
+            None
+        );
+        assert_eq!(
+            route_voice(
+                "uk",
+                0.9,
+                "Привіт, як справи у вас сьогодні?",
+                os,
+                arch,
+                no_voices
+            ),
+            None
+        );
+    }
+
+    const INSTALLED: &[&str] = &[
+        "en-am_michael",
+        "hi-hm_omega",
+        "ja-jm_kumo",
+        "macos-com.apple.eloquence.ja-JP.Eddy",
+        "macos-com.apple.voice.compact.ja-JP.Otoya",
+        "macos-com.apple.voice.super-compact.hi-IN.Lekha",
+        "macos-com.apple.voice.super-compact.ja-JP.Kyoko",
+    ];
+
+    fn installed_without(drop: &str) -> Vec<String> {
+        INSTALLED
+            .iter()
+            .filter(|v| !v.contains(drop))
+            .map(|v| v.to_string())
+            .collect()
+    }
+
+    fn route_on_mac(lang: &str, text: &str, voices: Vec<String>) -> Option<String> {
+        let (os, arch) = DARWIN_ARM64;
+        route_voice(lang, 1.0, text, os, arch, || voices)
+    }
+
+    #[test]
+    fn route_voice_sends_native_script_japanese_to_the_male_ja_jp_voice() {
+        assert_eq!(
+            route_on_mac("ja", "こんにちは世界", installed_without("none")).as_deref(),
+            Some("macos-com.apple.voice.compact.ja-JP.Otoya")
+        );
+    }
+
+    #[test]
+    fn route_voice_sends_devanagari_hindi_to_lekha() {
+        assert_eq!(
+            route_on_mac("hi", "नमस्ते दुनिया", installed_without("none")).as_deref(),
+            Some("macos-com.apple.voice.super-compact.hi-IN.Lekha")
+        );
+    }
+
+    #[test]
+    fn route_voice_takes_the_first_locale_voice_when_the_male_one_is_missing() {
+        assert_eq!(
+            route_on_mac("ja", "こんにちは世界", installed_without(".Otoya")).as_deref(),
+            Some("macos-com.apple.eloquence.ja-JP.Eddy")
+        );
+    }
+
+    #[test]
+    fn route_voice_keeps_kokoro_for_romanized_japanese() {
+        assert_eq!(
+            route_on_mac("ja", "konnichiwa sekai", installed_without("none")).as_deref(),
+            Some("ja-jm_kumo")
+        );
+    }
+
+    // The two cases where the override fails: the Kokoro voice stays, so the engine refuses with its own hint.
+    #[test]
+    fn route_voice_keeps_kokoro_when_no_ja_jp_voice_is_installed() {
+        assert_eq!(
+            route_on_mac("ja", "こんにちは世界", installed_without(".ja-JP.")).as_deref(),
+            Some("ja-jm_kumo")
+        );
+    }
+
+    #[test]
+    fn route_voice_keeps_kokoro_when_the_avspeech_list_cannot_be_read() {
+        assert_eq!(
+            route_on_mac("hi", "नमस्ते दुनिया", Vec::new()).as_deref(),
+            Some("hi-hm_omega")
+        );
+    }
+
+    #[test]
+    fn route_voice_lists_avspeech_voices_only_for_native_script_text_on_macos() {
+        let (os, arch) = DARWIN_ARM64;
+        let refuse = || -> Vec<String> { panic!("the AVSpeech list must not be read") };
+        assert_eq!(
+            route_voice("es", 1.0, "Hola mundo", os, arch, refuse).as_deref(),
+            Some("es-em_alex")
+        );
+        let (os, arch) = LINUX;
+        assert_eq!(
+            route_voice("ja", 1.0, "こんにちは世界", os, arch, refuse),
+            None
+        );
+    }
+
+    /// The default for every language a build advertises is male, bar the documented exceptions (#791).
+    #[test]
+    fn route_voice_routes_every_language_to_a_male_voice_bar_the_documented_exceptions() {
+        let female_by_design = ["fr-ff_siwis", MILENA];
+        let male = |id: &str| {
+            id.split_once('-').is_some_and(|(_, name)| {
+                name.starts_with("vosk-m") || name.as_bytes().get(1) == Some(&b'm')
+            })
+        };
+        let mut offenders = Vec::new();
+        for column in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS] {
+            for lang in ["en", "ru", "es", "fr", "hi", "it", "ja", "pt", "zh"] {
+                if let Some(voice) = route_stated(lang, column) {
+                    if !male(&voice) && !female_by_design.contains(&voice.as_str()) {
+                        offenders.push(format!("{column:?} {lang} -> {voice}"));
+                    }
+                }
+            }
+        }
+        assert!(offenders.is_empty(), "{offenders:?}");
+    }
+
+    /// A language this build advertises without a route would fall back to English (#769),
+    /// and a route to a language it cannot synthesise would only ever be refused.
+    #[test]
+    fn route_voice_covers_exactly_what_this_build_can_synthesise() {
+        let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+        let advertised = crate::models::tts_languages();
+        for lang in &advertised {
+            let voice = route_stated(lang, (os, arch))
+                .unwrap_or_else(|| panic!("{lang} is advertised but routes nowhere"));
+            let prefix = voice.split('-').next().unwrap();
+            assert!(
+                prefix == "macos" || advertised.contains(&prefix),
+                "{lang} -> {voice}, which this build does not advertise"
+            );
         }
     }
 

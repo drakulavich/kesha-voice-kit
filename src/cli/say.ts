@@ -6,9 +6,17 @@ import { engineMissingError, isEngineInstalled } from "../engine";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { langFlagError, positionalArgs, renderInvalidArg } from "./options";
 import { log } from "../log";
-import { MAX_TEXT_CHARS, TEXT_TOO_LONG_HINT, listVoiceIds, say, SUPPORTED_SAMPLE_RATES, validateSayText, type SayFormat, type SayOptions } from "../synth";
+import {
+  MAX_TEXT_CHARS,
+  TEXT_TOO_LONG_HINT,
+  listVoiceIds,
+  sayRouted,
+  SUPPORTED_SAMPLE_RATES,
+  validateSayText,
+  type SayFormat,
+  type SayOptions,
+} from "../synth";
 import { artifactFromBytes, artifactFromFile, type StatsRecorder } from "../stats";
-import { resolveSayVoice } from "../voice-routing";
 import { diagnosticCharBucket, diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandOutcome, type CommandSession } from "./command-session";
 
@@ -247,10 +255,11 @@ async function synthesizeAndEmit(opts: SayOpts, verbose: boolean, session: Comma
     const startedAt = performance.now();
     if (!isEngineInstalled()) throw engineMissingError("speech synthesis", "--tts");
     if (opts.out) {
-      const voiceLabel = opts.voice ?? "default voice";
+      const voiceLabel = opts.voice ?? "the routed voice";
       log.status(`Synthesizing ${voiceLabel} -> ${opts.out}...`);
     }
-    const audio = await stats.timeStage("tts", () => say(opts as SayOptions));
+    const { audio, voice } = await stats.timeStage("tts", () => sayRouted(opts as SayOptions));
+    if (verbose) log.status(`Voice: ${voice}`);
     const ttsTimeMs = Math.round(performance.now() - startedAt);
     if (opts.out) {
       log.status(`Saved ${opts.out} (${ttsTimeMs}ms)`);
@@ -379,11 +388,9 @@ export const sayCommand = defineCommand({
     const explicitVoice = flags.voice;
     const langHint = flags.lang;
     let text: string;
-    let voice: string | undefined;
     try {
       text = await resolveText(inlineText);
       validateSayText(text, Boolean(args.ssml));
-      voice = await resolveSayVoice(explicitVoice, langHint, text);
     } catch (err) {
       log.error(errorMessage(err));
       process.exit(exitCodeFor(err));
@@ -391,7 +398,7 @@ export const sayCommand = defineCommand({
 
     const opts: SayOpts = {
       text,
-      voice,
+      voice: explicitVoice,
       lang: langHint,
       out: flags.out,
       rate: flags.rate,
@@ -408,7 +415,7 @@ export const sayCommand = defineCommand({
         charBucket: diagnosticCharBucket(Array.from(text).length),
         hasInlineInput: inlineText !== undefined,
         hasVoice: explicitVoice !== undefined,
-        autoVoice: explicitVoice === undefined && voice !== undefined,
+        autoVoice: explicitVoice === undefined,
         hasOut: typeof opts.out === "string",
         outputFormat: opts.format ?? "auto",
         ssml: opts.ssml,
