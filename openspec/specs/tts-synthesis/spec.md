@@ -139,12 +139,11 @@ The CLI SHALL drop emoji from the text before synthesis on every voice, keeping
 
 ### Requirement: Voice routing resolves --voice, then --lang, then detected language, then Cyrillic text, then the engine default
 
-Voice routing SHALL take the first of: an explicit `--voice`; `--lang` mapped
-to its language's default voice with no Language detection (text), the Engine
-default if unmapped; a detection result of confidence 0.5 or more, mapped the
-same way; `ru` when most words are Cyrillic; the Engine's Default voice,
-`en-am_michael`. An unparseable or unsupported Voice id SHALL fail with `E_VOICE_UNKNOWN`, exit 1,
-listing every prefix the build routes.
+Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
+to its language default voice without Language detection (text), the Engine default if unmapped;
+a detection result at confidence 0.5 or more, mapped the same way; `ru` when most words are Cyrillic;
+else the Default voice `en-am_michael`. One `kesha say` SHALL start one
+Engine process besides the cached `describe`.
 
 #### Scenario: Explicit voice beats explicit language
 
@@ -166,11 +165,12 @@ listing every prefix the build routes.
 - THEN text-language detection identifies `ru`
 - AND the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena`
   (zero-install AVSpeech path; `--voice ru-vosk-m02` opts into Vosk quality)
+- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
 
 #### Scenario: Low-confidence detection falls back to the engine default
 
 - WHEN Sona synthesizes a short ambiguous string detected with confidence 0.3
-- THEN `pickVoiceForLang` returns no voice
+- THEN routing maps it to no language voice
 - AND the Engine synthesizes with its Default voice `en-am_michael`
 
 #### Scenario: Inconclusive detection on mostly Cyrillic text routes to Russian
@@ -180,6 +180,67 @@ listing every prefix the build routes.
   and detection returns no result or one below 0.5
 - THEN the voice resolves to `ru-vosk-m02`, because most of the words are Cyrillic
   (#1387); on macOS the same text resolves to Milena
+
+#### Scenario: Native-script Japanese routes to a system voice on macOS
+
+- GIVEN a Mac with a `ja-JP` AVSpeech voice installed
+- WHEN Sona runs `kesha say "こんにちは世界"`
+- THEN synthesis uses that `macos-*` voice and exits 0
+- AND `--verbose` names the voice that spoke, as the Engine's `voice` event reported it
+
+#### Scenario: The MCP tool reports the voice the Engine chose
+
+- GIVEN Sona's agent calls `synthesize_speech` with Spanish text and no voice on darwin-arm64
+- WHEN the synthesis succeeds
+- THEN the reply's `voice` is `es-em_alex`, taken from the Engine's `voice` event
+
+#### Scenario: The MCP tool reports the voice the caller named
+
+- WHEN Sona's agent calls `synthesize_speech` with `voice: "es-em_alex"`
+- THEN the reply's `voice` is `es-em_alex`
+
+#### Scenario: An older Engine without voice routing
+
+- GIVEN an Engine installed with `--engine-version` whose `describe` lacks `tts.voice_routing`
+- WHEN Maks runs `kesha say "Hola"`
+- THEN the CLI passes no `--voice` and the Engine speaks with `en-am_michael`
+- AND the process exits 0
+
+> *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
+> called by `rust/src/cli/say.rs::run` for `--voice auto`; the CLI passes `auto`
+> from `src/cli/say.ts` and `src/mcp/tools.ts` when `describe` lists
+> `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
+> Native-script `ja`/`hi` text swaps the Kokoro voice for an installed AVSpeech
+> voice of that locale on darwin when more of its letters are native than Latin
+> (T2-10). Below 0.5 confidence, mostly Cyrillic words send the text to the `ru`
+> row (#1387). The map (confidence < 0.5 → none; base code is lowercased and
+> split on `-`/`_`):*
+>
+> | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
+> |---|---|---|---|
+> | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
+> | `ru` | `macos-com.apple.voice.compact.ru-RU.Milena` | `macos-com.apple.voice.compact.ru-RU.Milena` | `ru-vosk-m02` |
+> | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
+> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
+> | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
+> | `it` | `it-im_nicola` | `it-im_nicola` | `it-im_nicola` |
+> | `ja` | `ja-jm_kumo` | *(unmapped)* | *(unmapped)* |
+> | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
+> | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
+>
+> *`*(unmapped)*` means the Engine's Default voice applies. Engine-side
+> resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
+> unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
+> the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
+> elsewhere; `ru-*` → Vosk (the `vosk-` infix is optional; speakers map `f01→0, f02→1, f03→2,
+> m01→3, m02→4`, `rust/src/tts/voices.rs::resolve_vosk_ru`); `macos-*` → AVSpeech (suffix
+> forwarded as identifier or language code; empty suffix rejected). The routing function takes
+> the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
+
+### Requirement: An unknown Voice id fails with E_VOICE_UNKNOWN
+
+An unparseable or unsupported Voice id SHALL fail with `E_VOICE_UNKNOWN` (exit 1), listing every
+prefix the build routes.
 
 #### Scenario: Unknown voice id
 
@@ -194,48 +255,6 @@ listing every prefix the build routes.
 - THEN the run fails with `E_VOICE_UNKNOWN` listing the supported prefixes
 - AND on the darwin-arm64 build that list includes `zh-*`, `ja-*` and `hi-*`
 - AND the process exits 1
-
-#### Scenario: Native-script Japanese routes to a system voice on macOS
-
-- GIVEN a Mac with a `ja-JP` AVSpeech voice installed
-- WHEN Sona runs `kesha say "こんにちは世界"`
-- THEN synthesis uses that `macos-*` voice and exits 0
-- AND `--verbose` names the voice that spoke
-
-> *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
-> called by `rust/src/cli/say.rs::run` for `--voice auto`, which `src/synth.ts::sayRouted`
-> passes for `kesha say` and the MCP server alike. Native-script `ja`/`hi` text swaps the
-> Kokoro voice for an installed AVSpeech voice of that locale on darwin when more of its
-> letters are native than Latin (T2-10). Below 0.5 confidence, mostly Cyrillic words send
-> the text to the `ru` row (#1387). The map
-> (confidence < 0.5 → none; base code is lowercased and split on `-`/`_`):*
->
-> | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
-> |---|---|---|---|
-> | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
-> | `ru` | `macos-com.apple.voice.compact.ru-RU.Milena` | `macos-com.apple.voice.compact.ru-RU.Milena` | `ru-vosk-m02` |
-> | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
-> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
-> | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
-> | `it` | `it-im_nicola` | `it-im_nicola` | `it-im_nicola` |
-> | `ja` | `ja-jm_kumo` | *(unmapped)* | *(unmapped)* |
-> | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
-> | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
->
-> *The platform split differs by row: `ru` routes on macOS (so Intel macOS gets
-> AVSpeech Milena, not Vosk), while the multilingual rows route on macOS arm64 only
-> (so Intel macOS follows the Linux/Windows ONNX column). `*(unmapped)*` means
-> `route_voice` returns no voice and the Engine default applies.*
->
-> *Engine-side routing (`rust/src/tts/voices.rs::resolve_voice`): `en-*` → Kokoro;
-> `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on the darwin-arm64
-> `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro elsewhere; `ru-*` →
-> Vosk (the `vosk-` infix is optional; speakers map `f01→0, f02→1, f03→2,
-> m01→3, m02→4`, `rust/src/tts/voices.rs::resolve_vosk_ru`); `macos-*` →
-> AVSpeech (suffix forwarded as identifier or language code; empty suffix
-> rejected). Engine default: `DEFAULT_VOICE_ID = "en-am_michael"`
-> (`rust/src/tts/voices.rs::DEFAULT_VOICE_ID`). The `<lang>` prefix of a Voice
-> id picks the TTS engine (Kokoro, Vosk or AVSpeech).*
 
 ### Requirement: Native-script Japanese and Hindi route to a system voice on darwin-arm64
 
