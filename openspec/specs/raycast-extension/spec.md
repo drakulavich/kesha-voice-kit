@@ -748,7 +748,7 @@ SHALL continue to fail open.
 
 > *Technical Note — sources: `raycast/src/lib/kesha-bin.ts::probeEngineAvailability`,
 > which spawns `kesha status --json` and branches on stdout kind:
-> `parseStatusObject` accepts only a JSON object, `readStructuredStatus` requires
+> `classifyStatusStdout` accepts only a JSON object, `readStructuredStatus` requires
 > `engine.installed` to be a boolean and treats a null `engine.capabilities` as
 > unusable, and `proseSaysEngineMissing` matches the legacy marker on the Binary
 > line. The verdict reaches the setup view through `EnginePreflightResult.reason`
