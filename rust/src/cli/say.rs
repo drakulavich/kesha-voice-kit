@@ -279,6 +279,7 @@ fn route_auto_voice_with(
     let (code, confidence) = match lang {
         Some(code) => (code.to_string(), 1.0),
         // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
+        None if tts::voices::mostly_cyrillic_words(text) => ("ru".to_string(), 1.0),
         None => match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
