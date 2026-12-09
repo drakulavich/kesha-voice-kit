@@ -6,7 +6,7 @@
     <title>Kesha Voice Kit — Open-source voice toolkit for macOS, Linux, Windows</title>
     <meta
       name="description"
-      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
+      content="Open-source, local voice toolkit. Speech-to-text in 30 languages, Arabic, Chinese and Japanese included, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
     />
     <meta name="theme-color" content="#0b1014" />
 
@@ -184,7 +184,7 @@
           <!-- Stats row -->
           <ul class="stat-row" role="list">
             <li>
-              <span class="stat-num">25</span>
+              <span class="stat-num">30</span>
               <span class="stat-label">STT languages</span>
             </li>
             <li>
@@ -192,7 +192,7 @@
               <span class="stat-label">Detection langs</span>
             </li>
             <li>
-              <span class="stat-num">~67-74 MB</span>
+              <span class="stat-num">~65-75 MB</span>
               <span class="stat-label">Published engine binary</span>
             </li>
             <li>
@@ -230,13 +230,15 @@
               </div>
               <h3>Speech-to-text</h3>
               <p>
-                25 languages via NVIDIA Parakeet TDT. ~19× faster than Whisper on Apple Silicon,
-                ~10× on an x86 CPU. Auto language detection, optional VAD for long audio,
+                25 languages via NVIDIA Parakeet TDT, plus Arabic, Chinese, Japanese, Korean and
+                Vietnamese through Cohere Transcribe on Apple Silicon. ~19× faster than Whisper on
+                Apple Silicon, ~10× on an x86 CPU. Auto language detection, optional VAD for long audio,
                 word-level timestamps, plain text, or LLM-friendly TOON output.
               </p>
               <ul class="chip-row" role="list">
                 <li>EN · RU · DE · FR · ES</li>
                 <li>+ 20 more</li>
+                <li>AR · ZH · JA · KO · VI</li>
                 <li>word timestamps</li>
                 <li>VAD opt-in</li>
                 <li>JSON / TOON</li>
@@ -276,7 +278,6 @@
                   <path d="M12 17v4" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3>MCP server</h3>
               <p>
                 <code>kesha mcp</code> runs a local Model Context Protocol server over stdio with
@@ -301,13 +302,56 @@
                   <path d="M4 21h16" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3>First-run install offer</h3>
               <p>
                 Run <code>kesha audio.ogg</code> before installing anything and, in a terminal,
                 Kesha shows the install plan, asks once, and on yes installs and transcribes in
                 the same run. Piped and non-interactive runs keep the error and its install
                 hint.
+              </p>
+            </article>
+
+            <article class="feature feature--wide">
+              <div class="feature__icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18" />
+                  <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" />
+                </svg>
+              </div>
+              <span class="badge-new">New</span>
+              <h3>Arabic, Chinese, Japanese, Korean, Vietnamese</h3>
+              <p>
+                <code>kesha install --cohere</code> adds Cohere Transcribe 2.0 Nano (about
+                530 MB), which runs on the Apple Neural Engine through FluidAudio and transcribes
+                the five languages Parakeet lacks. Kesha then picks a model per file: Cohere when
+                <code>--lang</code> names one of them, or when audio language detection is at
+                least 0.8 sure of one; Parakeet for everything else. <code>--asr cohere</code>
+                or <code>--asr parakeet</code> forces one. Cohere transcripts carry no word
+                timings.
+              </p>
+              <ul class="chip-row" role="list">
+                <li>--cohere</li>
+                <li>darwin-arm64</li>
+                <li>opt-in install</li>
+                <li>pinned SHA-256</li>
+              </ul>
+            </article>
+
+            <article class="feature">
+              <div class="feature__icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M4 7h16" />
+                  <path d="M9 7V4h6v3" />
+                  <path d="M6 7l1 13h10l1-13" />
+                </svg>
+              </div>
+              <span class="badge-new">New</span>
+              <h3><code>kesha uninstall</code></h3>
+              <p>
+                Removes what Kesha put on disk: the engine, the models, the logs, the stats and
+                MCP audio. It prints the plan and asks once; scripts pass <code>--yes</code>.
+                Files Kesha did not create stay and are named. The CLI package itself stays.
               </p>
             </article>
 
@@ -535,7 +579,6 @@
                   <path d="M7 12l3 3 7-7" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3><code>kesha status --check</code></h3>
               <p>
                 Readiness by exit code, for scripts. It exits 0 with no output when the engine
@@ -782,7 +825,8 @@
               <div class="code-block">
                 <pre><code><span class="muted">$</span> bun add -g @drakulavich/kesha-voice-kit
 <span class="muted">$</span> kesha install --plan && kesha install
-<span class="muted">$</span> kesha install --vad    <span class="cm"># only for live auto-stop / VAD</span></code></pre>
+<span class="muted">$</span> kesha install --vad    <span class="cm"># only for live auto-stop / VAD</span>
+<span class="muted">$</span> kesha install --cohere <span class="cm"># Apple Silicon: ar, zh, ja, ko, vi</span></code></pre>
                 <button class="copy" data-copy="bun add -g @drakulavich/kesha-voice-kit
 kesha install --plan && kesha install" aria-label="Copy">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
@@ -835,6 +879,9 @@ kesha install --plan && kesha install" aria-label="Copy">
 
 <span class="cm"># Meeting transcript with speaker IDs (darwin-arm64)</span>
 <span class="muted">$</span> kesha install --diarize && kesha --json --speakers meeting.m4a
+
+<span class="cm"># Japanese meeting on Cohere (after: kesha install --cohere)</span>
+<span class="muted">$</span> kesha meeting-ja.m4a
 
 <span class="cm"># Warn if detected language differs</span>
 <span class="muted">$</span> kesha --lang en interview.wav
@@ -952,6 +999,19 @@ kesha install --plan && kesha install" aria-label="Copy">
               <span>
                 <a
                   href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+                  target="_blank"
+                  rel="noopener"
+                  >HuggingFace ↗</a
+                >
+              </span>
+            </div>
+            <div class="models-table__row" role="row">
+              <span class="model-name">Cohere Transcribe 2.0 Nano <em>(opt-in, darwin-arm64)</em></span>
+              <span class="model-task">Speech-to-text · ar, zh, ja, ko, vi</span>
+              <span class="model-size">~530 MB CoreML</span>
+              <span>
+                <a
+                  href="https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
                   target="_blank"
                   rel="noopener"
                   >HuggingFace ↗</a
@@ -1077,7 +1137,7 @@ kesha install --plan && kesha install" aria-label="Copy">
           <header class="section-head">
             <p class="section-eyebrow">Languages</p>
             <h2 class="section-title">
-              <span class="serif italic">25 for transcription.</span>
+              <span class="serif italic">30 for transcription.</span>
               <span class="serif italic">107 for detection.</span>
             </h2>
           </header>
@@ -1108,9 +1168,14 @@ kesha install --plan && kesha install" aria-label="Copy">
             <span role="listitem">Lithuanian</span>
             <span role="listitem">Ukrainian</span>
             <span role="listitem">Maltese</span>
+            <span role="listitem">Arabic*</span>
+            <span role="listitem">Chinese*</span>
+            <span role="listitem">Japanese*</span>
+            <span role="listitem">Korean*</span>
+            <span role="listitem">Vietnamese*</span>
           </div>
           <p class="lang-foot">
-            Need detection only? VoxLingua107 covers
+            * Apple Silicon, after <code>kesha install --cohere</code>. Need detection only? VoxLingua107 covers
             <a
               href="https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa"
               target="_blank"
