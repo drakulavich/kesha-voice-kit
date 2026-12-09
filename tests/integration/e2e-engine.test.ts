@@ -114,7 +114,7 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
     expect(exitCode).toBe(0);
     const live = parseDescribe(JSON.parse(stdout));
     expect(live).not.toBeNull();
-    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts })).toEqual(live!);
+    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(live!);
   });
 
   test("transcribe.diarize absent off darwin-arm64 (#199)", async () => {

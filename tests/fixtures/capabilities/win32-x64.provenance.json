@@ -1,6 +1,6 @@
 {
-  "engineVersion": "2.7.0",
+  "engineVersion": "2.8.0",
   "assetName": "kesha-engine-windows-x64.exe",
-  "sha256": "b5909843bae8491f4c6e3107f17754a46e37d1d608a1c021a12455f1cb9e8ef3",
-  "recordedFrom": "kesha-engine-windows-x64.exe from release v2.7.0"
+  "sha256": "b0f97589f14ce3256351859bf6bb96db554b5adc4266e07066f9c91551efccfb",
+  "recordedFrom": "kesha-engine-windows-x64.exe from release v2.8.0"
 }
