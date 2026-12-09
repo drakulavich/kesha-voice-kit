@@ -15,6 +15,7 @@ describe("the fake engine's describe template", () => {
           profile: recorded.profile,
           features: recorded.features,
           tts: recorded.tts,
+          asr: recorded.asr,
         }),
       ).toEqual(recorded);
     });
