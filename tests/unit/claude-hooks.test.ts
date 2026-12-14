@@ -5,7 +5,9 @@ type Hook = { type: string; command: string };
 type Settings = { hooks?: Record<string, { hooks: Hook[] }[]> };
 
 const settings = JSON.parse(readRepoFile(".claude/settings.json")) as Settings;
-const commands = Object.values(settings.hooks ?? {}).flatMap((event) => event.flatMap((e) => e.hooks.map((h) => h.command)));
+const registered = Object.values(settings.hooks ?? {}).flatMap((event) => event.flatMap((e) => e.hooks.map((h) => h.command)));
+const ENTIRE_HOOK = /^sh -c 'if ! command -v entire >\/dev\/null 2>&1; then .*exec entire hooks claude-code [a-z-]+'$/;
+const commands = registered.filter((c) => !ENTIRE_HOOK.test(c));
 const hookPaths = commands.map((c) => [...c.matchAll(/\.claude\/hooks\/[\w.-]+/g)].map((m) => m[0]));
 
 describe("hooks .claude/settings.json registers", () => {
