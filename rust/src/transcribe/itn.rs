@@ -27,8 +27,8 @@ pub fn normalize_output(mut output: TranscriptionOutput) -> TranscriptionOutput 
     output
 }
 
-/// Upstream's punctuation vocabulary (`itn/en/punctuation.rs` at the `8a043f1`
-/// pin), split by token count so two-token names match before their tail word.
+/// Upstream's punctuation vocabulary (`itn/en/punctuation.rs` in 0.3.5),
+/// split by token count so two-token names match before their tail word.
 /// Kesha transcribes natural speech, not dictation, so a spoken punctuation
 /// name is a noun here and never becomes a symbol (#822).
 const PUNCTUATION_NAME_PAIRS: &[&str] = &[
@@ -75,9 +75,7 @@ const PUNCTUATION_NAMES: &[&str] = &[
     "slash",
 ];
 
-/// Upstream's `SCALES` at the `8a043f1` pin: after one of these an "and" can
-/// still belong to the number ("three hundred and five") rather than to the
-/// sentence (#1000).
+/// Upstream's `SCALES` in 0.3.5.
 const NUMBER_SCALE_WORDS: &[&str] = &[
     "hundred",
     "thousand",
@@ -91,13 +89,7 @@ const NUMBER_SCALE_WORDS: &[&str] = &[
     "crore",
 ];
 
-/// The other head whose "and" can belong to the number, but only when a cents
-/// phrase follows, because it is `parse_dollars_and_cents`' split rather than
-/// a scale ("five dollars and fifty cents").
-const DOLLAR_HEADS: &[&str] = &["dollar", "dollars"];
-
-/// Upstream's 0-99 vocabulary (`ONES` + `TENS`) — the only words that can
-/// complete a number after a connector.
+/// Upstream's 0-99 vocabulary (`ONES` + `TENS`).
 const NUMBER_TAIL_WORDS: &[&str] = &[
     "zero",
     "one",
@@ -129,14 +121,6 @@ const NUMBER_TAIL_WORDS: &[&str] = &[
     "ninety",
 ];
 
-/// The only whitelist entry containing "and" (`itn/en/whitelist.rs` at the
-/// `8a043f1` pin). Masking that "and" would hide `S&P 500` from the whitelist,
-/// so the phrase is matched as a whole and left intact (#1000).
-const WHITELIST_AND_PHRASE: &[&str] = &["s", "and", "p", "five", "hundred"];
-
-/// `parse_span`'s `token_count <= 4` gate on the cardinal fallback.
-const MAX_CARDINAL_SPAN_TOKENS: usize = 4;
-
 /// Object-replacement character: no upstream tagger matches a span containing
 /// it, and the pretokenizer neither splits nor absorbs it.
 const PROTECTED_MASK: &str = "\u{FFFC}";
@@ -156,7 +140,7 @@ fn normalize_text(text: &str) -> String {
                     events::W_GENERIC,
                     format!(
                         "warning: --itn left a segment unnormalized: the text pass returned {} of {} protected-word placeholders, \
-                         so the pinned text-processing-rs revision no longer treats U+FFFC as inert. Report this against #822.",
+                         so this text-processing-rs version no longer treats U+FFFC as inert. Report this against #822.",
                         normalized.matches(PROTECTED_MASK).count(),
                         names.len()
                     ),
@@ -174,10 +158,9 @@ fn normalize_text(text: &str) -> String {
 
 /// Rewrite the text into the form upstream reads correctly: every word it
 /// would consume out from under the speaker replaced with [`PROTECTED_MASK`]
-/// (#822, #1000), hyphenated numbers spaced out (#1004) and the "and" that
-/// splits a number dropped (#1006). Returns the rewritten text and the masked
-/// words in order, or `None` when nothing needed changing so untouched text
-/// reaches upstream byte-identical.
+/// (#822, #1000) and hyphenated numbers spaced out (#1004). Returns the
+/// rewritten text and the masked words in order, or `None` when nothing needed
+/// changing so untouched text reaches upstream byte-identical.
 fn prepare_for_upstream(text: &str) -> Option<(String, Vec<String>)> {
     if text.contains(PROTECTED_MASK) {
         return None;
@@ -199,14 +182,12 @@ fn prepare_for_upstream(text: &str) -> Option<(String, Vec<String>)> {
             names.push(format!("{} {}", words[i], words[i + 1]));
             masked.push(PROTECTED_MASK);
             i += 2;
-        } else if PUNCTUATION_NAMES.contains(&core.as_str())
-            || (core == "and" && !joins_a_number(&words, i) && !starts_whitelist_phrase(&words, i))
+        } else if core.is_empty()
+            || PUNCTUATION_NAMES.contains(&core.as_str())
+            || (core == "and" && a_repeated_scale_follows(&words, i))
         {
             names.push(words[i].to_string());
             masked.push(PROTECTED_MASK);
-            i += 1;
-        } else if core == "and" && a_scale_owns_the_and(&words, i) {
-            rewritten = true;
             i += 1;
         } else {
             masked.push(words[i]);
@@ -219,10 +200,10 @@ fn prepare_for_upstream(text: &str) -> Option<(String, Vec<String>)> {
     Some((masked.join(" "), names))
 }
 
-/// Upstream's pretokenizer does not split on "-", so `twenty-five` matches no
-/// cardinal word and stays spelled out. Only a token whose every part is a
-/// number word is spaced out, so `well-known` and `twenty-something` keep
-/// their hyphen (#1004). True when the token was split.
+/// Upstream reads "twenty-five" but not a hyphenated number behind another
+/// number word: "nineteen eighty-four" comes out "19 84". Only a token whose
+/// every part is a number word is spaced out, so `well-known` keeps its hyphen
+/// (#1004). True when the token was split.
 fn split_hyphenated_number<'a>(token: &'a str, out: &mut Vec<&'a str>) -> bool {
     let splittable = token.contains('-')
         && token
@@ -240,115 +221,17 @@ fn is_number_word(core: &str) -> bool {
     NUMBER_TAIL_WORDS.contains(&core) || NUMBER_SCALE_WORDS.contains(&core)
 }
 
-/// Upstream's cardinal fallback only fires on spans of at most four tokens
-/// (`parse_span`), so a scale word's "and" pushes "two hundred and thirty two"
-/// past the limit and two shorter spans win instead — 230, then 2. Dropping
-/// that "and" before the pass makes the number one span again; the money
-/// tagger's "and" is left in place because `parse_dollars_and_cents` reads it
-/// (#1006).
-///
-/// Two positions are left alone because dropping the "and" there costs a word
-/// and buys nothing: after upstream's `S&P 500` whitelist entry, which is
-/// matched as a whole so the "and" behind it reaches no tagger; and where the
-/// number words either side already exceed the fallback's limit, so the span
-/// stays unreadable whether the "and" goes or stays.
-fn a_scale_owns_the_and(words: &[&str], and_index: usize) -> bool {
-    joins_a_number(words, and_index)
-        && !follows_whitelist_phrase(words, and_index)
-        && and_index.checked_sub(1).is_some_and(|head| {
-            NUMBER_SCALE_WORDS.contains(&punctuation_core(words[head]).as_str())
-        })
-        && number_words_around(words, and_index) <= MAX_CARDINAL_SPAN_TOKENS
-}
-
-/// How many number words the "and" sits between — the span upstream is left to
-/// read once the "and" is gone.
-fn number_words_around(words: &[&str], and_index: usize) -> usize {
-    let is_number = |word: &&&str| is_number_word(&punctuation_core(word));
-    let before = words[..and_index]
-        .iter()
-        .rev()
-        .take_while(is_number)
-        .count();
-    let after = words[and_index + 1..].iter().take_while(is_number).count();
-    before + after
-}
-
-/// Upstream's cardinal reader strips a bare "and" from every span it takes, so
-/// a sentence "and" next to a spoken number is swallowed with it (#1000).
-/// English only puts "and" inside a number between a connector head and a word
-/// that completes it, so every other "and" is the speaker's and gets masked.
-fn joins_a_number(words: &[&str], and_index: usize) -> bool {
-    let (Some(before), Some(after)) = (
-        and_index.checked_sub(1).map(|p| words[p]),
-        words.get(and_index + 1),
-    ) else {
+/// "between one hundred and two hundred dogs": upstream reads one number and
+/// returns "102 100". No number spends the same scale word twice, so this "and"
+/// is the speaker's (#1000).
+fn a_repeated_scale_follows(words: &[&str], and_index: usize) -> bool {
+    let Some(head) = and_index.checked_sub(1).map(|p| punctuation_core(words[p])) else {
         return false;
     };
-    // "two thousand, and three apples", "two hundred and. thirty two": a clause
-    // break either side of the "and" ended the number.
-    if before.ends_with(|c: char| c.is_ascii_punctuation())
-        || words[and_index].contains(|c: char| c.is_ascii_punctuation())
-    {
-        return false;
-    }
-    let head = punctuation_core(before);
-    if !(NUMBER_SCALE_WORDS.contains(&head.as_str()) || DOLLAR_HEADS.contains(&head.as_str()))
-        || !NUMBER_TAIL_WORDS.contains(&punctuation_core(after).as_str())
-    {
-        return false;
-    }
-    // "between one hundred and two hundred dogs": no number spends the same
-    // scale word twice, so a repeat of the head scale after the tail is a
-    // second number and the "and" between them is the speaker's. A larger
-    // scale there multiplies the whole group instead ("two hundred and fifty
-    // thousand") and stays part of the one number.
-    if words
-        .get(and_index + 2)
-        .is_some_and(|word| punctuation_core(word) == head)
-    {
-        return false;
-    }
-    // A whole dollar amount is a complete number, so what follows its "and" is
-    // the number's only when it is the cents half of the money tagger's split;
-    // "five dollars and three apples" is the speaker's conjunction (#1000).
-    if DOLLAR_HEADS.contains(&head.as_str()) {
-        let cents = words[and_index + 1..]
-            .iter()
-            .take_while(|word| NUMBER_TAIL_WORDS.contains(&punctuation_core(word).as_str()))
-            .count();
-        return words[and_index + 1 + cents..]
-            .first()
-            .is_none_or(|rest| matches!(punctuation_core(rest).as_str(), "cent" | "cents"));
-    }
-    true
-}
-
-/// True when the "and" at `and_index` sits inside [`WHITELIST_AND_PHRASE`].
-fn starts_whitelist_phrase(words: &[&str], and_index: usize) -> bool {
-    and_index
-        .checked_sub(1)
-        .is_some_and(|start| whitelist_phrase_at(words, start))
-}
-
-/// True when the "and" at `and_index` is the one right after
-/// [`WHITELIST_AND_PHRASE`]. Upstream matches the phrase as a whole and stops
-/// there, so this "and" reaches no tagger and dropping it only loses it.
-fn follows_whitelist_phrase(words: &[&str], and_index: usize) -> bool {
-    and_index
-        .checked_sub(WHITELIST_AND_PHRASE.len())
-        .is_some_and(|start| whitelist_phrase_at(words, start))
-}
-
-fn whitelist_phrase_at(words: &[&str], start: usize) -> bool {
-    words
-        .get(start..start + WHITELIST_AND_PHRASE.len())
-        .is_some_and(|window| {
-            window
-                .iter()
-                .zip(WHITELIST_AND_PHRASE)
-                .all(|(word, expected)| punctuation_core(word) == *expected)
-        })
+    NUMBER_SCALE_WORDS.contains(&head.as_str())
+        && words
+            .get(and_index + 2)
+            .is_some_and(|word| punctuation_core(word) == head)
 }
 
 fn punctuation_core(word: &str) -> String {
@@ -754,21 +637,20 @@ mod tests {
             ("it costs five dollars and fifty cents", "it costs $5.50"),
             ("fifty dollars and ninety nine cents", "$50.99"),
             ("one dollar and one cent", "$1.01"),
-            ("five dollars and fifty", "$5.50"),
         ] {
             assert_eq!(normalize_text(spoken), expected);
         }
     }
 
-    /// A whole dollar amount is already a complete number, so upstream's split
-    /// only justifies eating the "and" when the cents half follows. Without
-    /// this the tail became cents: `$5.03 apples`, `$10.02 tickets` (#1000).
+    /// The "and" joins dollars to cents only when the word "cents" follows
+    /// (#1000); without it even "five dollars and fifty" is two numbers.
     #[test]
     fn a_dollar_amount_keeps_an_and_no_cents_phrase_follows() {
         for (spoken, expected) in [
             ("five dollars and three apples", "$5 and 3 apples"),
             ("ten dollars and two tickets", "$10 and 2 tickets"),
             ("one dollar and two tickets", "$1 and 2 tickets"),
+            ("five dollars and fifty", "$5 and 50"),
         ] {
             assert_eq!(normalize_text(spoken), expected);
         }
@@ -786,8 +668,20 @@ mod tests {
         }
     }
 
-    /// `S&P 500` is upstream's one whitelist phrase built around an "and";
-    /// masking it would leave the phrase untagged (#1000).
+    /// Upstream 0.3.5 drops a dash that stands alone before a number.
+    #[test]
+    fn a_dash_before_a_number_survives() {
+        assert_eq!(
+            normalize_text("we need a few - two or three"),
+            "we need a few - 2 or 3"
+        );
+        assert_eq!(
+            normalize_text("stay focused -- one thing"),
+            "stay focused -- 1 thing"
+        );
+    }
+
+    /// `S&P 500` is upstream's one whitelist phrase built around an "and" (#1000).
     #[test]
     fn the_whitelist_phrase_built_on_and_still_matches() {
         for (spoken, expected) in [
@@ -801,24 +695,13 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_whitelist_and_phrase_is_one_upstream_rewrites() {
-        // Grounds the constant in upstream's own whitelist rather than
-        // guesswork, and fails loudly if a pin bump drops or renames the entry.
-        let phrase = WHITELIST_AND_PHRASE.join(" ");
-        assert_eq!(text_processing_rs::normalize_sentence(&phrase), "S&P 500");
-    }
-
-    /// Upstream limits, unchanged by the rewrites and pinned so a pin bump shows
-    /// up as a diff here rather than a surprise: a whitelist hit ends the pass so
-    /// what follows it is never tagged, and a number too long for the cardinal
-    /// fallback is emitted as two whichever way the "and" is handled.
+    /// Upstream limits, unchanged by the rewrites and pinned so a version bump
+    /// shows up as a diff here rather than a surprise: a whitelist hit ends the
+    /// pass so what follows it is never tagged.
     #[test]
     fn upstream_residuals_are_left_as_upstream_produces_them() {
         for spoken in [
             "s and p five hundred and three dogs",
-            "two hundred thousand and thirty two",
-            "three hundred thousand and forty five",
             "between one hundred and two thousand dogs",
         ] {
             assert_eq!(
@@ -830,14 +713,6 @@ mod tests {
         assert_eq!(
             normalize_text("s and p five hundred and three dogs"),
             "S&P 500 and three dogs"
-        );
-        assert_eq!(
-            normalize_text("two hundred thousand and thirty two"),
-            "200000 32"
-        );
-        assert_eq!(
-            normalize_text("three hundred thousand and forty five"),
-            "300000 45"
         );
         // The repeated-scale rule reads a repeat, not a range, so a range whose
         // halves carry different scales is still read as one number.
@@ -854,29 +729,7 @@ mod tests {
         assert_eq!(normalize_text("twenty-five thousand"), "25 thousand");
     }
 
-    /// Both lists exist to name the one position where upstream is right to
-    /// eat the "and". Keeps them grounded in upstream's own vocabulary rather
-    /// than guesswork, and fails loudly if a pin bump moves that position.
-    #[test]
-    fn upstream_absorbs_the_and_at_every_position_the_rule_exempts() {
-        let absorbs_and = |phrase: &str| {
-            !text_processing_rs::normalize_sentence(phrase)
-                .split_whitespace()
-                .any(|word| word == "and")
-        };
-        for head in NUMBER_SCALE_WORDS.iter().chain(DOLLAR_HEADS) {
-            let phrase = format!("two {head} and one");
-            assert!(absorbs_and(&phrase), "{head} is not a number connector");
-        }
-        for tail in NUMBER_TAIL_WORDS {
-            let phrase = format!("two hundred and {tail}");
-            assert!(absorbs_and(&phrase), "{tail} does not complete a number");
-        }
-    }
-
-    /// #1006: upstream's cardinal fallback spans at most four tokens, so the
-    /// "and" a scale word owns pushed the number past the limit and it resolved
-    /// as two — "two hundred and thirty two" came out "230 2".
+    /// #1006: "two hundred and thirty two" used to come out "230 2".
     #[test]
     fn an_and_a_scale_owns_does_not_split_the_number() {
         for (spoken, expected) in [
@@ -887,7 +740,8 @@ mod tests {
             ),
             ("five hundred and twenty three dogs", "523 dogs"),
             ("one hundred and twenty five", "125"),
-            // Already one span before the collapse, and still one after it.
+            ("two hundred thousand and thirty two", "200032"),
+            ("three hundred thousand and forty five", "300045"),
             ("two hundred thirty two", "232"),
             ("one thousand two hundred thirty four", "1234"),
         ] {
@@ -895,11 +749,10 @@ mod tests {
         }
     }
 
-    /// The collapse (#1006) and the sentence-"and" mask (#1000) act on different
-    /// "and"s in the same pass and must not trade places: the speaker's survives,
-    /// the number's disappears into its number, the money tagger's stays put.
+    /// The speaker's "and" survives (#1000) while the number's (#1006) and the
+    /// money amount's disappear into their number.
     #[test]
-    fn the_collapse_composes_with_the_sentence_and_mask() {
+    fn each_and_goes_to_its_owner() {
         for (spoken, expected) in [
             ("cats and three dogs", "cats and 3 dogs"),
             ("three hundred and five dogs", "305 dogs"),
@@ -954,8 +807,7 @@ mod tests {
         }
     }
 
-    /// #1004: upstream's pretokenizer does not split on "-", so a hyphenated
-    /// number matched no cardinal word and stayed spelled out.
+    /// #1004
     #[test]
     fn a_hyphenated_number_is_rewritten_like_the_spaced_form() {
         for (spoken, expected) in [
@@ -965,6 +817,8 @@ mod tests {
             ("one hundred and twenty-five", "125"),
             ("twenty-five, apples", "25, apples"),
             ("the number two-hundred", "the number 200"),
+            ("the twenty-first commit", "the 21st commit"),
+            ("a two-thirds majority", "a 2/3 majority"),
             (
                 "I have twenty-five apples and three hundred oranges.",
                 "I have 25 apples and 300 oranges.",
@@ -983,8 +837,6 @@ mod tests {
             "state-of-the-art tooling",
             "twenty-something developers",
             "a T-shirt",
-            "the twenty-first commit",
-            "a two-thirds majority",
             "a nine-to-five job",
             "merge-base",
             "re-run it",

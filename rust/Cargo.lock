@@ -2171,8 +2171,9 @@ dependencies = [
 
 [[package]]
 name = "text-processing-rs"
-version = "0.3.0"
-source = "git+https://github.com/FluidInference/text-processing-rs?rev=8a043f1dae81eb18bab229f07109f72d005ec47d#8a043f1dae81eb18bab229f07109f72d005ec47d"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06b8dced01a50838e7331629e9c7427af50f052c4117f447ef4f784fd7b2b77d"
 dependencies = [
  "lazy_static",
 ]

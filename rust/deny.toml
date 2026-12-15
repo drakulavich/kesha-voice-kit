@@ -62,5 +62,4 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
   "https://github.com/FluidInference/fluidaudio-rs",
   "https://github.com/drakulavich/fluidaudio-rs",
-  "https://github.com/FluidInference/text-processing-rs", # ITN for --itn (#710): crates.io stops at 0.2.2 and the pinned 0.3.0 rev 8a043f1 (fractions fix) is unpublished; retire once crates.io has 0.3.x
 ]
