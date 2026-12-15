@@ -88,8 +88,14 @@ describe("the darwin-only unit tests have a lane", () => {
   });
 
   test("the step that runs the unit suite is not conditioned off a row", () => {
-    const steps = unitTests().steps.filter((s: { run?: string }) => typeof s.run === "string" && s.run.includes("test:unit"));
+    const steps = unitTests().steps.filter((s: { run?: string }) => typeof s.run === "string" && s.run.includes('bun run "$SUITE"'));
     expect(steps).toHaveLength(1);
     expect(steps[0].if).toBeUndefined();
+    expect(steps[0].env.SUITE).toBe("${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}");
+  });
+
+  test("the integration suite runs on the macOS row when its paths change", () => {
+    const steps = unitTests().steps.filter((s: { run?: string }) => typeof s.run === "string" && s.run.includes("test:integration"));
+    expect(steps.map((s: { if?: string }) => s.if)).toEqual(["matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'"]);
   });
 });

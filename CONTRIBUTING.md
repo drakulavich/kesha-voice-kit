@@ -187,8 +187,8 @@ kesha-voice-kit/
   `mcp-synthesis-e2e` gate on a source-built `rust/target/release/kesha-engine`
   plus the committed Kokoro stand-in, so installing an engine does not run them.
   `tests/integration/README.md` states the convention and
-  `tests/unit/model-suite-guards.test.ts` enforces it. CI's fast
-  `integration-tests` job is macos-latest and does not install an engine. Prefer
+  `tests/unit/model-suite-guards.test.ts` enforces it. CI runs
+  them on the macOS row of `unit-tests`, which does not install an engine. Prefer
   these the moment behaviour crosses the CLI or engine boundary.
 - Rust integration tests in `rust/tests/` — `cargo nextest run` / `just rust-test`
   (matches CI). Do not rely on plain `cargo test` for the suite.
@@ -252,9 +252,10 @@ Handy loops:
 
 ## CI workflows
 
-- `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes) +
-  `integration-tests` (macos-latest, no engine install) + path-filtered
-  `integration-tests-full`, `tts-e2e`, and `raycast-lint`.
+- `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
+  also checks TS coverage, macOS also runs the integration suite without an engine) +
+  path-filtered `integration-tests-full`, `tts-e2e`, and `raycast-lint`. Nightly and on
+  main only: `windows-engine-smoke` and `coreml-regression`.
 - `ci.yml`'s Rust lanes (`🧪 Rust Tests`) — run on PRs touching `rust/**`: nextest plus fmt/clippy,
   and macos-15 also runs the CoreML `cargo check --all-targets` and
   `just verify-darwin-full` feature set.
