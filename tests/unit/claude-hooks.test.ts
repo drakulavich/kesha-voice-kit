@@ -6,7 +6,7 @@ type Settings = { hooks?: Record<string, { hooks: Hook[] }[]> };
 
 const settings = JSON.parse(readRepoFile(".claude/settings.json")) as Settings;
 const registered = Object.values(settings.hooks ?? {}).flatMap((event) => event.flatMap((e) => e.hooks.map((h) => h.command)));
-const NOOP = String.raw`(printf "%s\\n" "(\\.|[^"\\$\x60])*"; )?exit 0; fi; `;
+const NOOP = String.raw`(printf "%s\\n" "(\\[^']|[^"'\\$\x60])*"; )?exit 0; fi; `;
 const ENTIRE_HOOK = new RegExp(
   `^sh -c 'if ! command -v entire >/dev/null 2>&1; then ${NOOP}(if ! entire --version </dev/null >/dev/null 2>&1; then ${NOOP})?exec entire hooks claude-code [a-z-]+'$`,
 );
