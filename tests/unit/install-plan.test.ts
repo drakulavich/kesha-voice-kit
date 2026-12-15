@@ -101,7 +101,7 @@ describe("renderInstallPlan", () => {
 
       const output = await renderInstallPlan({ cohere: true });
 
-      expect(output).toContain("  - ASR Cohere Transcribe 2.0 Nano: 530 MB (529794507 bytes, needed, model cache)");
+      expect(output).toContain("  - ASR Cohere Transcribe 2.0 Nano: 530 MB (529766194 bytes, needed, model cache)");
       expect(output).toContain("Run: kesha install --cohere");
     } finally {
       rmSync(dir, { recursive: true, force: true });
