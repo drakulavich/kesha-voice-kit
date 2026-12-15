@@ -59,7 +59,4 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # `with_models_dir` (#688) and `init_kokoro_with_compute_units` (#678), which
 # upstream does not expose, and moves back to `FluidInference` once they land
 # there. See rust/Cargo.toml for why the fork is deliberate.
-allow-git = [
-  "https://github.com/FluidInference/fluidaudio-rs",
-  "https://github.com/drakulavich/fluidaudio-rs",
-]
+allow-git = ["https://github.com/FluidInference/fluidaudio-rs", "https://github.com/drakulavich/fluidaudio-rs"]
