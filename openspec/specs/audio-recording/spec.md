@@ -199,8 +199,8 @@ time reaches `max-seconds`, even if stdin remains open.
 - THEN the CLI exits 2 with a message about the valid range
 
 > *Technical Note — constants: `DEFAULT_MAX_SECONDS = 120`,
-> `MAX_RECORD_SECONDS = 3600`. Source: `src/cli/record.ts` lines 15–16.
-> Integer check: `src/cli/record.ts` line 30 (`Number.isInteger`).*
+> `MAX_RECORD_SECONDS = 3600`. Source: `src/cli/record.ts::MAX_RECORD_SECONDS`.
+> Integer check: `src/cli/record.ts::resolveMaxSeconds` (`Number.isInteger`).*
 
 ### Requirement: macOS-only at runtime
 
@@ -215,7 +215,8 @@ runtime exit 1.
 - THEN the Engine reports that microphone recording is supported on macOS only
 - AND the process exits 1
 
-> *Technical Note — non-macOS gate: `rust/src/record.rs` lines 48–56
+> *Technical Note — non-macOS gate:
+> `rust/src/record.rs::record_default_input_to_wav`
 > (`#[cfg(not(target_os = "macos"))]` returns `E_UNSUPPORTED_PLATFORM` with
 > message `"microphone recording is currently supported on macOS only"`).*
 
@@ -241,10 +242,10 @@ are clamped to `[-1.0, 1.0]` before writing.
 - THEN the Engine reports `no default microphone input device found`
 - AND the process exits 1
 
-> *Technical Note — channel mix: `mix_frame_to_mono` in `rust/src/record.rs`
-> line 207 (frame average). Clamp: `rust/src/record.rs` line 110
-> (`.clamp(-1.0, 1.0)`). Sample format dispatch: `rust/src/record.rs`
-> lines 83–87 (F32/I16/U16 branches).*
+> *Technical Note — channel mix: `rust/src/record.rs::mix_frame_to_mono`
+> (frame average). Clamp: `rust/src/record.rs::capture_default_input_mono`
+> (`.clamp(-1.0, 1.0)`). Sample format dispatch:
+> `rust/src/record.rs::build_input_stream_for_format` (F32/I16/U16 branches).*
 
 ### Requirement: Recording stops on stdin EOF or max-seconds elapsed
 
@@ -269,10 +270,10 @@ the Engine one `SIGTERM` (unreachable while the Engine delivers once, at the end
 - WHEN 10 seconds elapse
 - THEN recording stops automatically and `note.wav` is written
 
-> *Technical Note — stdin EOF stop: `spawn_stdin_stop_thread` in
-> `rust/src/record.rs` lines 131–139; the thread is only spawned when stdin is
-> not a terminal (`!io::stdin().is_terminal()`). Max-seconds check:
-> `rust/src/record.rs` lines 96 and 106.*
+> *Technical Note — stdin EOF stop:
+> `rust/src/record.rs::spawn_stdin_stop_thread`; the thread is only spawned
+> when stdin is not a terminal (`!io::stdin().is_terminal()`). Max-seconds
+> check: `rust/src/record.rs::stop_due`.*
 
 ### Requirement: A recording whose parent process exits stops within about a second
 
@@ -316,10 +317,10 @@ IEEE-float WAV format. Parent directories are created if they do not exist.
 - AND the process exits 0
 
 > *Technical Note — WAV format tag: `FORMAT_IEEE_FLOAT = 0x0003`
-> (`rust/src/record.rs` line 23). The writer uses plain `WAVE_FORMAT_IEEE_FLOAT`
-> (not `WAVE_FORMAT_EXTENSIBLE`) to avoid CoreAudio interpreting a stereo
-> layout that does not apply to mono files. `fact` chunk is always written.
-> Source: `write_plain_mono_float_wav` in `rust/src/record.rs` lines 234–276.*
+> (`rust/src/record.rs::FORMAT_IEEE_FLOAT`). The writer uses plain
+> `WAVE_FORMAT_IEEE_FLOAT` (not `WAVE_FORMAT_EXTENSIBLE`) to avoid CoreAudio
+> interpreting a stereo layout that does not apply to mono files. `fact` chunk
+> is always written. Source: `rust/src/record.rs::write_plain_mono_float_wav`.*
 
 ### Requirement: An `--out` path that cannot take the WAV is refused before the microphone opens
 
@@ -395,7 +396,7 @@ keep it while dropping the listening line and the elapsed-second ticker.
 - AND stdout is empty
 - AND the process exits 0
 
-> *Technical Note — success message: `rust/src/cli/record.rs` lines 9–14.
+> *Technical Note — success message: `rust/src/cli/record.rs::run`.
 > Pluralization: `"channel"` (singular) when `channels == 1`.*
 
 ### Requirement: Recording without an installed engine fails with an install hint
