@@ -52,7 +52,7 @@ Raycast Store never offers it on an unsupported client.
 > *Technical Note — manifest: `raycast/package.json` — `platforms: ["macOS"]`,
 > single `commands[]` entry `dictate-to-clipboard` with `"mode": "view"`.
 > Command entry point: `raycast/src/dictate-to-clipboard.tsx::Command`
-> (session start in the effect, the `Preparing microphone...` view).*
+> (session start in its `useEffect`, the `Preparing microphone...` view).*
 
 ### Requirement: The CLI is located by preference, then by a fixed probe list
 
@@ -550,8 +550,8 @@ session rather than silently copying an empty string.
 > the check unreachably behind it, and that duplicate is gone (#943). Copy and
 > success state: `deliverTranscript`, on the already-trimmed text. Clipboard
 > write is Raycast's own `Clipboard.copy`, injected at
-> `raycast/src/dictate-to-clipboard.tsx::Command`; the result view's copy
-> action is at `raycast/src/dictate-to-clipboard.tsx::Command`.*
+> `raycast/src/dictate-to-clipboard.tsx::Command::copyToClipboard`; the result
+> view's copy action is its `Action.CopyToClipboard`.*
 
 ### Requirement: Maks can stop recording or cancel Transcription at any point
 
@@ -590,8 +590,9 @@ which is the only one with a Transcription phase to cancel. On the live path
 > *Technical Note — session handles: `stopRecording`, `cancelTranscription` and
 > `cancel` in
 > `raycast/src/lib/dictation-controller.ts::startDictationSession`; the
-> `cancelled` latch suppresses late state writes. Actions and unmount
-> cleanup: `raycast/src/dictate-to-clipboard.tsx::Command`.*
+> `cancelled` latch suppresses late state writes. Actions:
+> `raycast/src/dictate-to-clipboard.tsx::Command`; unmount cleanup: the
+> function its `useEffect` returns.*
 
 ### Requirement: No orphaned recorder or transcriber processes survive a session
 
