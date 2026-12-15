@@ -896,6 +896,63 @@
           "type": "string"
         }
       }
+    },
+    "widgets": {
+      "type": "array",
+      "title": "Extension widgets",
+      "description": "Widgets that users can add to the top of Raycast's root search. Widgets are not commands.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "icon": {
+            "type": "string",
+            "title": "The widget's icon",
+            "pattern": "^[^\\s]+(?:[ ]*[^\\s]+)*$",
+            "description": "A 512x512 icon representing the widget. It will be displayed in Manage Widgets and Widget Settings. If a widget doesn't have an icon, it will 'inherit' the extension's icon. Please note that light and dark themes are supported; just append '@dark' or '@light' to the icons name and the correct icon will be picked at run-time. For example, write for this property 'icon.png' and have in the assets folder the 'icon@light.png' and 'icon@dark.png' assets.",
+            "contentMediaType": "image/png"
+          },
+          "name": {
+            "type": "string",
+            "title": "The widget's name/identifier",
+            "pattern": "^[a-z0-9-~][a-zA-Z0-9-._~]*$",
+            "maxLength": 255,
+            "minLength": 2,
+            "description": "The widget entry point name, mapped to src/widgets/<name>.tsx (or .ts, .js, .jsx)."
+          },
+          "title": {
+            "type": "string",
+            "title": "The human-friendly widget's name",
+            "pattern": "^[^\\s]+(?: [^\\s]+)*$",
+            "maxLength": 255,
+            "minLength": 2,
+            "description": "The widget title will be displayed in Manage Widgets and Widget Settings."
+          },
+          "description": {
+            "type": "string",
+            "title": "The widget's description",
+            "pattern": "^[^\\s]+(\\s+[^\\s]+)*$",
+            "maxLength": 2048,
+            "minLength": 12,
+            "description": "It helps users understand what the widget shows. It will be displayed in Manage Widgets and Widget Settings."
+          },
+          "interval": {
+            "type": "string",
+            "title": "The widget's background refresh interval",
+            "pattern": "^(\\d+)(s|m|h|d)$",
+            "description": "Refresh the widget in the background at this interval while Raycast is hidden, such as 5m or 1h."
+          },
+          "preferences": {
+            "$ref": "#/$defs/preferences",
+            "description": "Widgets can optionally contribute preferences that are shown in Widget Settings. You can use preferences for configuration values and passwords or personal access tokens. Widgets automatically \"inherit\" extension preferences and can also override entries with the same `name`."
+          }
+        }
+      }
     }
   }
 }
