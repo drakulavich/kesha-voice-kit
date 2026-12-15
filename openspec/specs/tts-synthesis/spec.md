@@ -137,6 +137,25 @@ The CLI SHALL drop emoji from the text before synthesis on every voice, keeping
 > any other `\p{Extended_Pictographic}` code point (#1388). Emoji-only text is
 > left to the Engine as before (see the Emoji-only text scenario).*
 
+### Requirement: Typographic quotes are not read aloud by macOS voices
+
+On `macos-*` voices the Engine SHALL keep typographic quotation marks from
+being spoken. The apostrophe `’` SHALL reach the voice unchanged.
+
+#### Scenario: A company name in guillemets
+
+- WHEN Maks runs `kesha say "Офис «Ромашка»." --out o.wav` and the macOS
+  Russian voice speaks
+- THEN the voice speaks "Офис Ромашка" and nothing for the guillemets
+
+#### Scenario: An apostrophe inside a French word
+
+- WHEN Ira runs `kesha say --voice macos-fr-FR "J’ai fini"`
+- THEN `J’ai` reaches the voice with its apostrophe
+
+> *Technical Note — `rust/src/tts/avspeech.rs::ascii_quotes` replaces
+> `« » „ “ ” ‚ ‹ ›` with `"`, which Milena passes over in silence (#1701).*
+
 ### Requirement: Voice routing resolves --voice, then --lang, then detected language, then Cyrillic text, then the engine default
 
 Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped

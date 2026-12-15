@@ -48,6 +48,11 @@ fn sidecar_hint() -> String {
     )
 }
 
+/// Milena reads typographic quotes aloud and stays silent on the ASCII one (#1701).
+fn ascii_quotes(text: &str) -> String {
+    text.replace(['«', '»', '„', '“', '”', '‚', '‹', '›'], "\"")
+}
+
 /// Synthesize `text` with the macOS voice identified by `voice_id`.
 ///
 /// `voice_id` is forwarded to `AVSpeechSynthesisVoice(identifier:)` with a
@@ -91,7 +96,7 @@ pub fn synthesize(
     child
         .stdin_mut()
         .ok_or_else(|| anyhow::anyhow!("avspeech: stdin unavailable"))?
-        .write_all(text.as_bytes())?;
+        .write_all(ascii_quotes(text).as_bytes())?;
     child.close_stdin();
 
     let output = child.wait_with_output()?;
@@ -225,6 +230,18 @@ mod tests {
         let helper = fake_helper(&tmp, "cat");
         let bytes = synthesize("Hello, kesha!", "en-US", 1.0, Some(&helper)).unwrap();
         assert_eq!(String::from_utf8(bytes).unwrap(), "Hello, kesha!");
+    }
+
+    #[test]
+    fn typographic_quotes_reach_the_sidecar_as_ascii_and_apostrophes_stay() {
+        let tmp = TempDir::new().unwrap();
+        let helper = fake_helper(&tmp, "cat");
+        let text = "«Ромашка» „Лютик“ “Мак” ‚Роза‘ ‹Ирис› J’ai";
+        let bytes = synthesize(text, "ru-RU", 1.0, Some(&helper)).unwrap();
+        assert_eq!(
+            String::from_utf8(bytes).unwrap(),
+            r#""Ромашка" "Лютик" "Мак" "Роза‘ "Ирис" J’ai"#
+        );
     }
 
     /// The sidecar must receive `--rate <value>` as argv[2] and argv[3].
