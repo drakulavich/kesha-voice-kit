@@ -990,10 +990,10 @@ phonology (*seseo*) and print a one-time stderr note saying so.
 
 ### Requirement: A listed voice has its models installed
 
-A voice `kesha say --list-voices` prints SHALL NOT fail synthesis with
-`E_MODEL_MISSING`. A Kokoro voice is listed on darwin-arm64 when its FluidAudio
-bundle, text frontend and voice pack are all staged, and elsewhere when its
-`.bin` pack is cached.
+On darwin-arm64 a voice `kesha say --list-voices` prints SHALL NOT fail synthesis
+with `E_MODEL_MISSING`: a Kokoro voice is listed when its FluidAudio bundle, text
+frontend and voice pack are all staged. Elsewhere a Kokoro voice is listed when its
+`.bin` pack is cached, whether or not `model.onnx` is (#1714).
 
 #### Scenario: English only on Apple Silicon
 
