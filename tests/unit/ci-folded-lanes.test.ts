@@ -22,8 +22,9 @@ describe("lanes folded into ci.yml", () => {
   });
 
   test("windows-engine-smoke runs nightly and on a matching main push, never on a pull request", () => {
-    expect(ci.jobs["windows-engine-smoke"]!.if).toContain(
-      "(github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))",
+    expect(ci.jobs["windows-engine-smoke"]!.if!.split(/\s*&&\s*\n?\s*/).join(" && ").trim()).toBe(
+      "always() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' && needs.unit-tests.result != 'cancelled' && " +
+        "(github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))",
     );
   });
 

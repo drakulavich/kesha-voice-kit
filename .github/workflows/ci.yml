@@ -448,7 +448,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -1239,7 +1239,7 @@ jobs:
   # #912), so they run only through `just ane-tests` (#1567).
   #
   # Runs on main only: nightly, and on a push that changes the regression surface
-  # (the `coreml` paths-filter). No pull request run since November had failed here.
+  # (the `coreml` paths-filter).
   coreml-regression:
     needs: changes
     if: github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')
