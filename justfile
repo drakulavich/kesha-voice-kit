@@ -73,9 +73,10 @@ check:
 rust-test *ARGS:
     cd rust && cargo nextest run --features tts "$@"
 
+# -j 1: on a Mac that has not loaded the speech model yet, parallel first loads fail (#1710)
 # Every ignored test in the CoreML modules, with a missing Neural Engine a failure (#841); macOS arm64 after kesha install --tts en
 ane-tests:
-    cd rust && KESHA_REQUIRE_ANE_TESTS=1 cargo nextest run --no-default-features --features coreml,system_kokoro --run-ignored ignored-only -E 'test(backend::fluidaudio::) + test(streaming_asr::) + test(tts::fluid_kokoro::)'
+    cd rust && KESHA_REQUIRE_ANE_TESTS=1 cargo nextest run -j 1 --no-default-features --features coreml,system_kokoro --run-ignored ignored-only -E 'test(backend::fluidaudio::) + test(streaming_asr::) + test(tts::fluid_kokoro::)'
 
 # #990's VAD session-threading measurement, printed: needs VAD_MODEL staged (kesha install --vad)
 vad-bench:
