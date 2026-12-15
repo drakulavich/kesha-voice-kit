@@ -272,6 +272,8 @@ jobs:
               - '.github/workflows/ci.yml'
             rust:
               - 'rust/**'
+              # languages_doc_lists_what_each_asr_model_transcribes reads it.
+              - 'docs/languages.md'
               - 'rust-toolchain.toml'
               - '.github/workflows/ci.yml'
               - '.github/actions/setup-rust/**'
