@@ -486,7 +486,7 @@ mod tests {
             );
         }
         assert!(
-            format!("{err:#}").contains("FluidAudio.DownloadUtils"),
+            format!("{err:#}").contains("ASR init error: Error Domain=NSURLErrorDomain Code=-1004"),
             "the library's own reason rides in the error: {err:#}"
         );
     }
