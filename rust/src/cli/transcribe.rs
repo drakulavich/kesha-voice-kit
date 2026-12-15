@@ -191,7 +191,7 @@ mod tests {
     fn documented_codes(section: &str) -> Vec<&str> {
         let mut codes: Vec<&str> = section
             .lines()
-            .filter(|line| line.starts_with("| ") && line.contains('`'))
+            .filter(|line| line.starts_with("| "))
             .filter_map(|row| row.split('`').nth(1))
             .collect();
         codes.sort_unstable();
