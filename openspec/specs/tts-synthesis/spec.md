@@ -156,12 +156,12 @@ being spoken. The apostrophe `’` SHALL reach the voice unchanged.
 > *Technical Note — `rust/src/tts/avspeech.rs::ascii_quotes` replaces
 > `« » „ “ ” ‚ ‹ ›` with `"`, which Milena passes over in silence (#1701).*
 
-### Requirement: Voice routing resolves --voice, then --lang, then detected language, then Cyrillic text, then the engine default
+### Requirement: Voice routing resolves --voice, then --lang, then Cyrillic text, then detected language, then the engine default
 
 Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
 to its language default voice without Language detection (text), the Engine default if unmapped;
-a detection result at confidence 0.5 or more, mapped the same way; `ru` when most words are Cyrillic;
-else the Default voice `en-am_michael`. One `kesha say` SHALL start one
+`ru` when most words are Cyrillic, without Language detection (text); a detection result at confidence 0.5
+or more, mapped the same way; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
 Engine process besides the cached `describe`.
 
 #### Scenario: Explicit voice beats explicit language
@@ -181,7 +181,7 @@ Engine process besides the cached `describe`.
 
 - GIVEN Maks's Mac with no `--voice` or `--lang` given
 - WHEN Maks runs `kesha say "Привет, это Кеша"`
-- THEN text-language detection identifies `ru`
+- THEN no text-language detection runs, because most of the words are Cyrillic
 - AND the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena`
   (zero-install AVSpeech path; `--voice ru-vosk-m02` opts into Vosk quality)
 - AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
@@ -196,9 +196,21 @@ Engine process besides the cached `describe`.
 
 - GIVEN Ira's Linux runner with no `--voice` or `--lang` given
 - WHEN Ira runs `kesha say "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."`
-  and detection returns no result or one below 0.5
 - THEN the voice resolves to `ru-vosk-m02`, because most of the words are Cyrillic
   (#1387); on macOS the same text resolves to Milena
+
+#### Scenario: A short Cyrillic word speaks Russian on macOS
+
+- GIVEN Maks's Mac with no `--voice` or `--lang` given
+- WHEN Maks runs `kesha say "Привет"` or `kesha say "Да"`, which macOS text-language detection
+  calls Bulgarian
+- THEN the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena` and the process exits 0
+
+#### Scenario: Other Cyrillic languages speak with the Russian voice
+
+- WHEN Ira runs `kesha say "Привіт, як справи у вас сьогодні?"` (Ukrainian) with no `--voice` or `--lang`
+- THEN the Russian voice reads it
+- AND `kesha say --lang uk "Привіт"` still takes the `--lang` path: `uk` has no voice, so the Engine default applies
 
 #### Scenario: Native-script Japanese routes to a system voice on macOS
 
@@ -231,8 +243,9 @@ Engine process besides the cached `describe`.
 > `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
 > Native-script `ja`/`hi` text swaps the Kokoro voice for an installed AVSpeech
 > voice of that locale on darwin when more of its letters are native than Latin
-> (T2-10). Below 0.5 confidence, mostly Cyrillic words send the text to the `ru`
-> row (#1387). The map (confidence < 0.5 → none; base code is lowercased and
+> (T2-10). Mostly Cyrillic words send the text to the `ru` row before any detection
+> (#1387): Russian is the only Cyrillic voice, and macOS detection names
+> one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and
 > split on `-`/`_`):*
 >
 > | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
@@ -975,20 +988,35 @@ phonology (*seseo*) and print a one-time stderr note saying so.
 > *Technical Note — the upstream CharsiuG2P export has no Castilian θ tag
 > (#511), so θ cannot be produced.*
 
+### Requirement: A listed voice has its models installed
+
+On darwin-arm64 a voice `kesha say --list-voices` prints SHALL NOT fail synthesis
+with `E_MODEL_MISSING`: a Kokoro voice is listed when its FluidAudio bundle, text
+frontend and voice pack are all staged. Elsewhere a Kokoro voice is listed when its
+`.bin` pack is cached, whether or not `model.onnx` is (#1714).
+
+#### Scenario: English only on Apple Silicon
+
+- GIVEN Ira ran `kesha install --tts en` and nothing else
+- WHEN Ira runs `kesha say --list-voices`
+- THEN stdout lists `en-am_michael` and no `es-`, `fr-`, `hi-`, `it-`, `ja-`,
+  `pt-` or `zh-` voice
+
 ### Requirement: List installed voices
 
 `kesha say --list-voices` SHALL print one installed Voice id per line, sorted,
-to stdout and exit 0. The list covers Kokoro voices (the FluidAudio catalog on
-darwin-arm64; cached `.bin` packs elsewhere), the five Vosk Russian speakers
-when the Vosk model is installed, and the OS-provided `macos-*` voices on
-macOS. With nothing installed stdout SHALL be empty, the `kesha install --tts`
-hint SHALL be a `progress` event on stderr, and the process SHALL still exit 0.
+to stdout and exit 0. The list covers installed Kokoro voices, the five Vosk
+Russian speakers when the Vosk model is installed, and the OS-provided
+`macos-*` voices on macOS. With nothing installed stdout SHALL be empty, the
+`kesha install --tts` hint SHALL be a `progress` event on stderr, and the
+process SHALL still exit 0.
 
 #### Scenario: Maks lists voices on Apple Silicon
 
+- GIVEN Maks ran `kesha install --tts en es ru`
 - WHEN Maks runs `kesha say --list-voices`
-- THEN stdout lists `en-am_michael`, `es-em_alex`, `zh-zm_050`,
-  `ru-vosk-m02`, and his installed `macos-*` voices, sorted
+- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-vosk-m02`, and his
+  installed `macos-*` voices, sorted
 - AND the process exits 0
 
 #### Scenario: Nothing installed yet
@@ -1005,7 +1033,7 @@ hint SHALL be a `progress` event on stderr, and the process SHALL still exit 0.
 > and the MCP `list_voices` tool: blank lines dropped, a non-event stderr line
 > is `E_INTERNAL`). Under `--quiet` the hint is silenced like any other
 > progress event, so a fresh machine prints nothing and exits 0. Partial Vosk
-> installs advertise no `ru-vosk-*` voices (same cache gate as synthesis).
+> installs advertise no `ru-vosk-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when its bundle, text frontend and pack are all present in directories that resolve, the files synthesis checks before it loads a model; an unresolvable directory (no `HOME`) lists none (#1695).
 > AVSpeech enumeration is best-effort: a missing Sidecar still shows
 > Kokoro/Vosk voices. The hint stays off stdout because stdout is the list,
 > and a sentence there is a Voice id to every consumer of the list: the MCP
