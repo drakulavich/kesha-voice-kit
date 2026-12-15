@@ -70,16 +70,11 @@ ort = { version = "2.0.0-rc.15" }
 ndarray = { version = "0.17" }
 
 # FluidAudio (macOS): ASR (CoreML/ANE), native Kokoro TTS, and model-path
-# diarization. Back on the fork — NOT a leftover, do not "restore" upstream: it
-# carries two things upstream lacks, both prerequisites for open work.
-# `FluidAudio::with_models_dir` roots ASR/Kokoro/compile-cache under one
-# directory (#688), and `init_kokoro_with_compute_units` selects CoreML compute
-# units, which is the only way Kokoro runs where no ANE is exposed (#678 — the
-# default pins the vocoder stage to it, so a hosted macOS runner cannot even
-# prepare the program). Retire the fork once both land upstream.
+# diarization. The pin is on the fork's `forked-main`, which is upstream `main`
+# plus a `.gitignore` change; staying on the fork makes releases easier (#1718).
 # `init_kokoro` still takes `lang` → `zh` selects `.mandarin` (tone-aware
 # Mandarin G2P), else `.english` (#492); `--rate` stays model-native (#475).
-fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "cd1a8bbd7598564197491ed05b204cbceffb3d95", optional = true } # FluidAudio Swift 0.18.6 (#709, #1098); drakulavich/fluidaudio-rs#6, #7 (Cohere); retire once upstream takes the fork's remaining bindings (models_dir among them)
+fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "0b113b7ae8fee65de0f395da9c9b6afba725517c", optional = true } # FluidAudio Swift 0.18.7
 audioadapter-buffers = "5"
 
 # ITN for `--itn` (#710). Called directly: fluidaudio-rs::itn_normalize is a dlsym shim over a libnemo_text_processing nothing links, so it returns its input verbatim.
