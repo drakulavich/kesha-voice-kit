@@ -188,6 +188,28 @@ mod tests {
         })
     }
 
+    fn documented_codes(section: &str) -> Vec<&str> {
+        let mut codes: Vec<&str> = section
+            .lines()
+            .filter(|line| line.starts_with('|'))
+            .skip(2)
+            .map(|row| row.split('|').nth(3).expect("Code column"))
+            .map(|code| code.trim().trim_matches('`'))
+            .collect();
+        codes.sort_unstable();
+        codes
+    }
+
+    #[test]
+    fn languages_doc_lists_what_each_asr_model_transcribes() {
+        let doc = include_str!("../../../docs/languages.md");
+        let (_, speech) = doc.split_once("## Speech-to-text").expect("ASR section");
+        let (speech, _) = speech.split_once("## Text-to-speech").expect("TTS section");
+        let (parakeet, cohere_only) = speech.split_once("### ").expect("Cohere section");
+        assert_eq!(documented_codes(parakeet), crate::models::asr_languages());
+        assert_eq!(documented_codes(cohere_only), COHERE_ONLY);
+    }
+
     fn cohere(code: &str) -> AsrChoice {
         AsrChoice::Cohere {
             language: Some(code.into()),
