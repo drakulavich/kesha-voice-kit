@@ -1018,6 +1018,7 @@ invariants, not options:
 ### Requirement: Model install state comes from the Engine's own checks
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.
+When the install would replace that Engine with another version, the plan SHALL compare the files on disk with the planned ones instead.
 
 #### Scenario: Maks checks status on a working install
 
@@ -1049,6 +1050,13 @@ When an installed Engine advertises `models`, `kesha status --check`, `kesha doc
 - GIVEN an Engine whose `models --json` reports the English ANE chain installed
 - WHEN Maks runs `kesha install --plan --tts en`
 - THEN that component is marked `cached` and adds nothing to the download total
+
+#### Scenario: Ira plans an upgrade whose Engine pins other model files
+
+- GIVEN an installed Engine older than the CLI, whose `models --json` reports Cohere installed
+- AND the new Engine pins Cohere files that are not on disk
+- WHEN Ira runs `kesha install --plan --cohere`
+- THEN Cohere is marked `needed` and its size is in the expected network total
 
 > *Technical Note — Engine: `rust/src/cli/models.rs` over
 > `rust/src/models/paths.rs::is_cached_in`; CLI readers: `src/status.ts`,

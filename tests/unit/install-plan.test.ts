@@ -497,13 +497,15 @@ describe("Engine model state", () => {
   const posixTest = process.platform === "win32" ? test.skip : test;
   const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
 
-  function stage(prefix: string, langId: boolean): { dir: string; cache: string } {
+  function stage(prefix: string, langId: boolean, installedVersion = engineVersion): { dir: string; cache: string } {
     const dir = mkdtempSync(join(tmpdir(), prefix));
     const cache = join(dir, "cache");
     const binDir = join(dir, "engine", "bin");
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = cache;
-    process.env.KESHA_ENGINE_BIN = writeModelStateEngine(binDir, { asr: false, langId, vad: false });
+    const binPath = writeModelStateEngine(binDir, { asr: false, langId, vad: false });
+    writeFileSync(`${binPath}.version`, `${installedVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
     return { dir, cache };
   }
 
@@ -520,6 +522,18 @@ describe("Engine model state", () => {
     const { dir, cache } = stage("kesha-install-plan-engine-installed-", true);
     try {
       seedLangId(cache, (pinned) => pinned + 1);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-replaced-", true, "1.99.0");
+    try {
+      seedLangId(cache, (pinned) => pinned + 1);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
+      seedLangId(cache, (pinned) => pinned);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
     } finally {
       rmSync(dir, { recursive: true, force: true });

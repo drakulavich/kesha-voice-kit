@@ -377,7 +377,7 @@ function buildTtsComponents(
 
 function assembleComponents(input: {
   cacheRoot: string;
-  binPath: string;
+  engineCached: boolean;
   engineDir: string;
   noCache: boolean;
   options: InstallPlanOptions;
@@ -390,10 +390,9 @@ function assembleComponents(input: {
   const modelBundle = (name: string, files: PlanFile[], note: string, key: string) =>
     bundleComponent({ root: cacheRoot, name, source: "model cache", files, states, installed: whole(key), refresh: noCache, note });
 
-  const engineCached = engineIsCached(input.binPath, input.version);
   const components: PlanComponent[] = [
-    buildEngineComponent(noCache, input.version, engineCached),
-    ...buildSidecarComponents(input.engineDir, noCache, input.version, engineCached),
+    buildEngineComponent(noCache, input.version, input.engineCached),
+    ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
     input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
@@ -559,7 +558,9 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
 
   const probed = await getEngineCapabilities().catch(() => null);
   const coreml = planBackendIsCoreml(options, probed);
-  const engineStates = probed ? await engineModelStates(probed.features) : null;
+  const engineCached = engineIsCached(binPath, version);
+  // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
+  const engineStates = probed && engineCached ? await engineModelStates(probed.features) : null;
   // The Engine's `asr` is its own backend's model; a plan for the other backend cannot reuse it.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml
@@ -568,7 +569,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
   const components = assembleComponents({
     cacheRoot,
-    binPath,
+    engineCached,
     engineDir,
     noCache,
     options,
