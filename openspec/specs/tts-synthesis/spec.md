@@ -990,10 +990,10 @@ phonology (*seseo*) and print a one-time stderr note saying so.
 
 ### Requirement: A listed voice has its models installed
 
-On darwin-arm64 a voice `kesha say --list-voices` prints SHALL NOT fail synthesis
-with `E_MODEL_MISSING`: a Kokoro voice is listed when its FluidAudio bundle, text
-frontend and voice pack are all staged. Elsewhere a Kokoro voice is listed when its
-`.bin` pack is cached, whether or not `model.onnx` is (#1714).
+A voice `kesha say --list-voices` prints SHALL NOT fail synthesis with
+`E_MODEL_MISSING`. On darwin-arm64 a Kokoro voice is listed when its FluidAudio
+bundle, text frontend and voice pack are all staged; elsewhere when both its
+`.bin` pack and the shared `model.onnx` are cached.
 
 #### Scenario: English only on Apple Silicon
 
@@ -1001,6 +1001,12 @@ frontend and voice pack are all staged. Elsewhere a Kokoro voice is listed when 
 - WHEN Ira runs `kesha say --list-voices`
 - THEN stdout lists `en-am_michael` and no `es-`, `fr-`, `hi-`, `it-`, `ja-`,
   `pt-` or `zh-` voice
+
+#### Scenario: Voice pack without the model on Linux
+
+- GIVEN Ira's cache holds `am_michael.bin` but no `model.onnx`
+- WHEN Ira runs `kesha say --list-voices`
+- THEN stdout lists no `en-` voice
 
 ### Requirement: List installed voices
 

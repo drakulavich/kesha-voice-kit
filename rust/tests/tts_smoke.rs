@@ -197,9 +197,8 @@ fn an_auto_voice_names_the_voice_that_spoke_after_synthesis() {
     );
 }
 
-// ONNX-path behavior: on darwin-arm64 `system_kokoro`, `--list-voices` lists the
-// statically-known FluidAudio voices (no install hint), so this fresh-cache
-// invariant is ONNX/Vosk-only.
+// darwin-arm64 `system_kokoro` builds read the FluidAudio directories, not `KESHA_CACHE_DIR`,
+// so this fresh-cache invariant is ONNX/Vosk-only.
 #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
 #[test]
 fn list_voices_empty_on_fresh_cache() {
@@ -231,7 +230,7 @@ fn list_voices_empty_on_fresh_cache() {
     );
 }
 
-// The darwin-arm64 system_kokoro build lists the static FluidAudio catalog and never reads the cache.
+// The darwin-arm64 system_kokoro build reads the FluidAudio directories and never reads this cache.
 #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
 #[test]
 fn list_voices_shows_installed() {
@@ -246,6 +245,7 @@ fn list_voices_shows_installed() {
     ] {
         std::fs::write(voices_dir.join(pack), b"").unwrap();
     }
+    std::fs::write(tmp.path().join("models/kokoro-82m/model.onnx"), b"").unwrap();
     let out = Command::new(common::engine_bin())
         .env("KESHA_CACHE_DIR", tmp.path())
         .args(["say", "--list-voices"])
@@ -265,6 +265,26 @@ fn list_voices_shows_installed() {
     assert!(
         !stdout.contains("zf_xiaobei"),
         "unsynthesizable pack listed: {stdout}"
+    );
+}
+
+#[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+#[test]
+fn list_voices_omits_kokoro_packs_without_the_model() {
+    let tmp = tempfile::tempdir().unwrap();
+    let voices_dir = tmp.path().join("models/kokoro-82m/voices");
+    std::fs::create_dir_all(&voices_dir).unwrap();
+    std::fs::write(voices_dir.join("am_michael.bin"), b"").unwrap();
+    let out = say_with_models(&["--list-voices"], tmp.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !stdout.contains("en-am_michael"),
+        "say --voice en-am_michael fails without model.onnx, got: {stdout}"
     );
 }
 

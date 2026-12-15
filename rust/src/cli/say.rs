@@ -116,8 +116,11 @@ fn list_kokoro_voices(_cache: &std::path::Path) -> Vec<String> {
     }
     #[allow(unreachable_code)]
     {
-        let dir = crate::models::join_rel(_cache, "models/kokoro-82m/voices");
-        std::fs::read_dir(&dir)
+        let kokoro = crate::models::join_rel(_cache, "models/kokoro-82m");
+        if !kokoro.join("model.onnx").exists() {
+            return Vec::new();
+        }
+        std::fs::read_dir(kokoro.join("voices"))
             .into_iter()
             .flatten()
             .filter_map(|e| e.ok())
