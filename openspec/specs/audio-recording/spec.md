@@ -199,7 +199,8 @@ time reaches `max-seconds`, even if stdin remains open.
 - THEN the CLI exits 2 with a message about the valid range
 
 > *Technical Note — constants: `DEFAULT_MAX_SECONDS = 120`,
-> `MAX_RECORD_SECONDS = 3600`. Source: `src/cli/record.ts::MAX_RECORD_SECONDS`.
+> `MAX_RECORD_SECONDS = 3600`. Source: `src/cli/record.ts::DEFAULT_MAX_SECONDS`
+> and `src/cli/record.ts::MAX_RECORD_SECONDS`.
 > Integer check: `src/cli/record.ts::resolveMaxSeconds` (`Number.isInteger`).*
 
 ### Requirement: macOS-only at runtime
