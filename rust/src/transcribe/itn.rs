@@ -27,8 +27,8 @@ pub fn normalize_output(mut output: TranscriptionOutput) -> TranscriptionOutput 
     output
 }
 
-/// Upstream's punctuation vocabulary (`itn/en/punctuation.rs` in 0.3.5),
-/// split by token count so two-token names match before their tail word.
+/// Upstream's punctuation vocabulary (`itn/en/punctuation.rs`), split
+/// by token count so two-token names match before their tail word.
 /// Kesha transcribes natural speech, not dictation, so a spoken punctuation
 /// name is a noun here and never becomes a symbol (#822).
 const PUNCTUATION_NAME_PAIRS: &[&str] = &[
@@ -75,7 +75,7 @@ const PUNCTUATION_NAMES: &[&str] = &[
     "slash",
 ];
 
-/// Upstream's `SCALES` in 0.3.5.
+/// Upstream's `SCALES`.
 const NUMBER_SCALE_WORDS: &[&str] = &[
     "hundred",
     "thousand",
@@ -158,7 +158,8 @@ fn normalize_text(text: &str) -> String {
 
 /// Rewrite the text into the form upstream reads correctly: every word it
 /// would consume out from under the speaker replaced with [`PROTECTED_MASK`]
-/// (#822, #1000) and hyphenated numbers spaced out (#1004). Returns the
+/// (#822, #1000), as is a dash standing alone before a number, which it drops;
+/// hyphenated numbers are spaced out (#1004). Returns the
 /// rewritten text and the masked words in order, or `None` when nothing needed
 /// changing so untouched text reaches upstream byte-identical.
 fn prepare_for_upstream(text: &str) -> Option<(String, Vec<String>)> {
@@ -807,7 +808,7 @@ mod tests {
         }
     }
 
-    /// #1004
+    /// A hyphenated number reads the same as the spaced one (#1004).
     #[test]
     fn a_hyphenated_number_is_rewritten_like_the_spaced_form() {
         for (spoken, expected) in [
