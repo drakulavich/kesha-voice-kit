@@ -209,7 +209,7 @@ pub(crate) fn failure_detail(captured: &str) -> String {
     captured
         .lines()
         .map(str::trim_end)
-        .rfind(|l| !l.is_empty() && !l.starts_with([' ', '\t', ')', '}']) && !is_event_line(l))
+        .rfind(|l| !l.is_empty() && !l.starts_with([' ', ')', '}']) && !is_event_line(l))
         .map(|l| format!(" ({})", truncated(l)))
         .unwrap_or_default()
 }
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn the_failure_detail_is_the_first_line_of_an_error_printed_over_several() {
-        let captured = "[WARN] [FluidAudio.DownloadUtils] Load failed\nASR init error: Error Domain=NSURLErrorDomain Code=-1004 UserInfo={tasks=(\n    \"LocalDataTask <1>\"\n), _kCFStreamErrorDomainKey=1}\n";
+        let captured = "[WARN] [FluidAudio.DownloadUtils] Load failed\nASR init error: Error Domain=NSURLErrorDomain Code=-1004 UserInfo={tasks=(\n    \"LocalDataTask <1>\"\n), _kCFStreamErrorDomainKey=1, details={\n    code = 61;\n}}\n";
         assert_eq!(
             failure_detail(captured),
             " (ASR init error: Error Domain=NSURLErrorDomain Code=-1004 UserInfo={tasks=()"
