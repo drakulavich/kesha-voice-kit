@@ -992,8 +992,9 @@ phonology (*seseo*) and print a one-time stderr note saying so.
 
 A voice `kesha say --list-voices` prints SHALL NOT fail synthesis with
 `E_MODEL_MISSING`. On darwin-arm64 a Kokoro voice is listed when its FluidAudio
-bundle, text frontend and voice pack are all staged; elsewhere when both its
-`.bin` pack and the shared `model.onnx` are cached.
+bundle, text frontend and voice pack are all staged. Elsewhere it is listed when
+its `.bin` pack and the shared `model.onnx` are cached, and for `es`, `fr`, `it`
+and `pt` the CharsiuG2P model too.
 
 #### Scenario: English only on Apple Silicon
 
@@ -1007,6 +1008,13 @@ bundle, text frontend and voice pack are all staged; elsewhere when both its
 - GIVEN Ira's cache holds `am_michael.bin` but no `model.onnx`
 - WHEN Ira runs `kesha say --list-voices`
 - THEN stdout lists no `en-` voice
+
+#### Scenario: Spanish pack without its G2P model on Linux
+
+- GIVEN Ira's cache holds `model.onnx`, `am_michael.bin` and `em_alex.bin` but no
+  CharsiuG2P model
+- WHEN Ira runs `kesha say --list-voices`
+- THEN stdout lists `en-am_michael` and no `es-` voice
 
 ### Requirement: List installed voices
 

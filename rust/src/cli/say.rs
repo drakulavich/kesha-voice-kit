@@ -120,6 +120,8 @@ fn list_kokoro_voices(_cache: &std::path::Path) -> Vec<String> {
         if !kokoro.join("model.onnx").exists() {
             return Vec::new();
         }
+        let charsiu = crate::models::join_rel(_cache, "models/g2p/byt5-tiny");
+        let romance_g2p = tts::g2p::check_charsiu_files(&charsiu).is_ok();
         std::fs::read_dir(kokoro.join("voices"))
             .into_iter()
             .flatten()
@@ -139,7 +141,7 @@ fn list_kokoro_voices(_cache: &std::path::Path) -> Vec<String> {
                     'p' => "pt",
                     _ => return None,
                 };
-                Some(format!("{lang}-{stem}"))
+                (lang == "en" || romance_g2p).then(|| format!("{lang}-{stem}"))
             })
             .collect()
     }

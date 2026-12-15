@@ -246,6 +246,15 @@ fn list_voices_shows_installed() {
         std::fs::write(voices_dir.join(pack), b"").unwrap();
     }
     std::fs::write(tmp.path().join("models/kokoro-82m/model.onnx"), b"").unwrap();
+    let g2p_dir = tmp.path().join("models/g2p/byt5-tiny");
+    std::fs::create_dir_all(&g2p_dir).unwrap();
+    for graph in [
+        "encoder_model.onnx",
+        "decoder_model.onnx",
+        "decoder_with_past_model.onnx",
+    ] {
+        std::fs::write(g2p_dir.join(graph), b"").unwrap();
+    }
     let out = Command::new(common::engine_bin())
         .env("KESHA_CACHE_DIR", tmp.path())
         .args(["say", "--list-voices"])
@@ -285,6 +294,36 @@ fn list_voices_omits_kokoro_packs_without_the_model() {
     assert!(
         !stdout.contains("en-am_michael"),
         "say --voice en-am_michael fails without model.onnx, got: {stdout}"
+    );
+}
+
+#[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+#[test]
+fn list_voices_omits_romance_packs_without_their_g2p() {
+    let tmp = tempfile::tempdir().unwrap();
+    let voices_dir = tmp.path().join("models/kokoro-82m/voices");
+    std::fs::create_dir_all(&voices_dir).unwrap();
+    std::fs::write(tmp.path().join("models/kokoro-82m/model.onnx"), b"").unwrap();
+    for pack in [
+        "am_michael.bin",
+        "em_alex.bin",
+        "ff_siwis.bin",
+        "im_nicola.bin",
+        "pm_alex.bin",
+    ] {
+        std::fs::write(voices_dir.join(pack), b"").unwrap();
+    }
+    let out = say_with_models(&["--list-voices"], tmp.path());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let kokoro: Vec<&str> = stdout
+        .lines()
+        .filter(|id| !id.starts_with("macos-"))
+        .collect();
+    assert_eq!(
+        kokoro,
+        ["en-am_michael"],
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
     );
 }
 
