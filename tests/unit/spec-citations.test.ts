@@ -21,7 +21,7 @@ describe("openspec technical notes cite code by symbol", () => {
   it.each([
     ["`src/cli/record.ts:15-16`", "src/cli/record.ts:15-16"],
     ["`src/cli/record.ts` at `:15`", "`:15`"],
-    ["> `rust/src/record.rs` line 23", "line 23"],
+    ["### Requirement\n\n> `rust/src/record.rs` line 23", "line 23"],
     ["> `raycast/src/lib/dictation-controller.ts` lines\n> 214–241", "lines\n> 214"],
     ["> Lines 9–14 of `rust/src/cli/record.rs`", "Lines 9"],
   ])("recognise the line number in %j", (note, citation) => {
