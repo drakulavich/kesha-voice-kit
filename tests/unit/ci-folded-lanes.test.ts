@@ -10,7 +10,6 @@ const filter = (name: string) => {
   if ("errors" in result) throw new Error(result.errors.join("\n"));
   return result.entries;
 };
-const needs = (job: string) => [ci.jobs[job]?.needs].flat();
 
 // The lanes that had their own workflows (openspec unified-release D4) keep their triggers inside ci.yml.
 describe("lanes folded into ci.yml", () => {
@@ -22,11 +21,15 @@ describe("lanes folded into ci.yml", () => {
     expect(job.if).not.toContain("schedule");
   });
 
-  test("the cross-OS cache probe runs its three jobs in order on a matching PR only", () => {
-    expect(ci.jobs["cache-probe-save"]!.if).toBe("github.event_name == 'pull_request' && needs.changes.outputs.cache_probe == 'true'");
-    expect(needs("cache-probe-restore")).toContain("cache-probe-save");
-    expect(needs("cache-probe-cleanup")).toContain("cache-probe-restore");
-    expect(ci.jobs["cache-probe-cleanup"]!.if).toContain("needs.cache-probe-save.result != 'skipped'");
+  test("windows-engine-smoke runs nightly and on a matching main push, never on a pull request", () => {
+    expect(
+      ci.jobs["windows-engine-smoke"]!.if!.split(/\s*&&\s*\n?\s*/)
+        .join(" && ")
+        .trim(),
+    ).toBe(
+      "always() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' && needs.unit-tests.result != 'cancelled' && " +
+        "(github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))",
+    );
   });
 
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
@@ -42,13 +45,6 @@ describe("lanes folded into ci.yml", () => {
     expect(filter("linux_packages")).toEqual(expect.arrayContaining(pr));
     expect(filter("linux_packages_main")).toEqual(
       expect.arrayContaining([...pr, ".github/workflows/release.yml", "package.json", "bun.lock", "bin/**", "src/**", "README.md", "LICENSE", "NOTICES.md"]),
-    );
-    expect(filter("cache_probe")).toEqual(
-      expect.arrayContaining([
-        ".github/workflows/cache-seed.yml",
-        ".github/actions/install-kesha-backend/action.yml",
-        ".github/scripts/assert-cross-os-cache.sh",
-      ]),
     );
   });
 });

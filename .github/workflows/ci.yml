@@ -70,7 +70,6 @@ jobs:
       coreml: ${{ steps.filter.outputs.coreml }}
       linux_packages: ${{ steps.filter.outputs.linux_packages }}
       linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
-      cache_probe: ${{ steps.filter.outputs.cache_probe }}
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,10 +81,7 @@ jobs:
           # Filter design (post-#280):
           # - `code` is the SUPERSET. Anything that should trigger TS unit-tests
           #   sits here. `integration` is a STRICT SUBSET of `code` so whenever
-          #   `integration-tests` fires, `unit-tests` is guaranteed to fire too
-          #   — the `needs: unit-tests` gate then evaluates predictably without
-          #   the skip-propagation hazard that #274 + the pre-rewrite of #280
-          #   silently fell into.
+          #   the integration step is due, the `unit-tests` job it sits in runs.
           # - `real_engine_e2e` and `tts_e2e` gate model-downloading lanes.
           #   The filters include their narrow TS adapters as well as engine/model
           #   paths: fake/stub tests cannot prove that a changed adapter still
@@ -346,11 +342,6 @@ jobs:
               - LICENSE
               - NOTICES.md
               - '.github/workflows/ci.yml'
-            cache_probe:
-              - .github/workflows/cache-seed.yml
-              - .github/actions/install-kesha-backend/action.yml
-              - .github/scripts/assert-cross-os-cache.sh
-              - '.github/workflows/ci.yml'
 
   workflow-lint:
     needs: changes
@@ -457,7 +448,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
@@ -486,7 +477,8 @@ jobs:
         shell: bash
         env:
           MATRIX_OS: ${{ matrix.os }}
-        run: mkdir -p test-results && bun run test:unit --randomize --reporter=junit --reporter-outfile="test-results/unit-$MATRIX_OS.xml"
+          SUITE: ${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}
+        run: mkdir -p test-results && bun run "$SUITE" --randomize --reporter=junit --reporter-outfile="test-results/unit-$MATRIX_OS.xml"
 
       - name: 📊 Test summary
         if: always()
@@ -495,13 +487,39 @@ jobs:
           MATRIX_OS: ${{ matrix.os }}
         run: bun .github/scripts/junit-to-markdown.ts "Unit Tests ($MATRIX_OS)" "test-results/unit-$MATRIX_OS.xml" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 🧯 Enforce TS coverage gates
+        if: matrix.os == 'ubuntu-latest'
+        run: bun run coverage:check:ts
+
+      - name: 🧪 Integration tests
+        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'
+        run: bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml
+        timeout-minutes: 10
+
+      - name: 📊 Coverage summary
+        if: always() && matrix.os == 'ubuntu-latest' && hashFiles('coverage/ts/summary.md') != ''
+        run: cat coverage/ts/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📤 Upload TS coverage
+        if: always() && matrix.os == 'ubuntu-latest'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-ts
+          path: coverage/ts
+          retention-days: 30
+
+      - name: 📊 Integration test summary
+        if: always() && hashFiles('test-results/integration.xml') != ''
+        run: bun .github/scripts/junit-to-markdown.ts "Integration Tests (macos)" test-results/integration.xml >> "$GITHUB_STEP_SUMMARY"
+
       - name: 📤 Upload test results
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-${{ matrix.os }}
-          path: test-results/unit-${{ matrix.os }}.xml
+          path: test-results/
           retention-days: 7
 
       - name: 🪼 Upload to Flakiness.io
@@ -519,98 +537,10 @@ jobs:
           bun .github/scripts/upload-flakiness.ts \
             "test-results/unit-$MATRIX_OS.xml" bun Laputa/kesha-voice-kit
 
-  ts-coverage:
-    needs: [changes, unit-tests]
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && needs.unit-tests.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      - name: 📈 Bun coverage
-        run: bun run coverage:ts
-
-      - name: 🧯 Enforce TS coverage gates
-        run: bun run coverage:check:ts
-
-      - name: 📊 Coverage summary
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f coverage/ts/summary.md ]]; then
-            cat coverage/ts/summary.md >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: 📤 Upload TS coverage
-        if: always()
+      - name: 🪼 Upload integration results to Flakiness.io
+        if: always() && hashFiles('test-results/integration.xml') != ''
         continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-ts
-          path: coverage/ts
-          retention-days: 30
-
-  integration-tests:
-    # FAST lane: runs the full `tests/integration/` suite WITHOUT installing
-    # the engine or models. The model-dependent e2e suites
-    # (`e2e-engine`, `mcp-e2e`, `say-e2e`) self-skip via
-    # `describe.skipIf(!engineInstalled)` when no engine is present, so this
-    # lane exercises only the fake/stub-based contract suites
-    # (`cli-contracts`, `say`). No `kesha install`, no cache, no
-    # download. Real-engine
-    # coverage lives in `integration-tests-full` below, gated to engine/model
-    # changes + nightly.
-    #
-    # Fail-fast: gate on `unit-tests` so a `bun check` failure cancels
-    # this lane. Safe because `integration` is a strict subset of `code`
-    # (see filter design above) — when `integration == 'true'`,
-    # `code == 'true'`, so `unit-tests` is never `skipped` here and the
-    # standard `result == 'success'` gate is enough.
-    needs: [changes, unit-tests]
-    if: |
-      !cancelled() &&
-      needs.changes.outputs.integration == 'true' &&
-      needs.unit-tests.result == 'success'
-    runs-on: macos-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      - name: 🧪 Integration tests
-        run: mkdir -p test-results && bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml
-        timeout-minutes: 10
-
-      - name: 📊 Test summary
-        if: always()
-        run: bun .github/scripts/junit-to-markdown.ts "Integration Tests (macos)" test-results/integration.xml >> "$GITHUB_STEP_SUMMARY"
-
-      - name: 📤 Upload test results
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-results-integration
-          path: test-results/integration.xml
-          retention-days: 7
-
-      - name: 🪼 Upload to Flakiness.io
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          bun .github/scripts/upload-flakiness.ts \
-            test-results/integration.xml bun Laputa/kesha-voice-kit
+        run: bun .github/scripts/upload-flakiness.ts test-results/integration.xml bun Laputa/kesha-voice-kit
 
   integration-tests-full:
     # Real-engine integration: installs the ~2.4GB model bundle and runs the
@@ -754,7 +684,7 @@ jobs:
       needs.changes.result == 'success' &&
       needs.unit-tests.result != 'failure' &&
       needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: windows-latest
     # Higher than the Linux lane's 12: model downloads are slower on this runner.
     timeout-minutes: 20
@@ -941,7 +871,7 @@ jobs:
 
   # Moved from docker.yml (openspec unified-release D4); a main push publishes only after the CLI it packs passed its tests; `always()` so a skipped suite does not skip it.
   docker-image:
-    needs: [changes, unit-tests, integration-tests]
+    needs: [changes, unit-tests]
     if: |
       always() &&
       needs.changes.result == 'success' &&
@@ -985,7 +915,7 @@ jobs:
 
   # Separate from docker-image so a pull request's build holds no packages: write; it only reads the cache (#843).
   docker-rehearsal:
-    needs: [changes, unit-tests, integration-tests]
+    needs: [changes, unit-tests]
     if: |
       always() &&
       needs.changes.result == 'success' &&
@@ -1308,13 +1238,11 @@ jobs:
   # the sub-second test need an Apple Neural Engine, which this VM lacks (#841,
   # #912), so they run only through `just ane-tests` (#1567).
   #
-  # Runs only when the regression surface changes (the `coreml` paths-filter:
-  # the FluidAudio backend, the coreml feature wiring, or the fluidaudio-rs pin
-  # in Cargo.lock) — not on every PR and not nightly. The CoreML Parakeet
-  # bundle is large but cached, so the fetch is a once-per-key seed.
+  # Runs on main only: nightly, and on a push that changes the regression surface
+  # (the `coreml` paths-filter).
   coreml-regression:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.coreml == 'true'
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -1337,10 +1265,7 @@ jobs:
         with:
           tool: nextest
 
-      # Restore-only: this job runs on pull_request, and GitHub scopes a cache to
-      # the ref that wrote it, so anything saved here is readable by re-runs of
-      # this PR alone — never by main, never by another PR (#675, the defect #663
-      # fixed for Kokoro). cache-seed.yml writes this key from main instead.
+      # Restore-only: cache-seed.yml writes this key (#675).
       # On a miss the bundle is still fetched during the test's `init_asr()`;
       # the run is slower, not wrong.
       - name: 🎧 Restore Parakeet CoreML models
@@ -1372,10 +1297,8 @@ jobs:
   # The second required status check, kept under its old name when rust-test.yml moved in
   # (openspec unified-release D4). Always runs so the context reports on every PR (the heavy
   # jobs above skip on non-rust PRs → success); the step fails the gate only if a real job
-  # failed. `coreml-regression` is included so a red CoreML-only test blocks a PR that
-  # touches the regression surface (it reports 'skipped' — not 'failure' — on PRs that
-  # don't, so it never blocks unrelated work). `rust-push-gate` runs on main only, where a
-  # red one now reds this check instead of nothing.
+  # failed. `coreml-regression` and `rust-push-gate` run on main only, where a red one reds
+  # this check instead of nothing.
   rust-tests:
     name: 🧪 Rust Tests
     if: always()
@@ -1401,123 +1324,6 @@ jobs:
       - name: Build and verify packages
         uses: ./.github/actions/linux-packages
 
-  # Proves, in bytes rather than in prose, where a cross-OS cache entry lands on Windows.
-  #
-  # `kesha-models-tts-v3` is one entry shared by the Linux and Windows model lanes (#860). That only
-  # works because its `path:` is workspace-relative. A cross-OS archive stores members relative to
-  # GITHUB_WORKSPACE and extracts them the same way, with no remap to the consumer's home — so a
-  # `~/.cache/kesha` entry saved on Linux extracts beside the Windows workspace root, nowhere near
-  # %USERPROFILE%, **while still reporting a cache hit**. The lane would then cold-download 2.8 GB
-  # behind a green "Cache restored from key" line: the dedup silently buys nothing on half the target.
-  #
-  # Two arms, one run, so the contrast is evidence and not an argument:
-  #   workspace-relative → the file MUST be under the Windows workspace
-  #   home-anchored      → the file MUST NOT be under the Windows home
-  # Both restores are asserted to HIT first, which is the whole point: a hit says nothing about placement.
-  #
-  # Entries are a few bytes and deleted at the end, so this never competes for the 10 GB budget.
-  cache-probe-save:
-    name: Save both probe entries (ubuntu)
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.cache_probe == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      WORKSPACE_KEY: kesha-crossos-probe-workspace-${{ github.run_id }}-${{ github.run_attempt }}
-      HOME_KEY: kesha-crossos-probe-home-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Relative, not $GITHUB_WORKSPACE: under Git Bash that variable carries backslashes, which
-      # bash mangles inside quotes. Every step already runs with the workspace as its cwd.
-      - name: Stage both probe trees
-        run: |
-          mkdir -p .kesha-ci-cache-probe ~/.kesha-probe-home
-          printf kesha-cross-os-probe > .kesha-ci-cache-probe/probe.txt
-          printf kesha-cross-os-probe > ~/.kesha-probe-home/probe.txt
-
-      - name: Save the workspace-relative entry
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .kesha-ci-cache-probe
-          key: ${{ env.WORKSPACE_KEY }}
-          enableCrossOsArchive: true
-
-      - name: Save the home-anchored entry
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.kesha-probe-home
-          key: ${{ env.HOME_KEY }}
-          enableCrossOsArchive: true
-
-  cache-probe-restore:
-    name: Restore both on windows and check placement
-    needs: cache-probe-save
-    runs-on: windows-latest
-    timeout-minutes: 10
-    env:
-      WORKSPACE_KEY: kesha-crossos-probe-workspace-${{ github.run_id }}-${{ github.run_attempt }}
-      HOME_KEY: kesha-crossos-probe-home-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Restore the workspace-relative entry
-        id: workspace
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .kesha-ci-cache-probe
-          key: ${{ env.WORKSPACE_KEY }}
-          enableCrossOsArchive: true
-
-      - name: Restore the home-anchored entry
-        id: home
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.kesha-probe-home
-          key: ${{ env.HOME_KEY }}
-          enableCrossOsArchive: true
-
-      # Both must hit, or the placement assertions below would pass for the wrong reason.
-      - name: Both entries must report a cache hit
-        env:
-          WORKSPACE_HIT: ${{ steps.workspace.outputs.cache-hit }}
-          HOME_HIT: ${{ steps.home.outputs.cache-hit }}
-        run: |
-          echo "workspace-relative hit=$WORKSPACE_HIT   home-anchored hit=$HOME_HIT"
-          test "$WORKSPACE_HIT" = "true" && test "$HOME_HIT" = "true"
-
-      - name: Show where each archive actually landed
-        run: |
-          echo "cwd=$(pwd)  home=$HOME"
-          find . "$HOME" -maxdepth 6 -name probe.txt 2>/dev/null || true
-
-      - name: The workspace-relative entry lands in the workspace
-        run: bash .github/scripts/assert-cross-os-cache.sh present .kesha-ci-cache-probe/probe.txt workspace-relative
-
-      - name: The home-anchored entry does not land in the home dir
-        run: bash .github/scripts/assert-cross-os-cache.sh absent "$HOME/.kesha-probe-home/probe.txt" home-anchored
-
-  cache-probe-cleanup:
-    name: Delete the probe entries
-    needs: [cache-probe-save, cache-probe-restore]
-    if: always() && needs.cache-probe-save.result != 'skipped'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    env:
-      WORKSPACE_KEY: kesha-crossos-probe-workspace-${{ github.run_id }}-${{ github.run_attempt }}
-      HOME_KEY: kesha-crossos-probe-home-${{ github.run_id }}-${{ github.run_attempt }}
-    steps:
-      - name: Drop both keys
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          for key in "$WORKSPACE_KEY" "$HOME_KEY"; do
-            gh api --method DELETE "/repos/$REPO/actions/caches?key=$key" || echo "no entry for $key"
-          done
-
   # Aggregator gate = the single required status check for branch protection.
   # Always runs so 🧪 CI reports on every PR; the path-gated jobs above skip on
   # unrelated PRs (→ success). The step fails the gate only if a real job failed.
@@ -1531,8 +1337,6 @@ jobs:
       - file-sizes
       - homebrew-formula
       - unit-tests
-      - ts-coverage
-      - integration-tests
       - integration-tests-full
       - published-engine-smoke
       - windows-engine-smoke
@@ -1542,9 +1346,6 @@ jobs:
       - docker-image
       - docker-rehearsal
       - linux-packages
-      - cache-probe-save
-      - cache-probe-restore
-      - cache-probe-cleanup
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -3,7 +3,7 @@
 Behaviour that crosses the CLI or the engine boundary is tested here. Most suites drive a **fake
 engine** — a shell script the suite writes itself and points `KESHA_ENGINE_BIN` at — and run
 everywhere. A few need a **real** engine, and those must say so, because the fast CI lane
-(`integration-tests` in `ci.yml`) has no engine and never downloads the 2.4 GB model bundle.
+(the macOS row of `unit-tests` in `ci.yml`) has no engine and never downloads the 2.4 GB model bundle.
 
 ## The guard convention
 

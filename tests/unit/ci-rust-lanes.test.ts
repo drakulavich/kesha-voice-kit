@@ -24,7 +24,10 @@ describe("the Rust lanes in ci.yml", () => {
     for (const lane of ["lint-ubuntu", "test", "coverage"]) {
       expect([lane, ci.jobs[lane]!.if]).toEqual([lane, "github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'"]);
     }
-    expect(ci.jobs["coreml-regression"]!.if).toBe("github.event_name == 'pull_request' && needs.changes.outputs.coreml == 'true'");
+  });
+
+  test("coreml-regression runs nightly and on a matching main push, never on a pull request", () => {
+    expect(ci.jobs["coreml-regression"]!.if).toBe("github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')");
   });
 
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {
