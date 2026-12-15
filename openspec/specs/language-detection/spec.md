@@ -67,10 +67,11 @@ stdout. Progress and errors go to stderr.
 - AND the process exits 1
 
 > *Technical Note — model: ECAPA-TDNN VoxLingua107, 107 languages, first-10-s
-> window. Source: `rust/src/lang_id.rs` lines 14 (`MAX_SECONDS = 10.0`) and 43
-> (`load_audio_truncated`). ONNX input: `"waveform"` `[1, samples]` float32;
-> output: `"language_probs"` `[1, 107]` float32. Error code: `E_MODEL_MISSING`
-> from `rust/src/errors.rs`. CLI dispatch: `rust/src/cli/detect_lang.rs`.*
+> window. Source: `rust/src/lang_id.rs::MAX_SECONDS` = 10.0 and
+> `rust/src/audio.rs::load_audio_truncated`. ONNX input: `"waveform"`
+> `[1, samples]` float32; output: `"language_probs"` `[1, 107]` float32. Error
+> code: `E_MODEL_MISSING` from `rust/src/errors.rs`. CLI dispatch:
+> `rust/src/cli/detect_lang.rs`.*
 
 ### Requirement: Audio language detection is skipped for long transcripts
 
@@ -147,12 +148,12 @@ SHALL fail with an error when the text is empty or whitespace-only.
 - THEN the Engine reports that `detect-text-lang` is only available on macOS
 - AND the process exits 1
 
-> *Technical Note — empty-text guard: `rust/src/cli/detect_text_lang.rs`
-> lines 6–8. Non-macOS error: `rust/src/text_lang.rs` lines 131–133. Sidecar
-> path (`system_text_lang` feature): `rust/src/text_lang.rs` lines 31–51;
-> resolves `kesha-textlang` sibling-of-exe first, then build-time `OUT_DIR`
-> fallback. Legacy `swift -e` path (no feature): `rust/src/text_lang.rs`
-> lines 104–127.*
+> *Technical Note — empty-text guard: `rust/src/cli/detect_text_lang.rs::run`.
+> Non-macOS error: `rust/src/text_lang.rs::detect_text_language`. Sidecar
+> path (`system_text_lang` feature):
+> `rust/src/text_lang.rs::detect_text_language`; resolves `kesha-textlang`
+> sibling-of-exe first, then build-time `OUT_DIR` fallback. Legacy `swift -e`
+> path (no feature): `rust/src/text_lang.rs::detect_text_language`.*
 
 ### Requirement: Language detection results surface in transcription output
 

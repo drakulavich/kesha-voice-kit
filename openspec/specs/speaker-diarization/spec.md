@@ -47,7 +47,8 @@ timestamps when `--speakers` is set.
   numeric `speaker` field (e.g. `0`, `1`, `2`)
 - AND the process exits 0
 
-> *Technical Note — exit 2 flag check: `src/cli/main.ts` lines 278–279.
+> *Technical Note — exit 2 flag check:
+> `src/cli/main.ts::validateTranscribeArgs`.
 > `--speakers` implies `with_segments = true` via `TranscribeOptionsBuilder`
 > (`rust/src/transcribe/mod.rs`, `rust/src/transcribe/options.rs`).*
 
@@ -148,11 +149,12 @@ missing.
 - THEN the error names the non-existent path from the env var
 - AND the process exits 1 without running ASR
 
-> *Technical Note — platform gate: `rust/src/transcribe/mod.rs` lines 213–219
-> (`#[cfg(not(all(feature = "system_diarize", target_os = "macos")))]`).
-> Model path resolution: `resolve_diarize_model_path` in
-> `rust/src/transcribe/mod.rs` lines 746–768. `system_diarize` feature:
-> `rust/Cargo.toml` line 39.*
+> *Technical Note — platform gate:
+> `rust/src/transcribe/mod.rs::transcribe_with_options`
+> (`#[cfg(not(system_diarize))]`).
+> Model path resolution:
+> `rust/src/transcribe/mod.rs::resolve_diarize_model_path`.
+> `system_diarize` feature: `rust/Cargo.toml::system_diarize`.*
 
 ### Requirement: Coverage validation prevents silently partial labels
 
@@ -269,10 +271,10 @@ SHALL never collapse onto the same cluster index.
 - THEN the speaker index for a given physical voice MAY differ between the two
   runs; Maks MUST NOT rely on cross-run stability
 
-> *Technical Note — id mapping: `speaker_id_to_index` in
-> `rust/src/transcribe/diarize.rs` lines 194–201. The midpoint-overlap merge
-> that projects spans onto ASR Segments: `merge_into` in
-> `rust/src/transcribe/diarize.rs` lines 275–290.*
+> *Technical Note — id mapping:
+> `rust/src/transcribe/diarize.rs::speaker_id_to_index`. The midpoint-overlap
+> merge that projects spans onto ASR Segments:
+> `rust/src/transcribe/diarize.rs::merge_into`.*
 
 ### Requirement: Output shape — speaker field on segments
 
@@ -295,7 +297,7 @@ outside every diarization span SHALL omit the `speaker` field entirely.
 
 > *Technical Note — Rust struct definition: `TranscriptionSegment.speaker:
 > Option<u32>` with `#[serde(skip_serializing_if = "Option::is_none")]` in
-> `rust/src/transcribe/mod.rs` lines 96–101.*
+> `rust/src/transcribe/mod.rs::TranscriptionSegment`.*
 
 ### Requirement: Diarization reports progress and is supervised per phase
 
@@ -376,7 +378,7 @@ requirements state.
 > `CANCEL_GRACE = 10 s` (the processing-phase floor; an uninterruptible phase
 > instead waits out the rest of its own budget). Source:
 > `rust/src/transcribe/diarize.rs`.
-> Error code `E_DIARIZE_TIMEOUT`: `rust/src/errors.rs` line 86.
+> Error code `E_DIARIZE_TIMEOUT`: `rust/src/errors.rs::E_DIARIZE_TIMEOUT`.
 > Budgets are measured, not guessed: on an M2 a cold model load is 107.3 s and a
 > warm one 0.8–4.4 s, reading and resampling 185 s of audio costs 0.26 s, and
 > chunks land ~11/s on the Neural Engine (~2.8/s CPU-only) with a widest observed

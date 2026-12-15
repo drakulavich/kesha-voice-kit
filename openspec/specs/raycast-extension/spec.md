@@ -51,9 +51,8 @@ Raycast Store never offers it on an unsupported client.
 
 > *Technical Note — manifest: `raycast/package.json` — `platforms: ["macOS"]`,
 > single `commands[]` entry `dictate-to-clipboard` with `"mode": "view"`.
-> Command entry point: `raycast/src/dictate-to-clipboard.tsx` lines 34–59
-> (session start in the effect at 39–55, the `Preparing microphone...` view at
-> 57–59).*
+> Command entry point: `raycast/src/dictate-to-clipboard.tsx::Command`
+> (session start in its `useEffect`, the `Preparing microphone...` view).*
 
 ### Requirement: The CLI is located by preference, then by a fixed probe list
 
@@ -80,13 +79,14 @@ not inherit the user's shell `PATH`.
   every location that was probed
 - AND no recording is started
 
-> *Technical Note — probe order: `FALLBACK_CANDIDATES` in
-> `raycast/src/lib/kesha-bin.ts` lines 9–15 (`~/.bun/bin`, `/opt/homebrew/bin`,
-> `/usr/local/bin`, `~/.npm-global/bin`, `~/.local/bin`). Resolution:
-> `resolveKeshaBin` lines 93–107; shebang/interpreter handling: `buildSpawn`
-> lines 69–91 against `INTERPRETER_CANDIDATES` lines 17–24. Not-found text:
-> `notFoundMessage` lines 126–132. Surfaced at
-> `raycast/src/lib/dictation-controller.ts` lines 71–78.*
+> *Technical Note — probe order:
+> `raycast/src/lib/kesha-bin.ts::FALLBACK_CANDIDATES` (`~/.bun/bin`,
+> `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.local/bin`).
+> Resolution: `raycast/src/lib/kesha-bin.ts::resolveKeshaBin`;
+> shebang/interpreter handling: `raycast/src/lib/kesha-bin.ts::buildSpawn`
+> against `raycast/src/lib/kesha-bin.ts::INTERPRETER_CANDIDATES`. Not-found
+> text: `raycast/src/lib/kesha-bin.ts::notFoundMessage`. Surfaced at
+> `raycast/src/lib/dictation-controller.ts::run`.*
 
 ### Requirement: Max recording seconds defaults to 300 and must be 1–3600
 
@@ -112,10 +112,12 @@ touched.
 - AND no microphone recording is started
 
 > *Technical Note — constants `DEFAULT_MAX_SECONDS = 300`,
-> `MAX_ALLOWED_SECONDS = 3600`: `raycast/src/lib/dictation-config.ts` lines 1–2.
-> Validation: `parseMaxSeconds` lines 10–23, called first in the session at
-> `raycast/src/lib/dictation-controller.ts` line 69. Forwarded as
-> `--max-seconds`: `raycast/src/lib/process-tasks.ts` lines 83–94.*
+> `MAX_ALLOWED_SECONDS = 3600`:
+> `raycast/src/lib/dictation-config.ts::DEFAULT_MAX_SECONDS` and
+> `raycast/src/lib/dictation-config.ts::MAX_ALLOWED_SECONDS`. Validation:
+> `raycast/src/lib/dictation-config.ts::parseMaxSeconds`, called first in the
+> session at `raycast/src/lib/dictation-controller.ts::run`. Forwarded as
+> `--max-seconds`: `raycast/src/lib/process-tasks.ts::startKeshaRecorder`.*
 
 ### Requirement: Recording shows live elapsed time, input device, and Signal meter
 
@@ -158,22 +160,27 @@ never on how many channels his input device exposes.
 - AND recording continues, with Idle auto-stop still able to fire
 
 > *Technical Note — meter cadence `METER_INTERVAL_MS = 500`:
-> `raycast/src/lib/dictation-config.ts` line 3; ticking in
-> `startRecordingMonitor`, `raycast/src/lib/recording-monitor.ts` lines 20–54.
-> Device name/rate/channels come from `system_profiler SPAudioDataType -json`
-> (`resolveDefaultMicInfo` in the same file, lines 56–66, parsed by
-> `parseDefaultMicInfo` in `raycast/src/lib/mic-info.ts` lines 5–21). Level
-> source: an AVAudioEngine tap run via `/usr/bin/swift -e`,
-> `raycast/src/lib/signal-meter.ts` lines 9–54, spawned and supervised at lines
-> 111–150. The tap accumulates one rms per
-> channel (line 39) and emits them as `channelRms`; `loudestChannelRms` (line
-> 72) reduces that to the loudest, and `parseMeterLine` classifies it against
-> `SPEECH_RMS_THRESHOLD = 0.01` (`dictation-config.ts` line 8) at line 89. The
-> displayed percentage comes from peak, already a maximum across channels, via
-> `percentFromPeak` (line 63). Unavailable fallback: lines 133–141. Distinct
-> from `SILENCE_PEAK_THRESHOLD = 0.0001` (`dictation-config.ts` line 5), which
-> is not a speech test and is used only by `raycast/src/lib/wav.ts` lines 71 and
-> 87 to reject an all-silent recording. A device that carries Maks's voice on one
+> `raycast/src/lib/dictation-config.ts::METER_INTERVAL_MS`; ticking in
+> `raycast/src/lib/recording-monitor.ts::startRecordingMonitor`. Device
+> name/rate/channels come from `system_profiler SPAudioDataType -json`
+> (`raycast/src/lib/recording-monitor.ts::resolveDefaultMicInfo`, parsed by
+> `raycast/src/lib/mic-info.ts::parseDefaultMicInfo`). Level source: an
+> AVAudioEngine tap run via `/usr/bin/swift -e`,
+> `raycast/src/lib/signal-meter.ts::SWIFT_MIC_METER_SCRIPT`, spawned and
+> supervised at `raycast/src/lib/signal-meter.ts::startLiveMicMeter`. The tap
+> accumulates one rms per channel and emits them as `channelRms`;
+> `raycast/src/lib/signal-meter.ts::loudestChannelRms` reduces that to the
+> loudest, and `raycast/src/lib/signal-meter.ts::parseMeterLine` classifies it
+> against `SPEECH_RMS_THRESHOLD = 0.01`
+> (`raycast/src/lib/dictation-config.ts::SPEECH_RMS_THRESHOLD`). The displayed
+> percentage comes from peak, already a maximum across channels, via
+> `raycast/src/lib/signal-meter.ts::percentFromPeak`. Unavailable fallback:
+> `raycast/src/lib/signal-meter.ts::startLiveMicMeter`. Distinct from
+> `SILENCE_PEAK_THRESHOLD = 0.0001`
+> (`raycast/src/lib/dictation-config.ts::SILENCE_PEAK_THRESHOLD`), which is not
+> a speech test and is used only by `raycast/src/lib/wav.ts::isFloat32Silent`
+> and `raycast/src/lib/wav.ts::isInt16Silent` to reject an all-silent
+> recording. A device that carries Maks's voice on one
 > input and digital silence on the rest classifies the same speech the same way a
 > single-channel microphone does; otherwise Idle auto-stop would end a Dictation session
 > while he is still talking, the failure this extension is least able to afford. A
@@ -205,10 +212,12 @@ session.
 - AND recording continues until he stops it or the cap is reached
 
 > *Technical Note — `IDLE_WARN_MS = 30_000`, `IDLE_STOP_GRACE_MS = 15_000`:
-> `raycast/src/lib/dictation-config.ts` lines 5–6. Countdown and one-shot latch:
-> `createSilenceTracker` in `raycast/src/lib/dictation-controller.ts` lines
-> 214–241 (reset on any non-`listening` state, line 226). Idle copy:
-> `raycast/src/lib/recording-view.ts` lines 17–19.*
+> `raycast/src/lib/dictation-config.ts::IDLE_WARN_MS` and
+> `raycast/src/lib/dictation-config.ts::IDLE_STOP_GRACE_MS`. Countdown and
+> one-shot latch:
+> `raycast/src/lib/dictation-controller.ts::createSilenceTracker`
+> (reset on any non-`listening` state). Idle copy:
+> `raycast/src/lib/recording-view.ts::buildRecordingMarkdown`.*
 
 ### Requirement: Dictation uses live Transcription when the Engine advertises `record.live`
 
@@ -365,13 +374,15 @@ naming the permission cause.
 - AND the clipboard is left untouched
 
 > *Technical Note — check invoked at
-> `raycast/src/lib/dictation-controller.ts` lines 129–133. Detection reads the
-> `fmt `/`data` chunks and scans samples: `isSilentWav` in
-> `raycast/src/lib/wav.ts` lines 12–30, covering IEEE-float 32-bit (the format
-> `kesha record` writes) and 16-bit PCM, including `WAVE_FORMAT_EXTENSIBLE`
-> payloads (lines 47–60). Threshold: `SILENCE_PEAK_THRESHOLD = 0.0001`.
-> Unrecognised formats return "not silent" so the check can never block a valid
-> recording (line 29). The live equivalent is `normalizeLiveTranscript` in
+> `raycast/src/lib/dictation-controller.ts::run`. Detection reads the
+> `fmt `/`data` chunks and scans samples:
+> `raycast/src/lib/wav.ts::isSilentWav`, covering IEEE-float 32-bit
+> (the format `kesha record` writes) and 16-bit PCM, including
+> `WAVE_FORMAT_EXTENSIBLE` payloads
+> (`raycast/src/lib/wav.ts::wavPayloadFormat`). Threshold:
+> `SILENCE_PEAK_THRESHOLD = 0.0001`. Unrecognised formats return "not silent"
+> so the check can never block a valid recording. The live equivalent is
+> `normalizeLiveTranscript` in
 > `raycast/src/lib/dictation-controller.ts`, kept separate from
 > `normalizeTranscribeResult` so the fallback's two distinct messages survive. The
 > live path has no WAV to inspect, so an empty transcript is its equivalent signal, and
@@ -539,8 +550,8 @@ session rather than silently copying an empty string.
 > the check unreachably behind it, and that duplicate is gone (#943). Copy and
 > success state: `deliverTranscript`, on the already-trimmed text. Clipboard
 > write is Raycast's own `Clipboard.copy`, injected at
-> `raycast/src/dictate-to-clipboard.tsx` lines 43–46; the result view's copy
-> action is at lines 115–118.*
+> `raycast/src/dictate-to-clipboard.tsx::Command::copyToClipboard`; the result
+> view's copy action is its `Action.CopyToClipboard`.*
 
 ### Requirement: Maks can stop recording or cancel Transcription at any point
 
@@ -577,10 +588,11 @@ which is the only one with a Transcription phase to cancel. On the live path
   what Maks sees
 
 > *Technical Note — session handles: `stopRecording`, `cancelTranscription` and
-> `cancel` in `raycast/src/lib/dictation-controller.ts` lines 42–62; the
-> `cancelled` latch suppresses late state writes at lines 110, 127, 155 and 171.
-> Actions and unmount cleanup: `raycast/src/dictate-to-clipboard.tsx` lines
-> 51–54, 68–73 and 91–97.*
+> `cancel` in
+> `raycast/src/lib/dictation-controller.ts::startDictationSession`; the
+> `cancelled` latch suppresses late state writes. Actions:
+> `raycast/src/dictate-to-clipboard.tsx::Command`; unmount cleanup: the
+> function its `useEffect` returns.*
 
 ### Requirement: No orphaned recorder or transcriber processes survive a session
 
@@ -635,12 +647,15 @@ live session SHALL release the input device immediately.
 > exits 130 or 143 after printing its transcript is a success, not a failure
 > (#962). The Signal meter helper has
 > its own shorter ladder — SIGTERM, then SIGKILL after 1 s —
-> `raycast/src/lib/signal-meter.ts` lines 134–139. Group targeting:
-> `killProcessGroup` lines 27–37, paired with `detached: true` at spawn
-> (`raycast/src/lib/process-tasks.ts` lines 93 and 124,
-> `raycast/src/lib/signal-meter.ts` line 111). Session-scoped teardown
-> regardless of outcome: `raycast/src/lib/dictation-controller.ts` lines
-> 177–185. The live path starts one child where the fallback starts two. Its
+> `raycast/src/lib/signal-meter.ts::startLiveMicMeter`. Group targeting:
+> `raycast/src/lib/process-tasks.ts::killProcessGroup`, paired with
+> `detached: true` at spawn
+> (`raycast/src/lib/process-tasks.ts::startKeshaRecorder` and
+> `raycast/src/lib/process-tasks.ts::startKeshaTranscriber`,
+> `raycast/src/lib/signal-meter.ts::startLiveMicMeter`). Session-scoped
+> teardown regardless of outcome:
+> `raycast/src/lib/dictation-controller.ts::releaseResources`. The live path
+> starts one child where the fallback starts two. Its
 > slower ladder exists because a live session produces its transcript after the
 > cooperative stop: signalling it on the fallback recorder's schedule would destroy the
 > transcript the session exists to deliver. A cancelled live session discards its
