@@ -78,7 +78,7 @@ fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "0
 audioadapter-buffers = "5"
 
 # ITN for `--itn` (#710). Called directly: fluidaudio-rs::itn_normalize is a dlsym shim over a libnemo_text_processing nothing links, so it returns its input verbatim.
-text-processing-rs = { git = "https://github.com/FluidInference/text-processing-rs", rev = "8a043f1dae81eb18bab229f07109f72d005ec47d" }
+text-processing-rs = "0.3.5"
 
 # TTS (Kokoro + SSML parser; G2P via ONNX ByT5 at runtime, see #123)
 hound = "3.5"
