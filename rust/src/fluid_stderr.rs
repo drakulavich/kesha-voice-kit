@@ -204,11 +204,12 @@ pub(crate) fn with_relayed_stderr<T>(f: impl FnOnce() -> anyhow::Result<T>) -> a
 }
 
 /// The last library line, as a suffix for the error the failed call returns: after a retry or two, that is the one that says why it gave up.
+/// An `NSError` prints over several lines, and only the first names the error.
 pub(crate) fn failure_detail(captured: &str) -> String {
     captured
         .lines()
         .map(str::trim_end)
-        .rfind(|l| !l.is_empty() && !is_event_line(l))
+        .rfind(|l| !l.is_empty() && !l.starts_with([' ', ')', '}']) && !is_event_line(l))
         .map(|l| format!(" ({})", truncated(l)))
         .unwrap_or_default()
 }
@@ -472,6 +473,15 @@ mod tests {
         let captured = "{\"kind\":\"warn\",\"code\":\"W_GENERIC\",\"message\":\"ours\"}\nKokoro synthesize error: boom\n";
         assert_eq!(failure_detail(captured), " (Kokoro synthesize error: boom)");
         assert_eq!(failure_detail("\n\n"), "");
+    }
+
+    #[test]
+    fn the_failure_detail_is_the_first_line_of_an_error_printed_over_several() {
+        let captured = "[WARN] [FluidAudio.DownloadUtils] Load failed\nASR init error: Error Domain=NSURLErrorDomain Code=-1004 UserInfo={tasks=(\n    \"LocalDataTask <1>\"\n), _kCFStreamErrorDomainKey=1, details={\n    code = 61;\n}}\n";
+        assert_eq!(
+            failure_detail(captured),
+            " (ASR init error: Error Domain=NSURLErrorDomain Code=-1004 UserInfo={tasks=()"
+        );
     }
 
     /// #1316: a sliding-window failure logs on FluidAudio's background task, long after init returned.
