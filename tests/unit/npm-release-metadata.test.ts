@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { assertNpmReleaseMetadata, viewWhenPublished, waitForTarball } from "../../.github/scripts/npm-release-metadata";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -136,11 +136,13 @@ describe("waiting for the tarball while the registry caches its 404 (#1731)", ()
         attestations: { provenance: { predicateType: "https://slsa.dev/provenance/v1" } },
       },
     });
-    writeFileSync(join(bin, "npm"), `#!/bin/sh\ncat <<'JSON'\n${answer}\nJSON\n`);
+    writeFileSync(join(bin, "answer.json"), answer);
+    writeFileSync(join(bin, "npm"), '#!/bin/sh\ncat "$(dirname "$0")/answer.json"\n');
+    writeFileSync(join(bin, "npm.cmd"), '@type "%~dp0answer.json"\r\n');
     chmodSync(join(bin, "npm"), 0o755);
 
     const run = Bun.spawn([process.execPath, ".github/scripts/npm-release-metadata.ts", PACKAGE, "1.30.0"], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) },
       stdout: "pipe",
       stderr: "pipe",
     });
