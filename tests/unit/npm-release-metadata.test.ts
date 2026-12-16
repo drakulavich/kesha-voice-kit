@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { assertNpmReleaseMetadata, viewWhenPublished } from "../../.github/scripts/npm-release-metadata";
+import { chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { assertNpmReleaseMetadata, tarballWhenServed, viewWhenPublished } from "../../.github/scripts/npm-release-metadata";
+import { tempDir } from "../helpers/temp-dir";
 
 const PACKAGE = "@drakulavich/kesha-voice-kit";
 
@@ -77,5 +80,53 @@ describe("waiting for a fresh publish to reach the registry (#1356)", () => {
   test("a version that never appears still fails the gate", async () => {
     const view = await viewWhenPublished(() => notYet, PACKAGE, "1.30.0", 3, 0);
     expect(() => assertNpmReleaseMetadata(view.stdout, PACKAGE, "1.30.0", view.exitCode)).toThrow(/npm view exited 1/);
+  });
+});
+
+describe("waiting for the tarball while the registry caches its 404 (#1731)", () => {
+  function registry(statuses: number[]) {
+    const paths: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        paths.push(new URL(req.url).pathname);
+        return new Response("", { status: statuses[paths.length - 1] ?? 500 });
+      },
+    });
+    return { url: `${server.url}kesha-cli-2.9.0.tgz`, paths, [Symbol.dispose]: () => void server.stop(true) };
+  }
+
+  test("a tarball that 404s for a while and then appears is waited for", async () => {
+    using reg = registry([404, 404, 200]);
+    expect(await tarballWhenServed(reg.url, 5, 0)).toBe(200);
+    expect(reg.paths).toHaveLength(3);
+  });
+
+  test("a tarball that never appears reports the registry's last answer", async () => {
+    using reg = registry([404, 404, 404]);
+    expect(await tarballWhenServed(reg.url, 3, 0)).toBe(404);
+    expect(reg.paths).toHaveLength(3);
+  });
+
+  test("the gate requests the tarball that npm view names", async () => {
+    using reg = registry([200]);
+    const bin = tempDir("npm-stub-");
+    const answer = published({
+      dist: {
+        integrity: "sha512-abc",
+        tarball: reg.url,
+        attestations: { provenance: { predicateType: "https://slsa.dev/provenance/v1" } },
+      },
+    });
+    writeFileSync(join(bin, "npm"), `#!/bin/sh\ncat <<'JSON'\n${answer}\nJSON\n`);
+    chmodSync(join(bin, "npm"), 0o755);
+
+    const run = Bun.spawn([process.execPath, ".github/scripts/npm-release-metadata.ts", PACKAGE, "1.30.0"], {
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stderr, exitCode] = await Promise.all([new Response(run.stderr).text(), run.exited]);
+    expect({ exitCode, stderr, paths: reg.paths }).toEqual({ exitCode: 0, stderr: "", paths: ["/kesha-cli-2.9.0.tgz"] });
   });
 });
