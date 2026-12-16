@@ -1529,8 +1529,7 @@ describe("requireConcurrencyOnPullRequestWorkflows", () => {
     ).toEqual([]);
   });
 
-  // pull_request_target is a different trigger with a different token; cache-cleanup.yml uses
-  // it, and a prefix match would drag it in.
+  // pull_request_target is a different trigger with a different token; a prefix match would drag it in.
   test("ignores pull_request_target", () => {
     expect(requireConcurrencyOnPullRequestWorkflows(SYNTHETIC, { on: { pull_request_target: { types: ["closed"] } } })).toEqual([]);
   });

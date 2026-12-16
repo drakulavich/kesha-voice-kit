@@ -12,18 +12,12 @@ name: "🧹 Reclaim PR caches"
 # rust-cache entries, bun caches, the Parakeet CoreML bundle.
 
 on:
-  # pull_request_target, not pull_request, for two reasons — both about actually
-  # reclaiming rather than appearing to:
-  #   1. A fork PR's GITHUB_TOKEN is read-only no matter what `permissions:`
-  #      asks for, so `pull_request` could never delete a fork PR's caches —
-  #      exactly the entries nobody will ever read again.
-  #   2. pull_request_target runs the workflow file from the default branch, so
-  #      PRs opened before this file existed are still cleaned up.
-  # The elevated token is safe here only because this job never checks out or
-  # executes PR-controlled code: it runs one `gh` command against a ref built
-  # from the PR number and nothing else. Do not add a checkout step.
-  pull_request_target:
+  pull_request:
     types: [closed]
+
+# A merged PR's github.ref is the base branch, so without the number quick merges evict each other's run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number }}
 
 permissions: {}
 
@@ -33,6 +27,8 @@ defaults:
 
 jobs:
   reclaim:
+    # A fork's token is read-only whatever `permissions:` asks for, so the delete would fail.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
