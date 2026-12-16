@@ -53,16 +53,14 @@ export async function viewWhenPublished(view: () => ViewResult, pkg: string, ver
   return result;
 }
 
-export async function tarballWhenServed(url: string, attempts: number, waitMs: number): Promise<number> {
+export async function waitForTarball(url: string, attempts: number, waitMs: number): Promise<void> {
   for (let attempt = 1; ; attempt++) {
-    const status = await fetch(url).then(
-      (r) => r.status,
-      (e) => {
-        console.error(`${url}: ${e}`);
-        return 0;
-      },
+    const answer = await fetch(url, { signal: AbortSignal.timeout(30_000) }).then(
+      (r) => `HTTP ${r.status}`,
+      (e) => String(e),
     );
-    if (status === 200 || attempt >= attempts) return status;
+    if (answer === "HTTP 200") return;
+    if (attempt >= attempts) throw new Error(`${url}: not served after ${attempts} attempts, last answer: ${answer}`);
     await Bun.sleep(waitMs);
   }
 }
@@ -94,8 +92,7 @@ if (import.meta.main) {
   try {
     const { provenance } = assertNpmReleaseMetadata(view.stdout, pkg, version, view.exitCode);
     const { tarball } = JSON.parse(view.stdout).dist;
-    const status = await tarballWhenServed(tarball, ATTEMPTS, WAIT_MS);
-    if (status !== 200) throw new Error(`${pkg}@${version}: ${tarball} answered ${status}, expected 200`);
+    await waitForTarball(tarball, ATTEMPTS, WAIT_MS);
     console.log(`ok: ${pkg}@${version} on the registry with ${provenance}`);
   } catch (e) {
     console.error(`::error::FAIL: ${e instanceof Error ? e.message : String(e)}`);

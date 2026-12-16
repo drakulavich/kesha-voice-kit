@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { assertNpmReleaseMetadata, tarballWhenServed, viewWhenPublished } from "../../.github/scripts/npm-release-metadata";
+import { assertNpmReleaseMetadata, viewWhenPublished, waitForTarball } from "../../.github/scripts/npm-release-metadata";
 import { tempDir } from "../helpers/temp-dir";
 
 const PACKAGE = "@drakulavich/kesha-voice-kit";
@@ -98,14 +98,32 @@ describe("waiting for the tarball while the registry caches its 404 (#1731)", ()
 
   test("a tarball that 404s for a while and then appears is waited for", async () => {
     using reg = registry([404, 404, 200]);
-    expect(await tarballWhenServed(reg.url, 5, 0)).toBe(200);
+    await waitForTarball(reg.url, 5, 0);
     expect(reg.paths).toHaveLength(3);
   });
 
-  test("a tarball that never appears reports the registry's last answer", async () => {
-    using reg = registry([404, 404, 404]);
-    expect(await tarballWhenServed(reg.url, 3, 0)).toBe(404);
-    expect(reg.paths).toHaveLength(3);
+  test("a tarball that never appears fails with the registry's last answer", async () => {
+    using reg = registry([404, 404, 503]);
+    await expect(waitForTarball(reg.url, 3, 0)).rejects.toThrow("not served after 3 attempts, last answer: HTTP 503");
+  });
+
+  test("a dropped connection is retried, not fatal", async () => {
+    let connections = 0;
+    using server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        open() {
+          connections++;
+        },
+        data(socket) {
+          if (connections > 1) socket.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          socket.end();
+        },
+      },
+    });
+    await waitForTarball(`http://127.0.0.1:${server.port}/kesha-cli-2.9.0.tgz`, 3, 0);
+    expect(connections).toBe(2);
   });
 
   test("the gate requests the tarball that npm view names", async () => {
