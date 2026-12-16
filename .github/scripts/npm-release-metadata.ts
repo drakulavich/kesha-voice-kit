@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Asserts the registry serves <package>@<version> with a sha512 integrity and SLSA v1 provenance.
+ * Asserts the registry serves <package>@<version> with a sha512 integrity and SLSA v1 provenance, and its tarball.
  *
  * Usage: bun .github/scripts/npm-release-metadata.ts <package> <version>
  */
@@ -53,6 +53,22 @@ export async function viewWhenPublished(view: () => ViewResult, pkg: string, ver
   return result;
 }
 
+export async function waitForTarball(url: string, attempts: number, waitMs: number): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const answer = await fetch(url, { signal: AbortSignal.timeout(30_000) }).then(
+      (r) => `HTTP ${r.status}`,
+      (e) => String(e),
+    );
+    if (answer === "HTTP 200") return;
+    if (attempt >= attempts) throw new Error(`${url}: not served after ${attempts} attempts, last answer: ${answer}`);
+    await Bun.sleep(waitMs);
+  }
+}
+
+// The registry caches a tarball's 404 for 300 s (#1731), so the whole wait has to be longer than that.
+const ATTEMPTS = 20;
+const WAIT_MS = 30_000;
+
 if (import.meta.main) {
   const [pkg, version] = process.argv.slice(2);
   if (!pkg || !version) {
@@ -70,11 +86,13 @@ if (import.meta.main) {
     },
     pkg,
     version,
-    20,
-    30_000,
+    ATTEMPTS,
+    WAIT_MS,
   );
   try {
     const { provenance } = assertNpmReleaseMetadata(view.stdout, pkg, version, view.exitCode);
+    const { tarball } = JSON.parse(view.stdout).dist;
+    await waitForTarball(tarball, ATTEMPTS, WAIT_MS);
     console.log(`ok: ${pkg}@${version} on the registry with ${provenance}`);
   } catch (e) {
     console.error(`::error::FAIL: ${e instanceof Error ? e.message : String(e)}`);

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { assertNpmReleaseMetadata, viewWhenPublished } from "../../.github/scripts/npm-release-metadata";
+import { chmodSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+import { assertNpmReleaseMetadata, viewWhenPublished, waitForTarball } from "../../.github/scripts/npm-release-metadata";
+import { tempDir } from "../helpers/temp-dir";
 
 const PACKAGE = "@drakulavich/kesha-voice-kit";
 
@@ -77,5 +80,73 @@ describe("waiting for a fresh publish to reach the registry (#1356)", () => {
   test("a version that never appears still fails the gate", async () => {
     const view = await viewWhenPublished(() => notYet, PACKAGE, "1.30.0", 3, 0);
     expect(() => assertNpmReleaseMetadata(view.stdout, PACKAGE, "1.30.0", view.exitCode)).toThrow(/npm view exited 1/);
+  });
+});
+
+describe("waiting for the tarball while the registry caches its 404 (#1731)", () => {
+  function registry(statuses: number[]) {
+    const paths: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        paths.push(new URL(req.url).pathname);
+        return new Response("", { status: statuses[paths.length - 1] ?? 500 });
+      },
+    });
+    return { url: `${server.url}kesha-cli-2.9.0.tgz`, paths, [Symbol.dispose]: () => void server.stop(true) };
+  }
+
+  test("a tarball that 404s for a while and then appears is waited for", async () => {
+    using reg = registry([404, 404, 200]);
+    await waitForTarball(reg.url, 5, 0);
+    expect(reg.paths).toHaveLength(3);
+  });
+
+  test("a tarball that never appears fails with the registry's last answer", async () => {
+    using reg = registry([404, 404, 503]);
+    await expect(waitForTarball(reg.url, 3, 0)).rejects.toThrow("not served after 3 attempts, last answer: HTTP 503");
+  });
+
+  test("a dropped connection is retried, not fatal", async () => {
+    let connections = 0;
+    using server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        open() {
+          connections++;
+        },
+        data(socket) {
+          if (connections > 1) socket.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+          socket.end();
+        },
+      },
+    });
+    await waitForTarball(`http://127.0.0.1:${server.port}/kesha-cli-2.9.0.tgz`, 3, 0);
+    expect(connections).toBe(2);
+  });
+
+  test("the gate requests the tarball that npm view names", async () => {
+    using reg = registry([200]);
+    const bin = tempDir("npm-stub-");
+    const answer = published({
+      dist: {
+        integrity: "sha512-abc",
+        tarball: reg.url,
+        attestations: { provenance: { predicateType: "https://slsa.dev/provenance/v1" } },
+      },
+    });
+    writeFileSync(join(bin, "answer.json"), answer);
+    writeFileSync(join(bin, "npm"), '#!/bin/sh\ncat "$(dirname "$0")/answer.json"\n');
+    writeFileSync(join(bin, "npm.cmd"), '@type "%~dp0answer.json"\r\n');
+    chmodSync(join(bin, "npm"), 0o755);
+
+    const run = Bun.spawn([process.execPath, ".github/scripts/npm-release-metadata.ts", PACKAGE, "1.30.0"], {
+      env: { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stderr, exitCode] = await Promise.all([new Response(run.stderr).text(), run.exited]);
+    expect({ exitCode, stderr, paths: reg.paths }).toEqual({ exitCode: 0, stderr: "", paths: ["/kesha-cli-2.9.0.tgz"] });
   });
 });
