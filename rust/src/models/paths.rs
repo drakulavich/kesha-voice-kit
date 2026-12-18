@@ -222,15 +222,14 @@ fn legacy_sortformer_compiled_dir() -> Result<PathBuf> {
         .join("SortformerCompiled"))
 }
 
-/// What FluidAudio's own `modelsExist` requires. The encoder is pinned to int8
-/// because the bridge calls `downloadAndLoad(to:)` with its default
-/// `useInt8Encoder: true` — accepting `EncoderInt4.mlmodelc` here would pass
-/// preflight and then let FluidAudio fetch the int8 encoder on first transcribe.
-/// If the bridge ever selects precision, this must follow it.
+/// What FluidAudio's own `modelsExist` requires. The bridge loads the int8-v2
+/// encoder (`Encoder_v2.mlmodelc`, #1705): accepting another encoder build here would
+/// pass preflight and then let FluidAudio fetch Encoder_v2 on first transcribe.
+/// If the bridge's precision changes, this must follow it.
 #[cfg(feature = "coreml")]
 pub(super) const FLUID_ASR_REQUIRED: &[&str] = &[
     "Preprocessor.mlmodelc",
-    "Encoder.mlmodelc",
+    "Encoder_v2.mlmodelc",
     "Decoder.mlmodelc",
     "JointDecisionv3.mlmodelc",
     "parakeet_vocab.json",

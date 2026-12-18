@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
-import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend, legacyFluidAsrCachePath } from "../../src/fluid-asr-cache";
+import {
+  FLUID_ASR_REQUIRED,
+  fluidAsrCachePath,
+  fluidAsrRequiredFor,
+  OLDER_ENGINE_FLUID_ASR_REQUIRED,
+  fluidAsrCacheReady,
+  isCoremlBackend,
+  legacyFluidAsrCachePath,
+} from "../../src/fluid-asr-cache";
 import { defaultBackendForPlatform, unavailableBackendError } from "../../src/cli/install";
 import { isInsideDir } from "../../src/cache-layout";
 import { rustModelsSource } from "../helpers/rust-models-source";
@@ -30,7 +38,7 @@ describe("the FluidAudio ASR bundle", () => {
     expect(path.endsWith("-coreml")).toBe(false);
   });
 
-  const COMPLETE = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+  const COMPLETE = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
   // `.mlmodelc` are compiled-model directories holding `coremldata.bin`, not flat files.
   function seed(homeDir: string, entries: string[]): string {
@@ -59,24 +67,26 @@ describe("the FluidAudio ASR bundle", () => {
     }
   });
 
-  // The bridge calls downloadAndLoad with useInt8Encoder: true, so an int4-only bundle
-  // is unusable — accepting it would pass preflight and let FluidAudio fetch int8.
-  test("rejects an int4-only bundle, which an int8 loader cannot use", () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-int4-"));
-    try {
-      seed(dir, [...COMPLETE.filter((f) => f !== "Encoder.mlmodelc"), "EncoderInt4.mlmodelc"]);
-      expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  // The bridge loads the int8-v2 encoder (#1705), so a bundle holding only another encoder
+  // build would pass preflight and let FluidAudio fetch Encoder_v2 mid-transcribe.
+  for (const other of ["Encoder.mlmodelc", "EncoderInt4.mlmodelc"]) {
+    test(`rejects a bundle whose only encoder is ${other}`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-encoder-"));
+      try {
+        seed(dir, [...COMPLETE.filter((f) => f !== "Encoder_v2.mlmodelc"), other]);
+        expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   // An interrupted fetch leaves the directory present but partial. Calling that
   // healthy lets preflight pass and FluidAudio finish the download mid-transcribe.
   test("reports a partial bundle as absent, not healthy", () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-partial-"));
     try {
-      seed(dir, ["Encoder.mlmodelc"]);
+      seed(dir, ["Encoder_v2.mlmodelc"]);
       expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -102,7 +112,7 @@ describe("the FluidAudio ASR bundle", () => {
     }
   });
 
-  // Relocating a bundle FluidAudio already holds would re-download ~460 MB, so a complete
+  // Relocating a bundle FluidAudio already holds would re-download the whole bundle, so a complete
   // legacy copy wins and nothing moves (#688).
   test("keeps a complete legacy bundle where FluidAudio already put it", () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-legacy-"));
@@ -200,4 +210,11 @@ describe("Rust/TS FluidAudio contract agreement", () => {
   test("relocated bundle path matches", () => {
     expect(fluidAsrCachePath("/tmp/home", "/tmp/cache")).toBe(join("/tmp/cache", rustStr("FLUIDAUDIO_ROOT_DIR"), rustStr("FLUID_ASR_REPO_DIR")));
   });
+});
+
+// A prerelease of 2.10.0 is built from the int8-v2 bridge, so it must not be judged by the 6-bit list.
+test("the encoder list follows the target engine, prereleases of 2.10.0 included", () => {
+  const listFor = (v: string) =>
+    fluidAsrRequiredFor(v) === FLUID_ASR_REQUIRED ? "int8-v2" : fluidAsrRequiredFor(v) === OLDER_ENGINE_FLUID_ASR_REQUIRED ? "6-bit" : "other";
+  expect(["2.9.0", "2.10.0-beta.1", "2.10.0", "not-a-version"].map(listFor)).toEqual(["6-bit", "int8-v2", "int8-v2", "int8-v2"]);
 });

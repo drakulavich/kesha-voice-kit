@@ -830,7 +830,7 @@ describe("collectStatus FluidAudio accounting (#688)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  const ASR_FILES = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+  const ASR_FILES = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
   function write(path: string, bytes: number): void {
     mkdirSync(join(path, ".."), { recursive: true });
@@ -1362,7 +1362,7 @@ describe("kesha status --check", () => {
 
   // #1677: the Engine decides, so a file list the CLI keeps cannot say ready while the Engine would download.
   describe("Engine model state", () => {
-    const FLUID_ASR_FILES = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+    const FLUID_ASR_FILES = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
     function writeFluidAsrBundle(home: string): void {
       const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
@@ -1381,6 +1381,53 @@ describe("kesha status --check", () => {
           expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
           expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
           expect(stderr).toContain("kesha install");
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+
+    posixEngineTest(
+      "a CoreML engine without the models feature (before v2.9) passes the check on the 6-bit Encoder.mlmodelc it loads",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-"));
+        try {
+          const binDir = join(home, "cache", "engine", "bin");
+          mkdirSync(binDir, { recursive: true });
+          writeFileSync(
+            join(binDir, "kesha-engine"),
+            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+          );
+          chmodSync(join(binDir, "kesha-engine"), 0o755);
+          const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+          mkdirSync(dir, { recursive: true });
+          for (const name of FLUID_ASR_FILES.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f))) writeFileSync(join(dir, name), "");
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+
+    posixEngineTest(
+      "a CoreML engine without the models feature fails the check on a bundle holding only Encoder_v2.mlmodelc",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-v2-"));
+        try {
+          const binDir = join(home, "cache", "engine", "bin");
+          mkdirSync(binDir, { recursive: true });
+          writeFileSync(
+            join(binDir, "kesha-engine"),
+            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+          );
+          chmodSync(join(binDir, "kesha-engine"), 0o755);
+          writeFluidAsrBundle(home);
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+          expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
         } finally {
           rmSync(home, { recursive: true, force: true });
         }

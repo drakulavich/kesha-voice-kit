@@ -294,7 +294,7 @@ describe("the plan's download economics", () => {
       const onnx = await renderInstallPlan({ backend: "onnx" });
       const cold = "Cold-cache Kesha-managed download";
 
-      expect(coreml).toContain("Additionally fetched by the backend into its own cache: ~496 MB");
+      expect(coreml).toContain("Additionally fetched by the backend into its own cache: ~644 MB");
       expect(onnx).not.toContain("Additionally fetched by the backend");
       expect(total(coreml, cold)).not.toBe(total(onnx, cold));
     });
@@ -553,11 +553,28 @@ describe("Engine model state", () => {
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
       mkdirSync(fluid, { recursive: true });
-      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+      for (const name of ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
         writeFileSync(join(fluid, name), "");
       }
       const plan = await renderInstallPlan({ backend: "coreml" });
       expect(/ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(plan)?.[1]).toBe("cached");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
+  posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
+    const { dir } = stage("kesha-install-plan-older-engine-", true);
+    try {
+      const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+      mkdirSync(fluid, { recursive: true });
+      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+        writeFileSync(join(fluid, name), "");
+      }
+      const state = async (engineVersion?: string) =>
+        /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", engineVersion }))?.[1];
+      expect({ older: await state("2.7.0"), current: await state() }).toEqual({ older: "cached", current: "needed" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

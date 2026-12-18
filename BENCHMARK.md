@@ -219,6 +219,20 @@ Fluid Speech Pro writes `<unk>` where a reference has a quote mark: 290 times on
 
 Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). The switch rule of [#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705): a model replaces Parakeet v3 when, on the engine it ships on, its FLEURS ru WER is at least 10% lower, it adds no Ukrainian letters on FLEURS, and a pass over the clips where the two differ finds no class of error Parakeet does not make; long-rant (the ten fixtures joined four times) is a smoke test only. Ultra passes on ONNX (−16.8%, 0 letters against 1) and is the ONNX default; Pro adds 15 Ukrainian letters. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
 
+### macOS: the CoreML encoder build (Parakeet TDT v3)
+
+Same sets through kesha's CoreML path (FluidAudio 0.18.7) on an Apple Silicon Mac, only the v3 encoder build changed:
+
+| Set | ONNX fp32 (above) | CoreML, 6-bit `Encoder.mlmodelc` | CoreML, int8 `Encoder_v2.mlmodelc` |
+| --- | --- | --- | --- |
+| fleurs-ru | 5.5% | 6.1% | **5.5%** |
+| long-rant | 12.8% | 10.4% | 12.8% |
+| fixtures-ru | 12.2% | 8.5% | 12.2% |
+| Ukrainian letters, fleurs-ru | 1 | 0 | 1 |
+| s/clip, fleurs-ru | — | 0.34 | 0.35 |
+
+The int8 build reproduces the ONNX numbers on every set; the 6-bit build drifts both ways and costs 0.6 points on FLEURS. Clips longer than the 15 s CoreML window are not the cause: the 6-bit gap is already there on clips that fit one window (5.8% against 5.3%). kesha loads the int8 build ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705#issuecomment-7844010901)).
+
 ## G2P backend (TTS)
 
 | | espeak-ng (≤ v1.3.0) | CharsiuG2P ByT5-tiny (v1.4.0–v1.4.x) | v1.5.0 |
