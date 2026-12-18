@@ -281,7 +281,7 @@ struct TokenTiming {
 fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
     let mut out: Vec<WordTiming> = Vec::new();
     for t in timings {
-        let Some(piece) = vocab.get(t.id) else {
+        let Some(piece) = text_piece(vocab, t.id) else {
             continue;
         };
         let start = t.start_frame as f32 * SECONDS_PER_ENCODER_FRAME;
@@ -307,10 +307,14 @@ fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
     out
 }
 
+fn text_piece(vocab: &[String], id: usize) -> Option<&String> {
+    vocab.get(id).filter(|piece| *piece != "<unk>")
+}
+
 fn detokenize(vocab: &[String], token_ids: &[usize]) -> String {
     let text: String = token_ids
         .iter()
-        .filter_map(|&id| vocab.get(id))
+        .filter_map(|&id| text_piece(vocab, id))
         .map(|t| t.replace('\u{2581}', " "))
         .collect();
     text.trim().to_string()
@@ -492,6 +496,21 @@ mod tests {
         assert_eq!(detokenize(&vocab, &[0, 99, 1]), "ab");
     }
 
+    #[test]
+    fn detokenize_drops_unk() {
+        let vocab = vocab_of(&[
+            "<unk>",
+            "\u{2581}Слово",
+            "\u{2581}",
+            "цивилизация",
+            "\u{2581}происходит",
+        ]);
+        assert_eq!(
+            detokenize(&vocab, &[1, 2, 0, 3, 0, 4]),
+            "Слово цивилизация происходит"
+        );
+    }
+
     fn timed(ids_and_frames: &[(usize, usize, usize)]) -> Vec<TokenTiming> {
         ids_and_frames
             .iter()
@@ -573,6 +592,32 @@ mod tests {
         assert_eq!(
             words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(),
             vec!["a", "b"]
+        );
+    }
+
+    #[test]
+    fn group_words_drops_unk_like_detokenize_does() {
+        let vocab = vocab_of(&[
+            "<unk>",
+            "\u{2581}Слово",
+            "\u{2581}",
+            "цивилизация",
+            "\u{2581}происходит",
+        ]);
+        let words = group_words(
+            &vocab,
+            &timed(&[
+                (1, 0, 1),
+                (2, 1, 1),
+                (0, 1, 2),
+                (3, 2, 3),
+                (0, 3, 4),
+                (4, 4, 5),
+            ]),
+        );
+        assert_eq!(
+            words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(),
+            vec!["Слово", "цивилизация", "происходит"]
         );
     }
 
