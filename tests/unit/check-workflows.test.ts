@@ -397,7 +397,7 @@ describe("namedFilterOf", () => {
 
   test("names a changes job with no inline filters", () => {
     expect(namedFilterOf(CI, NO_INLINE_FILTERS, "code")).toEqual({
-      errors: [`${CI}: expected a \`changes\` job with inline paths-filter filters`],
+      errors: [`${CI}: expected a \`changes\` job with paths-filter filters`],
     });
   });
 });
