@@ -39,12 +39,11 @@ export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = kes
 }
 
 /**
- * What FluidAudio's own `modelsExist` requires. The encoder is pinned to int8 because
- * the bridge calls `downloadAndLoad(to:)` with its default `useInt8Encoder: true` —
- * accepting `EncoderInt4.mlmodelc` would pass preflight and then let FluidAudio fetch
- * the int8 encoder on first transcribe. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`.
+ * What FluidAudio's own `modelsExist` requires. The bridge loads the int8-v2 encoder
+ * (`Encoder_v2.mlmodelc`, #1705): accepting another encoder build would pass preflight and
+ * then let FluidAudio fetch Encoder_v2 on first transcribe. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`.
  */
-export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
 /**
  * Complete enough to transcribe. Mirrors `models/paths.rs::fluidaudio_asr_ready` — a bare

@@ -30,7 +30,7 @@ describe("the FluidAudio ASR bundle", () => {
     expect(path.endsWith("-coreml")).toBe(false);
   });
 
-  const COMPLETE = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+  const COMPLETE = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
   // `.mlmodelc` are compiled-model directories holding `coremldata.bin`, not flat files.
   function seed(homeDir: string, entries: string[]): string {
@@ -59,24 +59,26 @@ describe("the FluidAudio ASR bundle", () => {
     }
   });
 
-  // The bridge calls downloadAndLoad with useInt8Encoder: true, so an int4-only bundle
-  // is unusable — accepting it would pass preflight and let FluidAudio fetch int8.
-  test("rejects an int4-only bundle, which an int8 loader cannot use", () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-int4-"));
-    try {
-      seed(dir, [...COMPLETE.filter((f) => f !== "Encoder.mlmodelc"), "EncoderInt4.mlmodelc"]);
-      expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  // The bridge loads the int8-v2 encoder (#1705), so a bundle holding only another encoder
+  // build would pass preflight and let FluidAudio fetch Encoder_v2 mid-transcribe.
+  for (const other of ["Encoder.mlmodelc", "EncoderInt4.mlmodelc"]) {
+    test(`rejects a bundle whose only encoder is ${other}`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-encoder-"));
+      try {
+        seed(dir, [...COMPLETE.filter((f) => f !== "Encoder_v2.mlmodelc"), other]);
+        expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 
   // An interrupted fetch leaves the directory present but partial. Calling that
   // healthy lets preflight pass and FluidAudio finish the download mid-transcribe.
   test("reports a partial bundle as absent, not healthy", () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-partial-"));
     try {
-      seed(dir, ["Encoder.mlmodelc"]);
+      seed(dir, ["Encoder_v2.mlmodelc"]);
       expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

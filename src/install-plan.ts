@@ -167,12 +167,12 @@ function bundleComponent(input: {
  * promise a download that never happens. FluidAudio fetches its own bundle during
  * the install warm-up instead — still a cost, so it is named rather than dropped (#684).
  *
- * Measured from `parakeet-tdt-0.6b-v3`, the directory the current FluidAudio actually
+ * Measured from `parakeet-tdt-0.6b-v3` with the int8-v2 encoder, the directory the bridge actually
  * loads. A `…-v3-coreml` sibling may also exist from earlier versions; counting it here
  * would overstate the plan against what `status --disk` then reports. An estimate, not a
  * manifest sum — rendered as approximate.
  */
-const FLUID_ASR_BUNDLE_BYTES = 473 * 1024 * 1024;
+const FLUID_ASR_BUNDLE_BYTES = 614 * 1024 * 1024;
 
 /**
  * An explicit `--coreml` / `--onnx` wins. Otherwise ask the installed engine, so a custom

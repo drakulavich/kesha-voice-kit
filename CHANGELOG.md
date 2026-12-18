@@ -15,6 +15,7 @@ were CLI-only releases that reused the previous engine binary.
 - **ONNX transcripts no longer carry `<unk>`.** A model that writes a character its vocabulary lacks emits the `<unk>` token, and kesha copied it into the text and the word timings verbatim ([#1742](https://github.com/drakulavich/kesha-voice-kit/issues/1742)).
 
 ### Changed
+- **macOS transcription loads FluidAudio's int8 Parakeet v3 encoder (`Encoder_v2.mlmodelc`) instead of the 6-bit one.** It matches the ONNX reference on every set we measure: FLEURS ru WER drops from 6.1% to 5.5% at the same speed. The next `kesha install` downloads the new encoder (about 600 MB); the old `Encoder.mlmodelc` stays on disk unused ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)).
 - **BREAKING (`@drakulavich/kesha-voice-kit`):** `pickVoiceForLang` is no longer exported from the package root. Voice routing moved into the Engine, which picks the voice from `--lang` or the text it is given ([#1676](https://github.com/drakulavich/kesha-voice-kit/issues/1676)). Run `kesha say` without `--voice`, or call the MCP `synthesize_speech` tool without a voice: both route in the Engine and report the voice that spoke.
 
 ## [2.1.0] — 2026-10-01

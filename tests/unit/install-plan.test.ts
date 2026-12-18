@@ -287,7 +287,7 @@ describe("the plan's download economics", () => {
       const onnx = await renderInstallPlan({ backend: "onnx" });
       const cold = "Cold-cache Kesha-managed download";
 
-      expect(coreml).toContain("Additionally fetched by the backend into its own cache: ~496 MB");
+      expect(coreml).toContain("Additionally fetched by the backend into its own cache: ~644 MB");
       expect(onnx).not.toContain("Additionally fetched by the backend");
       expect(total(coreml, cold)).not.toBe(total(onnx, cold));
     });
@@ -546,7 +546,7 @@ describe("Engine model state", () => {
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
       mkdirSync(fluid, { recursive: true });
-      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+      for (const name of ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
         writeFileSync(join(fluid, name), "");
       }
       const plan = await renderInstallPlan({ backend: "coreml" });

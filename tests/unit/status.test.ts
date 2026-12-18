@@ -830,7 +830,7 @@ describe("collectStatus FluidAudio accounting (#688)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  const ASR_FILES = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+  const ASR_FILES = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
   function write(path: string, bytes: number): void {
     mkdirSync(join(path, ".."), { recursive: true });
@@ -1362,7 +1362,7 @@ describe("kesha status --check", () => {
 
   // #1677: the Engine decides, so a file list the CLI keeps cannot say ready while the Engine would download.
   describe("Engine model state", () => {
-    const FLUID_ASR_FILES = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+    const FLUID_ASR_FILES = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
     function writeFluidAsrBundle(home: string): void {
       const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
