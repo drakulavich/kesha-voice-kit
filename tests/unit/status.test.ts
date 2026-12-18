@@ -8,6 +8,8 @@ import { starSeenPath } from "../../src/star";
 import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
+import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
+import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
 const VOSK_RU_RELPATHS = [
@@ -553,6 +555,7 @@ describe("renderStatus turns a report into the states a user acts on", () => {
       externalTotalBytes: 0,
       grandTotalBytes: 10_000,
       staleSortformerBytes: 0,
+      unusedAsrEncoder: null,
       ...overrides,
     };
   }
@@ -960,6 +963,64 @@ exit 2
       expect(lines.join("\n")).toContain("Stale Sortformer compilations: 234 B; run `kesha install --diarize` to remove them");
     } finally {
       console.log = originalLog;
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(fluidHome, { recursive: true, force: true });
+    }
+  });
+
+  /** A bundle an engine before v2.10 fetched: the 6-bit encoder, 445 B in all, and no Encoder_v2. */
+  function seedOlderAsrBundle(cache: string): { bundle: string; encoder: string } {
+    const bundle = join(cache, "fluidaudio", "parakeet-tdt-0.6b-v3");
+    const encoder = join(bundle, "Encoder.mlmodelc");
+    for (const f of OLDER_ENGINE_FLUID_ASR_REQUIRED) write(f.endsWith(".mlmodelc") ? join(bundle, f, "coremldata.bin") : join(bundle, f), 1);
+    write(join(encoder, "weights", "weight.bin"), 444);
+    return { bundle, encoder };
+  }
+
+  // #1749 moved CoreML ASR to Encoder_v2; an upgraded bundle keeps the 6-bit encoder beside it (#1750).
+  posixEngineTest("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
+    const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-", "coreml");
+    const { bundle, encoder } = seedOlderAsrBundle(cache);
+    writeInstalledEngineVersion(binPath, "2.10.0");
+
+    const originalLog = console.log;
+    const lines: string[] = [];
+    console.log = (msg: string) => {
+      lines.push(msg);
+    };
+    try {
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+
+      write(join(bundle, "Encoder_v2.mlmodelc", "coremldata.bin"), 1);
+      const report = await collectStatus({ disk: true, homeDir: fluidHome });
+      expect(report.disk!.unusedAsrEncoder).toEqual({ path: encoder, sizeBytes: 445 });
+      renderStatus(report);
+      expect(lines.join("\n")).toContain(`Unused 6-bit ASR encoder: 445 B; the engine loads Encoder_v2.mlmodelc, so delete ${encoder}`);
+
+      // A downgrade to an engine before v2.10 loads the 6-bit encoder again; so may an engine with no version marker.
+      writeInstalledEngineVersion(binPath, "2.9.0");
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+      rmSync(`${binPath}.version`);
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+      writeInstalledEngineVersion(binPath, "2.10.0");
+
+      rmSync(encoder, { recursive: true, force: true });
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+    } finally {
+      console.log = originalLog;
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(fluidHome, { recursive: true, force: true });
+    }
+  });
+
+  posixEngineTest("an ONNX engine reports no unused ASR encoder, whatever FluidAudio left on disk", async () => {
+    const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-onnx-", "onnx");
+    const { bundle } = seedOlderAsrBundle(cache);
+    writeInstalledEngineVersion(binPath, "2.10.0");
+    write(join(bundle, "Encoder_v2.mlmodelc", "coremldata.bin"), 1);
+    try {
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+    } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(fluidHome, { recursive: true, force: true });
     }
