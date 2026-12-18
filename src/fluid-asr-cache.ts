@@ -49,10 +49,15 @@ export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc
 /** Engines before v2.10 load the 6-bit `Encoder.mlmodelc` instead, so their bundle is judged by this list. */
 export const OLDER_ENGINE_FLUID_ASR_REQUIRED = FLUID_ASR_REQUIRED.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f));
 
-/** The bundle files the Engine of `version` loads; an unparsable version is taken as current. */
-export function fluidAsrRequiredFor(version: string): string[] {
+/** Engines before 2.10 load the 6-bit CoreML encoder and Parakeet v3 on ONNX; an unparsable version is taken as current. */
+export function predatesTwoTen(version: string): boolean {
   const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.10.0-0", "int8-v2 encoder")) < 0 ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
+  return parsed !== null && cmp(parsed, parseSemver("2.10.0-0", "2.10 models")) < 0;
+}
+
+/** The bundle files the Engine of `version` loads. */
+export function fluidAsrRequiredFor(version: string): string[] {
+  return predatesTwoTen(version) ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
 }
 
 /**

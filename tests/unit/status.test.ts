@@ -1239,7 +1239,7 @@ describe("kesha status --check", () => {
   // Sparse files: the pinned sizes without writing 2.5 GB.
   function writeAsrFiles(home: string, sizes: Record<string, number>): void {
     for (const [name, size] of Object.entries(sizes)) {
-      const file = join(home, "cache", "models", "parakeet-tdt-ultra", name);
+      const file = join(home, "cache", "models", "parakeet-tdt-v3", name);
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, "");
       truncateSync(file, size);
@@ -1314,7 +1314,7 @@ describe("kesha status --check", () => {
         const { stdout, stderr, exitCode } = await runCheck(home);
         expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
         expect(stderr).toContain("error [E_MODEL_MISSING]");
-        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-ultra"));
+        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3"));
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
@@ -1332,7 +1332,7 @@ describe("kesha status --check", () => {
         const { stdout, stderr, exitCode } = await runCheck(home);
         expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
         expect(stderr).toContain("error [E_MODEL_MISSING]");
-        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-ultra", "vocab.txt"));
+        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3", "vocab.txt"));
       } finally {
         rmSync(home, { recursive: true, force: true });
       }

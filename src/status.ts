@@ -268,9 +268,15 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
     return;
   }
   const cache = keshaCacheDir();
-  const missing = modelPlan.asr.find((file) => !filesCached(cache, [file]));
+  const missing = OLDER_ENGINE_ASR_FILES.find((file) => !filesCached(cache, [file]));
   if (missing) throw notInstalled(`ASR model not installed: ${join(cache, missing.relPath)}`);
 }
+
+// An engine without `models` predates 2.10 and reads Parakeet v3, whose files have Ultra's sizes.
+const OLDER_ENGINE_ASR_FILES = modelPlan.asr.map((file) => ({
+  ...file,
+  relPath: file.relPath.replace("models/parakeet-tdt-ultra/", "models/parakeet-tdt-v3/"),
+}));
 
 function notInstalled(message: string): KeshaError {
   return new KeshaError("E_MODEL_MISSING", message, { hint: `run \`${installHint()}\`` });
