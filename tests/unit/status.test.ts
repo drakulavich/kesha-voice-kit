@@ -1388,6 +1388,30 @@ describe("kesha status --check", () => {
       15_000,
     );
 
+    posixEngineTest(
+      "a CoreML engine without the models feature (before v2.9) passes the check on the 6-bit Encoder.mlmodelc it loads",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-"));
+        try {
+          const binDir = join(home, "cache", "engine", "bin");
+          mkdirSync(binDir, { recursive: true });
+          writeFileSync(
+            join(binDir, "kesha-engine"),
+            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+          );
+          chmodSync(join(binDir, "kesha-engine"), 0o755);
+          const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+          mkdirSync(dir, { recursive: true });
+          for (const name of FLUID_ASR_FILES.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f))) writeFileSync(join(dir, name), "");
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+
     posixEngineTest("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
       const restoreEnv = saveEngineEnv();
       const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-models-hang-"));
