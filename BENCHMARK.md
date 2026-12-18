@@ -214,10 +214,10 @@ Fluid Speech Pro writes `<unk>` where a reference has a quote mark: 290 times on
 | long-rant | **12.8%** | 14.3% | 14.6% |
 | fixtures-ru | 12.2% | 11.0% | 11.0% |
 | fixtures-en | 0.0% | 0.0% | 1.3% |
-| Ukrainian letters (Russian sets) | 1 | 15 | 0 |
+| Ukrainian letters `і ї є ґ`, sum over the three Russian sets | 1 | 15 | 0 |
 | s/clip, fleurs-ru | 4.43 | 4.69 | **4.02** |
 
-Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). Neither replaces Parakeet v3: the switch rule asks for at least 10% lower WER on both FLEURS and long-rant, and both lose long-rant by about six words. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
+Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). Neither replaces Parakeet v3: the switch rule of [#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705) asks for at least 10% lower WER on both FLEURS and long-rant and no more Ukrainian letters than Parakeet v3, and both lose long-rant by about six words. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
 
 ## G2P backend (TTS)
 
