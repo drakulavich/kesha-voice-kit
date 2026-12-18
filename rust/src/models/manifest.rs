@@ -18,9 +18,9 @@ pub struct ModelFile {
     pub sha256: &'static str,
 }
 
-/// Parakeet TDT v3 ONNX weights. Hashes pinned from a clean install against
-/// `huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx` — an upstream
-/// republish becomes a deliberate PR to bump.
+/// Parakeet TDT v3 ONNX weights, served from `drakulavich/parakeet-tdt-0.6b-v3-onnx`, a
+/// byte-identical copy of `istupakov/parakeet-tdt-0.6b-v3-onnx` at 8f23f0c, whose upstream
+/// history was rewritten (#1740). A new export becomes a deliberate PR to bump.
 ///
 /// Absent on `coreml` builds: that backend transcribes through FluidAudio's own
 /// bundle and `create_backend` discards the ONNX dir outright, so downloading
@@ -366,7 +366,7 @@ pub(super) fn kokoro_manifest_for(langs: &[&str]) -> Vec<ModelFile> {
 /// (kesha's male brand default) and the rest of the advertised Kokoro catalog
 /// 404 from the bundle. These packs are 510×256 f32 `.bin` — byte-identical to
 /// the standard onnx-community Kokoro packs kesha used on the ONNX path — so we
-/// download them from onnx-community and stage them into the ANE cache at install
+/// download them from the drakulavich copy of onnx-community's repo (#1740) and stage them into the ANE cache at install
 /// time (see [`stage_ane_kokoro_voices`]). `af_heart` is not here because it
 /// belongs to the bundle's own required set and is staged by [`ANE_EN_FILES`]
 /// instead — see there for why the conflict this list once feared never existed.
@@ -540,7 +540,7 @@ macro_rules! ane_en_file {
 ///
 /// `af_heart` is staged here and NOT among [`ANE_KOKORO_VOICES`]: it belongs to
 /// this bundle's required set, so a missing copy makes upstream re-fetch the
-/// whole repo. Taking it from FluidInference rather than onnx-community also
+/// whole repo. Taking it from the FluidInference bundle (via its drakulavich copy, #1740) rather than onnx-community also
 /// settles the conflict the old exclusion note guessed at — the two are
 /// byte-identical (sha256 d583ccff…), and this is the authoritative copy.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
