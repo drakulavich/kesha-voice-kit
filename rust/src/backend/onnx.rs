@@ -659,8 +659,23 @@ mod tests {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 10.0, 0.0, 0.0], vec![10.0, 0.0]);
         let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
-        let starts: Vec<usize> = out.iter().map(|t| t.start_frame).collect();
-        assert_eq!(starts, [vec![0; 10], vec![1; 10]].concat());
+        let frames: Vec<(usize, usize)> =
+            out.iter().map(|t| (t.start_frame, t.end_frame)).collect();
+        assert_eq!(frames, [vec![(0, 0); 10], vec![(1, 1); 10]].concat());
+    }
+
+    #[test]
+    fn greedy_search_blank_with_duration_zero_still_advances() {
+        let encoder = vec![0.0f32; 2];
+        let mut calls = 0;
+        let out = greedy_search(&encoder, 1, 2, 0, 4, |_, _, _, _| {
+            calls += 1;
+            assert!(calls <= 10, "blank with duration 0 did not advance");
+            Ok((vec![10.0, 0.0, 0.0, 0.0, 10.0, 0.0], Vec::new(), Vec::new()))
+        })
+        .unwrap();
+        assert!(out.is_empty());
+        assert_eq!(calls, 2);
     }
 
     #[test]
