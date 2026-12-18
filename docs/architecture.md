@@ -110,7 +110,7 @@ holder finishes.
 
 | Model | Task | Size | Source |
 |---|---|---|---|
-| NVIDIA Parakeet TDT 0.6B v3 | Speech-to-text | ~2.5 GB ONNX, ~0.5 GB CoreML | [HuggingFace](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
+| Parakeet TDT 0.6B Ultra (ONNX), NVIDIA Parakeet TDT 0.6B v3 (CoreML) | Speech-to-text | ~2.5 GB ONNX, ~0.6 GB CoreML | [Ultra](https://huggingface.co/moondream/parakeet-ultra), [v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
 | SpeechBrain ECAPA-TDNN | Audio language detection | ~86MB | [HuggingFace](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) |
 | Apple NLLanguageRecognizer | Text language detection (macOS) | built-in | macOS system framework |
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |

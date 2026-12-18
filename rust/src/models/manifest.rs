@@ -1238,6 +1238,34 @@ mod manifest_tests {
         }
     }
 
+    // #1705: ONNX ships Ultra's encoder weights and decoder; a pin left on v3 would still pass the checks above.
+    #[test]
+    #[cfg(not(feature = "coreml"))]
+    fn asr_manifest_ships_ultra_weights() {
+        let pin = |name: &str| {
+            ASR_FILES
+                .iter()
+                .find(|f| f.rel_path.ends_with(name))
+                .map(|f| (f.url, f.sha256))
+                .unwrap()
+        };
+        let ultra = "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647";
+        assert_eq!(
+            pin("/encoder-model.onnx.data"),
+            (
+                format!("{ultra}/encoder-model.onnx.data").as_str(),
+                "1209bc92c87a2f596767ae080aec04702d94a2a41eaba4cee5a89f69a9c22c12"
+            )
+        );
+        assert_eq!(
+            pin("/decoder_joint-model.onnx"),
+            (
+                format!("{ultra}/decoder_joint-model.onnx").as_str(),
+                "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958"
+            )
+        );
+    }
+
     #[test]
     fn vad_manifest_has_expected_files_and_hashes() {
         assert_eq!(VAD_FILES.len(), 1);
