@@ -18,9 +18,11 @@ pub struct ModelFile {
     pub sha256: &'static str,
 }
 
-/// Parakeet TDT v3 ONNX weights from `drakulavich/parakeet-tdt-0.6b-v3-onnx`, a
-/// byte-identical copy of `istupakov/parakeet-tdt-0.6b-v3-onnx` at 8f23f0c.
-/// A new export becomes a deliberate PR to bump.
+/// Parakeet TDT Ultra ONNX weights (moondream's post-trained Parakeet v3) from
+/// `drakulavich/parakeet-tdt-0.6b-ultra-onnx`, a byte-identical copy of
+/// `Masterx/parakeet-tdt-0.6b-ultra-onnx` at 99b09f0. Ultra keeps v3's tokenizer and
+/// preprocessor, so `nemo128.onnx` and `vocab.txt` come from the v3 copy. The files
+/// keep the `parakeet-tdt-v3` directory: `kesha install` hash-verifies and replaces them.
 ///
 /// Absent on `coreml` builds: that backend transcribes through FluidAudio's own
 /// bundle and `create_backend` discards the ONNX dir outright, so downloading
@@ -29,18 +31,18 @@ pub struct ModelFile {
 pub(super) const ASR_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/encoder-model.onnx",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/encoder-model.onnx",
         sha256: "98a74b21b4cc0017c1e7030319a4a96f4a9506e50f0708f3a516d02a77c96bb1",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx.data",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/encoder-model.onnx.data",
-        sha256: "9a22d372c51455c34f13405da2520baefb7125bd16981397561423ed32d24f36",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/encoder-model.onnx.data",
+        sha256: "1209bc92c87a2f596767ae080aec04702d94a2a41eaba4cee5a89f69a9c22c12",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/decoder_joint-model.onnx",
-        sha256: "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/decoder_joint-model.onnx",
+        sha256: "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/nemo128.onnx",
@@ -1234,6 +1236,33 @@ mod manifest_tests {
                 "{f:?} rel_path must live under the per-model cache dir"
             );
         }
+    }
+
+    #[test]
+    #[cfg(not(feature = "coreml"))]
+    fn asr_manifest_ships_ultra_weights() {
+        let pin = |name: &str| {
+            ASR_FILES
+                .iter()
+                .find(|f| f.rel_path.ends_with(name))
+                .map(|f| (f.url, f.sha256))
+                .unwrap()
+        };
+        let ultra = "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647";
+        assert_eq!(
+            pin("/encoder-model.onnx.data"),
+            (
+                format!("{ultra}/encoder-model.onnx.data").as_str(),
+                "1209bc92c87a2f596767ae080aec04702d94a2a41eaba4cee5a89f69a9c22c12"
+            )
+        );
+        assert_eq!(
+            pin("/decoder_joint-model.onnx"),
+            (
+                format!("{ultra}/decoder_joint-model.onnx").as_str(),
+                "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958"
+            )
+        );
     }
 
     #[test]
