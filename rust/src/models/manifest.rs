@@ -1698,7 +1698,7 @@ mod tts_tests {
                     f.url.starts_with(
                         "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/"
                     ),
-                    "{f:?} must come from the FluidInference repo FluidAudio itself uses"
+                    "{f:?} must come from the drakulavich copy of the FluidInference repo FluidAudio uses"
                 );
                 let rel = Path::new(f.rel_path);
                 assert!(
