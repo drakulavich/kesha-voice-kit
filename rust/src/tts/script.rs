@@ -187,7 +187,7 @@ pub fn classify(text: &str, supported: &[Script]) -> Verdict {
     if unsupported.is_empty() {
         return Verdict::Supported;
     }
-    unsupported.sort_by(|a, b| b.1.cmp(&a.1));
+    unsupported.sort_by_key(|e| std::cmp::Reverse(e.1));
     let runs = unsupported
         .into_iter()
         .map(|(script, _)| {

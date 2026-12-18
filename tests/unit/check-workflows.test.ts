@@ -1223,7 +1223,7 @@ describe("requireDepsBeforeBunTest", () => {
 });
 
 describe("Rust toolchain pin", () => {
-  const PIN = { channel: "1.94.1", components: ["rustfmt", "clippy"] };
+  const PIN = { channel: "1.100.1", components: ["rustfmt", "clippy"] };
 
   test("the root toolchain file declares the exact compiler and developer components", () => {
     const { pin, errors } = readRustToolchainPin();
@@ -1253,7 +1253,7 @@ describe("Rust toolchain pin", () => {
         steps: [{ uses: "dtolnay/rust-toolchain@02cb101", with: { toolchain: "1.90.0", components: "rustfmt,clippy" } }],
       },
     };
-    expect(requirePinnedRustToolchain(path, document, PIN)).toEqual([`${path}: \`runs\` must install Rust 1.94.1, not \`1.90.0\``]);
+    expect(requirePinnedRustToolchain(path, document, PIN)).toEqual([`${path}: \`runs\` must install Rust 1.100.1, not \`1.90.0\``]);
   });
 });
 

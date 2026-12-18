@@ -219,7 +219,7 @@ impl StreamingVad {
     pub fn feed(&mut self, samples: &[f32]) -> Result<bool> {
         self.pending.extend_from_slice(samples);
         let complete_samples = (self.pending.len() / FRAME_SAMPLES) * FRAME_SAMPLES;
-        for chunk in self.pending[..complete_samples].chunks_exact(FRAME_SAMPLES) {
+        for chunk in self.pending.as_chunks::<FRAME_SAMPLES>().0 {
             let tail_start = INPUT_SAMPLES - CONTEXT_SAMPLES;
             self.input_buf.copy_within(tail_start..INPUT_SAMPLES, 0);
             self.input_buf[CONTEXT_SAMPLES..].copy_from_slice(chunk);
