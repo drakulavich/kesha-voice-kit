@@ -8,6 +8,7 @@ import { starSeenPath } from "../../src/star";
 import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
+import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
 const VOSK_RU_RELPATHS = [
@@ -553,6 +554,7 @@ describe("renderStatus turns a report into the states a user acts on", () => {
       externalTotalBytes: 0,
       grandTotalBytes: 10_000,
       staleSortformerBytes: 0,
+      unusedAsrEncoder: null,
       ...overrides,
     };
   }
@@ -958,6 +960,34 @@ exit 2
       expect(report.disk!.staleSortformerBytes).toBe(234);
       renderStatus(report);
       expect(lines.join("\n")).toContain("Stale Sortformer compilations: 234 B; run `kesha install --diarize` to remove them");
+    } finally {
+      console.log = originalLog;
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(fluidHome, { recursive: true, force: true });
+    }
+  });
+
+  // #1749 moved CoreML ASR to Encoder_v2; an upgraded bundle keeps the 6-bit encoder beside it (#1750).
+  posixEngineTest("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
+    const { dir, fluidHome, cache } = stage("kesha-status-unused-encoder-", "coreml");
+    const bundle = join(cache, "fluidaudio", "parakeet-tdt-0.6b-v3");
+    const encoder = join(bundle, "Encoder.mlmodelc");
+    for (const f of OLDER_ENGINE_FLUID_ASR_REQUIRED) write(f.endsWith(".mlmodelc") ? join(bundle, f, "coremldata.bin") : join(bundle, f), 1);
+    write(join(encoder, "weights", "weight.bin"), 444);
+
+    const originalLog = console.log;
+    const lines: string[] = [];
+    console.log = (msg: string) => {
+      lines.push(msg);
+    };
+    try {
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+
+      write(join(bundle, "Encoder_v2.mlmodelc", "coremldata.bin"), 1);
+      const report = await collectStatus({ disk: true, homeDir: fluidHome });
+      expect(report.disk!.unusedAsrEncoder).toEqual({ path: encoder, sizeBytes: 445 });
+      renderStatus(report);
+      expect(lines.join("\n")).toContain(`Unused 6-bit ASR encoder: 445 B; the engine loads Encoder_v2.mlmodelc, so delete ${encoder}`);
     } finally {
       console.log = originalLog;
       rmSync(dir, { recursive: true, force: true });

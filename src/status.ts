@@ -9,7 +9,7 @@ import { installHint } from "./install-hint";
 import { log } from "./log";
 import { packageVersion } from "./package-info";
 import { keshaCacheDir } from "./paths";
-import { fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend, OLDER_ENGINE_FLUID_ASR_REQUIRED } from "./fluid-asr-cache";
+import { fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend, OLDER_ENGINE_FLUID_ASR_REQUIRED, unusedAsrEncoder } from "./fluid-asr-cache";
 import modelPlan from "../model-plan.json" with { type: "json" };
 import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, staleSortformerHint, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
@@ -57,6 +57,7 @@ export interface StatusDiskUsage {
   /** Everything Kesha put on disk, wherever it landed. */
   grandTotalBytes: number;
   staleSortformerBytes: number;
+  unusedAsrEncoder: { path: string; sizeBytes: number } | null;
 }
 
 /**
@@ -227,6 +228,7 @@ function collectDiskUsage(binPath: string, backend?: string, homeDir?: string): 
     externalTotalBytes,
     grandTotalBytes: totalBytes + externalTotalBytes,
     staleSortformerBytes: staleSortformerBytes({ homeDir, cacheRoot: cache }),
+    unusedAsrEncoder: isCoremlBackend(backend) ? unusedAsrEncoder(homeDir, cache) : null,
   };
 }
 
@@ -237,6 +239,11 @@ function showDiskUsage(disk: StatusDiskUsage): void {
   logDiskRows(disk.components, disk.totalBytes, disk.componentTotalBytes);
   logExternalRoots(disk);
   if (disk.staleSortformerBytes > 0) log.info(staleSortformerHint(disk.staleSortformerBytes));
+  if (disk.unusedAsrEncoder) {
+    log.info(
+      `  Unused 6-bit ASR encoder: ${humanBytes(disk.unusedAsrEncoder.sizeBytes)}; the engine loads Encoder_v2.mlmodelc, so delete ${disk.unusedAsrEncoder.path}`,
+    );
+  }
   log.info("");
   log.info(pc.dim("  To remove everything Kesha installed and wrote: `kesha uninstall`; `kesha install` downloads it again."));
   log.info("");
