@@ -10,6 +10,9 @@ were CLI-only releases that reused the previous engine binary.
 
 ## [Unreleased]
 
+### Fixed
+- **ONNX transcription decodes greedily, as NeMo and onnx-asr do.** The beam search it replaces ranked hypotheses by raw logits and advanced the decoder state on blanks; on FLEURS ru Parakeet v3's WER drops from 6.8% to 5.5%, and the long-rant clip from 16.2% to 12.8%. The CoreML path through FluidAudio is unchanged ([#1741](https://github.com/drakulavich/kesha-voice-kit/issues/1741)).
+
 ### Changed
 - **BREAKING (`@drakulavich/kesha-voice-kit`):** `pickVoiceForLang` is no longer exported from the package root. Voice routing moved into the Engine, which picks the voice from `--lang` or the text it is given ([#1676](https://github.com/drakulavich/kesha-voice-kit/issues/1676)). Run `kesha say` without `--voice`, or call the MCP `synthesize_speech` tool without a voice: both route in the Engine and report the voice that spoke.
 
