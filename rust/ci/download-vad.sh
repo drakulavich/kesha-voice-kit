@@ -9,7 +9,7 @@
 # Wrapped in main() and sourceable — rust/tests/vad_download_script.rs sources this to call sha_of()/verify() directly, cross-platform, without downloading anything (#990 round 2).
 set -euo pipefail
 
-URL="https://github.com/snakers4/silero-vad/raw/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx"
+URL="https://huggingface.co/drakulavich/silero-vad/resolve/f13f33ca7e42562a5642a1530749afdffb93a8ea/silero_vad.onnx"
 SHA256="1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
 
 # Hash from stdin: GNU sha256sum escapes a filename containing '\' with a leading '\' on the output line, which Git-Bash's mixed-separator Windows paths trigger (#990 review).
@@ -46,7 +46,7 @@ main() {
   # A restored truncated/stale file is indistinguishable from missing only after hashing, hence the verify-then-delete order rather than trusting what's there.
   rm -f "$target"
 
-  # github.com fails in multi-second bursts a sub-second retry cannot span, so back off in whole seconds.
+  # The host fails in multi-second bursts a sub-second retry cannot span, so back off in whole seconds.
   for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "Downloading Silero VAD (attempt $attempt)..."
     if curl -fL --retry 2 --retry-delay 2 -o "$target.part" "$URL"; then

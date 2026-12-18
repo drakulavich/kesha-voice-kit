@@ -56,16 +56,11 @@ pub(super) const ASR_FILES: &[ModelFile] = &[
     },
 ];
 
-/// Silero VAD v5 ONNX (snakers4/silero-vad). Single 2.3 MB file; not cached
-/// on HuggingFace so we pull from the GitHub raw URL.
-///
-/// NOTE: `apply_mirror` only rewrites `huggingface.co` URLs, so this one
-/// passes through unchanged even with `KESHA_MODEL_MIRROR` set. Operators
-/// who need a mirrored VAD can pre-stage the file under the cache dir.
-// Pinned to a commit, not the `v6.2.1` tag, so upstream can't move it under us (#1099)
+/// Silero VAD v5 ONNX, a byte-identical copy of snakers4/silero-vad at commit
+/// 7e30209a (#1747). Single 2.3 MB file.
 pub(super) const VAD_FILES: &[ModelFile] = &[ModelFile {
     rel_path: "models/silero-vad/silero_vad.onnx",
-    url: "https://github.com/snakers4/silero-vad/raw/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx",
+    url: "https://huggingface.co/drakulavich/silero-vad/resolve/f13f33ca7e42562a5642a1530749afdffb93a8ea/silero_vad.onnx",
     sha256: "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
 }];
 
@@ -248,12 +243,11 @@ pub fn validate_tts_langs(langs: &[&str]) -> Result<()> {
 /// tensor names (`tokens`/`audio` vs `input_ids`/`waveform`) but
 /// same dtypes/shapes — handled in `kokoro::Kokoro::infer`.
 ///
-/// A GitHub release asset has no immutable URL form to pin, so the sha256 pinned below is
-/// the only guard against a re-upload under the same tag (#1099).
+/// Served from a byte-identical copy of its kokoro-onnx release asset (#1747).
 #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
 pub(super) const KOKORO_GRAPH: ModelFile = ModelFile {
     rel_path: "models/kokoro-82m/model.onnx",
-    url: "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+    url: "https://huggingface.co/drakulavich/kokoro-onnx/resolve/be3c15e03d2902ee0477911359853905ea1f930d/kokoro-v1.0.onnx",
     sha256: "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5",
 };
 
@@ -1271,9 +1265,7 @@ mod manifest_tests {
         let f = &VAD_FILES[0];
         assert!(f.rel_path.ends_with("/silero_vad.onnx"));
         assert_eq!(f.sha256.len(), 64);
-        // Silero VAD is hosted on github.com, not HF — apply_mirror leaves
-        // non-HF URLs untouched, so this is by design.
-        assert!(f.url.starts_with("https://github.com/snakers4/silero-vad/"));
+        assert!(f.url.starts_with("https://huggingface.co/drakulavich/silero-vad/"));
     }
 
     /// Reads the literal `VAR="value"` assignment line for `var`, ignoring comments —

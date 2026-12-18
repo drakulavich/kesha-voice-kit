@@ -51,7 +51,7 @@ ensure_verified() {
 }
 
 # Pins copied from rust/src/models/manifest.rs; tests/unit/fixture-pins.test.ts keeps them equal.
-KOKORO_MODEL_URL=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+KOKORO_MODEL_URL=https://huggingface.co/drakulavich/kokoro-onnx/resolve/be3c15e03d2902ee0477911359853905ea1f930d/kokoro-v1.0.onnx
 KOKORO_MODEL_SHA256=7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5
 KOKORO_VOICE_REVISION=dcf563040b480571e8e444031f7ef6d505838035
 KOKORO_VOICE_SHA256_am_michael=1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1
