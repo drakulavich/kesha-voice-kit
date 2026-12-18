@@ -621,28 +621,11 @@ jobs:
   # behind the parakeet evictions this ticket opened with (#741).
   #
   # So PR runs restore and never save. `rust-push-gate` (main.yml) is the only rust job that
-  # runs on main, so it writes the one Linux entry `lint-ubuntu` reads through a
+  # runs on main, so it writes the one Linux entry `coverage`'s clippy reads through a
   # matching `shared-key` — that lane gets *warmer* than before, since its first
   # run per PR used to be cold. Lanes with no main-side writer (macOS, Windows,
   # coverage) trade their second-and-later pushes going cold for the headroom;
   # their first push was already cold either way.
-  lint-ubuntu:
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-        with:
-          shared-key: linux
-
-      - name: Check formatting
-        run: cd rust && cargo fmt -- --check
-
-      - name: Clippy
-        run: bash rust/ci/run-clippy.sh Linux
-
   test:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
@@ -787,10 +770,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # No main-side writer for the llvm-cov flavour: its RUSTFLAGS never match push-gate's fingerprints (#741).
+      # `shared-key: linux` warms clippy from push-gate's entry. llvm-cov builds in its own target dir with
+      # RUSTFLAGS that never match push-gate's fingerprints, so it has no main-side writer (#741).
       - uses: ./.github/actions/setup-rust
         with:
+          shared-key: linux
           extra-components: llvm-tools-preview
+
+      # Lint shares this job rather than its own, so a PR without Rust lists one skipped check, not two (#1754).
+      - name: Check formatting
+        run: cd rust && cargo fmt -- --check
+
+      - name: Clippy
+        run: bash rust/ci/run-clippy.sh Linux
 
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
@@ -871,7 +863,7 @@ jobs:
   rust-tests:
     name: 🧪 Rust Tests
     if: always()
-    needs: [changes, lint-ubuntu, test, coverage]
+    needs: [changes, test, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
