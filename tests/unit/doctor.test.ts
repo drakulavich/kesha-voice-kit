@@ -740,7 +740,7 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3"]) {
+    for (const sub of ["diarize", "g2p", "parakeet-tdt-ultra"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }

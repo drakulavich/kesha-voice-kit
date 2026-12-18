@@ -107,7 +107,7 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
     { label: "ASR (Cohere Transcribe)", path: join(cacheRoot, "models/cohere-transcribe-2.0-nano") },
   ];
   const onnxRows = [
-    { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-v3") },
+    { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-ultra") },
     { label: "G2P (CharsiuG2P)", path: join(cacheRoot, "models/g2p") },
   ];
   const [usedRows, unusedRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];

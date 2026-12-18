@@ -1,10 +1,10 @@
 {
   "asr": [
-    { "relPath": "models/parakeet-tdt-v3/encoder-model.onnx", "sizeBytes": 41770866 },
-    { "relPath": "models/parakeet-tdt-v3/encoder-model.onnx.data", "sizeBytes": 2435420160 },
-    { "relPath": "models/parakeet-tdt-v3/decoder_joint-model.onnx", "sizeBytes": 72520893 },
-    { "relPath": "models/parakeet-tdt-v3/nemo128.onnx", "sizeBytes": 139764 },
-    { "relPath": "models/parakeet-tdt-v3/vocab.txt", "sizeBytes": 93939 }
+    { "relPath": "models/parakeet-tdt-ultra/encoder-model.onnx", "sizeBytes": 41770866 },
+    { "relPath": "models/parakeet-tdt-ultra/encoder-model.onnx.data", "sizeBytes": 2435420160 },
+    { "relPath": "models/parakeet-tdt-ultra/decoder_joint-model.onnx", "sizeBytes": 72520893 },
+    { "relPath": "models/parakeet-tdt-ultra/nemo128.onnx", "sizeBytes": 139764 },
+    { "relPath": "models/parakeet-tdt-ultra/vocab.txt", "sizeBytes": 93939 }
   ],
   "langId": [
     { "relPath": "models/lang-id-ecapa/lang-id-ecapa.onnx", "sizeBytes": 759814 },
