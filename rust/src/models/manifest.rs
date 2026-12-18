@@ -366,11 +366,11 @@ pub(super) fn kokoro_manifest_for(langs: &[&str]) -> Vec<ModelFile> {
 /// (kesha's male brand default) and the rest of the advertised Kokoro catalog
 /// 404 from the bundle. These packs are 510×256 f32 `.bin` — byte-identical to
 /// the standard onnx-community Kokoro packs kesha used on the ONNX path — so we
-/// download them from the drakulavich copy of onnx-community's repo and stage them
-/// into the ANE cache at install
-/// time (see [`stage_ane_kokoro_voices`]). `af_heart` is not here because it
-/// belongs to the bundle's own required set and is staged by [`ANE_EN_FILES`]
-/// instead — see there for why the conflict this list once feared never existed.
+/// download them from the drakulavich copy of onnx-community's repo and stage
+/// them into the ANE cache at install time (see [`stage_ane_kokoro_voices`]).
+/// `af_heart` is not here because it belongs to the bundle's own required set
+/// and is staged by [`ANE_EN_FILES`] instead — see there for why the conflict
+/// this list once feared never existed.
 ///
 /// SHA-256 pins computed from `onnx-community/Kokoro-82M-v1.0-ONNX` — an
 /// upstream rehost becomes a deliberate PR to bump (CLAUDE.md MODEL HASHES).
@@ -541,10 +541,10 @@ macro_rules! ane_en_file {
 ///
 /// `af_heart` is staged here and NOT among [`ANE_KOKORO_VOICES`]: it belongs to
 /// this bundle's required set, so a missing copy makes upstream re-fetch the
-/// whole repo. Taking it from the FluidInference bundle's drakulavich copy rather
-/// than onnx-community also
-/// settles the conflict the old exclusion note guessed at — the two are
-/// byte-identical (sha256 d583ccff…), and this is the authoritative copy.
+/// whole repo. Taking it from the FluidInference bundle's drakulavich copy
+/// rather than onnx-community also settles the conflict the old exclusion note
+/// guessed at — the two are byte-identical (sha256 d583ccff…), and this is the
+/// authoritative copy.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub(super) const ANE_EN_FILES: &[ModelFile] = &[
     ane_en_file!(
