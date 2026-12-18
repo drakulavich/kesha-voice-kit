@@ -59,14 +59,17 @@ describe("the FluidAudio ASR bundle", () => {
     }
   });
 
-  // The bridge loads the int8-v2 encoder (#1705), so a bundle holding only another encoder
-  // build would pass preflight and let FluidAudio fetch Encoder_v2 mid-transcribe.
-  for (const other of ["Encoder.mlmodelc", "EncoderInt4.mlmodelc"]) {
-    test(`rejects a bundle whose only encoder is ${other}`, () => {
+  // This check runs only for engines without the `models` feature (before v2.9), which load
+  // the 6-bit Encoder.mlmodelc; newer engines load Encoder_v2 and report readiness themselves.
+  for (const [encoder, ready] of [
+    ["Encoder.mlmodelc", true],
+    ["EncoderInt4.mlmodelc", false],
+  ] as const) {
+    test(`a bundle whose only encoder is ${encoder} is ${ready ? "ready" : "not ready"}`, () => {
       const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-cache-encoder-"));
       try {
-        seed(dir, [...COMPLETE.filter((f) => f !== "Encoder_v2.mlmodelc"), other]);
-        expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(false);
+        seed(dir, [...COMPLETE.filter((f) => f !== "Encoder_v2.mlmodelc"), encoder]);
+        expect(fluidAsrCacheReady(legacyFluidAsrCachePath(dir))).toBe(ready);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

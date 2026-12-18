@@ -38,12 +38,14 @@ export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = kes
   return fluidAsrCacheReady(legacy) ? legacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3");
 }
 
-/**
- * What FluidAudio's own `modelsExist` requires. The bridge loads the int8-v2 encoder
- * (`Encoder_v2.mlmodelc`, #1705): accepting another encoder build would pass preflight and
- * then let FluidAudio fetch Encoder_v2 on first transcribe. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`.
- */
+/** What FluidAudio's own `modelsExist` requires. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`. */
 export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+
+/**
+ * Engines from v2.9 load `Encoder_v2.mlmodelc` and report readiness through `models`; this
+ * check serves the older engines without that feature, which load `Encoder.mlmodelc` instead.
+ */
+const OLDER_ENGINE_ENCODER = "Encoder.mlmodelc";
 
 /**
  * Complete enough to transcribe. Mirrors `models/paths.rs::fluidaudio_asr_ready` — a bare
@@ -57,5 +59,5 @@ export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc
  * user could never clear the error. Match the loader; do not out-strict it.
  */
 export function fluidAsrCacheReady(path: string): boolean {
-  return FLUID_ASR_REQUIRED.every((f) => existsSync(join(path, f)));
+  return FLUID_ASR_REQUIRED.every((f) => existsSync(join(path, f)) || (f === "Encoder_v2.mlmodelc" && existsSync(join(path, OLDER_ENGINE_ENCODER))));
 }
