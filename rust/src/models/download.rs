@@ -845,7 +845,10 @@ const STALE_STAGING_SECS: u64 = 24 * 60 * 60;
 pub(super) fn remove_superseded_asr(cache: &Path) {
     let old = join_rel(cache, "models/parakeet-tdt-v3");
     if old.is_dir() && fs::remove_dir_all(&old).is_ok() {
-        events::progress(None, format!("Removed {}: Parakeet v3, replaced by Ultra", old.display()));
+        events::progress(
+            None,
+            format!("Removed {}: Parakeet v3, replaced by Ultra", old.display()),
+        );
     }
 }
 
