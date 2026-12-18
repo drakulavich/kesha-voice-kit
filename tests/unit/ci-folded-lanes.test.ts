@@ -33,7 +33,9 @@ describe("lanes folded into ci.yml", () => {
       LINUX_PACKAGES: expect.any(String),
     });
     const gates = new Set(job.steps!.map((s) => s.if));
-    expect([...gates].sort()).toEqual([undefined, "env.LINUX_PACKAGES == 'true'", "env.OPENSPEC == 'true'", "env.RAYCAST == 'true'", "env.WORKFLOWS == 'true'"].sort());
+    expect([...gates].sort()).toEqual(
+      [undefined, "env.LINUX_PACKAGES == 'true'", "env.OPENSPEC == 'true'", "env.RAYCAST == 'true'", "env.WORKFLOWS == 'true'"].sort(),
+    );
   });
 
   test("windows-engine-smoke runs nightly and on a matching main push, never on a pull request", () => {

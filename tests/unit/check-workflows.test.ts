@@ -488,9 +488,7 @@ describe("manifest sources stay inside both path filters", () => {
   // #950 round 2: the rust/src/** workflows-filter entry closes the guard's silent-skip gap on the very
   // PR that violates it — so the entry itself needs a pin, or its removal survives every lane.
   test("ci.yml's workflows filter carries rust/src/**, so check:workflows runs on a rust-pin PR", () => {
-    const raw = readRepoFile(".github/filters.yml");
-    const filters = /workflows:\n((?:\s+(?:#[^\n]*|- '[^']+')\n)+)/.exec(raw);
-    expect(filters?.[1] ?? "").toContain("- 'rust/src/**'");
+    expect(namedFilterOf(CI, parseRepoYaml(CI), "workflows")).toEqual({ entries: expect.arrayContaining(["rust/src/**"]) });
   });
 
   test("collectManifestSources finds the engine's pinned manifests and nothing else", () => {
