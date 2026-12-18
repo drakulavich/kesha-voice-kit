@@ -685,9 +685,9 @@ mod tests {
         // Frame 0 emits token 2 with state 1.0; frame 1 is blank with state 9.0,
         // so frame 2 must still see token 2 and state 1.0.
         let encoder = vec![0.0f32, 1.0, 2.0];
-        let mut calls: Vec<(f32, i32, f32)> = Vec::new();
-        let out = greedy_search(&encoder, 1, 3, 0, 4, |frame, last, s1, _| {
-            calls.push((frame[0], last, s1[0]));
+        let mut calls: Vec<(f32, i32, f32, f32)> = Vec::new();
+        let out = greedy_search(&encoder, 1, 3, 0, 4, |frame, last, s1, s2| {
+            calls.push((frame[0], last, s1[0], s2[0]));
             let (token, state) = if frame[0] == 0.0 { (2, 1.0) } else { (0, 9.0) };
             let mut output = vec![0.0; 4];
             output[token] = 10.0;
@@ -697,7 +697,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(out.len(), 1);
-        assert_eq!(calls, vec![(0.0, 0, 0.0), (1.0, 2, 1.0), (2.0, 2, 1.0)]);
+        assert_eq!(
+            calls,
+            vec![(0.0, 0, 0.0, 0.0), (1.0, 2, 1.0, 1.0), (2.0, 2, 1.0, 1.0)]
+        );
     }
 
     #[test]
