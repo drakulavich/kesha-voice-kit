@@ -281,7 +281,7 @@ struct TokenTiming {
 fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
     let mut out: Vec<WordTiming> = Vec::new();
     for t in timings {
-        let Some(piece) = vocab.get(t.id) else {
+        let Some(piece) = text_piece(vocab, t.id) else {
             continue;
         };
         let start = t.start_frame as f32 * SECONDS_PER_ENCODER_FRAME;
@@ -307,10 +307,14 @@ fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
     out
 }
 
+fn text_piece(vocab: &[String], id: usize) -> Option<&String> {
+    vocab.get(id).filter(|piece| *piece != "<unk>")
+}
+
 fn detokenize(vocab: &[String], token_ids: &[usize]) -> String {
     let text: String = token_ids
         .iter()
-        .filter_map(|&id| vocab.get(id))
+        .filter_map(|&id| text_piece(vocab, id))
         .map(|t| t.replace('\u{2581}', " "))
         .collect();
     text.trim().to_string()
