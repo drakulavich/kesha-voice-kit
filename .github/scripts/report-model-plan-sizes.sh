@@ -15,7 +15,9 @@ set -euo pipefail
   echo "  entries it could not resolve. Either rust/src/models/manifest.rs dropped the file, or"
   echo "  \`.github/scripts/check-model-plan-sizes.ts\` stopped being able to read it."
   echo "- **The sizes could not be checked.** Lines beginning \`UNCHECKED\` mean no"
-  echo "  Content-Length came back. The plan is not implicated; the run proved nothing"
+  echo "  Content-Length came back. If its URL answers 404, the pinned file is gone from its"
+  echo "  repo: restore it in the drakulavich copy before anything else. Otherwise"
+  echo "  the plan is not implicated; the run proved nothing"
   echo "  about those entries either way."
   echo
   echo '```'
