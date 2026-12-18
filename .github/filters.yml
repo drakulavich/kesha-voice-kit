@@ -40,6 +40,8 @@ code:
   - '.github/workflows/security.yml'
   # tests/unit/nightly.test.ts and the pact rule read it, and it never runs on a pull request.
   - '.github/workflows/nightly.yml'
+  # tests/unit/ci-rust-lanes.test.ts and ci-folded-lanes.test.ts read it.
+  - '.github/workflows/main.yml'
   # Most of these scripts have unit tests; without this a script-only edit skips the tests that cover it (check-workflows.ts enforces it). Deliberately no count — the one that lived here read 16 against an actual 25.
   - '.github/scripts/**'
   # Same reason for the repo's own scripts: mutate.ts and release-tag.ts both have unit suites, and a scripts-only edit skipped every one of them (#1091 review).
@@ -102,6 +104,7 @@ real_engine_e2e:
   - 'tests/integration/say-e2e.test.ts'
   - '.github/workflows/ci.yml'
   - '.github/filters.yml'
+  - '.github/workflows/main.yml'
   - '.github/actions/**'
   - '.github/scripts/install-kesha-backend.sh'
   - '.github/scripts/smoke-synthesis.ts'
@@ -212,7 +215,7 @@ rust:
 rust_main:
   - 'rust/**'
   - 'rust-toolchain.toml'
-  - '.github/workflows/ci.yml'
+  - '.github/workflows/main.yml'
   - '.github/filters.yml'
   - '.github/actions/setup-rust/**'
 # Narrow surface for the ANE decoder-state guard (#592): the
@@ -241,7 +244,7 @@ coreml:
   - 'rust/Cargo.toml'
   - 'rust/Cargo.lock'
   - 'tests/fixtures/benchmark-en/03-review-pull-request.ogg'
-  - '.github/workflows/ci.yml'
+  - '.github/workflows/main.yml'
   - '.github/filters.yml'
   - '.github/scripts/coreml-regression.sh'
   - '.github/actions/setup-rust/**'

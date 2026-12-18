@@ -1652,6 +1652,12 @@ describe("requireRustTestCancelsSupersededRuns", () => {
     expect(requireRustTestCancelsSupersededRuns(RUST_TEST, parseRepoYaml(RUST_TEST))).toEqual([]);
   });
 
+  test("holds main.yml, home of the macOS coreml lane, to the same line", () => {
+    const MAIN = ".github/workflows/main.yml";
+    expect(requireRustTestCancelsSupersededRuns(MAIN, parseRepoYaml(MAIN))).toEqual([]);
+    expect(requireRustTestCancelsSupersededRuns(MAIN, { concurrency: { ...ref, "cancel-in-progress": false } })).toHaveLength(1);
+  });
+
   // security.yml sets `false` deliberately; auditing that is outside #1105, so this rule
   // must not reach it.
   test("ignores every other workflow", () => {

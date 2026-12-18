@@ -957,14 +957,14 @@ export function requireConcurrencyOnPullRequestWorkflows(path: string, document:
 }
 
 /**
- * Fails when `ci.yml`, which carries the Rust lanes, stops cancelling superseded runs.
+ * Fails when `ci.yml` or `main.yml`, which carry the Rust lanes, stop cancelling superseded runs.
  *
  * Scoped to this one workflow rather than every pull-request workflow: `security.yml` sets
  * `cancel-in-progress: false` deliberately, and auditing that choice is outside #1105. Here
  * the line is the entire saving — two macOS jobs at 10.3x Linux per minute.
  */
 export function requireRustTestCancelsSupersededRuns(path: string, document: unknown): string[] {
-  if (!path.endsWith("ci.yml")) return [];
+  if (!path.endsWith("ci.yml") && !path.endsWith("main.yml")) return [];
 
   const concurrency = (document as { concurrency?: unknown } | undefined)?.concurrency;
   const cancel = (concurrency as { "cancel-in-progress"?: unknown } | undefined)?.["cancel-in-progress"];

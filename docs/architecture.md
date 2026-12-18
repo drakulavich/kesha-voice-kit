@@ -297,7 +297,7 @@ its package manager to remove.
   integration binaries live in `rust/tests/`. Never plain `cargo test` (CI uses
   nextest) except `cargo test --doc` and the pin bump's `cargo test models::manifest`.
 - **CI:** `ci.yml` (TS and Rust gates, type check, integration, packaging),
-  `security.yml` (cargo-deny + bun audit + plugin scan), `nightly.yml` (canaries
+  `main.yml` (the lanes that run on main only), `security.yml` (cargo-deny + bun audit + plugin scan), `nightly.yml` (canaries
   and maintenance), `nix-build.yml`, `cache-seed.yml`, `cache-cleanup.yml`.
 - **Releases:** one version names the CLI and the Engine; `release.yml` builds,
   smokes and publishes every channel. The procedure is the `release` skill;
