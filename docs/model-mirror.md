@@ -8,7 +8,7 @@ kesha install        # HuggingFace-hosted models fetch from your mirror
 kesha status         # confirms the active Mirror URL
 ```
 
-Unset / empty falls back to `huggingface.co`. Kesha checks each model file it downloads against its pinned SHA-256, so the mirror must serve the same bytes as upstream.
+Unset / empty falls back to `huggingface.co`. Kesha checks each model file it downloads against its pinned SHA-256, so the mirror must serve the same bytes as upstream. Every Hugging Face file comes from a copy under `drakulavich/` ([#1740](https://github.com/drakulavich/kesha-voice-kit/issues/1740)), so mirror those repos.
 
 Only `huggingface.co` URLs are rewritten. These downloads keep their own hosts:
 

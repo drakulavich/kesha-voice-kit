@@ -53,7 +53,7 @@ ensure_verified() {
 # Pins copied from rust/src/models/manifest.rs; tests/unit/fixture-pins.test.ts keeps them equal.
 KOKORO_MODEL_URL=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
 KOKORO_MODEL_SHA256=7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5
-KOKORO_VOICE_REVISION=1939ad2a8e416c0acfeecc08a694d14ef25f2231
+KOKORO_VOICE_REVISION=dcf563040b480571e8e444031f7ef6d505838035
 KOKORO_VOICE_SHA256_am_michael=1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1
 KOKORO_VOICE_SHA256_em_alex=27809e9eafdcbcfff90a3016c697568676531de2a2c39cee29c96c7bd6b83e95
 KOKORO_VOICE_SHA256_ff_siwis=a35f5675ad08948e326ae75fd0ea16ba5d0042e4f76b5f3d1df77d0a48c54861
@@ -65,7 +65,7 @@ VOSK_SHA256_dictionary=2939e72c170bb41ac8e256828cca1c5fac4db1e36717f9f53fde843b0
 VOSK_SHA256_config_json=e155fb266a730e1858a2420442b465acf08a3236dffad7d1a507bf155b213d50
 VOSK_SHA256_bert_model_onnx=2e2f1740eaae5e29c2b4844625cbb01ff644b2b5fb0560bd34374c35d8a092c1
 VOSK_SHA256_bert_vocab_txt=bbe5063cc3d7a314effd90e9c5099cf493b81f2b9552c155264e16eeab074237
-CHARSIU_REVISION=0e2cf759874353bcc0cd153d4b6886a27f61e4a7
+CHARSIU_REVISION=9bf23ffa0188e7abe2c8fd32009d1e70c425a0fd
 CHARSIU_SHA256_encoder_model=1ac7aca11845527873f9e0e870fbe1e3c3ac2cb009d8852230332d10541aab04
 CHARSIU_SHA256_decoder_model=de32477aae14e254d4a7dee4b2c324fb39f93a0dc254181c5bfdd8fc67492919
 CHARSIU_SHA256_decoder_with_past_model=fae30b9f3a8d935be01b32af851bae6d54f330813167073e84caf6d0a1890fcb
@@ -86,7 +86,7 @@ if [[ "${WITH_REAL_KOKORO:-0}" == "1" ]]; then
     || cp "$DEST/model.onnx" "$KOKORO_DIR/model.onnx"
   # am_michael is the male brand default (CLAUDE.md); the rest carry the multilang
   # corpus. ff_siwis is the documented French exception.
-  VOICE_BASE="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/$KOKORO_VOICE_REVISION/voices"
+  VOICE_BASE="https://huggingface.co/drakulavich/Kokoro-82M-v1.0-ONNX/resolve/$KOKORO_VOICE_REVISION/voices"
   for v in am_michael em_alex ff_siwis im_nicola pm_alex; do
     sha_var="KOKORO_VOICE_SHA256_$v"
     ensure_verified "$KOKORO_DIR/voices/$v.bin" "$VOICE_BASE/$v.bin" "${!sha_var}"
@@ -138,7 +138,7 @@ ls -lh "$DEST"
 # run-cargo-test.sh exports CHARSIU_ONNX pointing at this dir.
 G2P_DIR="$DEST/models/g2p/byt5-tiny"
 mkdir -p "$G2P_DIR"
-G2P_BASE="https://huggingface.co/klebster/g2p_multilingual_byT5_tiny_onnx/resolve/$CHARSIU_REVISION"
+G2P_BASE="https://huggingface.co/drakulavich/g2p_multilingual_byT5_tiny_onnx/resolve/$CHARSIU_REVISION"
 for f in encoder_model decoder_model decoder_with_past_model; do
   sha_var="CHARSIU_SHA256_$f"
   ensure_verified "$G2P_DIR/$f.onnx" "$G2P_BASE/$f.onnx" "${!sha_var}"

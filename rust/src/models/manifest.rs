@@ -29,27 +29,27 @@ pub struct ModelFile {
 pub(super) const ASR_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/encoder-model.onnx",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/encoder-model.onnx",
         sha256: "98a74b21b4cc0017c1e7030319a4a96f4a9506e50f0708f3a516d02a77c96bb1",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx.data",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/encoder-model.onnx.data",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/encoder-model.onnx.data",
         sha256: "9a22d372c51455c34f13405da2520baefb7125bd16981397561423ed32d24f36",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/decoder_joint-model.onnx",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/decoder_joint-model.onnx",
         sha256: "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/nemo128.onnx",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/nemo128.onnx",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/nemo128.onnx",
         sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/vocab.txt",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/vocab.txt",
         sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
     },
 ];
@@ -82,22 +82,22 @@ pub(super) const VAD_FILES: &[ModelFile] = &[ModelFile {
 pub(super) const DIARIZE_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Manifest.json",
-        url: "https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml/resolve/ae9a27ab45dc0aa3abede7d2d6bad2b7a69aa6d1/SortformerNvidiaLow_v2.mlpackage/Manifest.json",
+        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Manifest.json",
         sha256: "48005880c54b1b7f5b0ae81a33fead3a36e3e2a773eb3fbf1f61ebe08515bba6",
     },
     ModelFile {
         rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-        url: "https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml/resolve/ae9a27ab45dc0aa3abede7d2d6bad2b7a69aa6d1/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
+        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
         sha256: "478267113144c0292a3db41fb22148b6c052d2399ae3dab0ca20cd3687880358",
     },
     ModelFile {
         rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
-        url: "https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml/resolve/ae9a27ab45dc0aa3abede7d2d6bad2b7a69aa6d1/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
+        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
         sha256: "ad40d62ccd7a0943d2cd9cc8eeee7f27116e58cf6532ab43196b34142fc86583",
     },
     ModelFile {
         rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
-        url: "https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml/resolve/ae9a27ab45dc0aa3abede7d2d6bad2b7a69aa6d1/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
+        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
         sha256: "e8ebd6767429fd224671b79ad2a3e3cd8bd34f83373ff84fca2f5387414191a0",
     },
 ];
@@ -109,57 +109,57 @@ pub(super) const DIARIZE_FILES: &[ModelFile] = &[
 pub(super) const COHERE_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin",
         sha256: "a41164899ccfa5303fe62d87796f4bf5df43bb415d72abc46f7b88c8b9d0cb08",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin",
         sha256: "00c43be36ed504cc3a3b32c1e7b16e8ed41c9d8e55fdcf4a16f7def5a191cbba",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/metadata.json",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_decoder_cache_external_v4.mlmodelc/metadata.json",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_decoder_cache_external_v4.mlmodelc/metadata.json",
         sha256: "75d4b5b4eaa8b5f590ec34092cb14fbf9b48de09f726930c09ddceb14c357008",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/model.mil",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_decoder_cache_external_v4.mlmodelc/model.mil",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_decoder_cache_external_v4.mlmodelc/model.mil",
         sha256: "e01bc229146924fb5a8f5aa72f104dfd263ebe360189cc4a99815296ce29d386",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/weights/weight.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_decoder_cache_external_v4.mlmodelc/weights/weight.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_decoder_cache_external_v4.mlmodelc/weights/weight.bin",
         sha256: "466109cd7329c4c821a9dcd6fe100280aa07a64c7f2882a40788243d6403417f",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/analytics/coremldata.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_encoder_v3.mlmodelc/analytics/coremldata.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_encoder_v3.mlmodelc/analytics/coremldata.bin",
         sha256: "c467108ec9242bedfdc18019cd433fd7af1aeaeee579b1ca7282f7cb78cc0287",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/coremldata.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_encoder_v3.mlmodelc/coremldata.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_encoder_v3.mlmodelc/coremldata.bin",
         sha256: "a8a91233101c67e7cf5b20651960075b78cb84ddfefe5ddcbf2ff364c1505192",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/metadata.json",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_encoder_v3.mlmodelc/metadata.json",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_encoder_v3.mlmodelc/metadata.json",
         sha256: "35483b73da322692e7900ed793e8aa8430a89da6bc436f021fee4d32a2e4a5ab",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/model.mil",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_encoder_v3.mlmodelc/model.mil",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_encoder_v3.mlmodelc/model.mil",
         sha256: "f3e39a468d1056b3aaab655dc1d4a56fc51052c50f5ca75c647e4e72e7b1461a",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/weights/weight.bin",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/cohere_encoder_v3.mlmodelc/weights/weight.bin",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/cohere_encoder_v3.mlmodelc/weights/weight.bin",
         sha256: "6c7432dab450c7ada136c3b7efaceaac68cbddfba32c0cf664b07e79c8229475",
     },
     ModelFile {
         rel_path: "models/cohere-transcribe-2.0-nano/vocab.json",
-        url: "https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/resolve/79acae34e5ca9a7f6c21615788db8fd67305423e/q8/vocab.json",
+        url: "https://huggingface.co/drakulavich/cohere-transcribe-2.0-nano-coreml/resolve/f423848ba91948d18a0fb3ba6e3f3527f816240d/q8/vocab.json",
         sha256: "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076",
     },
 ];
@@ -265,7 +265,7 @@ macro_rules! kokoro_voice {
         ModelFile {
             rel_path: concat!("models/kokoro-82m/voices/", $name, ".bin"),
             url: concat!(
-                "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/",
+                "https://huggingface.co/drakulavich/Kokoro-82M-v1.0-ONNX/resolve/dcf563040b480571e8e444031f7ef6d505838035/voices/",
                 $name,
                 ".bin"
             ),
@@ -287,17 +287,17 @@ pub(super) const KOKORO_EN_VOICE: ModelFile = kokoro_voice!(
 pub(super) const G2P_CHARSIU_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/g2p/byt5-tiny/encoder_model.onnx",
-        url: "https://huggingface.co/klebster/g2p_multilingual_byT5_tiny_onnx/resolve/0e2cf759874353bcc0cd153d4b6886a27f61e4a7/encoder_model.onnx",
+        url: "https://huggingface.co/drakulavich/g2p_multilingual_byT5_tiny_onnx/resolve/9bf23ffa0188e7abe2c8fd32009d1e70c425a0fd/encoder_model.onnx",
         sha256: "1ac7aca11845527873f9e0e870fbe1e3c3ac2cb009d8852230332d10541aab04",
     },
     ModelFile {
         rel_path: "models/g2p/byt5-tiny/decoder_model.onnx",
-        url: "https://huggingface.co/klebster/g2p_multilingual_byT5_tiny_onnx/resolve/0e2cf759874353bcc0cd153d4b6886a27f61e4a7/decoder_model.onnx",
+        url: "https://huggingface.co/drakulavich/g2p_multilingual_byT5_tiny_onnx/resolve/9bf23ffa0188e7abe2c8fd32009d1e70c425a0fd/decoder_model.onnx",
         sha256: "de32477aae14e254d4a7dee4b2c324fb39f93a0dc254181c5bfdd8fc67492919",
     },
     ModelFile {
         rel_path: "models/g2p/byt5-tiny/decoder_with_past_model.onnx",
-        url: "https://huggingface.co/klebster/g2p_multilingual_byT5_tiny_onnx/resolve/0e2cf759874353bcc0cd153d4b6886a27f61e4a7/decoder_with_past_model.onnx",
+        url: "https://huggingface.co/drakulavich/g2p_multilingual_byT5_tiny_onnx/resolve/9bf23ffa0188e7abe2c8fd32009d1e70c425a0fd/decoder_with_past_model.onnx",
         sha256: "fae30b9f3a8d935be01b32af851bae6d54f330813167073e84caf6d0a1890fcb",
     },
 ];
@@ -381,7 +381,7 @@ macro_rules! ane_kokoro_voice {
         ModelFile {
             rel_path: concat!($name, ".bin"),
             url: concat!(
-                "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/voices/",
+                "https://huggingface.co/drakulavich/Kokoro-82M-v1.0-ONNX/resolve/dcf563040b480571e8e444031f7ef6d505838035/voices/",
                 $name,
                 ".bin"
             ),
@@ -527,7 +527,7 @@ macro_rules! ane_en_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
+                "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/",
                 "ANE/",
                 $rel
             ),
@@ -717,7 +717,7 @@ macro_rules! kokoro_g2p_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
+                "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/",
                 "",
                 $rel
             ),
@@ -790,7 +790,7 @@ macro_rules! ane_zh_file {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
+                "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/",
                 "ANE-zh/",
                 $rel
             ),
@@ -1014,7 +1014,7 @@ macro_rules! ane_zh_asset {
         ModelFile {
             rel_path: $rel,
             url: concat!(
-                "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/",
+                "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/",
                 $remote
             ),
             sha256: $sha,
@@ -1696,7 +1696,7 @@ mod tts_tests {
                 );
                 assert!(
                     f.url.starts_with(
-                        "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/89102029b6d998c48a76a613805905a9704f1055/"
+                        "https://huggingface.co/drakulavich/kokoro-82m-coreml/resolve/ee4de28afe839daa77aa9505a407cbbe46c99fa9/"
                     ),
                     "{f:?} must come from the FluidInference repo FluidAudio itself uses"
                 );
