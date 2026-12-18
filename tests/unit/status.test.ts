@@ -1412,6 +1412,29 @@ describe("kesha status --check", () => {
       15_000,
     );
 
+    posixEngineTest(
+      "a CoreML engine without the models feature fails the check on a bundle holding only Encoder_v2.mlmodelc",
+      async () => {
+        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-v2-"));
+        try {
+          const binDir = join(home, "cache", "engine", "bin");
+          mkdirSync(binDir, { recursive: true });
+          writeFileSync(
+            join(binDir, "kesha-engine"),
+            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+          );
+          chmodSync(join(binDir, "kesha-engine"), 0o755);
+          writeFluidAsrBundle(home);
+          const { stdout, stderr, exitCode } = await runCheck(home);
+          expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+          expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
+        } finally {
+          rmSync(home, { recursive: true, force: true });
+        }
+      },
+      15_000,
+    );
+
     posixEngineTest("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
       const restoreEnv = saveEngineEnv();
       const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-models-hang-"));

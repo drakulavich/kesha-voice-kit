@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { diagnosticHomeDir } from "./diagnostic-paths";
 import { engineTarget } from "./engine-targets";
 import { keshaCacheDir } from "./paths";
+import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 
 // Says nothing about location: since #688 the bundle may sit inside the Kesha cache or in
 // FluidAudio's own tree, and either way it is the backend that fetches it, not the pinned
@@ -45,8 +46,14 @@ export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = kes
  */
 export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
 
-/** Engines before v2.9 load the 6-bit `Encoder.mlmodelc` and lack `models`, so `status --check` judges their bundle by this list. */
+/** Engines before v2.10 load the 6-bit `Encoder.mlmodelc` instead, so their bundle is judged by this list. */
 export const OLDER_ENGINE_FLUID_ASR_REQUIRED = FLUID_ASR_REQUIRED.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f));
+
+/** The bundle files the Engine of `version` loads; an unparsable version is taken as current. */
+export function fluidAsrRequiredFor(version: string): string[] {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.10.0", "int8-v2 encoder")) < 0 ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
+}
 
 /**
  * Complete enough to transcribe. Mirrors `models/paths.rs::fluidaudio_asr_ready` — a bare

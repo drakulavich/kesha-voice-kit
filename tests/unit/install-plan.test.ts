@@ -556,6 +556,23 @@ describe("Engine model state", () => {
     }
   });
 
+  // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
+  posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
+    const { dir } = stage("kesha-install-plan-older-engine-", true);
+    try {
+      const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+      mkdirSync(fluid, { recursive: true });
+      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+        writeFileSync(join(fluid, name), "");
+      }
+      const state = async (engineVersion?: string) =>
+        /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", engineVersion }))?.[1];
+      expect({ older: await state("2.7.0"), current: await state() }).toEqual({ older: "cached", current: "needed" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
     try {
