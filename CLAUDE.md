@@ -1,0 +1,14 @@
+@AGENTS.md
+
+# Commands
+
+- Edit only in a worktree: `just worktree <slug>` from the root checkout, which stays on `main` (#1070).
+- Before a push: `just check` (lint, versions, recipes, TS tests); Rust: `just rust-test <filter>`.
+
+# Gotchas
+
+- Prove a guard with `just mutate`, never a hand edit: a pattern that matches nothing reads as a useless pin (#1075).
+- A flaky or timing-out test is a defect: fix it or quarantine it behind an issue, never skip it or trust a green re-run (#841, #1160).
+- PR CI runs no `system_tts` or `system_kokoro` tests: run them on a Mac after `kesha install --tts en`.
+- From a source checkout, `kesha install` asks for main's unreleased engine version: pass `--engine-version` a published release, as `.github/scripts/install-kesha-backend.sh` does.
+- An unanswered Greptile P1/P2 finding turns CI red: reply in its thread. Its confidence score clears none (#1065).
