@@ -9,6 +9,7 @@ import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeMod
 import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
+import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
 const VOSK_RU_RELPATHS = [
@@ -978,8 +979,9 @@ exit 2
 
   // #1749 moved CoreML ASR to Encoder_v2; an upgraded bundle keeps the 6-bit encoder beside it (#1750).
   posixEngineTest("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
-    const { dir, fluidHome, cache } = stage("kesha-status-unused-encoder-", "coreml");
+    const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-", "coreml");
     const { bundle, encoder } = seedOlderAsrBundle(cache);
+    writeInstalledEngineVersion(binPath, "2.10.0");
 
     const originalLog = console.log;
     const lines: string[] = [];
@@ -995,6 +997,13 @@ exit 2
       renderStatus(report);
       expect(lines.join("\n")).toContain(`Unused 6-bit ASR encoder: 445 B; the engine loads Encoder_v2.mlmodelc, so delete ${encoder}`);
 
+      // A downgrade to an engine before v2.10 loads the 6-bit encoder again; so may an engine with no version marker.
+      writeInstalledEngineVersion(binPath, "2.9.0");
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+      rmSync(`${binPath}.version`);
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
+      writeInstalledEngineVersion(binPath, "2.10.0");
+
       rmSync(encoder, { recursive: true, force: true });
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
     } finally {
@@ -1005,8 +1014,9 @@ exit 2
   });
 
   posixEngineTest("an ONNX engine reports no unused ASR encoder, whatever FluidAudio left on disk", async () => {
-    const { dir, fluidHome, cache } = stage("kesha-status-unused-encoder-onnx-", "onnx");
+    const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-onnx-", "onnx");
     const { bundle } = seedOlderAsrBundle(cache);
+    writeInstalledEngineVersion(binPath, "2.10.0");
     write(join(bundle, "Encoder_v2.mlmodelc", "coremldata.bin"), 1);
     try {
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
