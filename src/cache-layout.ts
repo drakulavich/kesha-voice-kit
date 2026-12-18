@@ -2,8 +2,6 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
-import { readInstalledEngineVersion } from "./engine-version-marker";
-import { predatesTwoTen } from "./fluid-asr-cache";
 
 export const KOKORO_ONNX_UNUSED_NOTE = "not used on darwin-arm64, where Kokoro runs from the TTS (Kokoro ANE) bundle";
 
@@ -108,18 +106,11 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
     { label: "Diarization (Sortformer)", path: join(cacheRoot, "models/diarize") },
     { label: "ASR (Cohere Transcribe)", path: join(cacheRoot, "models/cohere-transcribe-2.0-nano") },
   ];
-  const version = readInstalledEngineVersion(binPath);
-  const olderEngine = version !== null && predatesTwoTen(version);
   const onnxRows = [
-    { label: "ASR (Parakeet)", path: join(cacheRoot, olderEngine ? "models/parakeet-tdt-v3" : "models/parakeet-tdt-ultra") },
+    { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-v3") },
     { label: "G2P (CharsiuG2P)", path: join(cacheRoot, "models/g2p") },
   ];
-  const v3Row = { label: "ASR (Parakeet v3)", path: join(cacheRoot, "models/parakeet-tdt-v3") };
-  // An engine with no version marker (KESHA_ENGINE_BIN) may still read v3, so it is not called safe to delete.
-  const v3Used = !coreml && version === null;
-  const v3Unused = !olderEngine && !v3Used;
-  const usedRows = coreml ? coremlRows : [...onnxRows, ...(v3Used ? [v3Row] : [])];
-  const unusedRows = [...(coreml ? onnxRows : coremlRows), ...(v3Unused ? [v3Row] : [])];
+  const [usedRows, unusedRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];
   const sized = (row: { label: string; path: string }) => ({
     ...row,
     exists: existsSync(row.path),

@@ -135,8 +135,8 @@ describe("collectStatus + renderStatus", () => {
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
     writeFileSync(binPath, "not a real executable");
-    mkdirSync(join(dir, "models", "parakeet-tdt-ultra"), { recursive: true });
-    writeFileSync(join(dir, "models", "parakeet-tdt-ultra", "model.onnx"), "model");
+    mkdirSync(join(dir, "models", "parakeet-tdt-v3"), { recursive: true });
+    writeFileSync(join(dir, "models", "parakeet-tdt-v3", "model.onnx"), "model");
 
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = dir;
@@ -372,8 +372,8 @@ exit 2
   test("--disk with no engine reports null without walking the cache", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-json-nodisk-"));
     const cache = join(dir, ".cache", "kesha");
-    mkdirSync(join(cache, "models", "parakeet-tdt-ultra"), { recursive: true });
-    writeFileSync(join(cache, "models", "parakeet-tdt-ultra", "model.onnx"), "model");
+    mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
+    writeFileSync(join(cache, "models", "parakeet-tdt-v3", "model.onnx"), "model");
     process.env.KESHA_ENGINE_BIN = join(dir, "nope", "kesha-engine");
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
@@ -389,8 +389,8 @@ exit 2
   posixEngineTest("--disk toggles the disk section", async () => {
     const { dir, cache } = healthyEngine();
     const model = "model";
-    mkdirSync(join(cache, "models", "parakeet-tdt-ultra"), { recursive: true });
-    writeFileSync(join(cache, "models", "parakeet-tdt-ultra", "model.onnx"), model);
+    mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
+    writeFileSync(join(cache, "models", "parakeet-tdt-v3", "model.onnx"), model);
     try {
       expect((await collectStatus()).disk).toBeNull();
       const withDisk = await collectStatus({ disk: true });

@@ -68,8 +68,6 @@ pub fn install(no_cache: bool) -> Result<()> {
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
     parallel_download(&cache, &manifest, no_cache)?;
-    #[cfg(not(feature = "coreml"))]
-    download::remove_superseded_asr(&cache);
 
     #[cfg(unix)]
     cleanup_orphan_staging(&cache);

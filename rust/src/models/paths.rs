@@ -360,7 +360,7 @@ impl ModelKind {
     /// Cache-relative subdirectory.
     pub fn subdir(self) -> &'static str {
         match self {
-            ModelKind::Asr => "models/parakeet-tdt-ultra",
+            ModelKind::Asr => "models/parakeet-tdt-v3",
             ModelKind::LangId => "models/lang-id-ecapa",
             ModelKind::Vad => "models/silero-vad",
             #[cfg(feature = "tts")]
@@ -650,7 +650,7 @@ mod join_rel_tests {
         let path = model_dir_at(ModelKind::Asr, Path::new(r"C:\cache")).join("nemo128.onnx");
         let shown = path.to_string_lossy();
         assert!(!shown.contains('/'), "{shown}");
-        assert_eq!(shown, r"C:\cache\models\parakeet-tdt-ultra\nemo128.onnx");
+        assert_eq!(shown, r"C:\cache\models\parakeet-tdt-v3\nemo128.onnx");
     }
 }
 

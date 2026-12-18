@@ -728,80 +728,6 @@ exit 2
     }
   });
 
-  posixEngineTest("an ONNX engine from 2.10 calls a leftover Parakeet v3 safe to delete", async () => {
-    const { dir, cache, binDir } = stage("kesha-doctor-v3-2.10.0-");
-    const binPath = join(binDir, "kesha-engine");
-    writeEngineStub(
-      binPath,
-      `#!/bin/sh
-if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ backend: "onnx", features: [] })}'
-  exit 0
-fi
-exit 2
-`,
-    );
-    writeFileSync(`${binPath}.version`, "2.10.0\n");
-    mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
-    writeFileSync(join(cache, "models", "parakeet-tdt-v3", "model.bin"), "x".repeat(2048));
-    try {
-      const rendered = formatDoctorReport(await collectDoctorReport());
-      expect(rendered).toContain("  ASR (Parakeet v3), unused by this engine, safe to delete: 2.0 KB");
-      expect(rendered).not.toContain("  ASR (Parakeet): 2.0 KB");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  posixEngineTest("an ONNX engine before 2.10 counts Parakeet v3 as the model it uses", async () => {
-    const { dir, cache, binDir } = stage("kesha-doctor-v3-2.9.0-");
-    const binPath = join(binDir, "kesha-engine");
-    writeEngineStub(
-      binPath,
-      `#!/bin/sh
-if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ backend: "onnx", features: [] })}'
-  exit 0
-fi
-exit 2
-`,
-    );
-    writeFileSync(`${binPath}.version`, "2.9.0\n");
-    mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
-    writeFileSync(join(cache, "models", "parakeet-tdt-v3", "model.bin"), "x".repeat(2048));
-    try {
-      const rendered = formatDoctorReport(await collectDoctorReport());
-      expect(rendered).toContain("  ASR (Parakeet): 2.0 KB");
-      expect(rendered).not.toContain("safe to delete: 2.0 KB");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  posixEngineTest("an ONNX engine with no version marker lists Parakeet v3 without calling it disposable", async () => {
-    const { dir, cache, binDir } = stage("kesha-doctor-v3-unmarked-");
-    const binPath = join(binDir, "kesha-engine");
-    writeEngineStub(
-      binPath,
-      `#!/bin/sh
-if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ backend: "onnx", features: [] })}'
-  exit 0
-fi
-exit 2
-`,
-    );
-    mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
-    writeFileSync(join(cache, "models", "parakeet-tdt-v3", "model.bin"), "x".repeat(2048));
-    try {
-      const rendered = formatDoctorReport(await collectDoctorReport());
-      expect(rendered).toContain("  ASR (Parakeet v3): 2.0 KB");
-      expect(rendered).not.toContain("safe to delete: 2.0 KB");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   posixEngineTest("a CoreML engine names diarization and the ONNX leftovers it does not use (#1473 S5-5)", async () => {
     const { dir, cache, binDir } = stage("kesha-doctor-leftover-cache-");
     writeEngineStub(
@@ -814,7 +740,7 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-ultra", "parakeet-tdt-v3"]) {
+    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }
@@ -822,7 +748,6 @@ exit 2
       const rendered = formatDoctorReport(await collectDoctorReport());
       expect(rendered).toContain("  Diarization (Sortformer): 2.0 KB");
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
-      expect(rendered).toContain("  ASR (Parakeet v3), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
     } finally {
       rmSync(dir, { recursive: true, force: true });

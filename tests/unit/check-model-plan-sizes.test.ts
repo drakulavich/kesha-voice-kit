@@ -97,7 +97,7 @@ describe("parseManifestUrls", () => {
   test("reads the real manifest's urls byte-exact, not merely non-empty", () => {
     const urls = realManifestUrls();
 
-    expect(urls.get("models/parakeet-tdt-ultra/vocab.txt")).toBe(
+    expect(urls.get("models/parakeet-tdt-v3/vocab.txt")).toBe(
       "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/vocab.txt",
     );
     expect(urls.get("models/kokoro-82m/voices/am_michael.bin")).toBe(

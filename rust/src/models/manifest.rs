@@ -21,8 +21,8 @@ pub struct ModelFile {
 /// Parakeet TDT Ultra ONNX weights (moondream's post-trained Parakeet v3) from
 /// `drakulavich/parakeet-tdt-0.6b-ultra-onnx`, a byte-identical copy of
 /// `Masterx/parakeet-tdt-0.6b-ultra-onnx` at 99b09f0. Ultra keeps v3's tokenizer and
-/// preprocessor, so `nemo128.onnx` and `vocab.txt` come from the v3 copy. A directory of
-/// its own: the readiness checks go by name and size, which v3's files share.
+/// preprocessor, so `nemo128.onnx` and `vocab.txt` come from the v3 copy. The files
+/// keep the `parakeet-tdt-v3` directory: `kesha install` hash-verifies and replaces them.
 ///
 /// Absent on `coreml` builds: that backend transcribes through FluidAudio's own
 /// bundle and `create_backend` discards the ONNX dir outright, so downloading
@@ -30,27 +30,27 @@ pub struct ModelFile {
 #[cfg(not(feature = "coreml"))]
 pub(super) const ASR_FILES: &[ModelFile] = &[
     ModelFile {
-        rel_path: "models/parakeet-tdt-ultra/encoder-model.onnx",
+        rel_path: "models/parakeet-tdt-v3/encoder-model.onnx",
         url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/encoder-model.onnx",
         sha256: "98a74b21b4cc0017c1e7030319a4a96f4a9506e50f0708f3a516d02a77c96bb1",
     },
     ModelFile {
-        rel_path: "models/parakeet-tdt-ultra/encoder-model.onnx.data",
+        rel_path: "models/parakeet-tdt-v3/encoder-model.onnx.data",
         url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/encoder-model.onnx.data",
         sha256: "1209bc92c87a2f596767ae080aec04702d94a2a41eaba4cee5a89f69a9c22c12",
     },
     ModelFile {
-        rel_path: "models/parakeet-tdt-ultra/decoder_joint-model.onnx",
+        rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
         url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/decoder_joint-model.onnx",
         sha256: "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958",
     },
     ModelFile {
-        rel_path: "models/parakeet-tdt-ultra/nemo128.onnx",
+        rel_path: "models/parakeet-tdt-v3/nemo128.onnx",
         url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/nemo128.onnx",
         sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
     },
     ModelFile {
-        rel_path: "models/parakeet-tdt-ultra/vocab.txt",
+        rel_path: "models/parakeet-tdt-v3/vocab.txt",
         url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/vocab.txt",
         sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
     },
@@ -1232,7 +1232,7 @@ mod manifest_tests {
                 "{f:?} url not on huggingface.co — mirror rewrite relies on that prefix"
             );
             assert!(
-                f.rel_path.starts_with("models/parakeet-tdt-ultra/"),
+                f.rel_path.starts_with("models/parakeet-tdt-v3/"),
                 "{f:?} rel_path must live under the per-model cache dir"
             );
         }

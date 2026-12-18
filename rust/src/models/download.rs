@@ -839,19 +839,6 @@ fn lower_hex(bytes: &[u8]) -> String {
 #[cfg(unix)]
 const STALE_STAGING_SECS: u64 = 24 * 60 * 60;
 
-/// Deletes the Parakeet v3 files Ultra replaced (#1705). Called only after Ultra is verified,
-/// so a failed download keeps v3 on disk for an older engine.
-#[cfg(not(feature = "coreml"))]
-pub(super) fn remove_superseded_asr(cache: &Path) {
-    let old = join_rel(cache, "models/parakeet-tdt-v3");
-    if old.is_dir() && fs::remove_dir_all(&old).is_ok() {
-        events::progress(
-            None,
-            format!("Removed {}: Parakeet v3, replaced by Ultra", old.display()),
-        );
-    }
-}
-
 #[cfg(unix)]
 pub(super) fn cleanup_orphan_staging(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -1442,25 +1429,8 @@ mod characterization_tests {
     }
 
     #[test]
-    #[cfg(not(feature = "coreml"))]
-    fn remove_superseded_asr_deletes_only_the_v3_dir() {
-        let tmp = tempfile::tempdir().unwrap();
-        let old = tmp.path().join("models/parakeet-tdt-v3");
-        let new = tmp.path().join("models/parakeet-tdt-ultra");
-        fs::create_dir_all(&old).unwrap();
-        fs::create_dir_all(&new).unwrap();
-        fs::write(old.join("encoder-model.onnx.data"), b"v3").unwrap();
-        fs::write(new.join("encoder-model.onnx.data"), b"ultra").unwrap();
-        remove_superseded_asr(tmp.path());
-        assert_eq!(
-            (old.exists(), new.join("encoder-model.onnx.data").exists()),
-            (false, true)
-        );
-    }
-
-    #[test]
     fn model_kind_subdir_table() {
-        assert_eq!(ModelKind::Asr.subdir(), "models/parakeet-tdt-ultra");
+        assert_eq!(ModelKind::Asr.subdir(), "models/parakeet-tdt-v3");
         assert_eq!(ModelKind::LangId.subdir(), "models/lang-id-ecapa");
         assert_eq!(ModelKind::Vad.subdir(), "models/silero-vad");
     }
@@ -1495,7 +1465,7 @@ mod characterization_tests {
     #[cfg(not(feature = "coreml"))]
     fn is_cached_in_asr_true_when_all_files_present() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("models/parakeet-tdt-ultra");
+        let dir = tmp.path().join("models/parakeet-tdt-v3");
         fs::create_dir_all(&dir).unwrap();
         for f in ASR_FILES {
             let name = std::path::Path::new(f.rel_path).file_name().unwrap();
@@ -1508,7 +1478,7 @@ mod characterization_tests {
     #[cfg(not(feature = "coreml"))]
     fn is_cached_in_asr_false_when_one_file_missing() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("models/parakeet-tdt-ultra");
+        let dir = tmp.path().join("models/parakeet-tdt-v3");
         fs::create_dir_all(&dir).unwrap();
         for f in &ASR_FILES[..ASR_FILES.len() - 1] {
             let name = std::path::Path::new(f.rel_path).file_name().unwrap();
