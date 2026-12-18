@@ -403,7 +403,7 @@ where
         let token = argmax(&output[..vocab_size]);
         let duration = argmax(&output[vocab_size..]);
 
-        // A blank leaves the prediction network where it was, as in NeMo (#1741).
+        // A blank leaves the prediction network where it was, as in NeMo.
         if token != blank_id {
             state1 = new_state1;
             state2 = new_state2;
