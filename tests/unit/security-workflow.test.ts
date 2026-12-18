@@ -26,9 +26,12 @@ describe("security.yml", () => {
       expect([audit, steps.find((s) => s.id === audit)!.if]).toEqual([audit, "steps.due.outputs.run == 'true'"]);
     }
     // The audits continue on error, so only these steps turn a PR finding into a red job.
-    const failIf = (name: string) => steps.find((s) => (s as { name?: string }).name === name)!.if;
-    expect(failIf("Fail job if deny failed on PR")).toBe("github.event_name != 'schedule' && steps.deny.outcome == 'failure'");
-    expect(failIf("Fail job if audit failed on PR")).toBe("always() && github.event_name != 'schedule' && steps.audit.outcome == 'failure'");
+    const stepIf = (name: string) => steps.find((s) => (s as { name?: string }).name === name)!.if;
+    expect(stepIf("Fail job if deny failed on PR")).toBe("github.event_name != 'schedule' && steps.deny.outcome == 'failure'");
+    expect(stepIf("Fail job if audit failed on PR")).toBe("always() && github.event_name != 'schedule' && steps.audit.outcome == 'failure'");
+    // One job now: a failed install or the other report must not hide a scheduled report.
+    expect(stepIf("Report cargo-deny findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'");
+    expect(stepIf("Report bun audit findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'");
     expect(security.jobs.audits!.if).toBeUndefined();
     expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
   });

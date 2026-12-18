@@ -78,13 +78,13 @@ jobs:
         run: bun audit --audit-level=high
         continue-on-error: true
       - name: Report cargo-deny findings (scheduled only)
-        if: github.event_name == 'schedule' && steps.deny.outcome == 'failure'
+        if: always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: bash .github/scripts/report-cargo-deny.sh
       - name: Report bun audit findings (scheduled only)
-        if: github.event_name == 'schedule' && steps.audit.outcome == 'failure'
+        if: always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
