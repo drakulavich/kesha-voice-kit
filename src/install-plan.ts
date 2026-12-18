@@ -10,7 +10,7 @@ import { engineVersion, injectedEnginePins, packageVersion } from "./package-inf
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
-import { FLUID_ASR_CACHE_NOTE, fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend } from "./fluid-asr-cache";
+import { FLUID_ASR_CACHE_NOTE, fluidAsrCachePath, fluidAsrCacheReady, fluidAsrRequiredFor, isCoremlBackend } from "./fluid-asr-cache";
 
 export interface InstallPlanOptions {
   noCache?: boolean;
@@ -167,12 +167,12 @@ function bundleComponent(input: {
  * promise a download that never happens. FluidAudio fetches its own bundle during
  * the install warm-up instead — still a cost, so it is named rather than dropped (#684).
  *
- * Measured from `parakeet-tdt-0.6b-v3`, the directory the current FluidAudio actually
+ * Measured from `parakeet-tdt-0.6b-v3` with the int8-v2 encoder, the directory the bridge actually
  * loads. A `…-v3-coreml` sibling may also exist from earlier versions; counting it here
  * would overstate the plan against what `status --disk` then reports. An estimate, not a
  * manifest sum — rendered as approximate.
  */
-const FLUID_ASR_BUNDLE_BYTES = 473 * 1024 * 1024;
+const FLUID_ASR_BUNDLE_BYTES = 614 * 1024 * 1024;
 
 /**
  * An explicit `--coreml` / `--onnx` wins. Otherwise ask the installed engine, so a custom
@@ -186,12 +186,13 @@ function planBackendIsCoreml(options: InstallPlanOptions, probed: EngineCapabili
   return isCoremlBackend(probed?.backend);
 }
 
-function fluidAsrComponent(states: ModelStates | null): PlanComponent {
+function fluidAsrComponent(states: ModelStates | null, version: string): PlanComponent {
+  const required = fluidAsrRequiredFor(version);
   return {
     name: "ASR Parakeet TDT v3 (CoreML)",
     source: "FluidAudio cache",
     sizeBytes: FLUID_ASR_BUNDLE_BYTES,
-    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath()),
+    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath(undefined, undefined, required), required),
     // `--no-cache` is a Kesha-cache flag; FluidAudio's bundle is not re-fetched by it.
     refresh: false,
     external: true,
@@ -393,7 +394,7 @@ function assembleComponents(input: {
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, input.engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
-    input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text", "asr"),
+    input.coreml ? fluidAsrComponent(states, input.version) : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
       LANG_ID_FILES,

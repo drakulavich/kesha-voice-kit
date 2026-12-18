@@ -1401,7 +1401,7 @@ mod characterization_tests {
             "empty dir must not be ready"
         );
 
-        fs::write(dir.join("Encoder.mlmodelc"), b"x").unwrap();
+        fs::write(dir.join("Encoder_v2.mlmodelc"), b"x").unwrap();
         assert!(
             !fluidaudio_asr_ready_in(&dir),
             "encoder alone must not be ready"
@@ -1415,13 +1415,14 @@ mod characterization_tests {
             "complete bundle must be ready"
         );
 
-        // The bridge loads int8, so an int4-only bundle is unusable: calling it ready
-        // would pass preflight and let FluidAudio fetch the int8 encoder mid-transcribe.
-        fs::remove_file(dir.join("Encoder.mlmodelc")).unwrap();
+        // The bridge loads int8-v2 (#1705), so a bundle with only another encoder build is
+        // unusable: calling it ready would let FluidAudio fetch Encoder_v2 mid-transcribe.
+        fs::remove_file(dir.join("Encoder_v2.mlmodelc")).unwrap();
+        fs::write(dir.join("Encoder.mlmodelc"), b"x").unwrap();
         fs::write(dir.join("EncoderInt4.mlmodelc"), b"x").unwrap();
         assert!(
             !fluidaudio_asr_ready_in(&dir),
-            "int4-only bundle must not satisfy an int8 loader"
+            "a bundle without Encoder_v2 must not satisfy the int8-v2 loader"
         );
 
         let _ = fs::remove_dir_all(&dir);

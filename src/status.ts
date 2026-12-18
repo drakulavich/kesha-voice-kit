@@ -9,7 +9,7 @@ import { installHint } from "./install-hint";
 import { log } from "./log";
 import { packageVersion } from "./package-info";
 import { keshaCacheDir } from "./paths";
-import { fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend } from "./fluid-asr-cache";
+import { fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend, OLDER_ENGINE_FLUID_ASR_REQUIRED } from "./fluid-asr-cache";
 import modelPlan from "../model-plan.json" with { type: "json" };
 import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, staleSortformerHint, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
@@ -263,8 +263,8 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
     return;
   }
   if (isCoremlBackend(backend)) {
-    const asrPath = fluidAsrCachePath();
-    if (!fluidAsrCacheReady(asrPath)) throw notInstalled(`ASR model not installed: ${asrPath}`);
+    const asrPath = fluidAsrCachePath(undefined, undefined, OLDER_ENGINE_FLUID_ASR_REQUIRED);
+    if (!fluidAsrCacheReady(asrPath, OLDER_ENGINE_FLUID_ASR_REQUIRED)) throw notInstalled(`ASR model not installed: ${asrPath}`);
     return;
   }
   const cache = keshaCacheDir();

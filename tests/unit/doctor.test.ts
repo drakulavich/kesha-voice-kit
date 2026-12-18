@@ -1295,7 +1295,7 @@ exit 2
     );
     const asr = join(fluidHome, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
     mkdirSync(asr, { recursive: true });
-    for (const file of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
+    for (const file of ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
       writeFileSync(join(asr, file), "x".repeat(10));
     }
 

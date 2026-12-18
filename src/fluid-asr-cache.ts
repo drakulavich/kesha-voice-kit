@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { diagnosticHomeDir } from "./diagnostic-paths";
 import { engineTarget } from "./engine-targets";
 import { keshaCacheDir } from "./paths";
+import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 
 // Says nothing about location: since #688 the bundle may sit inside the Kesha cache or in
 // FluidAudio's own tree, and either way it is the backend that fetches it, not the pinned
@@ -30,21 +31,29 @@ export function legacyFluidAsrCachePath(homeDir = diagnosticHomeDir()): string {
 
 /**
  * Where the Parakeet bundle actually is. Mirrors `models/paths.rs::fluidaudio_asr_location`: a
- * complete legacy bundle keeps its place so an upgrade never re-downloads ~460 MB, and
+ * complete legacy bundle keeps its place so an upgrade never re-downloads the bundle, and
  * anything else lives under the Kesha cache, where the engine roots a fresh install (#688).
  */
-export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = keshaCacheDir()): string {
+export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = keshaCacheDir(), required = FLUID_ASR_REQUIRED): string {
   const legacy = legacyFluidAsrCachePath(homeDir);
-  return fluidAsrCacheReady(legacy) ? legacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3");
+  return fluidAsrCacheReady(legacy, required) ? legacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3");
 }
 
 /**
- * What FluidAudio's own `modelsExist` requires. The encoder is pinned to int8 because
- * the bridge calls `downloadAndLoad(to:)` with its default `useInt8Encoder: true` —
- * accepting `EncoderInt4.mlmodelc` would pass preflight and then let FluidAudio fetch
- * the int8 encoder on first transcribe. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`.
+ * What FluidAudio's own `modelsExist` requires. The bridge loads the int8-v2 encoder
+ * (`Encoder_v2.mlmodelc`, #1705): accepting another encoder build would pass preflight and
+ * then let FluidAudio fetch Encoder_v2 on first transcribe. Keep in step with `models/paths.rs::FLUID_ASR_REQUIRED`.
  */
-export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"];
+
+/** Engines before v2.10 load the 6-bit `Encoder.mlmodelc` instead, so their bundle is judged by this list. */
+export const OLDER_ENGINE_FLUID_ASR_REQUIRED = FLUID_ASR_REQUIRED.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f));
+
+/** The bundle files the Engine of `version` loads; an unparsable version is taken as current. */
+export function fluidAsrRequiredFor(version: string): string[] {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.10.0-0", "int8-v2 encoder")) < 0 ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
+}
 
 /**
  * Complete enough to transcribe. Mirrors `models/paths.rs::fluidaudio_asr_ready` — a bare
@@ -57,6 +66,6 @@ export const FLUID_ASR_REQUIRED = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", 
  * for a bundle FluidAudio considers present, so `kesha install` would fetch nothing and the
  * user could never clear the error. Match the loader; do not out-strict it.
  */
-export function fluidAsrCacheReady(path: string): boolean {
-  return FLUID_ASR_REQUIRED.every((f) => existsSync(join(path, f)));
+export function fluidAsrCacheReady(path: string, required = FLUID_ASR_REQUIRED): boolean {
+  return required.every((f) => existsSync(join(path, f)));
 }

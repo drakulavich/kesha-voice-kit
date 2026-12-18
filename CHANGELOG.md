@@ -16,6 +16,7 @@ were CLI-only releases that reused the previous engine binary.
 - **ONNX installs work again.** `istupakov/parakeet-tdt-0.6b-v3-onnx` rewrote its history, so the pinned Parakeet v3 files answered 404. Every Hugging Face model kesha downloads now comes from a byte-identical copy under `drakulavich/`, with the same SHA-256 pins, and a test keeps new pins there. A `KESHA_MODEL_MIRROR` populated from the old repos needs the `drakulavich/` paths ([#1740](https://github.com/drakulavich/kesha-voice-kit/issues/1740)).
 
 ### Changed
+- **macOS transcription loads FluidAudio's int8 Parakeet v3 encoder (`Encoder_v2.mlmodelc`) instead of the 6-bit one.** It matches the ONNX reference on every set we measure: FLEURS ru WER drops from 6.1% to 5.5% (0.34 → 0.35 s a clip), while the small own Russian sets move the other way (fixtures 8.5% → 12.2%, long-rant 10.4% → 12.8%, about 80 and 330 words). The next `kesha install` downloads the new encoder (about 600 MB); the old `Encoder.mlmodelc` stays on disk unused ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)).
 - **BREAKING (`@drakulavich/kesha-voice-kit`):** `pickVoiceForLang` is no longer exported from the package root. Voice routing moved into the Engine, which picks the voice from `--lang` or the text it is given ([#1676](https://github.com/drakulavich/kesha-voice-kit/issues/1676)). Run `kesha say` without `--voice`, or call the MCP `synthesize_speech` tool without a voice: both route in the Engine and report the voice that spoke.
 
 ## [2.1.0] — 2026-10-01
