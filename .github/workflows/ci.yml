@@ -20,7 +20,7 @@ permissions:
   contents: read
   # `id-token: write` is NOT granted at workflow scope — it's elevated
   # only on the three test jobs that actually upload to Flakiness.io
-  # (Greptile #301 P1 security finding). `changes` and `raycast-lint` run
+  # (Greptile #301 P1 security finding). `changes` and `repo-checks` run
   # third-party actions and don't need OIDC capability.
   # `pull-requests: write` was previously needed for a sticky test-results
   # comment; removed alongside #303 when Flakiness.io took over the
@@ -78,55 +78,19 @@ jobs:
         with:
           filters: .github/filters.yml
 
-  workflow-lint:
+  # One job that always runs, so a PR shows no skipped check for the lanes its paths do not touch (#1754).
+  # The file-size check has no path filter: a multi-megabyte binary can land in any directory, and this is the only gate between it and main now that Git LFS is gone.
+  repo-checks:
     needs: changes
-    # `schedule` so a release published after the last workflow change still gets its assets
-    # verified within a day, rather than waiting for someone to touch a workflow file.
-    if: >-
-      needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true'
-      || github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      # check:recipes parses `just --dump`; without a `just` here it fails loudly rather than
-      # skipping, which is the point — a silently-skipped gate is the drift it exists to catch.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: just@1.58.0
-
-      # Syntax, expression typing and shellcheck of every `run:` (openspec unified-release D5).
-      # .github/actionlint.yaml scopes the release.yml queue exception to that workflow only.
-      - name: 🧹 Install pinned actionlint
-        run: bash .github/scripts/install-actionlint.sh
-
-      - name: 🧹 actionlint
-        run: actionlint
-
-      - name: 🔍 Check workflow YAML
-        run: bun run check:workflows
-
-      - name: 📖 Check just recipe references
-        run: bun run check:recipes
-
-      - name: 🧾 Check release manifest metadata
-        run: bun run check:release-manifest
-
-      - name: 🎯 Check engine targets match the published release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bun run check:engine-targets
-
-  # No path filter: a multi-megabyte binary can land in any directory, and this is the only gate between it and main now that Git LFS is gone.
-  file-sizes:
-    needs: size
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
+    env:
+      # `schedule` so a release published after the last workflow change still gets its assets
+      # verified within a day, rather than waiting for someone to touch a workflow file.
+      WORKFLOWS: ${{ needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true' || github.event_name == 'schedule' }}
+      OPENSPEC: ${{ needs.changes.outputs.openspec == 'true' }}
+      RAYCAST: ${{ needs.changes.outputs.raycast == 'true' }}
+      LINUX_PACKAGES: ${{ (github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true') || (github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true') }}
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,6 +100,91 @@ jobs:
 
       - name: ⚖️ Check tracked file sizes
         run: bun run check:file-sizes
+
+      # check:recipes parses `just --dump`; without a `just` here it fails loudly rather than
+      # skipping, which is the point — a silently-skipped gate is the drift it exists to catch.
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        if: env.WORKFLOWS == 'true'
+        with:
+          tool: just@1.58.0
+
+      # Syntax, expression typing and shellcheck of every `run:` (openspec unified-release D5).
+      # .github/actionlint.yaml scopes the release.yml queue exception to that workflow only.
+      - name: 🧹 Install pinned actionlint
+        if: env.WORKFLOWS == 'true'
+        run: bash .github/scripts/install-actionlint.sh
+
+      - name: 🧹 actionlint
+        if: env.WORKFLOWS == 'true'
+        run: actionlint
+
+      - name: 🔍 Check workflow YAML
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:workflows
+
+      - name: 📖 Check just recipe references
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:recipes
+
+      - name: 🧾 Check release manifest metadata
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:release-manifest
+
+      - name: 🎯 Check engine targets match the published release
+        if: env.WORKFLOWS == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run check:engine-targets
+
+      - name: 📐 Validate spec corpus
+        if: env.OPENSPEC == 'true'
+        env:
+          # OpenSpec already disables its PostHog telemetry when CI=true; the
+          # explicit opt-out keeps the lane offline if that heuristic changes.
+          OPENSPEC_TELEMETRY: "0"
+        run: bun run check:specs
+
+      - name: 📦 Setup Node
+        if: env.RAYCAST == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # 26 is what the extension is developed and verified against.
+          # Not 20: `@raycast/api` >= 1.104 declares `node >=22.22.2`, so
+          # the old pin sat below the supported floor. (26 is Current, not
+          # LTS until Oct 2026 — 24 / Krypton is the conservative fallback.)
+          node-version: 26
+          cache: npm
+          cache-dependency-path: raycast/package-lock.json
+
+      - name: 📦 Install Raycast dependencies
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm ci
+
+      - name: 🔍 Lint Raycast (ray lint, then tsc --noEmit)
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint.sh
+
+      - name: 🔍 Lint still rejects a schema-invalid manifest
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-bad-manifest.sh
+
+      - name: 🔍 Lint still rejects a type error
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-type-error.sh
+
+      - name: 🧪 Test Raycast
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm test
+
+      # CI only. The packages users install are cut from a stable tag by release.yml (#728).
+      - name: 📦 Build and verify Linux packages
+        if: env.LINUX_PACKAGES == 'true'
+        uses: ./.github/actions/linux-packages
 
   homebrew-formula:
     needs: changes
@@ -495,63 +544,6 @@ jobs:
           bun .github/scripts/upload-flakiness.ts \
             test-results/tts-e2e.xml bun Laputa/kesha-voice-kit
 
-  raycast-lint:
-    needs: changes
-    if: needs.changes.outputs.raycast == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: raycast
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 📦 Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          # 26 is what the extension is developed and verified against.
-          # Not 20: `@raycast/api` >= 1.104 declares `node >=22.22.2`, so
-          # the old pin sat below the supported floor. (26 is Current, not
-          # LTS until Oct 2026 — 24 / Krypton is the conservative fallback.)
-          node-version: 26
-          cache: npm
-          cache-dependency-path: raycast/package-lock.json
-
-      - name: 📦 Install
-        run: npm ci
-
-      - name: 🔍 Lint (ray lint, then tsc --noEmit)
-        run: ../.github/scripts/raycast-lint.sh
-
-      - name: 🔍 Lint still rejects a schema-invalid manifest
-        run: ../.github/scripts/raycast-lint-rejects-bad-manifest.sh
-
-      - name: 🔍 Lint still rejects a type error
-        run: ../.github/scripts/raycast-lint-rejects-type-error.sh
-
-      - name: 🧪 Test
-        run: npm test
-
-  openspec-validate:
-    needs: changes
-    if: needs.changes.outputs.openspec == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      - name: 📐 Validate spec corpus
-        env:
-          # OpenSpec already disables its PostHog telemetry when CI=true; the
-          # explicit opt-out keeps the lane offline if that heuristic changes.
-          OPENSPEC_TELEMETRY: "0"
-        run: bun run check:specs
-
   # Moved from docker.yml (openspec unified-release D4); a main push publishes only after the CLI it packs passed its tests; `always()` so a skipped suite does not skip it.
   docker-image:
     needs: [changes, unit-tests]
@@ -886,21 +878,6 @@ jobs:
       - name: Fail if any required job failed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
-  # CI only. The packages users install are cut from a stable tag by release.yml (#728).
-  linux-packages:
-    needs: changes
-    if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true')
-      || (github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and verify packages
-        uses: ./.github/actions/linux-packages
-
   # Aggregator gate = the single required status check for branch protection.
   # Always runs so 🧪 CI reports on every PR; the path-gated jobs above skip on
   # unrelated PRs (→ success). The step fails the gate only if a real job failed.
@@ -910,18 +887,14 @@ jobs:
     needs:
       - size
       - changes
-      - workflow-lint
-      - file-sizes
+      - repo-checks
       - homebrew-formula
       - unit-tests
       - integration-tests-full
       - published-engine-smoke
       - tts-e2e
-      - raycast-lint
-      - openspec-validate
       - docker-image
       - docker-rehearsal
-      - linux-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

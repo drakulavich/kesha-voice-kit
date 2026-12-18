@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseRepoYaml, readRepoFile } from "../helpers/repo";
 
 type Step = { run?: string };
-const steps = (parseRepoYaml(".github/workflows/ci.yml") as { jobs: Record<string, { steps: Step[] }> }).jobs["workflow-lint"]!.steps;
+const steps = (parseRepoYaml(".github/workflows/ci.yml") as { jobs: Record<string, { steps: Step[] }> }).jobs["repo-checks"]!.steps;
 const index = (pattern: RegExp) => steps.findIndex((s) => pattern.test(s.run ?? ""));
 
 // openspec unified-release D5: actionlint owns syntax, expressions and shellcheck, pinned and verified.
