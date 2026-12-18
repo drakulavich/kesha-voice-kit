@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
-import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend, legacyFluidAsrCachePath } from "../../src/fluid-asr-cache";
+import {
+  FLUID_ASR_REQUIRED,
+  fluidAsrCachePath,
+  fluidAsrRequiredFor,
+  OLDER_ENGINE_FLUID_ASR_REQUIRED,
+  fluidAsrCacheReady,
+  isCoremlBackend,
+  legacyFluidAsrCachePath,
+} from "../../src/fluid-asr-cache";
 import { defaultBackendForPlatform, unavailableBackendError } from "../../src/cli/install";
 import { isInsideDir } from "../../src/cache-layout";
 import { rustModelsSource } from "../helpers/rust-models-source";
@@ -202,4 +210,11 @@ describe("Rust/TS FluidAudio contract agreement", () => {
   test("relocated bundle path matches", () => {
     expect(fluidAsrCachePath("/tmp/home", "/tmp/cache")).toBe(join("/tmp/cache", rustStr("FLUIDAUDIO_ROOT_DIR"), rustStr("FLUID_ASR_REPO_DIR")));
   });
+});
+
+// A prerelease of 2.10.0 is built from the int8-v2 bridge, so it must not be judged by the 6-bit list.
+test("the encoder list follows the target engine, prereleases of 2.10.0 included", () => {
+  const listFor = (v: string) =>
+    fluidAsrRequiredFor(v) === FLUID_ASR_REQUIRED ? "int8-v2" : fluidAsrRequiredFor(v) === OLDER_ENGINE_FLUID_ASR_REQUIRED ? "6-bit" : "other";
+  expect(["2.9.0", "2.10.0-beta.1", "2.10.0", "not-a-version"].map(listFor)).toEqual(["6-bit", "int8-v2", "int8-v2", "int8-v2"]);
 });

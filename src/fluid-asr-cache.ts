@@ -52,7 +52,7 @@ export const OLDER_ENGINE_FLUID_ASR_REQUIRED = FLUID_ASR_REQUIRED.map((f) => (f 
 /** The bundle files the Engine of `version` loads; an unparsable version is taken as current. */
 export function fluidAsrRequiredFor(version: string): string[] {
   const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.10.0", "int8-v2 encoder")) < 0 ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
+  return parsed !== null && cmp(parsed, parseSemver("2.10.0-0", "int8-v2 encoder")) < 0 ? OLDER_ENGINE_FLUID_ASR_REQUIRED : FLUID_ASR_REQUIRED;
 }
 
 /**
