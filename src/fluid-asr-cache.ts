@@ -30,7 +30,7 @@ export function legacyFluidAsrCachePath(homeDir = diagnosticHomeDir()): string {
 
 /**
  * Where the Parakeet bundle actually is. Mirrors `models/paths.rs::fluidaudio_asr_location`: a
- * complete legacy bundle keeps its place so an upgrade never re-downloads ~460 MB, and
+ * complete legacy bundle keeps its place so an upgrade never re-downloads the bundle, and
  * anything else lives under the Kesha cache, where the engine roots a fresh install (#688).
  */
 export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = keshaCacheDir()): string {

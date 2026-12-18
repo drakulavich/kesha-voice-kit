@@ -104,7 +104,7 @@ describe("the FluidAudio ASR bundle", () => {
     }
   });
 
-  // Relocating a bundle FluidAudio already holds would re-download ~460 MB, so a complete
+  // Relocating a bundle FluidAudio already holds would re-download the whole bundle, so a complete
   // legacy copy wins and nothing moves (#688).
   test("keeps a complete legacy bundle where FluidAudio already put it", () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-fluid-asr-legacy-"));
