@@ -662,7 +662,9 @@ export function namedFilterOf(path: string, document: unknown, name: string): Na
   const raw = jobSteps(document, "changes")?.find((step) => typeof step?.with?.filters === "string")?.with?.filters;
   if (typeof raw !== "string") return { errors: [`${path}: expected a \`changes\` job with inline paths-filter filters`] };
 
-  const entries = (parse(raw) as Record<string, string[]>)?.[name];
+  // paths-filter reads `filters` as a repo-relative file when it holds neither a newline nor a colon.
+  const yaml = /[\n:]/.test(raw) ? raw : readFileSync(raw, "utf8");
+  const entries = (parse(yaml) as Record<string, string[]>)?.[name];
   if (!Array.isArray(entries)) return { errors: [`${path}: paths-filter is missing a \`${name}\` list`] };
 
   return { entries };
