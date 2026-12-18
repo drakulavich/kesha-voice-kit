@@ -188,6 +188,37 @@ The `Transcript (Whisper)` column runs `openai-whisper large-v3-turbo` against t
 
 Both engines preserve enough signal for downstream agents to act on the content — which is what Kesha is optimized for. The ~15–19× speed advantage is the headline; quality is within the same band on the tasks Kesha targets (voice-message transcription where latency + local-first matter).
 
+## Russian accuracy on FLEURS (ONNX, Linux x64)
+
+Measured in GitHub Actions on `ubuntu-latest` with a source-built portable engine, ONNX fp32, December 2026 ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)). Sets: FLEURS `ru_ru` test (775 clips, 15 098 reference words), `long-rant` (the ten Russian fixtures joined four times, 186 s, 328 words, [#1384](https://github.com/drakulavich/kesha-voice-kit/issues/1384)), and the ten Russian and ten English fixtures above. WER is word-level after lowercasing, `ё` → `е` and stripping everything but letters and digits.
+
+### Decoder: beam search against greedy (Parakeet TDT v3)
+
+| Set | Beam search, width 4 | Greedy, as NeMo and onnx-asr |
+| --- | --- | --- |
+| fleurs-ru | 6.8% | **5.5%** |
+| long-rant | 16.2% | **12.8%** |
+| fixtures-en | 1.3% | **0.0%** |
+
+The beam scored hypotheses by raw logits and advanced the decoder state on blanks; greedy decoding replaced it ([#1741](https://github.com/drakulavich/kesha-voice-kit/issues/1741)). Runs: [beam](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50256659591), [greedy](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50270468327).
+
+### `<unk>` in transcripts
+
+Fluid Speech Pro writes `<unk>` where a reference has a quote mark: 290 times on FLEURS ru against once for Parakeet v3. Counted as words they took Pro's FLEURS WER from 4.7% to 6.6%. Transcripts now drop `<unk>` ([#1742](https://github.com/drakulavich/kesha-voice-kit/issues/1742)).
+
+### Three models on the fixed decoder
+
+| Set | Parakeet TDT v3 | Fluid Speech Pro | Parakeet TDT Ultra |
+| --- | --- | --- | --- |
+| fleurs-ru | 5.5% | 4.7% | **4.6%** |
+| long-rant | **12.8%** | 14.3% | 14.6% |
+| fixtures-ru | 12.2% | 11.0% | 11.0% |
+| fixtures-en | 0.0% | 0.0% | 1.3% |
+| Ukrainian letters `і ї є ґ`, sum over the three Russian sets | 1 | 15 | 0 |
+| s/clip, fleurs-ru | 4.43 | 4.69 | **4.02** |
+
+Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). Neither replaces Parakeet v3: the switch rule of [#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705) asks for at least 10% lower WER on both FLEURS and long-rant and no more Ukrainian letters than Parakeet v3, and both lose long-rant by about six words. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
+
 ## G2P backend (TTS)
 
 | | espeak-ng (≤ v1.3.0) | CharsiuG2P ByT5-tiny (v1.4.0–v1.4.x) | v1.5.0 |
