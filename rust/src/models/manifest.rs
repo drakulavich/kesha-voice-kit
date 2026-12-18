@@ -1265,7 +1265,9 @@ mod manifest_tests {
         let f = &VAD_FILES[0];
         assert!(f.rel_path.ends_with("/silero_vad.onnx"));
         assert_eq!(f.sha256.len(), 64);
-        assert!(f.url.starts_with("https://huggingface.co/drakulavich/silero-vad/"));
+        assert!(f
+            .url
+            .starts_with("https://huggingface.co/drakulavich/silero-vad/"));
     }
 
     /// Reads the literal `VAR="value"` assignment line for `var`, ignoring comments —
