@@ -3,9 +3,8 @@ name: "🛡️ Security Audit"
 on:
   # Run on EVERY PR (no top-level path filter). A path-filtered workflow is
   # skipped on unrelated PRs, so its required status checks never report and
-  # permanently block the PR. A cheap `changes` job always runs; the audit jobs
-  # gate on its output (skipped jobs report success, satisfying branch
-  # protection) so docs-only PRs aren't blocked.
+  # permanently block the PR. The `audits` job always runs; its audit steps
+  # gate on the `deps` filter so docs-only PRs aren't blocked.
   pull_request:
   # Only the plugin scan runs on a push to main, as it did in its own workflow.
   push:
@@ -33,15 +32,18 @@ defaults:
     shell: bash
 
 jobs:
-  # Always runs so the required checks always report; outputs gate the audits.
-  changes:
+  # Always runs, so a PR that touches no dependency shows no skipped audit check (#1754); its steps gate on `deps`.
+  audits:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      deps: ${{ steps.filter.outputs.deps }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Only the scheduled run needs to upsert the findings issue.
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
@@ -52,66 +54,48 @@ jobs:
               - 'package.json'
               - 'bun.lock'
               - '.github/workflows/security.yml'
-
-  cargo-deny:
-    needs: changes
-    # Run for scheduled/manual audits, or on PRs that touch dependencies. On a
-    # PR that doesn't, this skips → reports success → satisfies branch protection.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      # Only the scheduled run needs to upsert the findings issue.
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Scheduled and manual audits, or a PR that touches dependencies; a push to main runs none.
+      - id: due
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.deps == 'true'
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
       - id: deny
+        if: steps.due.outputs.run == 'true'
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: rust/Cargo.toml
           command: check advisories licenses bans sources
         continue-on-error: true
-      - name: Report findings (scheduled only)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.due.outputs.run == 'true'
+        with:
+          bun-version-file: .bun-version
+      - name: Install deps (frozen lockfile)
+        if: steps.due.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+      - id: audit
+        name: Audit JS dependencies
+        if: steps.due.outputs.run == 'true'
+        run: bun audit --audit-level=high
+        continue-on-error: true
+      - name: Report cargo-deny findings (scheduled only)
         if: github.event_name == 'schedule' && steps.deny.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: bash .github/scripts/report-cargo-deny.sh
-      - name: Fail job if deny failed on PR
-        if: github.event_name != 'schedule' && steps.deny.outcome == 'failure'
-        run: |
-          echo "::warning::cargo-deny reported findings (non-blocking until promotion PR)"
-          exit 1
-
-  bun-audit:
-    needs: changes
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      # Only the scheduled run needs to upsert the findings issue.
-      issues: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - name: Install deps (frozen lockfile)
-        run: bun install --frozen-lockfile
-      - id: audit
-        name: Audit JS dependencies
-        run: bun audit --audit-level=high
-        continue-on-error: true
-      - name: Report findings (scheduled only)
+      - name: Report bun audit findings (scheduled only)
         if: github.event_name == 'schedule' && steps.audit.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: bash .github/scripts/report-bun-audit.sh
+      - name: Fail job if deny failed on PR
+        if: github.event_name != 'schedule' && steps.deny.outcome == 'failure'
+        run: |
+          echo "::warning::cargo-deny reported findings (non-blocking until promotion PR)"
+          exit 1
       - name: Fail job if audit failed on PR
-        if: github.event_name != 'schedule' && steps.audit.outcome == 'failure'
+        if: always() && github.event_name != 'schedule' && steps.audit.outcome == 'failure'
         run: |
           echo "::warning::bun audit reported findings (non-blocking until promotion PR)"
           exit 1
@@ -140,12 +124,12 @@ jobs:
           fail_on_severity: high
 
   # Aggregator gate = the single required status check for branch protection.
-  # Always runs so the context reports on every PR (the audits skip on PRs that
+  # Always runs so the context reports on every PR (the audit steps skip on PRs that
   # don't touch dependencies → success); fails only if a real job failed.
   security-audit:
     name: 🛡️ Security Audit
     if: always()
-    needs: [changes, cargo-deny, bun-audit]
+    needs: [audits]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
