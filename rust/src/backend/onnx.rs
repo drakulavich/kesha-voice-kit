@@ -403,14 +403,11 @@ where
         let token = argmax(&output[..vocab_size]);
         let duration = argmax(&output[vocab_size..]);
 
-        // A blank leaves the prediction network where it was: advancing it on
-        // blanks garbles the first syllable after silence (#1741).
+        // A blank leaves the prediction network where it was, as in NeMo (#1741).
         if token != blank_id {
             state1 = new_state1;
             state2 = new_state2;
             last_token = token as i32;
-            // The TDT duration head says how many frames the token covers; FluidAudio
-            // turns the same two numbers into word times on CoreML (#720).
             tokens.push(TokenTiming {
                 id: token,
                 start_frame: t,
