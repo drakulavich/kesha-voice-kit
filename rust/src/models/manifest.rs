@@ -1238,7 +1238,6 @@ mod manifest_tests {
         }
     }
 
-    // #1705: ONNX ships Ultra's encoder weights and decoder; a pin left on v3 would still pass the checks above.
     #[test]
     #[cfg(not(feature = "coreml"))]
     fn asr_manifest_ships_ultra_weights() {
