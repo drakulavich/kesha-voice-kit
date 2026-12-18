@@ -25,10 +25,9 @@ fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
 const DECODER_LAYERS: usize = 2;
 const DECODER_HIDDEN: usize = 640;
 const MAX_TOKENS_PER_STEP: usize = 10;
-const DEFAULT_BEAM_WIDTH: usize = 4;
 
 /// Parakeet's encoder subsamples the 10 ms mel hop 8×, so one encoder frame —
-/// the unit `Beam.t` counts in — is 80 ms. Matches the `secondsPerEncoderFrame`
+/// the unit the decoder steps in — is 80 ms. Matches the `secondsPerEncoderFrame`
 /// FluidAudio derives word times from on the CoreML path (#720).
 const SECONDS_PER_ENCODER_FRAME: f32 = 0.08;
 
@@ -206,7 +205,7 @@ impl OnnxBackend {
         Ok((output_data, new_s1, new_s2))
     }
 
-    fn beam_decode(
+    fn greedy_decode(
         &mut self,
         encoder_data: &[f32],
         encoder_dim: usize,
@@ -214,7 +213,7 @@ impl OnnxBackend {
     ) -> Result<Vec<TokenTiming>> {
         let blank_id = self.blank_id;
         let vocab_size = self.vocab.len();
-        beam_search(
+        greedy_search(
             encoder_data,
             encoder_dim,
             encoder_length,
@@ -246,7 +245,7 @@ impl TranscribeBackend for OnnxBackend {
         let encoder_dim = logits_shape[1];
         let encoder_length = encoded_lengths[0].min(logits_shape[2]);
 
-        let timings = self.beam_decode(&logits_data, encoder_dim, encoder_length)?;
+        let timings = self.greedy_decode(&logits_data, encoder_dim, encoder_length)?;
         let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
         let text = self.detokenize(&ids);
         let words = group_words(&self.vocab, &timings);
@@ -365,11 +364,11 @@ fn classify_decoder_outputs(
     Ok((output_data, new_state1, new_state2))
 }
 
-/// TDT beam search over pre-computed encoder frames. `step` runs one decoder
-/// inference (`(frame, last_token, state1, state2)` → `(joint_output, new_state1,
-/// new_state2)`); injecting it keeps the search testable without an ONNX
-/// session, mirroring `transcribe::build_chunked_output_segments`.
-fn beam_search<F>(
+/// TDT greedy search over pre-computed encoder frames, as NeMo and onnx-asr
+/// decode. `step` runs one decoder inference (`(frame, last_token, state1,
+/// state2)` → `(joint_output, new_state1, new_state2)`); injecting it keeps the
+/// search testable without an ONNX session.
+fn greedy_search<F>(
     encoder_data: &[f32],
     encoder_dim: usize,
     encoder_length: usize,
@@ -380,127 +379,51 @@ fn beam_search<F>(
 where
     F: FnMut(&[f32], i32, &[f32], &[f32]) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)>,
 {
-    if encoder_length == 0 {
-        return Ok(vec![]);
-    }
-
     let state_size = DECODER_LAYERS * DECODER_HIDDEN;
+    let mut state1 = vec![0.0; state_size];
+    let mut state2 = vec![0.0; state_size];
+    let mut last_token = blank_id as i32;
+    let mut tokens: Vec<TokenTiming> = Vec::new();
+    let mut t = 0;
+    let mut emitted = 0;
 
-    struct Beam {
-        tokens: Vec<TokenTiming>,
-        score: f32,
-        last_token: i32,
-        state1: Vec<f32>,
-        state2: Vec<f32>,
-        t: usize,
-    }
-
-    let mut beams = vec![Beam {
-        tokens: vec![],
-        score: 0.0,
-        last_token: blank_id as i32,
-        state1: vec![0.0; state_size],
-        state2: vec![0.0; state_size],
-        t: 0,
-    }];
-
-    let max_steps = encoder_length * MAX_TOKENS_PER_STEP;
-
-    for _step in 0..max_steps {
-        let active: Vec<usize> = beams
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.t < encoder_length)
-            .map(|(i, _)| i)
-            .collect();
-
-        if active.is_empty() {
-            break;
+    while t < encoder_length {
+        let frame = extract_encoder_frame(encoder_data, encoder_dim, encoder_length, t);
+        let (output, new_state1, new_state2) = step(&frame, last_token, &state1, &state2)?;
+        if output.len() <= vocab_size {
+            crate::coded_bail!(
+                ErrorCode::ModelLoad,
+                "joint output has {} logits, expected token logits ({}) plus TDT \
+                 duration logits: the decoder checkpoint is wrong or truncated; \
+                 run `kesha install --no-cache`",
+                output.len(),
+                vocab_size
+            );
         }
+        let token = argmax(&output[..vocab_size]);
+        let duration = argmax(&output[vocab_size..]);
 
-        let mut candidates: Vec<Beam> = Vec::new();
-
-        for &beam_idx in &active {
-            let beam = &beams[beam_idx];
-            let frame = extract_encoder_frame(encoder_data, encoder_dim, encoder_length, beam.t);
-            let (output, new_state1, new_state2) =
-                step(&frame, beam.last_token, &beam.state1, &beam.state2)?;
-
-            if output.len() <= vocab_size {
-                crate::coded_bail!(
-                    ErrorCode::ModelLoad,
-                    "joint output has {} logits, expected token logits ({}) plus TDT \
-                     duration logits: the decoder checkpoint is wrong or truncated; \
-                     run `kesha install --no-cache`",
-                    output.len(),
-                    vocab_size
-                );
-            }
-            let token_logits = &output[..vocab_size];
-            let duration_logits = &output[vocab_size..];
-            let duration = argmax(duration_logits);
-
-            // Blank: advance one frame, no new token
-            candidates.push(Beam {
-                tokens: beam.tokens.clone(),
-                score: beam.score + token_logits[blank_id],
-                last_token: beam.last_token,
-                state1: new_state1.clone(),
-                state2: new_state2.clone(),
-                t: beam.t + 1,
+        // A blank leaves the prediction network where it was: advancing it on
+        // blanks garbles the first syllable after silence (#1741).
+        if token != blank_id {
+            state1 = new_state1;
+            state2 = new_state2;
+            last_token = token as i32;
+            // The TDT duration head says how many frames the token covers; FluidAudio
+            // turns the same two numbers into word times on CoreML (#720).
+            tokens.push(TokenTiming {
+                id: token,
+                start_frame: t,
+                end_frame: t + duration,
             });
-
-            // Top-K non-blank tokens
-            for token_id in top_k_indices(token_logits, DEFAULT_BEAM_WIDTH, blank_id) {
-                let mut tokens = beam.tokens.clone();
-                // The token is emitted while decoding frame `beam.t`, and the TDT
-                // duration head predicts how many frames it covers — the same two
-                // numbers FluidAudio turns into word times on CoreML (#720).
-                tokens.push(TokenTiming {
-                    id: token_id,
-                    start_frame: beam.t,
-                    end_frame: beam.t + duration,
-                });
-                candidates.push(Beam {
-                    tokens,
-                    score: beam.score + token_logits[token_id],
-                    last_token: token_id as i32,
-                    state1: new_state1.clone(),
-                    state2: new_state2.clone(),
-                    // duration == 0 means stay on this frame (emit another token)
-                    t: if duration > 0 {
-                        beam.t + duration
-                    } else {
-                        beam.t
-                    },
-                });
-            }
+            emitted += 1;
         }
-
-        candidates.sort_by(|a, b| {
-            b.score
-                .partial_cmp(&a.score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        beams = candidates.into_iter().take(DEFAULT_BEAM_WIDTH).collect();
+        if duration > 0 || token == blank_id || emitted == MAX_TOKENS_PER_STEP {
+            t += duration.max(1);
+            emitted = 0;
+        }
     }
-
-    Ok(beams
-        .into_iter()
-        .next()
-        .map(|b| b.tokens)
-        .unwrap_or_default())
-}
-
-fn top_k_indices(arr: &[f32], k: usize, exclude: usize) -> Vec<usize> {
-    let mut indexed: Vec<(f32, usize)> = arr
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| i != exclude)
-        .map(|(i, &v)| (v, i))
-        .collect();
-    indexed.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    indexed.iter().take(k).map(|&(_, i)| i).collect()
+    Ok(tokens)
 }
 
 /// Load vocab.txt: each line has "token id" format, or just one token per line.
@@ -657,28 +580,6 @@ mod tests {
     }
 
     #[test]
-    fn top_k_basic() {
-        let arr = [0.1f32, 0.5, 0.3, 0.9, 0.2];
-        // exclude index 3 (highest); next top-2 are idx 1 and idx 2
-        let result = top_k_indices(&arr, 2, 3);
-        assert_eq!(result, vec![1, 2]);
-    }
-
-    #[test]
-    fn top_k_excludes_blank() {
-        let arr = [0.9f32, 0.8, 0.7]; // blank_id = 0
-        let result = top_k_indices(&arr, 2, 0);
-        assert_eq!(result, vec![1, 2]);
-    }
-
-    #[test]
-    fn top_k_fewer_than_k_available() {
-        let arr = [0.5f32, 0.1, 0.9]; // exclude 2 → only indices 0,1 remain
-        let result = top_k_indices(&arr, 5, 2);
-        assert_eq!(result, vec![0, 1]);
-    }
-
-    #[test]
     fn extract_encoder_frame_layout() {
         // encoder_data is row-major [1, D=2, T'=3]:
         // d=0: [10, 11, 12], d=1: [20, 21, 22]
@@ -718,8 +619,8 @@ mod tests {
     }
 
     #[test]
-    fn beam_search_empty_encoder_returns_empty() {
-        let out = beam_search(&[], 1, 0, 0, 4, |_, _, _, _| {
+    fn greedy_search_empty_encoder_returns_empty() {
+        let out = greedy_search(&[], 1, 0, 0, 4, |_, _, _, _| {
             panic!("step must not run for empty input")
         })
         .unwrap();
@@ -727,22 +628,18 @@ mod tests {
     }
 
     #[test]
-    fn beam_search_blank_dominant_yields_no_tokens() {
-        // blank (id 0) always wins; every step advances one frame.
+    fn greedy_search_blank_dominant_yields_no_tokens() {
         let encoder = vec![0.0f32; 3];
         let step = fixed_step(vec![10.0, 0.0, 0.0, 0.0], vec![0.0, 10.0]);
-        let out = beam_search(&encoder, 1, 3, 0, 4, step).unwrap();
+        let out = greedy_search(&encoder, 1, 3, 0, 4, step).unwrap();
         assert!(out.is_empty(), "blank-dominant logits produced {out:?}");
     }
 
     #[test]
-    fn beam_search_emits_best_token_per_frame() {
-        // Token 2 wins each frame with duration argmax 1 → one token per frame,
-        // each carrying the frame it was emitted on and the frame the duration
-        // head says it runs to.
+    fn greedy_search_emits_best_token_per_frame() {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 1.0, 10.0, 0.0], vec![0.0, 10.0]);
-        let out = beam_search(&encoder, 1, 2, 0, 4, step).unwrap();
+        let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
         assert_eq!(
             out,
             vec![
@@ -761,37 +658,58 @@ mod tests {
     }
 
     #[test]
-    fn beam_search_duration_zero_exhausts_step_budget_but_terminates() {
-        // Non-blank token with duration argmax 0 never advances `t`; the
-        // search must stop at encoder_length * MAX_TOKENS_PER_STEP instead
-        // of looping forever, emitting at most one token per step.
+    fn greedy_search_caps_tokens_per_frame_at_duration_zero() {
         let encoder = vec![0.0f32; 2];
-        let mut calls = 0usize;
-        let out = beam_search(&encoder, 1, 2, 0, 4, |_, _, _, _| {
-            calls += 1;
-            Ok((vec![0.0, 10.0, 0.0, 0.0, 10.0, 0.0], Vec::new(), Vec::new()))
-        })
-        .unwrap();
-        let max_steps = 2 * MAX_TOKENS_PER_STEP;
-        assert_eq!(out.len(), max_steps, "one token per budgeted step");
-        assert!(
-            out.iter()
-                .all(|t| t.id == 1 && t.start_frame == 0 && t.end_frame == 0),
-            "{out:?}"
-        );
-        assert!(
-            calls <= max_steps * DEFAULT_BEAM_WIDTH,
-            "step ran {calls} times"
-        );
+        let step = fixed_step(vec![0.0, 10.0, 0.0, 0.0], vec![10.0, 0.0]);
+        let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
+        let starts: Vec<usize> = out.iter().map(|t| t.start_frame).collect();
+        assert_eq!(starts, [vec![0; 10], vec![1; 10]].concat());
     }
 
     #[test]
-    fn beam_search_bails_on_missing_duration_logits() {
+    fn greedy_search_blank_skips_the_predicted_duration() {
+        // One-dimensional frames holding their own index; duration argmax is 2.
+        let encoder = vec![0.0f32, 1.0, 2.0, 3.0];
+        let mut seen = Vec::new();
+        greedy_search(&encoder, 1, 4, 0, 4, |frame, _, _, _| {
+            seen.push(frame[0]);
+            Ok((
+                vec![10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0],
+                Vec::new(),
+                Vec::new(),
+            ))
+        })
+        .unwrap();
+        assert_eq!(seen, vec![0.0, 2.0]);
+    }
+
+    #[test]
+    fn greedy_search_keeps_decoder_state_and_last_token_across_blanks() {
+        // Frame 0 emits token 2 with state 1.0; frame 1 is blank with state 9.0,
+        // so frame 2 must still see token 2 and state 1.0.
+        let encoder = vec![0.0f32, 1.0, 2.0];
+        let mut calls: Vec<(f32, i32, f32)> = Vec::new();
+        let out = greedy_search(&encoder, 1, 3, 0, 4, |frame, last, s1, _| {
+            calls.push((frame[0], last, s1[0]));
+            let (token, state) = if frame[0] == 0.0 { (2, 1.0) } else { (0, 9.0) };
+            let mut output = vec![0.0; 4];
+            output[token] = 10.0;
+            output.extend([0.0, 10.0]);
+            let state = vec![state; DECODER_LAYERS * DECODER_HIDDEN];
+            Ok((output, state.clone(), state))
+        })
+        .unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(calls, vec![(0.0, 0, 0.0), (1.0, 2, 1.0), (2.0, 2, 1.0)]);
+    }
+
+    #[test]
+    fn greedy_search_bails_on_missing_duration_logits() {
         let encoder = vec![0.0f32; 1];
         // Shorter than the vocab, and exactly the vocab with no duration head:
         // both mean a non-TDT or truncated decoder and must fail loudly.
         for len in [3usize, 8] {
-            let err = beam_search(&encoder, 1, 1, 0, 8, |_, _, _, _| {
+            let err = greedy_search(&encoder, 1, 1, 0, 8, |_, _, _, _| {
                 Ok((vec![0.0; len], Vec::new(), Vec::new()))
             })
             .unwrap_err();
