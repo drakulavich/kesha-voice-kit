@@ -35,7 +35,7 @@ describe("renderInstallPlan", () => {
       const output = await renderInstallPlan({ ttsLangs: ["en", "ru"] });
 
       expect(output).toContain("Kesha install plan");
-      expect(output).toContain("ASR Parakeet TDT v3");
+      expect(output).toMatch(/ASR Parakeet TDT (Ultra|v3 \(CoreML\)):/);
       expect(output).toContain("Audio language ID ECAPA");
       expect(output).toContain("TTS");
       expect(output).toContain("Cold-cache Kesha-managed download:");
