@@ -25,6 +25,10 @@ describe("security.yml", () => {
     for (const audit of ["deny", "audit"]) {
       expect([audit, steps.find((s) => s.id === audit)!.if]).toEqual([audit, "steps.due.outputs.run == 'true'"]);
     }
+    // The audits continue on error, so only these steps turn a PR finding into a red job.
+    const failIf = (name: string) => steps.find((s) => (s as { name?: string }).name === name)!.if;
+    expect(failIf("Fail job if deny failed on PR")).toBe("github.event_name != 'schedule' && steps.deny.outcome == 'failure'");
+    expect(failIf("Fail job if audit failed on PR")).toBe("always() && github.event_name != 'schedule' && steps.audit.outcome == 'failure'");
     expect(security.jobs.audits!.if).toBeUndefined();
     expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
   });
