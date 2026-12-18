@@ -76,6 +76,8 @@ If the commit message says "fix tokenizer" / "re-export with new ONNX opset" / e
 
 ### Step 5: Update the pin (only after Step 4 confirms intentional)
 
+Copy the new upstream files into the `drakulavich/<repo>` copy first and pin that copy's revision: `tests/unit/model-hosts.test.ts` fails on any other Hugging Face owner (#1740).
+
 Edit `rust/src/models/manifest.rs`:
 
 ```rust
