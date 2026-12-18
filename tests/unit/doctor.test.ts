@@ -740,7 +740,7 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-ultra"]) {
+    for (const sub of ["diarize", "g2p", "parakeet-tdt-ultra", "parakeet-tdt-v3"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }
@@ -748,6 +748,7 @@ exit 2
       const rendered = formatDoctorReport(await collectDoctorReport());
       expect(rendered).toContain("  Diarization (Sortformer): 2.0 KB");
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
+      expect(rendered).toContain("  ASR (Parakeet v3), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
     } finally {
       rmSync(dir, { recursive: true, force: true });

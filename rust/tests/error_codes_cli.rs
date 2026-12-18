@@ -69,7 +69,7 @@ fn a_missing_asr_model_is_reported_as_model_missing() {
     assert_eq!(v["code"], "E_MODEL_MISSING", "{v}");
     let message = v["message"].as_str().unwrap();
     assert!(
-        message.contains("parakeet-tdt-v3") && message.contains("kesha install"),
+        message.contains("parakeet-tdt-ultra") && message.contains("kesha install"),
         "{v}"
     );
 }
@@ -81,7 +81,7 @@ fn a_missing_vad_model_under_vad_is_reported_as_model_missing() {
     let dir = tempfile::tempdir().unwrap();
     let wav = dir.path().join("short.wav");
     common::write_pcm16_wav(&wav, 16_000, 16_000, 32_000);
-    let asr = dir.path().join("cache/models/parakeet-tdt-v3");
+    let asr = dir.path().join("cache/models/parakeet-tdt-ultra");
     std::fs::create_dir_all(&asr).unwrap();
     for f in [
         "encoder-model.onnx",
@@ -300,7 +300,7 @@ fn an_asr_model_that_will_not_load_names_its_path_and_the_reinstall_command() {
     let dir = tempfile::tempdir().unwrap();
     let wav = dir.path().join("short.wav");
     common::write_pcm16_wav(&wav, 16_000, 16_000, 32_000);
-    let asr = dir.path().join("cache/models/parakeet-tdt-v3");
+    let asr = dir.path().join("cache/models/parakeet-tdt-ultra");
     std::fs::create_dir_all(&asr).unwrap();
     for f in [
         "encoder-model.onnx",
@@ -330,7 +330,7 @@ fn an_asr_model_that_will_not_load_names_its_path_and_the_reinstall_command() {
     assert_eq!(v["code"], "E_MODEL_LOAD", "{v}");
     let message = v["message"].as_str().unwrap();
     assert!(
-        message.contains("parakeet-tdt-v3")
+        message.contains("parakeet-tdt-ultra")
             && message.contains("nemo128.onnx")
             && message.contains("kesha install --no-cache"),
         "{v}"

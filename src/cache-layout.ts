@@ -110,7 +110,9 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
     { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-ultra") },
     { label: "G2P (CharsiuG2P)", path: join(cacheRoot, "models/g2p") },
   ];
-  const [usedRows, unusedRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];
+  // `kesha install` deletes v3 once Ultra verifies; this row names a copy no engine reads any more.
+  const supersededRows = [{ label: "ASR (Parakeet v3)", path: join(cacheRoot, "models/parakeet-tdt-v3") }];
+  const [usedRows, unusedRows] = coreml ? [coremlRows, [...onnxRows, ...supersededRows]] : [onnxRows, [...coremlRows, ...supersededRows]];
   const sized = (row: { label: string; path: string }) => ({
     ...row,
     exists: existsSync(row.path),

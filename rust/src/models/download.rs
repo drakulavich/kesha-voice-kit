@@ -1451,7 +1451,10 @@ mod characterization_tests {
         fs::write(old.join("encoder-model.onnx.data"), b"v3").unwrap();
         fs::write(new.join("encoder-model.onnx.data"), b"ultra").unwrap();
         remove_superseded_asr(tmp.path());
-        assert_eq!((old.exists(), new.join("encoder-model.onnx.data").exists()), (false, true));
+        assert_eq!(
+            (old.exists(), new.join("encoder-model.onnx.data").exists()),
+            (false, true)
+        );
     }
 
     #[test]
