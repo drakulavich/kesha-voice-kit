@@ -6,10 +6,12 @@ are listed below.
 
 ## Models downloaded by `kesha install`
 
-### NVIDIA Parakeet TDT 0.6B v3
+### Parakeet TDT 0.6B Ultra (ONNX builds)
 
-Automatic speech recognition. CC-BY 4.0. Trained and published by NVIDIA
-Corporation; ONNX export by [istupakov/parakeet-tdt-0.6b-v3-onnx](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
+Automatic speech recognition. CC-BY 4.0. [moondream/parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra),
+a post-trained [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3); ONNX export by
+[Masterx/parakeet-tdt-0.6b-ultra-onnx](https://huggingface.co/Masterx/parakeet-tdt-0.6b-ultra-onnx), on the graphs,
+preprocessor and vocabulary of [istupakov/parakeet-tdt-0.6b-v3-onnx](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
 
 ### SpeechBrain ECAPA-TDNN VoxLingua107
 

@@ -393,7 +393,7 @@ function assembleComponents(input: {
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, input.engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
-    input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT v3", ASR_FILES, "required for speech-to-text", "asr"),
+    input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT Ultra", ASR_FILES, "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
       LANG_ID_FILES,

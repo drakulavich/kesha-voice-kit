@@ -217,10 +217,10 @@ describe("the plan's download economics", () => {
       const coreml = await renderInstallPlan({ backend: "coreml" });
       expect(coreml).toContain("ASR Parakeet TDT v3 (CoreML): ~");
       expect(coreml).toContain("FluidAudio cache");
-      expect(coreml).not.toMatch(/ASR Parakeet TDT v3: /);
+      expect(coreml).not.toMatch(/ASR Parakeet TDT Ultra: /);
 
       const onnx = await renderInstallPlan({ backend: "onnx" });
-      expect(onnx).toMatch(/ASR Parakeet TDT v3: [^(]+\(\d+ bytes,/);
+      expect(onnx).toMatch(/ASR Parakeet TDT Ultra: [^(]+\(\d+ bytes,/);
       expect(onnx).not.toContain("(CoreML)");
       expect(onnx).not.toContain("FluidAudio cache");
     });
@@ -267,6 +267,13 @@ describe("the plan's download economics", () => {
       // --no-cache re-downloads the hit, so it counts against this run again.
       const refresh = await renderInstallPlan({ backend: "onnx", noCache: true });
       expect(total(refresh, run)).toBe(total(refresh, cold));
+    });
+  });
+
+  test("an ONNX plan names the Ultra model it downloads, a CoreML plan Parakeet v3", async () => {
+    await withCache("asr-name", async () => {
+      expect(await renderInstallPlan({ backend: "onnx" })).toContain("- ASR Parakeet TDT Ultra:");
+      expect(await renderInstallPlan({ backend: "coreml" })).toContain("- ASR Parakeet TDT v3 (CoreML):");
     });
   });
 
