@@ -12,6 +12,10 @@ fn main() {
     // prefix (Greptile P2 on #293). No-op when debug is off.
     debug::init();
     errors::install_panic_hook();
+    if let Some(dir) = std::env::var_os("KESHA_GIGAEDGE_SPIKE") {
+        kesha_engine::gigaedge_spike::run(std::path::Path::new(&dir)).unwrap();
+        return;
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(e) if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) => {

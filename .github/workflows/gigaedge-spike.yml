@@ -1,0 +1,54 @@
+name: 🧪 GigaEdge text spike (#1763)
+
+on:
+  push:
+    branches: [measure/gigaedge-spike]
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            features: darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            features: portable
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            features: portable
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      ENGINE_TARGET: ${{ matrix.target }}
+      ENGINE_FEATURES: ${{ matrix.features }}
+      GIGAEDGE_TEXT_DIR: ${{ github.workspace }}/gigaedge-text
+      KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Select Xcode 16 (Swift 6)
+        if: matrix.os == 'macos-15'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "16.2"
+      - uses: ./.github/actions/setup-rust
+      - name: 📥 Text files of the model
+        run: .github/scripts/gigaedge-spike/fetch.sh
+      - name: 🧪 Text against the reference
+        run: cargo test --manifest-path rust/Cargo.toml --test gigaedge_text
+      - name: 🏗️ Release engines without and with the text stage
+        run: .github/scripts/gigaedge-spike/build.sh abe3d34b
+      - name: 📏 Size, memory and time
+        run: .github/scripts/gigaedge-spike/measure.sh

@@ -41,6 +41,8 @@ pub mod errors;
 mod fluid_stderr;
 #[cfg(any(darwin_native, system_diarize, system_kokoro))]
 mod fluid_stdout;
+#[cfg(feature = "tts")]
+pub mod gigaedge_spike;
 pub mod lang_id;
 pub mod models;
 pub mod ort_env;
