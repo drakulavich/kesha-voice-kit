@@ -17,3 +17,5 @@ while IFS= read -r text; do
   done
 done < .github/scripts/gigaedge-acoustic/loudness.txt
 [ "$(ls heard/*.wav | wc -l)" -eq $((n * 3)) ]
+KESHA_CACHE_DIR="$RUNNER_TEMP/cache-new" "$new" say --voice ru-giga-m01 --out heard/issue-a.wav "Встреча перенесена на 12 декабря в 15:30, в офисе ООО «Ромашка». Бюджет 250 тысяч рублей. Ссылка на документ: github.com/drakulavich/kesha-voice-kit. До связи!"
+KESHA_CACHE_DIR="$RUNNER_TEMP/cache-new" "$new" say --voice ru-giga-m01 --out heard/issue-b.wav "Код лежит на github.com/drakulavich/kesha-voice-kit, а обсуждение в Slack. Открой README.md и запусти npm install."
