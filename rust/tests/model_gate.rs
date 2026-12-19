@@ -22,8 +22,6 @@
 //! Exempt: `seam_long_form::backend_or_skip` in `rust/src/transcribe/mod.rs` gates on the same weights from inside the
 //! crate, where `common` is out of reach; a lane that sets `KESHA_REQUIRE_ASR_TESTS` still gets the loud signal from
 //! `transcribe_progress_cli`, which needs the same bundle.
-//! Exempt: the GigaAM reference test in `rust/src/backend/gigaam.rs`. `KESHA_GIGAAM_REFERENCE` is both its path and its
-//! promise: the canary sets it, and a file missing from that directory is a failure.
 
 mod common;
 

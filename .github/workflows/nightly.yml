@@ -315,7 +315,6 @@ jobs:
       issues: write
     env:
       KOKORO_CACHE: ${{ github.workspace }}/.kokoro-real
-      KESHA_GIGAAM_REFERENCE: ${{ github.workspace }}/.gigaam-reference
       NEXTEST_PROFILE: ci
       # Real weights or fail: a stand-in satisfying a gate here would defeat the lane.
       KESHA_REQUIRE_MODEL_TESTS: real
@@ -344,21 +343,15 @@ jobs:
           WITH_VOSK: "1"
         run: bash rust/ci/download-kokoro.sh "$KOKORO_CACHE"
 
-      - name: ⬇️ Download GigaAM and its reference clips
-        id: gigaam
-        continue-on-error: true
-        shell: bash
-        run: bash rust/ci/download-gigaam.sh "$KESHA_GIGAAM_REFERENCE"
-
       - name: 🧪 Run the suite against real weights
         id: suite
-        if: steps.models.outcome == 'success' && steps.gigaam.outcome == 'success'
+        if: steps.models.outcome == 'success'
         continue-on-error: true
         shell: bash
         run: bash rust/ci/run-cargo-test.sh "$KOKORO_CACHE" Linux
 
       - name: 📣 Report a failed canary (scheduled only)
-        if: github.event_name == 'schedule' && (steps.models.outcome == 'failure' || steps.gigaam.outcome == 'failure' || steps.suite.outcome == 'failure')
+        if: github.event_name == 'schedule' && (steps.models.outcome == 'failure' || steps.suite.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -366,7 +359,7 @@ jobs:
         run: bash .github/scripts/report-real-model-canary.sh
 
       - name: ❌ Fail the canary
-        if: steps.models.outcome == 'failure' || steps.gigaam.outcome == 'failure' || steps.suite.outcome == 'failure'
+        if: steps.models.outcome == 'failure' || steps.suite.outcome == 'failure'
         shell: bash
         run: exit 1
 

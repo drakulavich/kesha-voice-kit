@@ -460,6 +460,11 @@ pub fn cohere_state() -> CohereState {
     CohereState::Unsupported
 }
 
+#[cfg(portable)]
+pub fn gigaam_model_dir() -> Result<PathBuf> {
+    Ok(join_rel(&cache_dir()?, "models/gigaam-multilingual-v2"))
+}
+
 /// Takes the cache-root resolution so a null home stays `E_INTERNAL`, as `lang_id_model_dir` does (#969).
 #[cfg(feature = "coreml")]
 fn cohere_model_dir_in(cache: Result<PathBuf>) -> Result<PathBuf> {

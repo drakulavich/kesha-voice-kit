@@ -26,6 +26,8 @@ pub(crate) use paths::cache_dir_from;
 pub use paths::fluidaudio_bridge;
 #[cfg(feature = "system_diarize")]
 pub use paths::fluidaudio_diarize_location;
+#[cfg(portable)]
+pub use paths::gigaam_model_dir;
 pub use paths::{
     cache_dir, cohere_state, component_states, fluidaudio_location, fluidaudio_models_root,
     is_cached, is_cached_in, join_rel, model_dir, model_dir_at, stale_legacy_notice, CohereState,
