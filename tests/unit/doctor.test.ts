@@ -502,14 +502,14 @@ describe("the human report states what each component is doing (#770)", () => {
           totalBytes: 8192,
           components: [
             { label: "Engine", path: "/cache/engine", exists: true, sizeBytes: 4096 },
-            { label: "TTS (Vosk)", path: "/cache/models/vosk-ru", exists: false, sizeBytes: 0 },
+            { label: "TTS (GigaEdge)", path: "/cache/models/gigaedge-ru", exists: false, sizeBytes: 0 },
           ],
         }),
       }),
     );
     expect(output).toContain("Cache: /cache (8.2 KB)");
     expect(output).toContain("Engine: 4.1 KB");
-    expect(output).toContain("TTS (Vosk): missing");
+    expect(output).toContain("TTS (GigaEdge): missing");
 
     expect(formatDoctorReport(doctorReport({ cache: cacheReport({ exists: false, totalBytes: 0 }) }))).toContain("Cache: /cache (missing)");
   });
@@ -789,8 +789,8 @@ exit 2
       expect(byName("TTS (Kokoro)").note).toBe(
         isDarwinArm64() ? "not used on darwin-arm64, where Kokoro runs from the TTS (Kokoro ANE) bundle" : "enabled with `kesha install --tts`",
       );
-      expect(byName("TTS (Vosk RU)")).toMatchObject({ exists: false, sizeBytes: 0 });
-      expect(byName("TTS (Vosk RU)").note).toBe("enabled with `kesha install --tts ru`");
+      expect(byName("TTS (GigaEdge)")).toMatchObject({ exists: false, sizeBytes: 0 });
+      expect(byName("TTS (GigaEdge)").note).toBe("enabled with `kesha install --tts ru`");
       expect(byName("Diarization (Sortformer)")).toMatchObject({ exists: false, sizeBytes: 0 });
       expect(byName("Diarization (Sortformer)").note).toContain("kesha install --diarize");
     } finally {
@@ -1380,19 +1380,19 @@ describe("doctor's optional components follow the Engine model state", () => {
 
   posixTest("a VAD directory the Engine reports missing is incomplete, named by its label and its install flag", async () => {
     const home = stageEngineHome("kesha-doctor-engine-vad-");
-    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: false, voskRu: true });
+    writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: false, gigaedgeRu: true });
     mkdirSync(join(home.cache, "models", "silero-vad"), { recursive: true });
     writeFileSync(join(home.cache, "models", "silero-vad", "silero_vad.onnx"), "weights");
-    mkdirSync(join(home.cache, "models", "vosk-ru"), { recursive: true });
+    mkdirSync(join(home.cache, "models", "gigaedge-ru"), { recursive: true });
 
     const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
     const byName = Object.fromEntries(report.optionalComponents.map((c) => [c.name, c]));
 
     expect(byName["VAD (Silero)"]?.missing).toEqual(["Silero VAD model"]);
-    expect(byName["TTS (Vosk RU)"]?.missing).toBeUndefined();
+    expect(byName["TTS (GigaEdge)"]?.missing).toBeUndefined();
     const text = formatDoctorReport(report);
     expect(text).toContain("VAD (Silero): incomplete - missing Silero VAD model; re-run `kesha install --vad`");
-    expect(text).toContain("TTS (Vosk RU): installed");
+    expect(text).toContain("TTS (GigaEdge): installed");
   });
 
   // Review finding #1757: an ONNX Engine names no `cohere` key, so the plan files still decide.

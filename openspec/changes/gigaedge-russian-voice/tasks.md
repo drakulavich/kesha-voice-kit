@@ -15,9 +15,9 @@
 
 ## 3. Install
 
-- [ ] 3.1 Put the files in `drakulavich/gigaedge-tts-ru` (after the maintainer's word), four graphs with the third speaker row and the rest unchanged; pin them in the manifest and `model-plan.json`
-- [ ] 3.2 `download_tts` deletes `models/vosk-ru` before it downloads the Russian voice
-- [ ] 3.3 Install plan, status, doctor, voice inventory, MCP `modelId`
+- [x] 3.1 Put the files in `drakulavich/gigaedge-tts-ru` (after the maintainer's word), four graphs with the third speaker row and the rest unchanged; pin them in the manifest and `model-plan.json`
+- [x] 3.2 `download_tts` deletes `models/vosk-ru` before it downloads the Russian voice
+- [x] 3.3 Install plan, status, doctor, voice inventory, MCP `modelId`
 
 ## 4. Remove Vosk
 

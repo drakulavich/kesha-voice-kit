@@ -309,7 +309,7 @@ pub fn download_tts(langs: &[&str], no_cache: bool) -> Result<()> {
         let cache = cache_dir()?;
         let mut manifest = kokoro_manifest_for(langs);
         if langs.contains(&"ru") {
-            manifest.extend_from_slice(VOSK_RU_FILES);
+            manifest.extend_from_slice(GIGAEDGE_RU_FILES);
         }
         let refs: Vec<&ModelFile> = manifest.iter().collect();
         parallel_download(&cache, &refs, no_cache)?;
@@ -319,12 +319,12 @@ pub fn download_tts(langs: &[&str], no_cache: bool) -> Result<()> {
     // caches: the model chain and its G2P assets so nothing downloads at first
     // synth (#823), plus the requested en/es/it/… voice catalog — including the
     // male `am_michael` default — so those resolve local-first instead of
-    // 404ing against the ANE bundle (#475). Vosk-RU still lands under
+    // 404ing against the ANE bundle (#475). Russian still lands under
     // KESHA_CACHE_DIR.
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
         if langs.contains(&"ru") {
-            download_manifest(VOSK_RU_FILES, no_cache)?;
+            download_manifest(GIGAEDGE_RU_FILES, no_cache)?;
         }
         stage_fluidaudio_kokoro_assets(langs, no_cache)?;
         stage_ane_kokoro_voices(langs, no_cache)?;

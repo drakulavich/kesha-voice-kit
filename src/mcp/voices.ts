@@ -2,7 +2,7 @@ import { listVoiceIds } from "../synth";
 
 export interface VoiceInfo {
   voiceId: string;
-  modelId: "kokoro" | "vosk" | "avspeech" | "unknown";
+  modelId: "kokoro" | "gigaedge" | "avspeech" | "unknown";
   modelName: string;
   languageCode: string;
   languageName: string;
@@ -29,14 +29,14 @@ function langNameFor(code: string): string {
 }
 
 export function parseVoiceInfo(id: string): VoiceInfo {
-  if (id.startsWith("ru-vosk-")) {
-    const suffix = id.slice("ru-vosk-".length); // e.g. "m02" or "f01"
+  if (id.startsWith("ru-giga-")) {
+    const suffix = id.slice("ru-giga-".length); // e.g. "m01" or "f01"
     const genderChar = suffix[0];
     const gender: "male" | "female" | null = genderChar === "m" ? "male" : genderChar === "f" ? "female" : null;
     return {
       voiceId: id,
-      modelId: "vosk",
-      modelName: "Vosk-TTS",
+      modelId: "gigaedge",
+      modelName: "GigaEdge TTS",
       languageCode: "ru",
       languageName: langNameFor("ru"),
       gender,

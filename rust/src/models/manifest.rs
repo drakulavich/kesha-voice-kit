@@ -212,7 +212,7 @@ pub fn tts_languages() -> Vec<&'static str> {
 #[cfg(feature = "tts")]
 pub fn tts_engine_for(lang: &str) -> &'static str {
     match lang {
-        "ru" => "vosk",
+        "ru" => "gigaedge",
         _ => "kokoro",
     }
 }
@@ -1089,6 +1089,238 @@ pub(super) fn ane_voices_for(langs: &[&str]) -> Vec<&'static ModelFile> {
         .collect()
 }
 
+#[cfg(feature = "tts")]
+macro_rules! gigaedge_file {
+    ($rel:literal, $sha:literal) => {
+        ModelFile {
+            rel_path: concat!("models/gigaedge-ru/", $rel),
+            url: concat!(
+                "https://huggingface.co/drakulavich/gigaedge-tts-ru/resolve/0b6d567ae88685474b1cac4e4b25c5706f50d8c4/",
+                $rel
+            ),
+            sha256: $sha,
+        }
+    };
+}
+
+/// The GigaEdge Russian voice with the licenses of its parts. The engine reads
+/// [`crate::tts::gigaedge::FILES`] of them.
+#[cfg(feature = "tts")]
+pub(super) const GIGAEDGE_RU_FILES: &[ModelFile] = &[
+    gigaedge_file!(
+        "LICENSE.txt",
+        "d02ed0afc408cb4ed5eb34b233096ad8c3db8b6751cd9385276a6725dbf92925"
+    ),
+    gigaedge_file!(
+        "NOTICE",
+        "ce26f710784acbdb6a736ce1dd93ade8bf0c0e8857db6e75bc202287a973d378"
+    ),
+    gigaedge_file!(
+        "config.yaml",
+        "5c74d9d21102c541eb1dc945e90c39b8f81b052d6be22beeac76c51f7bc762e8"
+    ),
+    gigaedge_file!(
+        "licenses/Apache-2.0.txt",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    ),
+    gigaedge_file!(
+        "licenses/CC-BY-SA-3.0.txt",
+        "3f941b3b89cf7b8370ceb83cc76d2120d471b58735d8ca60238a751a48d7f72f"
+    ),
+    gigaedge_file!(
+        "licenses/CC-BY-SA-4.0.txt",
+        "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
+    ),
+    gigaedge_file!(
+        "licenses/CC0-1.0.txt",
+        "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    ),
+    gigaedge_file!(
+        "licenses/CMUdict-BSD.txt",
+        "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a"
+    ),
+    gigaedge_file!(
+        "licenses/Hunspell-ru_RU-Lebedev.txt",
+        "262af2f6ad70a61e5ee1332ff44fa8ee50edca819cf33207d8ad6ba6a0c9be52"
+    ),
+    gigaedge_file!(
+        "licenses/RUAccent-MIT.txt",
+        "5ccb796d1fa25aeec0cc7d3ada4915963cec3b7cacfa2cb39ce00c65761e7ad6"
+    ),
+    gigaedge_file!(
+        "licenses/Silero-Stress-MIT.txt",
+        "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
+    ),
+    gigaedge_file!(
+        "models/bert.onnx",
+        "68627e573b85382b287f2763e6c8fc80b57196242edf6e4edbb378e6071155a0"
+    ),
+    gigaedge_file!(
+        "models/bert.onnx.data",
+        "bc20ebee4ee82f74f5cb987b483e903cbcf91eb38cb0c3cfacb8e8e48d515a15"
+    ),
+    gigaedge_file!(
+        "models/bert_vocab.txt",
+        "3cf7f243ae58831a68c28d641eadfcc108d50b87effb867c4f8cec2be765555b"
+    ),
+    gigaedge_file!(
+        "models/decoder.onnx",
+        "5495a89cad4dbfc3f1427215e62432fcdb418808c07df381d27b85008edf4494"
+    ),
+    gigaedge_file!(
+        "models/decoder.onnx.data",
+        "006f3a0ddf92bf265b81626c0e3a9e0bced6521f8e22101095feb6e8941feffe"
+    ),
+    gigaedge_file!(
+        "models/flow.onnx",
+        "33eece13b99253bea14d7bbba71a28e56c062f6421f798cae809903adde92b8c"
+    ),
+    gigaedge_file!(
+        "models/flow.onnx.data",
+        "fd53655455cdd440e3b2f3b50632cd9be9092447a8eadfd84f6cbe3f787803db"
+    ),
+    gigaedge_file!(
+        "models/full_text.onnx",
+        "d370aa3c5d84befb1500c32dafdcdbba0f0211384946758cffea3356b68bbf58"
+    ),
+    gigaedge_file!(
+        "models/full_text.onnx.data",
+        "6e61847dea9793fbc03a99d5e8548fe804ba94c4274acf079e875707be2bcb67"
+    ),
+    gigaedge_file!(
+        "models/length_regulator.onnx",
+        "02f3b08e9da0e6a604b665f10897a3b43636d1c926a24740a1a6f90339bdc579"
+    ),
+    gigaedge_file!(
+        "models/pause_predictor.onnx",
+        "bac5d34356427f381745a3db2553f814eb3f60473714595afbbd8d5b581d54ee"
+    ),
+    gigaedge_file!(
+        "models/pause_predictor.onnx.data",
+        "5d05351e0c5b1d892433669db84876a77be9b6a1c2d94d0cc153ce10229cb79c"
+    ),
+    gigaedge_file!(
+        "models/question_rules.json",
+        "8eee7ad64aea54a89a79e7d50c2280541297b6eddd4a96444c79bd56a7c2f9dc"
+    ),
+    gigaedge_file!(
+        "models/text_qf0.onnx",
+        "65b5aaafc335e7f8361452b7b77defd83a47addb19d0368ecb39ddaacc991ea0"
+    ),
+    gigaedge_file!(
+        "models/text_qf0.onnx.data",
+        "49cacdd19a16aecb08d31f93ad8c5a4a263541e55a210fd1c8912905f259e652"
+    ),
+    gigaedge_file!(
+        "models/voice.json",
+        "8d346e01f2b2d633a777d823eb6515b33a3cb18fb056236d9e5de3dc5c20cee2"
+    ),
+    gigaedge_file!(
+        "text/ru/abbreviations.tsv",
+        "ba7db902b727a29d599d8c836f669e69959966128fc9d665a6ebcccb105821df"
+    ),
+    gigaedge_file!(
+        "text/ru/e_to_eh.tsv",
+        "dc51ac76b5a5ac186098bd4ddf5ae3eb7b667fa04395c2b5c219a1b3ec582afa"
+    ),
+    gigaedge_file!(
+        "text/ru/english.dict",
+        "dd8042bd9009fc6016767485094f45d5ef77c4c1094210e9fe6b0b1f733dfc90"
+    ),
+    gigaedge_file!(
+        "text/ru/government.tsv",
+        "ebe7e6ce2cf826c7b149acf185c2627421b77cac44db48a716b5f811638be563"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs.data",
+        "c016b0fbb19bed8af91aa29845ef38f6f9ebc76fbf9e0236c973f382c6184088"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs.dict",
+        "b674083e5090c7eb438c3fc652e05758dae8014c82d2d116aa2a9633b394796a"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs.onnx",
+        "2630bca188ce89f68ed8f00f5311d47012678f86425b667da10ca1bab2385480"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs.tsv",
+        "65f60340bb5abdb49f974289b861a0751e4b132b8bc4b265b139af738bf6fb64"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs2.onnx",
+        "9d70a7d09ad2ba178ac0f79b890dc89d166bde52aa99f3c312c7ccdbb3337edd"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs2_vocab.txt",
+        "95ef80aed7bbe5059f06ac16bde783414895953ef8fe275df28ac380efa79cb3"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs_priors.tsv",
+        "e631c1888b24c5fdd9a1ea157e24a66fce379cfd757dd044e726736bd7123a31"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs_variants.tsv",
+        "c885c9e76319d2e0f8586090d0a655ccbcf01d4c17a56eff095e37bb5f4f8ae3"
+    ),
+    gigaedge_file!(
+        "text/ru/homographs_vocab.txt",
+        "a1b10cb48af9707651b105351defadb289dbc3b9aa0015d2d92a14a532c01208"
+    ),
+    gigaedge_file!(
+        "text/ru/hyphen.tsv",
+        "b4fc6f3950f3eb9d447993db8c641cf29e6bc0f2f6f67c25b12829f4121e369d"
+    ),
+    gigaedge_file!(
+        "text/ru/morph.dict",
+        "20aa9dcf1d0d7fe0c6df78287933f0bdc577e50e01a021e43823e1bd79a04380"
+    ),
+    gigaedge_file!(
+        "text/ru/no_pause_words.txt",
+        "cc3ecb61b44e7f7888eaec2d8ac211544c00309b1434d694b60f1eb334ad343f"
+    ),
+    gigaedge_file!(
+        "text/ru/nouns.tsv",
+        "a54833381b15c16ddd799283044e7c7e0f2d822411d8082f0d38100b0a4bd613"
+    ),
+    gigaedge_file!(
+        "text/ru/readings.tsv",
+        "96fff4baaea24821363c1c2200bc3e5763df988e4ba48b115e0d06df69445489"
+    ),
+    gigaedge_file!(
+        "text/ru/stress.dict",
+        "1d14b20dd8edcc0042021a2337c0a1ba4fdc09a9bac048f0251b01146cd889ee"
+    ),
+    gigaedge_file!(
+        "text/ru/stress.onnx",
+        "4e393144e45626f6f1062a0784ef06f921b97321a8e7b87ac2a09a892286500a"
+    ),
+    gigaedge_file!(
+        "text/ru/stress_overrides.tsv",
+        "966a4f66f4161c9c766eb66d41471d514e2e3c14315c7ab9c85541cf77618f25"
+    ),
+    gigaedge_file!(
+        "text/ru/stress_vocab.txt",
+        "960dc0de656774d4201c694a2af57441d088b577d6d0b47a7e3ebd3b4e169137"
+    ),
+    gigaedge_file!(
+        "text/ru/units.tsv",
+        "94e6a5d6d18ea309c6991db86d8cba6a0464f0366c2dfc7421657eef0c87c721"
+    ),
+    gigaedge_file!(
+        "text/ru/words.tsv",
+        "6b9b86aa523b2cf3fdd1cf4f6f28327f24a7de5a2d84b387487e04935b4190d3"
+    ),
+    gigaedge_file!(
+        "text/ru/yo.dict",
+        "2d7af547e7d30393cb85fee248e75b350638d384bba34a4afdd4880bf430c52e"
+    ),
+    gigaedge_file!(
+        "text/ru/yo_extra.tsv",
+        "bd19ab9afeff770a79f33c53e4653705628d111f6a09d4a67ed2698f16aacccc"
+    ),
+];
+
 /// Vosk-TTS multi-speaker Russian model, mirrored to HF at
 /// `drakulavich/vosk-tts-ru-0.9-multi` (upstream ships a zip on alphacephei.com;
 /// the mirror is what the pinned hashes below are taken against). Replaced
@@ -1181,7 +1413,7 @@ mod manifest_tests {
         assert_plan_paths(&plan, "cohere", COHERE_FILES);
 
         #[cfg(feature = "tts")]
-        assert_plan_paths(&plan, "voskRu", VOSK_RU_FILES);
+        assert_plan_paths(&plan, "gigaedgeRu", GIGAEDGE_RU_FILES);
 
         #[cfg(all(system_kokoro, target_arch = "aarch64"))]
         {
@@ -1498,7 +1730,7 @@ mod manifest_tests {
             assert_pins_immutable_revision(f);
         }
         #[cfg(feature = "tts")]
-        for f in VOSK_RU_FILES {
+        for f in GIGAEDGE_RU_FILES.iter().chain(VOSK_RU_FILES) {
             assert_pins_immutable_revision(f);
         }
         #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
@@ -1538,6 +1770,31 @@ mod tts_tests {
     use super::*;
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     use std::path::Path;
+
+    #[test]
+    fn the_russian_voice_is_pinned_whole_at_one_revision() {
+        assert_eq!(GIGAEDGE_RU_FILES.len(), 53);
+        for f in GIGAEDGE_RU_FILES {
+            let rel = f.rel_path.strip_prefix("models/gigaedge-ru/").unwrap();
+            assert_eq!(
+                f.url,
+                format!("https://huggingface.co/drakulavich/gigaedge-tts-ru/resolve/0b6d567ae88685474b1cac4e4b25c5706f50d8c4/{rel}")
+            );
+            assert_eq!(f.sha256.len(), 64, "{rel}");
+        }
+    }
+
+    #[test]
+    fn every_file_the_russian_voice_reads_is_pinned() {
+        for file in crate::tts::gigaedge::FILES {
+            assert!(
+                GIGAEDGE_RU_FILES
+                    .iter()
+                    .any(|f| f.rel_path == format!("models/gigaedge-ru/{file}")),
+                "{file} is not pinned"
+            );
+        }
+    }
 
     #[test]
     fn vosk_ru_manifest_has_expected_files() {
