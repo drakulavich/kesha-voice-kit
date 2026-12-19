@@ -54,8 +54,7 @@ with the pre-flight codes and Exit codes the scenarios below name; missing
 
 #### Scenario: Acronym expansion cannot be turned off on an older Engine
 
-- GIVEN the Engine advertises neither `tts.ru_acronym_expansion` nor
-  `tts.en_acronym_expansion`
+- GIVEN the Engine does not advertise `tts.en_acronym_expansion`
 - WHEN Sona calls `await say({ text: "NASA", noExpandAbbrev: true })`
 - THEN the flag is dropped and one `warn` event is rendered
 - AND the promise resolves with audio rather than rejecting
