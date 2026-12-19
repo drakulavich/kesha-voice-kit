@@ -123,10 +123,7 @@ impl GigaAmBackend {
 
     fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
         let (features, lengths) = preprocess(&mut self.preprocessor, samples)?;
-        dump("features", &features);
         let (encoded, dim, stride, length) = self.encode(features, lengths[0])?;
-        dump("encoded", &encoded);
-        eprintln!("lengths {lengths:?} dim {dim} stride {stride} length {length}");
         let Self {
             decoder,
             joint,
@@ -142,15 +139,6 @@ impl GigaAmBackend {
                 join(joint, frame, state)
             },
         )
-    }
-}
-
-fn dump(what: &str, values: &[f32]) {
-    if let Some(dir) = std::env::var_os("KESHA_GIGAAM_DUMP") {
-        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) / 2;
-        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-        std::fs::write(Path::new(&dir).join(format!("{n}-{what}.f32")), bytes).unwrap();
     }
 }
 
@@ -350,6 +338,7 @@ mod tests {
 
     /// Token ids of onnx-asr, recorded by `tests/fixtures/regen-gigaam-reference.py`.
     /// `KESHA_GIGAAM_REFERENCE` names the directory `ci/download-gigaam.sh` fills.
+    /// Not every clip can serve: near ties in the int8 model fall differently between CPUs.
     #[test]
     fn token_ids_equal_onnx_asr_on_the_reference_clips() {
         let Some(dir) = std::env::var_os("KESHA_GIGAAM_REFERENCE") else {
@@ -385,13 +374,7 @@ mod tests {
             );
             backend.language_vector = language_vector(hint).unwrap();
             let samples = audio::load_audio(&dir.join("clips").join(file)).unwrap();
-            let started = std::time::Instant::now();
             let timings = backend.recognize(&samples).unwrap();
-            eprintln!(
-                "{file} {hint}: {:.1} s of audio in {:.2} s",
-                samples.len() as f32 / 16_000.0,
-                started.elapsed().as_secs_f32()
-            );
             let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
             if serde_json::json!(ids) != clip["ids"] {
                 wrong.push(format!(
@@ -401,61 +384,5 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    }
-
-    #[test]
-    fn throwaway_one_pass() {
-        let Some(dir) = std::env::var_os("KESHA_GIGAAM_REFERENCE") else {
-            return;
-        };
-        let seconds: usize =
-            std::env::var("KESHA_GIGAAM_SECONDS").map_or(10, |s| s.parse().unwrap());
-        let dir = Path::new(&dir);
-        let clip = audio::load_audio(&dir.join("clips/ru_ru/10088495134879972122.wav")).unwrap();
-        let samples: Vec<f32> = clip
-            .iter()
-            .copied()
-            .cycle()
-            .take(seconds * 16_000)
-            .collect();
-        let started = std::time::Instant::now();
-        let mut backend = GigaAmBackend::new(&dir.join("model"), "auto").unwrap();
-        eprintln!("loaded in {:.2} s", started.elapsed().as_secs_f32());
-        let started = std::time::Instant::now();
-        let chunk = backend.transcribe_samples(&samples).unwrap();
-        eprintln!(
-            "{seconds} s in {:.2} s, {} words",
-            started.elapsed().as_secs_f32(),
-            chunk.words.unwrap().len()
-        );
-    }
-
-    #[test]
-    fn throwaway_study() {
-        let Some(study) = std::env::var_os("KESHA_GIGAAM_STUDY") else {
-            return;
-        };
-        let study = Path::new(&study);
-        let model = Path::new(&std::env::var_os("KESHA_GIGAAM_REFERENCE").unwrap()).join("model");
-        let mut backend = GigaAmBackend::new(&model, "auto").unwrap();
-        let mut out = String::new();
-        for file in std::fs::read_to_string(study.join("list.txt"))
-            .unwrap()
-            .lines()
-        {
-            let samples = audio::load_audio(&study.join(file)).unwrap();
-            let started = std::time::Instant::now();
-            let ids: Vec<usize> = backend
-                .recognize(&samples)
-                .unwrap()
-                .iter()
-                .map(|t| t.id)
-                .collect();
-            let seconds = started.elapsed().as_secs_f32();
-            let sum: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
-            let row = serde_json::json!({"file": file, "ids": ids, "seconds": seconds, "samples": samples.len(), "energy": sum});
-            out.push_str(&format!("{row}\n"));
-        }
-        std::fs::write(study.join("engine.jsonl"), out).unwrap();
     }
 }

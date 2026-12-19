@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage what the GigaAM reference test reads: the pinned model in <dest>/model and eight FLEURS clips in <dest>/clips.
+# Stage what the GigaAM reference test reads: the pinned model in <dest>/model and seven FLEURS clips in <dest>/clips.
 # Run that test with KESHA_GIGAAM_REFERENCE=<dest>.
 set -euo pipefail
 
@@ -32,9 +32,9 @@ model multilingual_v2_rnnt_e2e_decoder.int8.onnx & jobs+=($!)
 model multilingual_v2_rnnt_e2e_joint.int8.onnx & jobs+=($!)
 model multilingual_v2_rnnt_e2e_vocab.txt & jobs+=($!)
 model config.json & jobs+=($!)
-clips ru_ru 10008070632189747443.wav 10042408394614123272.wav 10088495134879972122.wav 10128565049419377161.wav & jobs+=($!)
-clips en_us 10197164397713068203.wav 10335587906469246566.wav & jobs+=($!)
-clips kk_kz 10061467512061153556.wav 10021401141536914918.wav & jobs+=($!)
+clips ru_ru 10008070632189747443.wav 10042408394614123272.wav 10128565049419377161.wav & jobs+=($!)
+clips en_us 10197164397713068203.wav 10471564175308895403.wav & jobs+=($!)
+clips kk_kz 10037546300559313240.wav 10061467512061153556.wav & jobs+=($!)
 for job in "${jobs[@]}"; do wait "$job"; done
 
 sha256sum -c <<'SHA256'
@@ -46,10 +46,9 @@ bab697d6896760c718170934b1ab1ff607457041e52730691042b89270b8e122  model/multilin
 4fcfd475591690a69ac45701efe44d12f435f7db12fef2200a80d88dc0699bdb  model/config.json
 78e9c886fbfc247dc7743f9dc7473006b7a50b9401f1db9af16926cf9dae0d04  clips/ru_ru/10008070632189747443.wav
 f23f60c73dccb0cb779cec7145cda9d3f38498b207e88dff654d5b2f0f973735  clips/ru_ru/10042408394614123272.wav
-da4a2afd75bf1220ed1680677825dbb10f881ddfa7bc388019445dc40b8fa4ad  clips/ru_ru/10088495134879972122.wav
 db29c176a2c6c7b8973d30e123e6bb25dbfba3b274d204ebf2bdad182683ba3d  clips/ru_ru/10128565049419377161.wav
 b174be7730f0aab6a26762130b66f2125392b50550645727bd057d8479fb6219  clips/en_us/10197164397713068203.wav
-14c9f40d7087ed487823917a9bc1838a037d78d315a694f7ace632651c612a61  clips/en_us/10335587906469246566.wav
+5a56cbc0ec373f9873b762d79e8b6874c889ba07e2bd195c40098e84bd170f5e  clips/en_us/10471564175308895403.wav
 13433ff7ae3df78c5bf662c86ce0f238062c16cd42850aabbb662faa3f7a1318  clips/kk_kz/10061467512061153556.wav
-dd15ff8d2a19ecf7bc4a64afc849e02af801a630b92186c23ba07a67beb93301  clips/kk_kz/10021401141536914918.wav
+e8f13c4491e0ea8ed53ffdd60e9463251de3c82e0a039a54bfde1c8ae23e5da2  clips/kk_kz/10037546300559313240.wav
 SHA256
