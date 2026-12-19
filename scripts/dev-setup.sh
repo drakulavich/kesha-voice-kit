@@ -55,18 +55,6 @@ fi
 # --- System libraries the Rust build needs (guide only) ---
 bold "System libraries (Rust build deps)"
 
-# protoc: vosk-tts-rs / prost-build need a protobuf compiler.
-if have protoc; then
-  ok "protoc ($(protoc --version | awk '{print $2}'))"
-else
-  case "$OS" in
-    macos) todo "protoc missing — brew install protobuf" ;;
-    linux) todo "protoc missing — sudo apt-get install -y protobuf-compiler" ;;
-    *)     todo "protoc missing — install a protobuf compiler for your OS" ;;
-  esac
-  missing_system=1
-fi
-
 # cmake: opusic-sys builds a vendored libopus from source via cmake for the
 # `tts` feature's OGG/Opus output — no system libopus is used (#585).
 if have cmake; then

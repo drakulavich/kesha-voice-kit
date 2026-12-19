@@ -1138,7 +1138,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "say" && args[1] === "--list-voices") {
   console.error(JSON.stringify({ kind: "progress", message: "Loading voices" }));
-  console.log("en-am_michael\\nru-vosk-m02\\n");
+  console.log("en-am_michael\\nru-giga-m01\\n");
   process.exit(0);
 }
 process.exit(99);
@@ -1154,7 +1154,7 @@ process.exit(99);
       stderrContains: ["Loading voices"],
       stderrNotContains: ["kind"],
     });
-    expect(run.stdout).toBe("en-am_michael\nru-vosk-m02\n");
+    expect(run.stdout).toBe("en-am_michael\nru-giga-m01\n");
   });
 
   // T1-1: routing handed the text to `detect-text-lang` as an argv element before any length check.

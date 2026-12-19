@@ -25,7 +25,7 @@ pub enum OutputFormat {
     /// Per RFC 7845 the only Opus-supported sample rates are 8/12/16/24/48 kHz;
     /// callers asking for anything else are resampled before encoding. The
     /// IdHeader records the engine's original native rate (e.g. 24 kHz for
-    /// Kokoro, 22 050 Hz for Vosk-RU) per RFC 7845 §5.1 — players use this
+    /// Kokoro, 22 050 Hz for Milena) per RFC 7845 §5.1 — players use this
     /// for display and seeking, not decoding.
     OggOpus {
         /// Encoder bitrate in bits/second. ~32 kbps gives Telegram-quality
@@ -747,7 +747,7 @@ mod tests {
 
     #[test]
     fn flac_uses_engine_native_rate_without_resample() {
-        // Vosk-RU runs at 22.05 kHz. Unlike Opus (which only accepts a fixed set
+        // Milena runs at 22.05 kHz. Unlike Opus (which only accepts a fixed set
         // of rates and must resample), FLAC takes the native rate directly — so
         // this must succeed and stay valid with no resample round-trip.
         let src_sr = 22_050u32;

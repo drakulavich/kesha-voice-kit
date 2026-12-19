@@ -104,7 +104,6 @@ libc = "0.2"
 misaki-rs = { version = "=0.6.0", default-features = false }
 # NFKC before the TTS script gate: fullwidth Latin is Latin by compatibility, not by block.
 unicode-normalization = "0.1"
-vosk_tts = { path = "vendor/vosk-tts" }
 gigaedge_text = { path = "vendor/gigaedge-text", optional = true }
 flacenc = { version = "0.5.1", default-features = false, optional = true }
 
