@@ -13,9 +13,7 @@ use std::borrow::Cow;
 use crate::tts::ssml::Segment;
 
 /// Normalize plain text for Vosk: numbers always become words, acronyms are
-/// spelled out only when `expand_abbrev` is set. Used by the non-SSML path;
-/// the SSML path goes through `normalize_segments` instead so it can also
-/// handle `Segment::Spell`.
+/// spelled out only when `expand_abbrev` is set.
 ///
 /// Digits are not an abbreviation feature — `--no-expand-abbrev` suppresses
 /// letter-spelling, never number verbalization, because raw digits reach
