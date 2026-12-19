@@ -125,7 +125,7 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
       path: join(cacheRoot, "models/kokoro-82m"),
       ...(isDarwinArm64() ? { note: KOKORO_ONNX_UNUSED_NOTE } : {}),
     },
-    { label: "TTS (Vosk)", path: join(cacheRoot, "models/vosk-ru") },
+    { label: "TTS (GigaEdge)", path: join(cacheRoot, "models/gigaedge-ru") },
   ].map(sized);
   const leftoverRows = unusedRows.map((row) => sized({ ...row, label: `${row.label}, unused by this engine, safe to delete` })).filter((row) => row.exists);
   return [engineRow, ...modelRows, ...leftoverRows];

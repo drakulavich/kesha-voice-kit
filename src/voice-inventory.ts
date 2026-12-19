@@ -39,13 +39,10 @@ function cachedVoiceIds(): string[] {
     /* Kokoro not installed */
   }
   try {
-    // Joined to `models/manifest.rs::VOSK_RU_FILES` through the plan, so a sixth entry needs no edit here (#1132).
-    for (const { relPath } of modelPlan.voskRu) statSync(join(cache, relPath));
-    for (const id of ["f01", "f02", "f03", "m01", "m02"]) {
-      voices.push(`ru-vosk-${id}`);
-    }
+    for (const { relPath } of modelPlan.gigaedgeRu) statSync(join(cache, relPath));
+    voices.push("ru-giga-f01", "ru-giga-m01");
   } catch {
-    /* Vosk not installed */
+    /* GigaEdge not installed */
   }
   return voices.sort();
 }

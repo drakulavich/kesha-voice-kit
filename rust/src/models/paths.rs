@@ -587,7 +587,7 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("langId".into(), kind(ModelKind::LangId));
     out.insert("vad".into(), kind(ModelKind::Vad));
     #[cfg(feature = "tts")]
-    out.insert("voskRu".into(), kind(ModelKind::VoskRu));
+    out.insert("gigaedgeRu".into(), kind(ModelKind::GigaEdgeRu));
     #[cfg(feature = "system_diarize")]
     out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
@@ -808,7 +808,7 @@ mod models_json_tests {
         let ane = cfg!(all(system_kokoro, target_arch = "aarch64"));
         let tts = cfg!(feature = "tts");
         let skip = |key: &str| match key {
-            "voskRu" => !tts,
+            "gigaedgeRu" => !tts,
             "g2pCharsiu" | "kokoroGraph" | "kokoroVoices" => !tts || ane,
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
             "diarize" => !cfg!(feature = "system_diarize"),
@@ -884,7 +884,7 @@ mod models_json_tests {
             fs::create_dir_all(at.fluid_asr.join(name)).unwrap();
         }
         #[cfg(feature = "tts")]
-        stage(&at.cache, VOSK_RU_FILES);
+        stage(&at.cache, GIGAEDGE_RU_FILES);
         #[cfg(feature = "system_diarize")]
         stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]

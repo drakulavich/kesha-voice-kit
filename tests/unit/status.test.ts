@@ -12,20 +12,68 @@ import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
-const VOSK_RU_RELPATHS = [
-  "models/vosk-ru/model.onnx",
-  "models/vosk-ru/dictionary",
-  "models/vosk-ru/config.json",
-  "models/vosk-ru/bert/model.onnx",
-  "models/vosk-ru/bert/vocab.txt",
-];
+const GIGAEDGE_RU_RELPATHS = [
+  "LICENSE.txt",
+  "NOTICE",
+  "config.yaml",
+  "licenses/Apache-2.0.txt",
+  "licenses/CC-BY-SA-3.0.txt",
+  "licenses/CC-BY-SA-4.0.txt",
+  "licenses/CC0-1.0.txt",
+  "licenses/CMUdict-BSD.txt",
+  "licenses/Hunspell-ru_RU-Lebedev.txt",
+  "licenses/RUAccent-MIT.txt",
+  "licenses/Silero-Stress-MIT.txt",
+  "models/bert.onnx",
+  "models/bert.onnx.data",
+  "models/bert_vocab.txt",
+  "models/decoder.onnx",
+  "models/decoder.onnx.data",
+  "models/flow.onnx",
+  "models/flow.onnx.data",
+  "models/full_text.onnx",
+  "models/full_text.onnx.data",
+  "models/length_regulator.onnx",
+  "models/pause_predictor.onnx",
+  "models/pause_predictor.onnx.data",
+  "models/question_rules.json",
+  "models/text_qf0.onnx",
+  "models/text_qf0.onnx.data",
+  "models/voice.json",
+  "text/ru/abbreviations.tsv",
+  "text/ru/e_to_eh.tsv",
+  "text/ru/english.dict",
+  "text/ru/government.tsv",
+  "text/ru/homographs.data",
+  "text/ru/homographs.dict",
+  "text/ru/homographs.onnx",
+  "text/ru/homographs.tsv",
+  "text/ru/homographs2.onnx",
+  "text/ru/homographs2_vocab.txt",
+  "text/ru/homographs_priors.tsv",
+  "text/ru/homographs_variants.tsv",
+  "text/ru/homographs_vocab.txt",
+  "text/ru/hyphen.tsv",
+  "text/ru/morph.dict",
+  "text/ru/no_pause_words.txt",
+  "text/ru/nouns.tsv",
+  "text/ru/readings.tsv",
+  "text/ru/stress.dict",
+  "text/ru/stress.onnx",
+  "text/ru/stress_overrides.tsv",
+  "text/ru/stress_vocab.txt",
+  "text/ru/units.tsv",
+  "text/ru/words.tsv",
+  "text/ru/yo.dict",
+  "text/ru/yo_extra.tsv",
+].map((file) => `models/gigaedge-ru/${file}`);
 
-test("model-plan.json's voskRu carries exactly the files the status gate requires", () => {
-  expect(modelPlan.voskRu.map((file) => file.relPath).sort()).toEqual([...VOSK_RU_RELPATHS].sort());
+test("model-plan.json's gigaedgeRu carries exactly the files the status gate requires", () => {
+  expect(modelPlan.gigaedgeRu.map((file) => file.relPath).sort()).toEqual([...GIGAEDGE_RU_RELPATHS].sort());
 });
 
-function writeVoskBundle(cache: string): void {
-  for (const relPath of VOSK_RU_RELPATHS) {
+function writeRussianVoice(cache: string): void {
+  for (const relPath of GIGAEDGE_RU_RELPATHS) {
     const file = join(cache, relPath);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, relPath);
@@ -185,7 +233,7 @@ exit 2
     mkdirSync(join(cache, "models", "kokoro-82m", "voices"), { recursive: true });
     writeFileSync(join(cache, "models", "kokoro-82m", "voices", "am_michael.bin"), "voice");
     writeFileSync(join(cache, "models", "kokoro-82m", "voices", "README.txt"), "ignored");
-    writeVoskBundle(cache);
+    writeRussianVoice(cache);
 
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
@@ -208,7 +256,7 @@ exit 2
       expect(output).toContain("Mirror: https://mirror.example.com/kesha");
       expect(output).toContain("TTS voices:");
       expect(output).toContain("en-am_michael");
-      expect(output).toContain("ru-vosk-m02");
+      expect(output).toContain("ru-giga-m01");
       expect(output).not.toContain("README");
     } finally {
       console.log = originalLog;
@@ -653,6 +701,22 @@ describe("collectStatus disk accounting (#647)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
+  posixEngineTest("the Russian voice has its own row", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-ru-"));
+    const cache = join(dir, ".cache", "kesha");
+    process.env.KESHA_ENGINE_BIN = writeFakeEngine(join(cache, "engine", "bin"));
+    process.env.KESHA_CACHE_DIR = cache;
+    process.env.HOME = dir;
+    mkdirSync(join(cache, "models", "gigaedge-ru"), { recursive: true });
+    writeFileSync(join(cache, "models", "gigaedge-ru", "voice.json"), "x".repeat(48));
+    try {
+      const disk = (await collectStatus({ disk: true })).disk!;
+      expect(disk.components.find((c) => c.label === "TTS (GigaEdge)")?.sizeBytes).toBe(48);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   posixEngineTest("empty component directories are dropped and the rest are summed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-sum-"));
     const cache = join(dir, ".cache", "kesha");
@@ -661,7 +725,7 @@ describe("collectStatus disk accounting (#647)", () => {
     writeFileSync(join(cache, "engine", "lib", "sidecar.dylib"), "x".repeat(32));
     mkdirSync(join(cache, "models", "kokoro-82m"), { recursive: true });
     writeFileSync(join(cache, "models", "kokoro-82m", "voice.bin"), "x".repeat(64));
-    mkdirSync(join(cache, "models", "vosk-ru"), { recursive: true });
+    mkdirSync(join(cache, "models", "gigaedge-ru"), { recursive: true });
 
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
@@ -1046,9 +1110,8 @@ describe("collectStatus voice inventory", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  // One case per manifest file so none is masked by a later one, and the list is joined to VOSK_RU_FILES (#1132).
-  async function voicesWithVoskBundle(present: string[]): Promise<string[]> {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-status-vosk-partial-"));
+  async function voicesWithRussianFiles(present: string[]): Promise<string[]> {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-status-ru-partial-"));
     const cache = join(dir, ".cache", "kesha");
     process.env.KESHA_ENGINE_BIN = writeFakeEngine(join(cache, "engine", "bin"));
     process.env.KESHA_CACHE_DIR = cache;
@@ -1065,14 +1128,19 @@ describe("collectStatus voice inventory", () => {
     }
   }
 
-  for (const missing of VOSK_RU_RELPATHS) {
+  for (const missing of [GIGAEDGE_RU_RELPATHS.at(0), GIGAEDGE_RU_RELPATHS.at(-1)]) {
     posixEngineTest(`advertises no Russian voices while ${missing} is missing`, async () => {
-      expect(await voicesWithVoskBundle(VOSK_RU_RELPATHS.filter((p) => p !== missing))).toEqual([]);
+      expect(await voicesWithRussianFiles(GIGAEDGE_RU_RELPATHS.filter((p) => p !== missing))).toEqual([]);
     });
   }
 
-  posixEngineTest("advertises every speaker once the whole Vosk bundle is present", async () => {
-    expect(await voicesWithVoskBundle(VOSK_RU_RELPATHS)).toEqual(["ru-vosk-f01", "ru-vosk-f02", "ru-vosk-f03", "ru-vosk-m01", "ru-vosk-m02"]);
+  posixEngineTest("advertises no Russian voices for the files of an older engine", async () => {
+    const vosk = ["model.onnx", "dictionary", "config.json", "bert/model.onnx", "bert/vocab.txt"];
+    expect(await voicesWithRussianFiles(vosk.map((file) => `models/vosk-ru/${file}`))).toEqual([]);
+  });
+
+  posixEngineTest("advertises both Russian voices once every file is present", async () => {
+    expect(await voicesWithRussianFiles(GIGAEDGE_RU_RELPATHS)).toEqual(["ru-giga-f01", "ru-giga-m01"]);
   });
 
   posixEngineTest("voices are listed in sorted order across engines", async () => {
@@ -1083,22 +1151,13 @@ describe("collectStatus voice inventory", () => {
     for (const name of ["zf_xiaobei.bin", "am_michael.bin", "bf_emma.bin"]) {
       writeFileSync(join(cache, "models", "kokoro-82m", "voices", name), "voice");
     }
-    writeVoskBundle(cache);
+    writeRussianVoice(cache);
 
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
     try {
-      expect((await collectStatus()).voices).toEqual([
-        "en-am_michael",
-        "en-bf_emma",
-        "en-zf_xiaobei",
-        "ru-vosk-f01",
-        "ru-vosk-f02",
-        "ru-vosk-f03",
-        "ru-vosk-m01",
-        "ru-vosk-m02",
-      ]);
+      expect((await collectStatus()).voices).toEqual(["en-am_michael", "en-bf_emma", "en-zf_xiaobei", "ru-giga-f01", "ru-giga-m01"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

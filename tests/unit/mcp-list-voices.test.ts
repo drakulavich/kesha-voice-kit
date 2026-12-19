@@ -102,7 +102,7 @@ function voiceListingEngine(voiceIds: string[]): string {
   return path;
 }
 
-const STUB_VOICES = ["en-am_michael", "en-bf_emma", "ru-vosk-m02"];
+const STUB_VOICES = ["en-am_michael", "en-bf_emma", "ru-giga-m01"];
 
 // A stub that answers on stdout but writes plain prose to stderr instead of a protocol 4 event.
 function babblingVoicesEngine(): string {
@@ -168,6 +168,14 @@ describe("list_voices tool", () => {
         modelName: "Kokoro-82M",
         languageCode: "en-US",
         languageName: "American English",
+        gender: "male",
+      });
+      expect(sc.voices.find((v) => v.voiceId === "ru-giga-m01")).toEqual({
+        voiceId: "ru-giga-m01",
+        modelId: "gigaedge",
+        modelName: "GigaEdge TTS",
+        languageCode: "ru",
+        languageName: "Russian",
         gender: "male",
       });
       expect(sc.voices.map((v) => v.voiceId)).toEqual(STUB_VOICES);

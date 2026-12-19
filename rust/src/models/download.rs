@@ -294,6 +294,39 @@ pub fn download_vad(no_cache: bool) -> Result<()> {
     download_manifest(VAD_FILES, no_cache)
 }
 
+/// Deletes the Russian model of engines before v2.11; a failure is a warning, never the end of the install.
+#[cfg(feature = "tts")]
+fn remove_vosk_model(cache: &Path) -> Option<events::Event<'static>> {
+    let dir = join_rel(cache, "models/vosk-ru");
+    let megabytes = dir_bytes(&dir) as f64 / 1e6;
+    match fs::remove_dir_all(&dir) {
+        Ok(()) => Some(events::Event::progress(
+            None,
+            format!("Removed the old Russian voice, freed {megabytes:.1} MB."),
+        )),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => Some(events::Event::warn(
+            events::W_INSTALL,
+            format!("could not remove the unused {}: {e}", dir.display()),
+        )),
+    }
+}
+
+#[cfg(feature = "tts")]
+fn dir_bytes(dir: &Path) -> u64 {
+    let entries = fs::read_dir(dir).into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| Some((entry.metadata().ok()?, entry.path())))
+        .map(|(meta, path)| {
+            if meta.is_dir() {
+                dir_bytes(&path)
+            } else {
+                meta.len()
+            }
+        })
+        .sum()
+}
+
 /// Download the TTS model files needed for `langs` only. Each file is streamed
 /// to disk, then SHA256-verified, 4 concurrent (#178). An English-only install
 /// skips the CharsiuG2P pack; a Russian-only install skips Kokoro entirely.
@@ -304,12 +337,18 @@ pub fn download_tts(langs: &[&str], no_cache: bool) -> Result<()> {
         return Ok(());
     }
 
+    if langs.contains(&"ru") {
+        if let Some(event) = remove_vosk_model(&cache_dir()?) {
+            event.emit();
+        }
+    }
+
     #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
     {
         let cache = cache_dir()?;
         let mut manifest = kokoro_manifest_for(langs);
         if langs.contains(&"ru") {
-            manifest.extend_from_slice(VOSK_RU_FILES);
+            manifest.extend_from_slice(GIGAEDGE_RU_FILES);
         }
         let refs: Vec<&ModelFile> = manifest.iter().collect();
         parallel_download(&cache, &refs, no_cache)?;
@@ -319,12 +358,12 @@ pub fn download_tts(langs: &[&str], no_cache: bool) -> Result<()> {
     // caches: the model chain and its G2P assets so nothing downloads at first
     // synth (#823), plus the requested en/es/it/… voice catalog — including the
     // male `am_michael` default — so those resolve local-first instead of
-    // 404ing against the ANE bundle (#475). Vosk-RU still lands under
+    // 404ing against the ANE bundle (#475). Russian still lands under
     // KESHA_CACHE_DIR.
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
         if langs.contains(&"ru") {
-            download_manifest(VOSK_RU_FILES, no_cache)?;
+            download_manifest(GIGAEDGE_RU_FILES, no_cache)?;
         }
         stage_fluidaudio_kokoro_assets(langs, no_cache)?;
         stage_ane_kokoro_voices(langs, no_cache)?;
@@ -1159,6 +1198,111 @@ mod mirror_tests {
 #[cfg(all(test, feature = "tts"))]
 mod tts_tests {
     use super::*;
+    use crate::util::test_env::{self, EnvGuard};
+    use std::io::{BufRead, BufReader, Write};
+    use std::sync::mpsc;
+
+    fn stage_vosk(cache: &Path) -> PathBuf {
+        let dir = cache.join("models").join("vosk-ru");
+        fs::create_dir_all(dir.join("bert")).unwrap();
+        fs::write(dir.join("model.onnx"), vec![0; 1_200_000]).unwrap();
+        fs::write(dir.join("bert").join("model.onnx"), vec![0; 300_000]).unwrap();
+        dir
+    }
+
+    /// A mirror that answers 404 and reports for each request whether `watched` was there.
+    fn empty_mirror(watched: PathBuf) -> (String, mpsc::Receiver<bool>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, requests) = mpsc::channel();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let head = BufReader::new(&stream).lines();
+                head.map_while(std::result::Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .for_each(drop);
+                let _ = seen.send(watched.exists());
+                let _ = stream.write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        (base, requests)
+    }
+
+    /// Runs `download_tts` against the empty mirror and returns what each request saw.
+    fn download_from_empty_mirror(cache: &Path, lang: &str, watched: PathBuf) -> Vec<bool> {
+        let lock = test_env::lock();
+        let (base, requests) = empty_mirror(watched);
+        let _mirror = EnvGuard::set(&lock, "KESHA_MODEL_MIRROR", &base);
+        let _cache = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.to_str().unwrap());
+        assert!(download_tts(&[lang], false).is_err());
+        requests.try_iter().collect()
+    }
+
+    #[test]
+    fn the_vosk_model_is_gone_before_the_russian_voice_is_requested() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vosk = stage_vosk(tmp.path());
+        let other = tmp.path().join("models").join("silero-vad");
+        fs::create_dir_all(&other).unwrap();
+
+        let vosk_seen = download_from_empty_mirror(tmp.path(), "ru", vosk.clone());
+
+        assert_eq!(vosk_seen.first(), Some(&false));
+        assert!(!vosk_seen.contains(&true));
+        assert!(!vosk.exists());
+        assert!(other.exists());
+    }
+
+    #[test]
+    fn a_request_without_russian_keeps_the_vosk_model() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vosk = stage_vosk(tmp.path());
+
+        let vosk_seen = download_from_empty_mirror(tmp.path(), "en", vosk.clone());
+
+        assert_eq!(vosk_seen.first(), Some(&true));
+        assert!(vosk.join("bert").join("model.onnx").exists());
+    }
+
+    #[test]
+    fn the_removal_reports_the_freed_size_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        stage_vosk(tmp.path());
+
+        let event = remove_vosk_model(tmp.path()).unwrap().render();
+        let event: serde_json::Value = serde_json::from_str(&event).unwrap();
+
+        assert_eq!(event["kind"], "progress");
+        assert_eq!(
+            event["message"],
+            "Removed the old Russian voice, freed 1.5 MB."
+        );
+        assert!(remove_vosk_model(tmp.path()).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_vosk_model_that_cannot_be_deleted_is_a_warning_and_the_download_goes_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let bert = stage_vosk(tmp.path()).join("bert");
+        fs::set_permissions(&bert, fs::Permissions::from_mode(0o555)).unwrap();
+
+        let event = remove_vosk_model(tmp.path()).unwrap().render();
+        let requests = download_from_empty_mirror(tmp.path(), "ru", bert.clone());
+        fs::set_permissions(&bert, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let event: serde_json::Value = serde_json::from_str(&event).unwrap();
+        assert_eq!(event["kind"], "warn");
+        assert_eq!(event["code"], "W_INSTALL");
+        assert!(
+            event["message"].as_str().unwrap().contains("vosk-ru"),
+            "{event}"
+        );
+        assert_eq!(requests.first(), Some(&true));
+    }
 
     #[test]
     fn download_tts_empty_langs_is_noop() {

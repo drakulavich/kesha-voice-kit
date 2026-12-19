@@ -28,7 +28,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 
 #### Scenario: An optional flag on an Engine without its feature
 
-- GIVEN the Engine advertises neither `tts.ru_acronym_expansion` nor `tts.en_acronym_expansion`
+- GIVEN the Engine does not advertise `tts.en_acronym_expansion`
 - WHEN Sona calls `say({ text: "NASA", noExpandAbbrev: true })`
 - THEN the CLI omits `--no-expand-abbrev` from the argv and renders one `warn` event naming the flag
 - AND synthesis proceeds and resolves with audio

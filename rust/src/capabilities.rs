@@ -237,7 +237,7 @@ mod tts_caps_tests {
             assert!(!lang.engines.is_empty(), "{} has no engines", lang.code);
         }
         let ru = tts.languages.iter().find(|l| l.code == "ru").unwrap();
-        assert_eq!(ru.engines, vec!["vosk"]);
+        assert_eq!(ru.engines, vec!["gigaedge"]);
         let en = tts.languages.iter().find(|l| l.code == "en").unwrap();
         assert_eq!(en.engines, vec!["kokoro"]);
     }

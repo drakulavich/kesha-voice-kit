@@ -7,6 +7,7 @@ import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
+import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
@@ -41,7 +42,7 @@ interface ModelPlan {
   g2pCharsiu: PlanFile[];
   kokoroGraph: PlanFile;
   kokoroVoices: Record<string, PlanFile>;
-  voskRu: PlanFile[];
+  gigaedgeRu: PlanFile[];
   diarize: PlanFile[];
   cohere: PlanFile[];
 }
@@ -73,7 +74,7 @@ const {
   g2pCharsiu: G2P_CHARSIU_FILES,
   kokoroGraph: KOKORO_GRAPH_FILE,
   kokoroVoices: KOKORO_VOICE_FILES,
-  voskRu: VOSK_RU_FILES,
+  gigaedgeRu: GIGAEDGE_RU_FILES,
   diarize: DIARIZE_FILES,
   cohere: COHERE_FILES,
   aneEn: ANE_EN_FILES,
@@ -109,6 +110,22 @@ function sumFiles(files: PlanFile[]): number {
 /** Known only for the Engine a published CLI pins: a source checkout, or `--engine-version`, names a release whose sizes it never saw. */
 function releaseAssetSize(assetName: string, version: string): number | null {
   return injectedEnginePins?.version === version ? (injectedEnginePins.size[assetName] ?? null) : null;
+}
+
+const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
+  { relPath: "models/vosk-ru/model.onnx", sizeBytes: 179314533 },
+  { relPath: "models/vosk-ru/dictionary", sizeBytes: 101431118 },
+  { relPath: "models/vosk-ru/config.json", sizeBytes: 1518 },
+  { relPath: "models/vosk-ru/bert/model.onnx", sizeBytes: 654361598 },
+  { relPath: "models/vosk-ru/bert/vocab.txt", sizeBytes: 1780720 },
+];
+
+/** The Russian voice the Engine of `version` installs: Vosk before v2.11; an unparsable version is taken as current. */
+function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "GigaEdge voice")) < 0
+    ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
+    : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
 }
 
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
@@ -242,6 +259,7 @@ function buildTtsComponents(
   ttsLangs: string[],
   noCache: boolean,
   states: ModelStates | null,
+  version: string,
 ): { components: PlanComponent[]; warmups: PlanWarmup[]; wantsAnyKokoro: boolean } {
   if (ttsLangs.length === 0) return { components: [], warmups: [], wantsAnyKokoro: false };
 
@@ -357,18 +375,14 @@ function buildTtsComponents(
     }
   }
 
-  // Vosk RU is needed on both darwin and non-darwin builds.
   if (wantsRu) {
     components.push(
       bundleComponent({
         root: cacheRoot,
-        name: "TTS Vosk RU",
+        ...russianVoiceFor(version),
         source: "model cache",
-        files: VOSK_RU_FILES,
         states,
-        installed: whole("voskRu"),
         refresh: noCache,
-        note: "Russian ru-vosk-* voices",
       }),
     );
   }
@@ -567,7 +581,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     engineStates && isCoremlBackend(probed?.backend) !== coreml
       ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr"))
       : engineStates;
-  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
+  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states, version);
   const components = assembleComponents({
     cacheRoot,
     engineCached,
