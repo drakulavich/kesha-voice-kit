@@ -1,0 +1,32 @@
+name: 📊 GigaAM window report (#1762)
+
+on:
+  push:
+    branches: [measure/gigaam-backend]
+    paths: [.github/scripts/gigaam-study/report/**, .github/workflows/gigaam-report.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: 50505269038
+          github-token: ${{ github.token }}
+          pattern: study-*-?
+          path: results
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: 50506825108
+          github-token: ${{ github.token }}
+          pattern: study-*-?
+          path: results
+      - run: .github/scripts/gigaam-study/report/report.sh
+        shell: bash
