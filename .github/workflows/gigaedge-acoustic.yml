@@ -1,83 +1,509 @@
-name: 🧪 GigaEdge voice (#1763)
-
-on:
-  push:
-    branches: [measure/gigaedge-acoustic]
-
-defaults:
-  run:
-    shell: bash
-
-permissions:
-  contents: read
-
-env:
-  MACOSX_DEPLOYMENT_TARGET: "14.0"
-  GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/gigaedge-model
-  KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
-  KESHA_REQUIRE_MODEL_TESTS: mini
-  KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
-
-jobs:
-  tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select Xcode 16 (Swift 6)
-        if: matrix.os == 'macos-15'
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "16.2"
-      - uses: ./.github/actions/setup-rust
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: nextest
-      - name: 📥 Model files
-        run: .github/scripts/gigaedge-acoustic/fetch.sh
-      - name: 🎚️ Stage Kokoro stand-ins
-        run: bash rust/ci/stage-mini-models.sh "$KOKORO_CACHE"
-      - name: 🧪 The whole Rust suite
-        run: .github/scripts/gigaedge-acoustic/tests.sh
-
-  darwin-lint:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "16.2"
-      - uses: ./.github/actions/setup-rust
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: just@1.58.0
-      - name: Lint the darwin release feature set
-        run: just verify-darwin-full
-
-  typescript:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rm -r .github/scripts/gigaedge-acoustic .github/workflows/gigaedge-acoustic.yml rust/measure-ref
-      - uses: ./.github/actions/setup-bun
-      - run: bun run lint
-      - run: bun run test:unit
-
-  mutation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-      - uses: ./.github/actions/setup-bun
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: nextest
-      - run: .github/scripts/gigaedge-acoustic/fetch.sh
-      - run: bun .github/scripts/gigaedge-acoustic/mutations.ts 0
+{
+ "name": "🧪 GigaEdge voice (#1763)",
+ "on": {
+  "push": {
+   "branches": [
+    "measure/gigaedge-acoustic"
+   ]
+  }
+ },
+ "defaults": {
+  "run": {
+   "shell": "bash"
+  }
+ },
+ "permissions": {
+  "contents": "read"
+ },
+ "jobs": {
+  "test": {
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "os": [
+      "macos-15",
+      "windows-latest"
+     ]
+    }
+   },
+   "runs-on": "${{ matrix.os }}",
+   "timeout-minutes": 15,
+   "env": {
+    "KOKORO_CACHE": "${{ github.workspace }}/.kokoro-spike",
+    "MACOSX_DEPLOYMENT_TARGET": "14.0",
+    "KESHA_REQUIRE_MODEL_TESTS": "mini",
+    "VAD_CACHE": "${{ github.workspace }}/.vad-cache",
+    "VAD_MODEL": "${{ github.workspace }}/.vad-cache/models/silero-vad/silero_vad.onnx",
+    "KESHA_REQUIRE_VAD_TESTS": "1",
+    "GIGAEDGE_MODEL_DIR": "${{ github.workspace }}/.gigaedge-model",
+    "KESHA_REQUIRE_GIGAEDGE_TESTS": "1"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "name": "Select Xcode 16 (Swift 6)",
+     "if": "matrix.os == 'macos-15'",
+     "uses": "maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90",
+     "with": {
+      "xcode-version": "16.2"
+     }
+    },
+    {
+     "uses": "./.github/actions/setup-rust"
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "with": {
+      "tool": "nextest"
+     }
+    },
+    {
+     "name": "Check coreml feature",
+     "if": "matrix.os == 'macos-15'",
+     "shell": "bash",
+     "run": "cd rust && cargo check --features coreml --no-default-features --all-targets"
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "if": "matrix.os == 'macos-15'",
+     "with": {
+      "tool": "just@1.58.0"
+     }
+    },
+    {
+     "name": "Lint darwin release feature set (incl. system_kokoro)",
+     "if": "matrix.os == 'macos-15'",
+     "shell": "bash",
+     "run": "just verify-darwin-full"
+    },
+    {
+     "name": "🎚️ Stage Kokoro stand-ins",
+     "shell": "bash",
+     "run": "bash rust/ci/stage-mini-models.sh \"$KOKORO_CACHE\""
+    },
+    {
+     "name": "🔊 Stage Silero VAD",
+     "shell": "bash",
+     "run": "bash rust/ci/download-vad.sh \"$VAD_CACHE\""
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version-file": ".bun-version"
+     }
+    },
+    {
+     "name": "🎚️ Download the Russian voice",
+     "run": "bun .github/scripts/fetch-gigaedge-model.ts \"$GIGAEDGE_MODEL_DIR\""
+    },
+    {
+     "name": "Run tests",
+     "shell": "bash",
+     "run": "bash rust/ci/run-cargo-test.sh \"$KOKORO_CACHE\" \"$RUNNER_OS\""
+    }
+   ]
+  },
+  "coverage": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 30,
+   "env": {
+    "KOKORO_CACHE": "${{ github.workspace }}/.kokoro-spike",
+    "NEXTEST_PROFILE": "ci",
+    "KESHA_REQUIRE_MODEL_TESTS": "mini",
+    "KESHA_REQUIRE_G2P_TESTS": "1",
+    "VAD_CACHE": "${{ github.workspace }}/.vad-cache",
+    "VAD_MODEL": "${{ github.workspace }}/.vad-cache/models/silero-vad/silero_vad.onnx",
+    "KESHA_REQUIRE_VAD_TESTS": "1",
+    "GIGAEDGE_MODEL_DIR": "${{ github.workspace }}/.gigaedge-model",
+    "KESHA_REQUIRE_GIGAEDGE_TESTS": "1"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "uses": "./.github/actions/setup-rust",
+     "with": {
+      "shared-key": "linux",
+      "extra-components": "llvm-tools-preview"
+     }
+    },
+    {
+     "name": "Check formatting",
+     "run": "cd rust && cargo fmt -- --check"
+    },
+    {
+     "name": "Clippy",
+     "run": "bash rust/ci/run-clippy.sh Linux"
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "with": {
+      "tool": "nextest"
+     }
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "with": {
+      "tool": "cargo-llvm-cov"
+     }
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version-file": ".bun-version"
+     }
+    },
+    {
+     "name": "🎚️ Setup real TTS models",
+     "uses": "./.github/actions/setup-kokoro-models"
+    },
+    {
+     "name": "🎚️ Stage Kokoro stand-ins",
+     "shell": "bash",
+     "run": "bash rust/ci/stage-mini-models.sh \"$KOKORO_CACHE\""
+    },
+    {
+     "name": "🔊 Stage Silero VAD",
+     "shell": "bash",
+     "run": "bash rust/ci/download-vad.sh \"$VAD_CACHE\""
+    },
+    {
+     "name": "🎚️ Download the Russian voice",
+     "run": "bun .github/scripts/fetch-gigaedge-model.ts \"$GIGAEDGE_MODEL_DIR\""
+    },
+    {
+     "name": "📈 Rust coverage",
+     "shell": "bash",
+     "run": "source rust/ci/kokoro-env.sh \"$KOKORO_CACHE\"\nbun run coverage:rust\n"
+    },
+    {
+     "name": "🧯 Enforce Rust coverage gates",
+     "run": "bun run coverage:check:rust"
+    },
+    {
+     "name": "📊 Coverage summary",
+     "if": "always()",
+     "shell": "bash",
+     "run": "if [[ -f coverage/rust/summary.md ]]; then\n  cat coverage/rust/summary.md >> \"$GITHUB_STEP_SUMMARY\"\nfi\n"
+    }
+   ]
+  },
+  "unit-tests": {
+   "runs-on": "${{ matrix.os }}",
+   "timeout-minutes": 20,
+   "strategy": {
+    "matrix": {
+     "os": [
+      "ubuntu-latest",
+      "windows-latest",
+      "macos-latest"
+     ]
+    }
+   },
+   "steps": [
+    {
+     "name": "📥 Checkout",
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "run": "rm -r .github/scripts/gigaedge-acoustic .github/workflows/gigaedge-acoustic.yml rust/measure-ref",
+     "shell": "bash"
+    },
+    {
+     "name": "🍞 Setup Bun workspace",
+     "uses": "./.github/actions/setup-bun"
+    },
+    {
+     "name": "🔍 Type check and lint",
+     "if": "matrix.os == 'ubuntu-latest'",
+     "shell": "bash",
+     "run": "bun run lint"
+    },
+    {
+     "name": "🔢 Check version drift (package.json + Cargo.toml)",
+     "if": "matrix.os == 'ubuntu-latest'",
+     "shell": "bash",
+     "run": "bun run check:versions"
+    },
+    {
+     "name": "🧪 Unit tests",
+     "shell": "bash",
+     "env": {
+      "MATRIX_OS": "${{ matrix.os }}",
+      "SUITE": "${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}"
+     },
+     "run": "mkdir -p test-results && bun run \"$SUITE\" --randomize --reporter=junit --reporter-outfile=\"test-results/unit-$MATRIX_OS.xml\""
+    },
+    {
+     "name": "📊 Test summary",
+     "if": "always()",
+     "shell": "bash",
+     "env": {
+      "MATRIX_OS": "${{ matrix.os }}"
+     },
+     "run": "bun .github/scripts/junit-to-markdown.ts \"Unit Tests ($MATRIX_OS)\" \"test-results/unit-$MATRIX_OS.xml\" >> \"$GITHUB_STEP_SUMMARY\""
+    },
+    {
+     "name": "🧯 Enforce TS coverage gates",
+     "if": "matrix.os == 'ubuntu-latest'",
+     "run": "bun run coverage:check:ts"
+    },
+    {
+     "name": "🧪 Integration tests",
+     "run": "bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml",
+     "timeout-minutes": 10
+    },
+    {
+     "name": "📊 Coverage summary",
+     "if": "always() && matrix.os == 'ubuntu-latest' && hashFiles('coverage/ts/summary.md') != ''",
+     "run": "cat coverage/ts/summary.md >> \"$GITHUB_STEP_SUMMARY\""
+    },
+    {
+     "name": "📊 Integration test summary",
+     "if": "always() && hashFiles('test-results/integration.xml') != ''",
+     "run": "bun .github/scripts/junit-to-markdown.ts \"Integration Tests (macos)\" test-results/integration.xml >> \"$GITHUB_STEP_SUMMARY\""
+    }
+   ]
+  },
+  "tts-e2e": {
+   "runs-on": "macos-15",
+   "timeout-minutes": 20,
+   "steps": [
+    {
+     "name": "📥 Checkout",
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "name": "🍎 Pin Xcode",
+     "uses": "maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90",
+     "with": {
+      "xcode-version": "16.2"
+     }
+    },
+    {
+     "name": "🍞 Setup Bun workspace",
+     "uses": "./.github/actions/setup-bun"
+    },
+    {
+     "name": "🦀 Setup Rust",
+     "uses": "./.github/actions/setup-rust",
+     "with": {
+      "key": "xcode-16.2"
+     }
+    },
+    {
+     "name": "🦀 Build kesha-engine from source (with TTS)",
+     "env": {
+      "LIBCLANG_PATH": "/Library/Developer/CommandLineTools/usr/lib",
+      "RUSTFLAGS": "-L /opt/homebrew/lib"
+     },
+     "run": "cd rust && cargo build --release"
+    },
+    {
+     "name": "🧪 TTS e2e tests",
+     "env": {
+      "KOKORO_MODEL": "${{ github.workspace }}/tests/fixtures/mini-models/kokoro/model.onnx",
+      "KOKORO_VOICE": "${{ github.workspace }}/tests/fixtures/mini-models/kokoro/am_michael.bin",
+      "KESHA_ENGINE_BIN": "${{ github.workspace }}/rust/target/release/kesha-engine",
+      "DYLD_FALLBACK_LIBRARY_PATH": "/opt/homebrew/lib",
+      "KESHA_REQUIRE_MODEL_TESTS": "mini"
+     },
+     "run": "mkdir -p test-results\nbun test tests/integration/say-e2e.test.ts tests/integration/mcp-synthesis-e2e.test.ts \\\n  --reporter=junit --reporter-outfile=test-results/tts-e2e.xml\n"
+    },
+    {
+     "name": "📊 Test summary",
+     "if": "always()",
+     "run": "bun .github/scripts/junit-to-markdown.ts \"TTS E2E Tests (macos)\" test-results/tts-e2e.xml >> \"$GITHUB_STEP_SUMMARY\""
+    }
+   ]
+  },
+  "repo-checks": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 30,
+   "env": {
+    "WORKFLOWS": "true",
+    "OPENSPEC": "true",
+    "RAYCAST": "false",
+    "LINUX_PACKAGES": "false"
+   },
+   "steps": [
+    {
+     "name": "📥 Checkout",
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "run": "rm -r .github/scripts/gigaedge-acoustic .github/workflows/gigaedge-acoustic.yml rust/measure-ref",
+     "shell": "bash"
+    },
+    {
+     "name": "🍞 Setup Bun workspace",
+     "uses": "./.github/actions/setup-bun"
+    },
+    {
+     "name": "⚖️ Check tracked file sizes",
+     "run": "bun run check:file-sizes"
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "if": "env.WORKFLOWS == 'true'",
+     "with": {
+      "tool": "just@1.58.0"
+     }
+    },
+    {
+     "name": "🧹 Install pinned actionlint",
+     "if": "env.WORKFLOWS == 'true'",
+     "run": "bash .github/scripts/install-actionlint.sh"
+    },
+    {
+     "name": "🧹 actionlint",
+     "if": "env.WORKFLOWS == 'true'",
+     "run": "actionlint"
+    },
+    {
+     "name": "🔍 Check workflow YAML",
+     "if": "env.WORKFLOWS == 'true'",
+     "run": "bun run check:workflows"
+    },
+    {
+     "name": "📖 Check just recipe references",
+     "if": "env.WORKFLOWS == 'true'",
+     "run": "bun run check:recipes"
+    },
+    {
+     "name": "🧾 Check release manifest metadata",
+     "if": "env.WORKFLOWS == 'true'",
+     "run": "bun run check:release-manifest"
+    },
+    {
+     "name": "🎯 Check engine targets match the published release",
+     "if": "env.WORKFLOWS == 'true'",
+     "env": {
+      "GITHUB_TOKEN": "${{ github.token }}"
+     },
+     "run": "bun run check:engine-targets"
+    },
+    {
+     "name": "📐 Validate spec corpus",
+     "if": "env.OPENSPEC == 'true'",
+     "env": {
+      "OPENSPEC_TELEMETRY": "0"
+     },
+     "run": "bun run check:specs"
+    },
+    {
+     "name": "📦 Setup Node",
+     "if": "env.RAYCAST == 'true'",
+     "uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+     "with": {
+      "node-version": 26,
+      "cache": "npm",
+      "cache-dependency-path": "raycast/package-lock.json"
+     }
+    },
+    {
+     "name": "📦 Install Raycast dependencies",
+     "if": "env.RAYCAST == 'true'",
+     "working-directory": "raycast",
+     "run": "npm ci"
+    },
+    {
+     "name": "🔍 Lint Raycast (ray lint, then tsc --noEmit)",
+     "if": "env.RAYCAST == 'true'",
+     "working-directory": "raycast",
+     "run": "../.github/scripts/raycast-lint.sh"
+    },
+    {
+     "name": "🔍 Lint still rejects a schema-invalid manifest",
+     "if": "env.RAYCAST == 'true'",
+     "working-directory": "raycast",
+     "run": "../.github/scripts/raycast-lint-rejects-bad-manifest.sh"
+    },
+    {
+     "name": "🔍 Lint still rejects a type error",
+     "if": "env.RAYCAST == 'true'",
+     "working-directory": "raycast",
+     "run": "../.github/scripts/raycast-lint-rejects-type-error.sh"
+    },
+    {
+     "name": "🧪 Test Raycast",
+     "if": "env.RAYCAST == 'true'",
+     "working-directory": "raycast",
+     "run": "npm test"
+    },
+    {
+     "name": "📦 Build and verify Linux packages",
+     "if": "env.LINUX_PACKAGES == 'true'",
+     "uses": "./.github/actions/linux-packages"
+    }
+   ]
+  },
+  "canary": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 45,
+   "env": {
+    "KOKORO_CACHE": "${{ github.workspace }}/.kokoro-real",
+    "NEXTEST_PROFILE": "ci",
+    "KESHA_REQUIRE_MODEL_TESTS": "real",
+    "GIGAEDGE_MODEL_DIR": "${{ github.workspace }}/.gigaedge-model",
+    "KESHA_REQUIRE_GIGAEDGE_TESTS": "1",
+    "KESHA_REQUIRE_G2P_TESTS": "1"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    },
+    {
+     "name": "🦀 Setup Rust",
+     "uses": "./.github/actions/setup-rust"
+    },
+    {
+     "uses": "taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579",
+     "with": {
+      "tool": "nextest"
+     }
+    },
+    {
+     "name": "⬇️ Download the real TTS weights",
+     "id": "models",
+     "continue-on-error": true,
+     "shell": "bash",
+     "env": {
+      "WITH_REAL_KOKORO": "1"
+     },
+     "run": "bash rust/ci/download-kokoro.sh \"$KOKORO_CACHE\""
+    },
+    {
+     "uses": "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6",
+     "with": {
+      "bun-version-file": ".bun-version"
+     }
+    },
+    {
+     "name": "⬇️ Download the Russian voice",
+     "id": "voice",
+     "continue-on-error": true,
+     "shell": "bash",
+     "run": "bun .github/scripts/fetch-gigaedge-model.ts \"$GIGAEDGE_MODEL_DIR\""
+    },
+    {
+     "name": "🧪 Run the suite against real weights",
+     "id": "suite",
+     "if": "steps.models.outcome == 'success' && steps.voice.outcome == 'success'",
+     "continue-on-error": true,
+     "shell": "bash",
+     "run": "bash rust/ci/run-cargo-test.sh \"$KOKORO_CACHE\" Linux"
+    },
+    {
+     "name": "❌ Fail the canary",
+     "if": "steps.models.outcome == 'failure' || steps.voice.outcome == 'failure' || steps.suite.outcome == 'failure'",
+     "shell": "bash",
+     "run": "exit 1"
+    }
+   ]
+  }
+ }
+}
