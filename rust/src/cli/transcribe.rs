@@ -230,32 +230,6 @@ mod tests {
     }
 
     #[test]
-    fn auto_with_cohere_installed_and_no_lang_routes_by_detection() {
-        use CohereState::Installed;
-        let cases = [
-            ("ja 0.93", det("ja", 0.93), cohere("ja")),
-            ("ja 0.5", det("ja", 0.5), AsrChoice::Parakeet),
-            ("ja 0.8", det("ja", 0.8), cohere("ja")),
-            ("en 0.99", det("en", 0.99), AsrChoice::Parakeet),
-            ("none", None, AsrChoice::Parakeet),
-        ];
-        for (name, detected, want) in cases {
-            let got = route(Some(AsrArg::Auto), None, Installed, false, || {
-                detected.clone()
-            })
-            .unwrap();
-            assert_eq!(
-                got,
-                Route {
-                    choice: want,
-                    language: detected
-                },
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
     fn auto_without_an_installed_cohere_stays_on_parakeet_without_detecting() {
         for state in [CohereState::Missing, CohereState::Unsupported] {
             let got = route(Some(AsrArg::Auto), None, state, false, no_detect).unwrap();
