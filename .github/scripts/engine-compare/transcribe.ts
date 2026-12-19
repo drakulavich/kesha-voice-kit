@@ -6,13 +6,14 @@ import { basename, join } from "node:path";
 const env = (name: string) => process.env[name] ?? (() => { throw new Error(`${name} is not set`); })();
 const [SHARD, SHARDS] = [Number(env("SHARD")), Number(env("SHARDS"))];
 const [INPUTS, CLI] = [env("INPUTS_DIR"), env("AUDIOCPP_CLI")];
-const [ENGINE, INT8_CACHE, THREADS] = [env("KESHA_ENGINE"), env("INT8_CACHE"), env("THREADS")];
+const [ENGINE, THREADS] = [env("KESHA_ENGINE"), env("THREADS")];
 const audiocpp = (file: string) => (wav: string) =>
   [CLI, "--task", "asr", "--family", "parakeet_tdt", "--model", join(INPUTS, "models", file), "--backend", "cpu", "--threads", THREADS, "--audio", wav];
 const engines: Record<string, { argv: (wav: string) => string[]; cache?: string }> = {
   "onnx ultra fp32": { argv: (wav) => [ENGINE, "transcribe", wav] },
   "audio.cpp ultra f32": { argv: audiocpp("parakeet-ultra-f32.gguf") },
-  "onnx ultra int8": { argv: (wav) => [ENGINE, "transcribe", wav], cache: INT8_CACHE },
+  "onnx ultra int8, MatMul per channel": { argv: (wav) => [ENGINE, "transcribe", wav], cache: join(INPUTS, "int8-matmul") },
+  "onnx ultra int8, 29 convs fp32": { argv: (wav) => [ENGINE, "transcribe", wav], cache: join(INPUTS, "int8-conv29") },
   "audio.cpp ultra q8": { argv: audiocpp("parakeet-ultra-q8_0.gguf") },
 };
 

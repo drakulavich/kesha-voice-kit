@@ -13,7 +13,7 @@ permissions:
 
 env:
   INPUTS_DIR: /home/runner/asr-inputs
-  SHARDS: "6"
+  SHARDS: "8"
 
 jobs:
   transcribe:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       SHARD: ${{ matrix.shard }}
     steps:
