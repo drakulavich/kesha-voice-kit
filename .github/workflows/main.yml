@@ -1,0 +1,188 @@
+name: 🧪 Main
+
+# The lanes that never run on a pull request, out of ci.yml so a PR does not list them as skipped (#1754).
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      real_engine_e2e: ${{ steps.filter.outputs.real_engine_e2e }}
+      rust_main: ${{ steps.filter.outputs.rust_main }}
+      coreml: ${{ steps.filter.outputs.coreml }}
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🔍 Detect changes
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: .github/filters.yml
+
+  rust-push-gate:
+    # Lean post-merge gate: catches semantic merge conflicts (two PRs green
+    # alone, broken together) fast and cheap. The 3-OS matrix already ran on
+    # the PR; release.yml is the cross-platform release gate. Ubuntu-only
+    # on purpose.
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'
+    permissions:
+      # A job-level block replaces the inherited grant, so omitting this breaks checkout.
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Sole rust job on main, so this is the entry `coverage`'s clippy in ci.yml restores.
+      - uses: ./.github/actions/setup-rust
+        with:
+          shared-key: linux
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: nextest
+      - name: Check formatting
+        run: cd rust && cargo fmt -- --check
+      - name: Clippy
+        run: bash rust/ci/run-clippy.sh Linux
+      - name: Tests
+        # `--profile ci` is what emits target/nextest/ci/junit.xml for the upload below.
+        run: cd rust && cargo nextest run --profile ci --features tts
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: always()
+        with:
+          bun-version-file: .bun-version
+
+      - name: 🪼 Upload to Flakiness.io
+        # Gives main a Rust baseline so flip/fail rates have history to compute against.
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            rust/target/nextest/ci/junit.xml rust Laputa/kesha-voice-kit
+
+  # macOS arm64 lane for the coreml-only tests that build under no other lane
+  # (see .github/scripts/coreml-regression.sh). The #592 decoder-state guard and
+  # the sub-second test need an Apple Neural Engine, which this VM lacks (#841,
+  # #912), so they run only through `just ane-tests` (#1567).
+  #
+  # Runs on main only: nightly, and on a push that changes the regression surface
+  # (the `coreml` paths-filter).
+  coreml-regression:
+    needs: changes
+    if: github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      NEXTEST_PROFILE: ci
+      # The Swift bridge collapses every transcribe throw to "Transcription
+      # failed" and prints the real error with `print`, i.e. onto the stdout the
+      # backend silences. Debug routes that sink to stderr so #841's warm-cache
+      # failure names its own cause (#678 does the same for darwin synthesis).
+      KESHA_DEBUG: "1"
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode 16 (Swift 6)
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "16.2"
+      - uses: ./.github/actions/setup-rust
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: nextest
+
+      # Restore-only: cache-seed.yml writes this key (#675).
+      # On a miss the bundle is still fetched during the test's `init_asr()`;
+      # the run is slower, not wrong.
+      - name: 🎧 Restore Parakeet CoreML models
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Must track `models::fluidaudio_asr_location`. A runner has no legacy bundle, so
+          # the engine roots it under the Kesha cache; caching the old Application Support
+          # path would restore where nothing reads and save where nothing wrote (#688).
+          path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
+          # Keyed on the fluidaudio-rs pin (Cargo.lock): a bump changes the model
+          # set. The prefix restore-key warm-starts from the prior bundle so a
+          # bump tops up the delta instead of re-fetching everything.
+          key: parakeet-coreml-models-v2-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            parakeet-coreml-models-v2-${{ runner.os }}-
+
+      - name: 🧪 CoreML-only tests
+        run: bash .github/scripts/coreml-regression.sh
+
+      - name: 📤 Upload JUnit
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-junit-coreml-regression
+          path: rust/target/nextest/ci/junit.xml
+          retention-days: 7
+
+  windows-engine-smoke:
+    # Cold `kesha install` on purpose: pre-seeding the engine skips `fetchEngineBinary`, where the #216 refusal lived.
+    needs: changes
+    if: github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true'
+    runs-on: windows-latest
+    # Higher than the Linux lane's 12: model downloads are slower on this runner.
+    timeout-minutes: 20
+    env:
+      KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: 🔊 Cold install the published Windows engine
+        uses: ./.github/actions/install-kesha-backend
+        with:
+          cache-path: .kesha-ci-cache
+          cache-key: kesha-models-tts-v3
+          cache-cross-os: "true"
+          install-args: --tts en
+          engine-dir: .kesha-ci-cache/engine
+          install-log: kesha-install.log
+          cache-write: "false"
+
+      - name: 🔥 Assert the ASR warm-up actually ran
+        shell: bash
+        run: bun .github/scripts/assert-install-warmup.ts kesha-install.log
+
+      - name: 🚬 Smoke the installed engine
+        shell: bash
+        run: |
+          kesha status
+          kesha --json tests/fixtures/benchmark-en/01-check-email.ogg > kesha-win-smoke.json
+          bun .github/scripts/assert-transcript.ts kesha-win-smoke.json email
+
+      - name: 🗣️ Synthesis round-trip
+        shell: bash
+        run: bun .github/scripts/smoke-synthesis.ts kesha-win-synth
+
+      - name: 🚫 Reject --coreml on Windows
+        shell: bash
+        run: bash .github/scripts/assert-coreml-rejected.sh

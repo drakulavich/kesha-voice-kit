@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { namedFilterOf } from "../../.github/scripts/check-workflows";
 import { parseRepoYaml } from "../helpers/repo";
 
-type Job = { if?: string; needs?: string[] | string; uses?: string; steps?: { uses?: string }[] };
+type Job = { if?: string; needs?: string[] | string; uses?: string; env?: Record<string, string>; steps?: { uses?: string; if?: string }[] };
 const CI = ".github/workflows/ci.yml";
 const ci = parseRepoYaml(CI) as { jobs: Record<string, Job> };
+const main = parseRepoYaml(".github/workflows/main.yml") as { on: unknown; jobs: Record<string, Job> };
 const filter = (name: string) => {
   const result = namedFilterOf(CI, ci, name);
   if ("errors" in result) throw new Error(result.errors.join("\n"));
@@ -14,22 +15,32 @@ const filter = (name: string) => {
 // The lanes that had their own workflows (openspec unified-release D4) keep their triggers inside ci.yml.
 describe("lanes folded into ci.yml", () => {
   test("linux-packages builds through the shared composite on a matching PR and a matching main push, never on schedule", () => {
-    const job = ci.jobs["linux-packages"]!;
-    expect(job.steps?.some((s) => s.uses === "./.github/actions/linux-packages")).toBe(true);
-    expect(job.if).toContain("github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true'");
-    expect(job.if).toContain("github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true'");
-    expect(job.if).not.toContain("schedule");
+    const job = ci.jobs["repo-checks"]!;
+    expect(job.steps?.find((s) => s.uses === "./.github/actions/linux-packages")?.if).toBe("env.LINUX_PACKAGES == 'true'");
+    expect(job.env!.LINUX_PACKAGES).toContain("github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true'");
+    expect(job.env!.LINUX_PACKAGES).toContain("github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true'");
+    expect(job.env!.LINUX_PACKAGES).not.toContain("schedule");
+  });
+
+  // A job-level `if` would list the job as skipped on every PR that touches none of its paths (#1754).
+  test("repo-checks always runs and gates each lane's steps on that lane's filter", () => {
+    const job = ci.jobs["repo-checks"]!;
+    expect(job.if).toBeUndefined();
+    expect(job.env).toEqual({
+      WORKFLOWS: "${{ needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true' || github.event_name == 'schedule' }}",
+      OPENSPEC: "${{ needs.changes.outputs.openspec == 'true' }}",
+      RAYCAST: "${{ needs.changes.outputs.raycast == 'true' }}",
+      LINUX_PACKAGES: expect.any(String),
+    });
+    const gates = new Set(job.steps!.map((s) => s.if));
+    expect([...gates].sort()).toEqual(
+      [undefined, "env.LINUX_PACKAGES == 'true'", "env.OPENSPEC == 'true'", "env.RAYCAST == 'true'", "env.WORKFLOWS == 'true'"].sort(),
+    );
   });
 
   test("windows-engine-smoke runs nightly and on a matching main push, never on a pull request", () => {
-    expect(
-      ci.jobs["windows-engine-smoke"]!.if!.split(/\s*&&\s*\n?\s*/)
-        .join(" && ")
-        .trim(),
-    ).toBe(
-      "always() && needs.changes.result == 'success' && needs.unit-tests.result != 'failure' && needs.unit-tests.result != 'cancelled' && " +
-        "(github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))",
-    );
+    expect(main.on).toEqual({ push: { branches: ["main"] }, schedule: [{ cron: "0 4 * * *" }] });
+    expect(main.jobs["windows-engine-smoke"]!.if).toBe("github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true'");
   });
 
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).

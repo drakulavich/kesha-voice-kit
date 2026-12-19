@@ -657,12 +657,14 @@ const coveredBy = (patterns: string[], file: string) => {
 
 export type NamedFilter = { entries: string[] } | { errors: string[] };
 
-/** The named list from a `changes` job's inline paths-filter, or the error the caller returns verbatim — every paths-filter rule reads one of these and each private copy of the parser was one more place to drift (#1141 review round 1, generalised over the filter name in #1145). */
+/** The named list from a `changes` job's paths-filter, inline or in the file it names, or the error the caller returns verbatim — every paths-filter rule reads one of these and each private copy of the parser was one more place to drift (#1141 review round 1, generalised over the filter name in #1145). */
 export function namedFilterOf(path: string, document: unknown, name: string): NamedFilter {
   const raw = jobSteps(document, "changes")?.find((step) => typeof step?.with?.filters === "string")?.with?.filters;
-  if (typeof raw !== "string") return { errors: [`${path}: expected a \`changes\` job with inline paths-filter filters`] };
+  if (typeof raw !== "string") return { errors: [`${path}: expected a \`changes\` job with paths-filter filters`] };
 
-  const entries = (parse(raw) as Record<string, string[]>)?.[name];
+  // paths-filter reads `filters` as a repo-relative file when it holds neither a newline nor a colon.
+  const yaml = /[\n:]/.test(raw) ? raw : readFileSync(raw, "utf8");
+  const entries = (parse(yaml) as Record<string, string[]>)?.[name];
   if (!Array.isArray(entries)) return { errors: [`${path}: paths-filter is missing a \`${name}\` list`] };
 
   return { entries };
@@ -955,14 +957,14 @@ export function requireConcurrencyOnPullRequestWorkflows(path: string, document:
 }
 
 /**
- * Fails when `ci.yml`, which carries the Rust lanes, stops cancelling superseded runs.
+ * Fails when `ci.yml` or `main.yml`, which carry the Rust lanes, stop cancelling superseded runs.
  *
  * Scoped to this one workflow rather than every pull-request workflow: `security.yml` sets
  * `cancel-in-progress: false` deliberately, and auditing that choice is outside #1105. Here
  * the line is the entire saving — two macOS jobs at 10.3x Linux per minute.
  */
 export function requireRustTestCancelsSupersededRuns(path: string, document: unknown): string[] {
-  if (!path.endsWith("ci.yml")) return [];
+  if (!path.endsWith("ci.yml") && !path.endsWith("main.yml")) return [];
 
   const concurrency = (document as { concurrency?: unknown } | undefined)?.concurrency;
   const cancel = (concurrency as { "cancel-in-progress"?: unknown } | undefined)?.["cancel-in-progress"];

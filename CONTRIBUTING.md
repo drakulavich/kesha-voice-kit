@@ -254,8 +254,11 @@ Handy loops:
 
 - `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
   also checks TS coverage, macOS also runs the integration suite without an engine) +
-  path-filtered `integration-tests-full`, `tts-e2e`, and `raycast-lint`. Nightly and on
-  main only: `windows-engine-smoke` and `coreml-regression`.
+  path-filtered `integration-tests-full` and `tts-e2e`, and `repo-checks`, which always runs
+  and gates its workflow, spec, Raycast and Linux-package steps on paths. Path filters live in
+  `.github/filters.yml`.
+- `main.yml` — nightly and on a push to main only: `rust-push-gate`, `windows-engine-smoke`
+  and `coreml-regression`.
 - `ci.yml`'s Rust lanes (`🧪 Rust Tests`) — run on PRs touching `rust/**`: nextest plus fmt/clippy,
   and macos-15 also runs the CoreML `cargo check --all-targets` and
   `just verify-darwin-full` feature set.

@@ -20,7 +20,7 @@ permissions:
   contents: read
   # `id-token: write` is NOT granted at workflow scope — it's elevated
   # only on the three test jobs that actually upload to Flakiness.io
-  # (Greptile #301 P1 security finding). `changes` and `raycast-lint` run
+  # (Greptile #301 P1 security finding). `changes` and `repo-checks` run
   # third-party actions and don't need OIDC capability.
   # `pull-requests: write` was previously needed for a sticky test-results
   # comment; removed alongside #303 when Flakiness.io took over the
@@ -66,8 +66,6 @@ jobs:
       docker: ${{ steps.filter.outputs.docker }}
       dockerfile: ${{ steps.filter.outputs.dockerfile }}
       rust: ${{ steps.filter.outputs.rust }}
-      rust_main: ${{ steps.filter.outputs.rust_main }}
-      coreml: ${{ steps.filter.outputs.coreml }}
       linux_packages: ${{ steps.filter.outputs.linux_packages }}
       linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
     steps:
@@ -78,320 +76,21 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
-          # Filter design (post-#280):
-          # - `code` is the SUPERSET. Anything that should trigger TS unit-tests
-          #   sits here. `integration` is a STRICT SUBSET of `code` so whenever
-          #   the integration step is due, the `unit-tests` job it sits in runs.
-          # - `real_engine_e2e` and `tts_e2e` gate model-downloading lanes.
-          #   The filters include their narrow TS adapters as well as engine/model
-          #   paths: fake/stub tests cannot prove that a changed adapter still
-          #   works with a released binary. Both include `rust/**`, so they are
-          #   not subsets of `code`; their jobs use an `always()` gate to survive
-          #   a legitimately skipped `unit-tests` on rust-only PRs (#274).
-          filters: |
-            code:
-              - 'rust-toolchain.toml'
-              - 'src/**'
-              # The CLI entry point; docker-image publishes it only after these suites ran on it.
-              - 'bin/**'
-              - 'tests/**'
-              - 'package.json'
-              - 'bun.lock'
-              - '.bun-version'
-              - 'tsconfig.json'
-              - 'biome.json'
-              # `bun run lint` runs `bun fmt --check`, which reads both.
-              - 'bunfig.toml'
-              - '.prettierignore'
-              - 'knip.json'
-              # `rust/Cargo.toml` is in the SUPERSET filter so the
-              # version-drift check (#267 F16) always fires on a
-              # Cargo-only version bump PR. Without it, `unit-tests`
-              # skipped entirely and the drift merged undetected
-              # (Greptile P1 on #315).
-              - 'rust/Cargo.toml'
-              # Same reason as `rust/Cargo.toml`: a version source (rule 4), so a manifest-only bump must still reach `check:versions`.
-              - 'server.json'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              # workflow-lint's static check can't catch a semantic regression in the guard tests/integration/release-tag-guard.test.ts pins (#1115 review round 2).
-              - '.github/workflows/release.yml'
-              # tests/unit/security-workflow.test.ts reads it.
-              - '.github/workflows/security.yml'
-              # tests/unit/nightly.test.ts and the pact rule read it, and it never runs on a pull request.
-              - '.github/workflows/nightly.yml'
-              # Most of these scripts have unit tests; without this a script-only edit skips the tests that cover it (check-workflows.ts enforces it). Deliberately no count — the one that lived here read 16 against an actual 25.
-              - '.github/scripts/**'
-              # Same reason for the repo's own scripts: mutate.ts and release-tag.ts both have unit suites, and a scripts-only edit skipped every one of them (#1091 review).
-              - 'scripts/**'
-              # The two halves of the install-plan join (#920): the size canary's unit test
-              # asserts every plan entry still resolves to a URL in the manifest, and a change
-              # to either file alone would otherwise never run it.
-              - 'model-plan.json'
-              # Widened from `rust/src/models/**` in #1132: rust-cross-references.test.ts reads all of rust/src.
-              - 'rust/src/**'
-              # resolveFile also accepts rust/build.rs and rust/tests/*.rs as reference targets, so a rename there must fire the cross-reference test too (#1132).
-              - 'rust/build.rs'
-              - 'rust/tests/**'
-              # Same reason, and tracked: rust/vendor/vosk-tts/src/*.rs are legal rust/… reference targets too (#1141 review round 1).
-              - 'rust/vendor/**'
-              # tests/unit/say-avspeech-tail.test.ts compiles and runs it on the macOS row (#1386).
-              - 'rust/swift/say-avspeech.swift'
-              # tests/unit/claude-hooks.test.ts checks that every hook settings.json registers is tracked; a hook-only edit must still run it (#1205 review round 1).
-              - '.claude/settings.json'
-              - '.claude/hooks/**'
-              # Nine unit tests read openspec/; a spec-only PR skipped them and broke main (#1556).
-              - 'openspec/**'
-            integration:
-              - 'src/**'
-              - 'tests/integration/**'
-              - 'tests/fixtures/**'
-              - 'package.json'
-              - 'bun.lock'
-              - '.bun-version'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - '.github/scripts/install-kesha-backend.sh'
-              - '.github/workflows/release.yml'
-            real_engine_e2e:
-              - 'rust/**'
-              - 'package.json'
-              - 'bun.lock'
-              - '.bun-version'
-              - 'tests/fixtures/**'
-              - 'tests/integration/e2e-engine.test.ts'
-              - 'tests/integration/mcp-e2e.test.ts'
-              - 'src/engine-install.ts'
-              - 'src/engine-targets.ts'
-              - 'src/engine.ts'
-              - 'src/lib.ts'
-              - 'src/paths.ts'
-              # The download path itself: a revert of the awaited `writer.end()` must re-fire
-              # these lanes, and `install.ts` carries the backend pre-flight (#216).
-              - 'src/progress.ts'
-              - 'src/cli/install.ts'
-              - 'src/transcribe.ts'
-              - 'src/synth.ts'
-              - 'src/voice-routing.ts'
-              - 'src/cli/say.ts'
-              - 'src/cli/dispatch.ts'
-              - 'src/cli/main.ts'
-              - 'src/cli/mcp.ts'
-              - 'src/mcp/**'
-              - 'tests/integration/say-e2e.test.ts'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - '.github/scripts/install-kesha-backend.sh'
-              - '.github/scripts/smoke-synthesis.ts'
-              - '.github/scripts/assert-transcript.ts'
-              - '.github/scripts/assert-install-warmup.ts'
-              - '.github/scripts/assert-coreml-rejected.sh'
-              - '.github/scripts/offline.sh'
-            tts_e2e:
-              - 'rust/**'
-              - 'package.json'
-              - 'bun.lock'
-              - '.bun-version'
-              - 'tests/fixtures/**'
-              - 'tests/integration/say-e2e.test.ts'
-              - 'tests/integration/mcp-synthesis-e2e.test.ts'
-              - 'src/mcp/**'
-              - 'src/engine.ts'
-              - 'src/synth.ts'
-              - 'src/voice-routing.ts'
-              - 'src/cli/main.ts'
-              - 'src/cli/say.ts'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
-              - '.github/scripts/install-kesha-backend.sh'
-            raycast:
-              - 'raycast/**'
-              - '.github/workflows/ci.yml'
-              - '.github/scripts/raycast-*'
-              - '.github/raycast/**'
-            openspec:
-              - 'openspec/**'
-              - 'package.json'
-              - '.bun-version'
-              - '.github/workflows/ci.yml'
-            workflows:
-              - '.github/workflows/**'
-              - '.github/actions/**'
-              - '.github/scripts/**'
-              - 'package.json'
-              - 'bun.lock'
-              - '.bun-version'
-              # The file check:engine-targets guards; without it an asset-name edit never runs the check.
-              - 'src/engine-targets.ts'
-              # checkFlakeNix (#1088) scans this file; without it here workflow-lint never runs on a flake.nix-only change.
-              - 'flake.nix'
-              # A ModelFile pin moving out of the filtered set must fire the coverage guard on ITS OWN PR (#950).
-              - 'rust/src/**'
-            # check:recipes reads the justfile on one side and the prose on the other, so either
-            # side moving has to re-run it — renaming a recipe and citing a recipe are the same bug.
-            recipes:
-              - 'justfile'
-              - 'README.md'
-              - 'CONTRIBUTING.md'
-              - 'CLAUDE.md'
-              # check:recipes also refuses npm global installs in these (#1278).
-              - 'SKILL.md'
-              - 'CHANGELOG.md'
-              - 'docs/**'
-              - '.claude/**'
-              - '.github/workflows/**'
-              - '.github/scripts/check-recipes.ts'
-              - 'package.json'
-            homebrew:
-              - 'packaging/homebrew/Formula/**'
-              - 'docs/distribution.md'
-              - '.github/workflows/ci.yml'
-              - '.github/scripts/stage-homebrew-worktree-formula.mjs'
-            # What the image packs: a main push that touches it publishes `main`, `sha-*` and `latest`.
-            docker:
-              - Dockerfile
-              - .dockerignore
-              - compose.yml
-              - package.json
-              - bun.lock
-              - bin/**
-              - src/**
-              - tests/fixtures/benchmark/**
-              - tests/fixtures/benchmark-en/**
-              # The image's tags and build settings live here, as they did in docker.yml's own filter.
-              - '.github/workflows/ci.yml'
-            # A pull request builds the image only when its recipe changes; src/** alone would build on nearly every PR.
-            dockerfile:
-              - Dockerfile
-              - .dockerignore
-              - compose.yml
-              - '.github/workflows/ci.yml'
-            rust:
-              - 'rust/**'
-              # languages_doc_lists_what_each_asr_model_transcribes reads it.
-              - 'docs/languages.md'
-              - 'rust-toolchain.toml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-rust/**'
-              - '.github/scripts/pin-msvc-linker.ps1'
-              - '.github/scripts/check-coverage.ts'
-              - 'package.json'
-              - 'bun.lock'
-            # What rust-test.yml's push trigger was filtered on: rust-push-gate runs on main only for these.
-            rust_main:
-              - 'rust/**'
-              - 'rust-toolchain.toml'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/setup-rust/**'
-            # Narrow surface for the ANE decoder-state guard (#592): the
-            # FluidAudio backend + its regression test, the coreml feature
-            # wiring in Cargo.toml, and Cargo.lock — which pins the exact
-            # fluidaudio-rs commit, so a bump (the regression vector) always
-            # lands here even though it's a git-branch dep.
-            coreml:
-              - 'rust/src/backend/fluidaudio.rs'
-              - 'rust/src/backend/cohere.rs'
-              - 'rust/tests/cohere_e2e.rs'
-              - 'rust/tests/fixtures/cohere-ja-kyoko.wav'
-              # Cohere's row in describe's asr.models asserts only in this lane.
-              - 'rust/src/capabilities.rs'
-              - 'rust/src/record.rs'
-              - 'rust/tests/record_cli.rs'
-              # The lane's diagnostics ride KESHA_DEBUG's sink selection (#841).
-              - 'rust/src/fluid_stdout.rs'
-              - 'rust/src/fluid_stderr.rs'
-              # The only lane that *runs* diarize's tests; everything else stops at clippy (#999).
-              - 'rust/src/transcribe/diarize.rs'
-              # The only lane that runs the coreml arms of `models --json` (#1677).
-              - 'rust/src/cli/models.rs'
-              - 'rust/src/models/paths.rs'
-              - 'rust/build.rs'
-              - 'rust/Cargo.toml'
-              - 'rust/Cargo.lock'
-              - 'tests/fixtures/benchmark-en/03-review-pull-request.ogg'
-              - '.github/workflows/ci.yml'
-              - '.github/scripts/coreml-regression.sh'
-              - '.github/actions/setup-rust/**'
-            # release.yml shares this build and publishes it only from a tag, so a PR touching the shared
-            # machinery is the last place a broken step can surface before a release depends on it (#728).
-            linux_packages:
-              - packaging/**
-              - .github/scripts/build-linux-packages.mjs
-              - .github/scripts/linux-package-names.mjs
-              - .github/scripts/install-nfpm.sh
-              - .github/scripts/verify-linux-packages.sh
-              - .github/actions/linux-packages/action.yml
-              - '.github/workflows/ci.yml'
-            # On main, everything the packaged CLI is built from.
-            linux_packages_main:
-              - packaging/**
-              - .github/scripts/build-linux-packages.mjs
-              - .github/scripts/linux-package-names.mjs
-              - .github/scripts/install-nfpm.sh
-              - .github/scripts/verify-linux-packages.sh
-              - .github/workflows/release.yml
-              - .github/actions/setup-bun/action.yml
-              - .github/actions/linux-packages/action.yml
-              - package.json
-              - bun.lock
-              - tsconfig.json
-              - bin/**
-              - src/**
-              - README.md
-              - docs/distribution.md
-              - LICENSE
-              - NOTICES.md
-              - '.github/workflows/ci.yml'
+          filters: .github/filters.yml
 
-  workflow-lint:
+  # One job that always runs, so a PR shows no skipped check for the lanes its paths do not touch (#1754).
+  # The file-size check has no path filter: a multi-megabyte binary can land in any directory, and this is the only gate between it and main now that Git LFS is gone.
+  repo-checks:
     needs: changes
-    # `schedule` so a release published after the last workflow change still gets its assets
-    # verified within a day, rather than waiting for someone to touch a workflow file.
-    if: >-
-      needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true'
-      || github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      # check:recipes parses `just --dump`; without a `just` here it fails loudly rather than
-      # skipping, which is the point — a silently-skipped gate is the drift it exists to catch.
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: just@1.58.0
-
-      # Syntax, expression typing and shellcheck of every `run:` (openspec unified-release D5).
-      # .github/actionlint.yaml scopes the release.yml queue exception to that workflow only.
-      - name: 🧹 Install pinned actionlint
-        run: bash .github/scripts/install-actionlint.sh
-
-      - name: 🧹 actionlint
-        run: actionlint
-
-      - name: 🔍 Check workflow YAML
-        run: bun run check:workflows
-
-      - name: 📖 Check just recipe references
-        run: bun run check:recipes
-
-      - name: 🧾 Check release manifest metadata
-        run: bun run check:release-manifest
-
-      - name: 🎯 Check engine targets match the published release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bun run check:engine-targets
-
-  # No path filter: a multi-megabyte binary can land in any directory, and this is the only gate between it and main now that Git LFS is gone.
-  file-sizes:
-    needs: size
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
+    env:
+      # `schedule` so a release published after the last workflow change still gets its assets
+      # verified within a day, rather than waiting for someone to touch a workflow file.
+      WORKFLOWS: ${{ needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true' || github.event_name == 'schedule' }}
+      OPENSPEC: ${{ needs.changes.outputs.openspec == 'true' }}
+      RAYCAST: ${{ needs.changes.outputs.raycast == 'true' }}
+      LINUX_PACKAGES: ${{ (github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true') || (github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true') }}
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -401,6 +100,91 @@ jobs:
 
       - name: ⚖️ Check tracked file sizes
         run: bun run check:file-sizes
+
+      # check:recipes parses `just --dump`; without a `just` here it fails loudly rather than
+      # skipping, which is the point — a silently-skipped gate is the drift it exists to catch.
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        if: env.WORKFLOWS == 'true'
+        with:
+          tool: just@1.58.0
+
+      # Syntax, expression typing and shellcheck of every `run:` (openspec unified-release D5).
+      # .github/actionlint.yaml scopes the release.yml queue exception to that workflow only.
+      - name: 🧹 Install pinned actionlint
+        if: env.WORKFLOWS == 'true'
+        run: bash .github/scripts/install-actionlint.sh
+
+      - name: 🧹 actionlint
+        if: env.WORKFLOWS == 'true'
+        run: actionlint
+
+      - name: 🔍 Check workflow YAML
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:workflows
+
+      - name: 📖 Check just recipe references
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:recipes
+
+      - name: 🧾 Check release manifest metadata
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:release-manifest
+
+      - name: 🎯 Check engine targets match the published release
+        if: env.WORKFLOWS == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run check:engine-targets
+
+      - name: 📐 Validate spec corpus
+        if: env.OPENSPEC == 'true'
+        env:
+          # OpenSpec already disables its PostHog telemetry when CI=true; the
+          # explicit opt-out keeps the lane offline if that heuristic changes.
+          OPENSPEC_TELEMETRY: "0"
+        run: bun run check:specs
+
+      - name: 📦 Setup Node
+        if: env.RAYCAST == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # 26 is what the extension is developed and verified against.
+          # Not 20: `@raycast/api` >= 1.104 declares `node >=22.22.2`, so
+          # the old pin sat below the supported floor. (26 is Current, not
+          # LTS until Oct 2026 — 24 / Krypton is the conservative fallback.)
+          node-version: 26
+          cache: npm
+          cache-dependency-path: raycast/package-lock.json
+
+      - name: 📦 Install Raycast dependencies
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm ci
+
+      - name: 🔍 Lint Raycast (ray lint, then tsc --noEmit)
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint.sh
+
+      - name: 🔍 Lint still rejects a schema-invalid manifest
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-bad-manifest.sh
+
+      - name: 🔍 Lint still rejects a type error
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-type-error.sh
+
+      - name: 🧪 Test Raycast
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm test
+
+      # CI only. The packages users install are cut from a stable tag by release.yml (#728).
+      - name: 📦 Build and verify Linux packages
+        if: env.LINUX_PACKAGES == 'true'
+        uses: ./.github/actions/linux-packages
 
   homebrew-formula:
     needs: changes
@@ -675,58 +459,6 @@ jobs:
         shell: bash
         run: bun .github/scripts/smoke-synthesis.ts /tmp/kesha-linux-synth
 
-  windows-engine-smoke:
-    # Cold `kesha install` on purpose: pre-seeding the engine skips `fetchEngineBinary`, where the #216 refusal lived.
-    needs: [changes, unit-tests]
-    # `always()` so a legitimately skipped `unit-tests` on a rust-only PR doesn't skip-propagate (#274).
-    if: |
-      always() &&
-      needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.real_engine_e2e == 'true'))
-    runs-on: windows-latest
-    # Higher than the Linux lane's 12: model downloads are slower on this runner.
-    timeout-minutes: 20
-    env:
-      KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      - name: 🔊 Cold install the published Windows engine
-        uses: ./.github/actions/install-kesha-backend
-        with:
-          cache-path: .kesha-ci-cache
-          cache-key: kesha-models-tts-v3
-          cache-cross-os: "true"
-          install-args: --tts en
-          engine-dir: .kesha-ci-cache/engine
-          install-log: kesha-install.log
-          cache-write: "false"
-
-      - name: 🔥 Assert the ASR warm-up actually ran
-        shell: bash
-        run: bun .github/scripts/assert-install-warmup.ts kesha-install.log
-
-      - name: 🚬 Smoke the installed engine
-        shell: bash
-        run: |
-          kesha status
-          kesha --json tests/fixtures/benchmark-en/01-check-email.ogg > kesha-win-smoke.json
-          bun .github/scripts/assert-transcript.ts kesha-win-smoke.json email
-
-      - name: 🗣️ Synthesis round-trip
-        shell: bash
-        run: bun .github/scripts/smoke-synthesis.ts kesha-win-synth
-
-      - name: 🚫 Reject --coreml on Windows
-        shell: bash
-        run: bash .github/scripts/assert-coreml-rejected.sh
-
   tts-e2e:
     # Runs whenever rust engine code, the TS CLI that drives `kesha say`,
     # or the say-e2e test itself changes. Wait for `unit-tests` so a red
@@ -812,63 +544,6 @@ jobs:
           bun .github/scripts/upload-flakiness.ts \
             test-results/tts-e2e.xml bun Laputa/kesha-voice-kit
 
-  raycast-lint:
-    needs: changes
-    if: needs.changes.outputs.raycast == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: raycast
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 📦 Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          # 26 is what the extension is developed and verified against.
-          # Not 20: `@raycast/api` >= 1.104 declares `node >=22.22.2`, so
-          # the old pin sat below the supported floor. (26 is Current, not
-          # LTS until Oct 2026 — 24 / Krypton is the conservative fallback.)
-          node-version: 26
-          cache: npm
-          cache-dependency-path: raycast/package-lock.json
-
-      - name: 📦 Install
-        run: npm ci
-
-      - name: 🔍 Lint (ray lint, then tsc --noEmit)
-        run: ../.github/scripts/raycast-lint.sh
-
-      - name: 🔍 Lint still rejects a schema-invalid manifest
-        run: ../.github/scripts/raycast-lint-rejects-bad-manifest.sh
-
-      - name: 🔍 Lint still rejects a type error
-        run: ../.github/scripts/raycast-lint-rejects-type-error.sh
-
-      - name: 🧪 Test
-        run: npm test
-
-  openspec-validate:
-    needs: changes
-    if: needs.changes.outputs.openspec == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: 🍞 Setup Bun workspace
-        uses: ./.github/actions/setup-bun
-
-      - name: 📐 Validate spec corpus
-        env:
-          # OpenSpec already disables its PostHog telemetry when CI=true; the
-          # explicit opt-out keeps the lane offline if that heuristic changes.
-          OPENSPEC_TELEMETRY: "0"
-        run: bun run check:specs
-
   # Moved from docker.yml (openspec unified-release D4); a main push publishes only after the CLI it packs passed its tests; `always()` so a skipped suite does not skip it.
   docker-image:
     needs: [changes, unit-tests]
@@ -945,29 +620,12 @@ jobs:
   # LRU evicts the main-scoped model bundles instead. That is the mechanism
   # behind the parakeet evictions this ticket opened with (#741).
   #
-  # So PR runs restore and never save. `rust-push-gate` is the only rust job that
-  # runs on main, so it writes the one Linux entry `lint-ubuntu` reads through a
+  # So PR runs restore and never save. `rust-push-gate` (main.yml) is the only rust job that
+  # runs on main, so it writes the one Linux entry `coverage`'s clippy reads through a
   # matching `shared-key` — that lane gets *warmer* than before, since its first
   # run per PR used to be cold. Lanes with no main-side writer (macOS, Windows,
   # coverage) trade their second-and-later pushes going cold for the headroom;
   # their first push was already cold either way.
-  lint-ubuntu:
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-        with:
-          shared-key: linux
-
-      - name: Check formatting
-        run: cd rust && cargo fmt -- --check
-
-      - name: Clippy
-        run: bash rust/ci/run-clippy.sh Linux
-
   test:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
@@ -1112,10 +770,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # No main-side writer for the llvm-cov flavour: its RUSTFLAGS never match push-gate's fingerprints (#741).
+      # `shared-key: linux` warms clippy from push-gate's entry. llvm-cov builds in its own target dir with
+      # RUSTFLAGS that never match push-gate's fingerprints, so it has no main-side writer (#741).
       - uses: ./.github/actions/setup-rust
         with:
+          shared-key: linux
           extra-components: llvm-tools-preview
+
+      # Lint shares this job rather than its own, so a PR without Rust lists one skipped check, not two (#1754).
+      - name: Check formatting
+        run: cd rust && cargo fmt -- --check
+
+      - name: Clippy
+        run: bash rust/ci/run-clippy.sh Linux
 
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
@@ -1189,141 +856,20 @@ jobs:
           path: coverage/rust
           retention-days: 30
 
-  rust-push-gate:
-    # Lean post-merge gate: catches semantic merge conflicts (two PRs green
-    # alone, broken together) fast and cheap. The 3-OS matrix already ran on
-    # the PR; release.yml is the cross-platform release gate. Ubuntu-only
-    # on purpose.
-    needs: changes
-    if: github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'
-    permissions:
-      # A job-level block replaces the inherited grant, so omitting this breaks checkout.
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Sole rust job on main, so this is the entry `lint-ubuntu` restores.
-      - uses: ./.github/actions/setup-rust
-        with:
-          shared-key: linux
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: nextest
-      - name: Check formatting
-        run: cd rust && cargo fmt -- --check
-      - name: Clippy
-        run: bash rust/ci/run-clippy.sh Linux
-      - name: Tests
-        # `--profile ci` is what emits target/nextest/ci/junit.xml for the upload below.
-        run: cd rust && cargo nextest run --profile ci --features tts
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: always()
-        with:
-          bun-version-file: .bun-version
-
-      - name: 🪼 Upload to Flakiness.io
-        # Gives main a Rust baseline so flip/fail rates have history to compute against.
-        if: always()
-        continue-on-error: true
-        shell: bash
-        run: |
-          bun .github/scripts/upload-flakiness.ts \
-            rust/target/nextest/ci/junit.xml rust Laputa/kesha-voice-kit
-
-  # macOS arm64 lane for the coreml-only tests that build under no other lane
-  # (see .github/scripts/coreml-regression.sh). The #592 decoder-state guard and
-  # the sub-second test need an Apple Neural Engine, which this VM lacks (#841,
-  # #912), so they run only through `just ane-tests` (#1567).
-  #
-  # Runs on main only: nightly, and on a push that changes the regression surface
-  # (the `coreml` paths-filter).
-  coreml-regression:
-    needs: changes
-    if: github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
-      NEXTEST_PROFILE: ci
-      # The Swift bridge collapses every transcribe throw to "Transcription
-      # failed" and prints the real error with `print`, i.e. onto the stdout the
-      # backend silences. Debug routes that sink to stderr so #841's warm-cache
-      # failure names its own cause (#678 does the same for darwin synthesis).
-      KESHA_DEBUG: "1"
-    steps:
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select Xcode 16 (Swift 6)
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "16.2"
-      - uses: ./.github/actions/setup-rust
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: nextest
-
-      # Restore-only: cache-seed.yml writes this key (#675).
-      # On a miss the bundle is still fetched during the test's `init_asr()`;
-      # the run is slower, not wrong.
-      - name: 🎧 Restore Parakeet CoreML models
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          # Must track `models::fluidaudio_asr_location`. A runner has no legacy bundle, so
-          # the engine roots it under the Kesha cache; caching the old Application Support
-          # path would restore where nothing reads and save where nothing wrote (#688).
-          path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
-          # Keyed on the fluidaudio-rs pin (Cargo.lock): a bump changes the model
-          # set. The prefix restore-key warm-starts from the prior bundle so a
-          # bump tops up the delta instead of re-fetching everything.
-          key: parakeet-coreml-models-v2-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
-          restore-keys: |
-            parakeet-coreml-models-v2-${{ runner.os }}-
-
-      - name: 🧪 CoreML-only tests
-        run: bash .github/scripts/coreml-regression.sh
-
-      - name: 📤 Upload JUnit
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-junit-coreml-regression
-          path: rust/target/nextest/ci/junit.xml
-          retention-days: 7
-
   # The second required status check, kept under its old name when rust-test.yml moved in
   # (openspec unified-release D4). Always runs so the context reports on every PR (the heavy
   # jobs above skip on non-rust PRs → success); the step fails the gate only if a real job
-  # failed. `coreml-regression` and `rust-push-gate` run on main only, where a red one reds
-  # this check instead of nothing.
+  # failed. The lanes that run on main only live in main.yml.
   rust-tests:
     name: 🧪 Rust Tests
     if: always()
-    needs: [changes, lint-ubuntu, test, coverage, coreml-regression, rust-push-gate]
+    needs: [changes, test, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Fail if any required job failed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
-  # CI only. The packages users install are cut from a stable tag by release.yml (#728).
-  linux-packages:
-    needs: changes
-    if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true')
-      || (github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Build and verify packages
-        uses: ./.github/actions/linux-packages
-
   # Aggregator gate = the single required status check for branch protection.
   # Always runs so 🧪 CI reports on every PR; the path-gated jobs above skip on
   # unrelated PRs (→ success). The step fails the gate only if a real job failed.
@@ -1333,19 +879,14 @@ jobs:
     needs:
       - size
       - changes
-      - workflow-lint
-      - file-sizes
+      - repo-checks
       - homebrew-formula
       - unit-tests
       - integration-tests-full
       - published-engine-smoke
-      - windows-engine-smoke
       - tts-e2e
-      - raycast-lint
-      - openspec-validate
       - docker-image
       - docker-rehearsal
-      - linux-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

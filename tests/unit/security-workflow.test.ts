@@ -17,12 +17,22 @@ describe("security.yml", () => {
   });
 
   test("a push to main runs no audit, and the scan never gates the required check", () => {
-    for (const audit of ["cargo-deny", "bun-audit"]) {
-      expect([audit, security.jobs[audit]!.if]).toEqual([
-        audit,
-        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true')",
-      ]);
+    const steps = (security.jobs.audits as Job & { steps: { id?: string; if?: string }[] }).steps;
+    expect(steps.find((s) => s.id === "due")!.if).toBe(
+      "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.deps == 'true'",
+    );
+    expect(steps.find((s) => s.id === "filter")!.if).toBe("github.event_name == 'pull_request'");
+    for (const audit of ["deny", "audit"]) {
+      expect([audit, steps.find((s) => s.id === audit)!.if]).toEqual([audit, "steps.due.outputs.run == 'true'"]);
     }
-    expect(security.jobs["security-audit"]!.needs).not.toContain("plugin-scan");
+    // The audits continue on error, so only these steps turn a PR finding into a red job.
+    const stepIf = (name: string) => steps.find((s) => (s as { name?: string }).name === name)!.if;
+    expect(stepIf("Fail job if deny failed on PR")).toBe("github.event_name != 'schedule' && steps.deny.outcome == 'failure'");
+    expect(stepIf("Fail job if audit failed on PR")).toBe("always() && github.event_name != 'schedule' && steps.audit.outcome == 'failure'");
+    // One job now: a failed install or the other report must not hide a scheduled report.
+    expect(stepIf("Report cargo-deny findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'");
+    expect(stepIf("Report bun audit findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'");
+    expect(security.jobs.audits!.if).toBeUndefined();
+    expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
   });
 });

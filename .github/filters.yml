@@ -1,0 +1,282 @@
+# Filter design (post-#280):
+# - `code` is the SUPERSET. Anything that should trigger TS unit-tests
+#   sits here. `integration` is a STRICT SUBSET of `code` so whenever
+#   the integration step is due, the `unit-tests` job it sits in runs.
+# - `real_engine_e2e` and `tts_e2e` gate model-downloading lanes.
+#   The filters include their narrow TS adapters as well as engine/model
+#   paths: fake/stub tests cannot prove that a changed adapter still
+#   works with a released binary. Both include `rust/**`, so they are
+#   not subsets of `code`; their jobs use an `always()` gate to survive
+#   a legitimately skipped `unit-tests` on rust-only PRs (#274).
+code:
+  - "rust-toolchain.toml"
+  - "src/**"
+  # The CLI entry point; docker-image publishes it only after these suites ran on it.
+  - "bin/**"
+  - "tests/**"
+  - "package.json"
+  - "bun.lock"
+  - ".bun-version"
+  - "tsconfig.json"
+  - "biome.json"
+  # `bun run lint` runs `bun fmt --check`, which reads both.
+  - "bunfig.toml"
+  - ".prettierignore"
+  - "knip.json"
+  # `rust/Cargo.toml` is in the SUPERSET filter so the
+  # version-drift check (#267 F16) always fires on a
+  # Cargo-only version bump PR. Without it, `unit-tests`
+  # skipped entirely and the drift merged undetected
+  # (Greptile P1 on #315).
+  - "rust/Cargo.toml"
+  # Same reason as `rust/Cargo.toml`: a version source (rule 4), so a manifest-only bump must still reach `check:versions`.
+  - "server.json"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/actions/**"
+  # workflow-lint's static check can't catch a semantic regression in the guard tests/integration/release-tag-guard.test.ts pins (#1115 review round 2).
+  - ".github/workflows/release.yml"
+  # tests/unit/security-workflow.test.ts reads it.
+  - ".github/workflows/security.yml"
+  # tests/unit/nightly.test.ts and the pact rule read it, and it never runs on a pull request.
+  - ".github/workflows/nightly.yml"
+  # tests/unit/ci-rust-lanes.test.ts and ci-folded-lanes.test.ts read it.
+  - ".github/workflows/main.yml"
+  # Most of these scripts have unit tests; without this a script-only edit skips the tests that cover it (check-workflows.ts enforces it). Deliberately no count — the one that lived here read 16 against an actual 25.
+  - ".github/scripts/**"
+  # Same reason for the repo's own scripts: mutate.ts and release-tag.ts both have unit suites, and a scripts-only edit skipped every one of them (#1091 review).
+  - "scripts/**"
+  # The two halves of the install-plan join (#920): the size canary's unit test
+  # asserts every plan entry still resolves to a URL in the manifest, and a change
+  # to either file alone would otherwise never run it.
+  - "model-plan.json"
+  # Widened from `rust/src/models/**` in #1132: rust-cross-references.test.ts reads all of rust/src.
+  - "rust/src/**"
+  # resolveFile also accepts rust/build.rs and rust/tests/*.rs as reference targets, so a rename there must fire the cross-reference test too (#1132).
+  - "rust/build.rs"
+  - "rust/tests/**"
+  # Same reason, and tracked: rust/vendor/vosk-tts/src/*.rs are legal rust/… reference targets too (#1141 review round 1).
+  - "rust/vendor/**"
+  # tests/unit/say-avspeech-tail.test.ts compiles and runs it on the macOS row (#1386).
+  - "rust/swift/say-avspeech.swift"
+  # tests/unit/claude-hooks.test.ts checks that every hook settings.json registers is tracked; a hook-only edit must still run it (#1205 review round 1).
+  - ".claude/settings.json"
+  - ".claude/hooks/**"
+  # Nine unit tests read openspec/; a spec-only PR skipped them and broke main (#1556).
+  - "openspec/**"
+integration:
+  - "src/**"
+  - "tests/integration/**"
+  - "tests/fixtures/**"
+  - "package.json"
+  - "bun.lock"
+  - ".bun-version"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/actions/**"
+  - ".github/scripts/install-kesha-backend.sh"
+  - ".github/workflows/release.yml"
+real_engine_e2e:
+  - "rust/**"
+  - "package.json"
+  - "bun.lock"
+  - ".bun-version"
+  - "tests/fixtures/**"
+  - "tests/integration/e2e-engine.test.ts"
+  - "tests/integration/mcp-e2e.test.ts"
+  - "src/engine-install.ts"
+  - "src/engine-targets.ts"
+  - "src/engine.ts"
+  - "src/lib.ts"
+  - "src/paths.ts"
+  # The download path itself: a revert of the awaited `writer.end()` must re-fire
+  # these lanes, and `install.ts` carries the backend pre-flight (#216).
+  - "src/progress.ts"
+  - "src/cli/install.ts"
+  - "src/transcribe.ts"
+  - "src/synth.ts"
+  - "src/voice-routing.ts"
+  - "src/cli/say.ts"
+  - "src/cli/dispatch.ts"
+  - "src/cli/main.ts"
+  - "src/cli/mcp.ts"
+  - "src/mcp/**"
+  - "tests/integration/say-e2e.test.ts"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/workflows/main.yml"
+  - ".github/actions/**"
+  - ".github/scripts/install-kesha-backend.sh"
+  - ".github/scripts/smoke-synthesis.ts"
+  - ".github/scripts/assert-transcript.ts"
+  - ".github/scripts/assert-install-warmup.ts"
+  - ".github/scripts/assert-coreml-rejected.sh"
+  - ".github/scripts/offline.sh"
+tts_e2e:
+  - "rust/**"
+  - "package.json"
+  - "bun.lock"
+  - ".bun-version"
+  - "tests/fixtures/**"
+  - "tests/integration/say-e2e.test.ts"
+  - "tests/integration/mcp-synthesis-e2e.test.ts"
+  - "src/mcp/**"
+  - "src/engine.ts"
+  - "src/synth.ts"
+  - "src/voice-routing.ts"
+  - "src/cli/main.ts"
+  - "src/cli/say.ts"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/actions/**"
+  - ".github/scripts/install-kesha-backend.sh"
+raycast:
+  - "raycast/**"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/scripts/raycast-*"
+  - ".github/raycast/**"
+openspec:
+  - "openspec/**"
+  - "package.json"
+  - ".bun-version"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+workflows:
+  - ".github/workflows/**"
+  - ".github/filters.yml"
+  - ".github/actions/**"
+  - ".github/scripts/**"
+  - "package.json"
+  - "bun.lock"
+  - ".bun-version"
+  # The file check:engine-targets guards; without it an asset-name edit never runs the check.
+  - "src/engine-targets.ts"
+  # checkFlakeNix (#1088) scans this file; without it here workflow-lint never runs on a flake.nix-only change.
+  - "flake.nix"
+  # A ModelFile pin moving out of the filtered set must fire the coverage guard on ITS OWN PR (#950).
+  - "rust/src/**"
+# check:recipes reads the justfile on one side and the prose on the other, so either
+# side moving has to re-run it — renaming a recipe and citing a recipe are the same bug.
+recipes:
+  - "justfile"
+  - "README.md"
+  - "CONTRIBUTING.md"
+  - "CLAUDE.md"
+  # check:recipes also refuses npm global installs in these (#1278).
+  - "SKILL.md"
+  - "CHANGELOG.md"
+  - "docs/**"
+  - ".claude/**"
+  - ".github/workflows/**"
+  - ".github/filters.yml"
+  - ".github/scripts/check-recipes.ts"
+  - "package.json"
+homebrew:
+  - "packaging/homebrew/Formula/**"
+  - "docs/distribution.md"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/scripts/stage-homebrew-worktree-formula.mjs"
+# What the image packs: a main push that touches it publishes `main`, `sha-*` and `latest`.
+docker:
+  - Dockerfile
+  - .dockerignore
+  - compose.yml
+  - package.json
+  - bun.lock
+  - bin/**
+  - src/**
+  - tests/fixtures/benchmark/**
+  - tests/fixtures/benchmark-en/**
+  # The image's tags and build settings live here, as they did in docker.yml's own filter.
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+# A pull request builds the image only when its recipe changes; src/** alone would build on nearly every PR.
+dockerfile:
+  - Dockerfile
+  - .dockerignore
+  - compose.yml
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+rust:
+  - "rust/**"
+  # languages_doc_lists_what_each_asr_model_transcribes reads it.
+  - "docs/languages.md"
+  - "rust-toolchain.toml"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/actions/setup-rust/**"
+  - ".github/scripts/pin-msvc-linker.ps1"
+  - ".github/scripts/check-coverage.ts"
+  - "package.json"
+  - "bun.lock"
+# What rust-test.yml's push trigger was filtered on: rust-push-gate runs on main only for these.
+rust_main:
+  - "rust/**"
+  - "rust-toolchain.toml"
+  - ".github/workflows/main.yml"
+  - ".github/filters.yml"
+  - ".github/actions/setup-rust/**"
+# Narrow surface for the ANE decoder-state guard (#592): the
+# FluidAudio backend + its regression test, the coreml feature
+# wiring in Cargo.toml, and Cargo.lock — which pins the exact
+# fluidaudio-rs commit, so a bump (the regression vector) always
+# lands here even though it's a git-branch dep.
+coreml:
+  - "rust/src/backend/fluidaudio.rs"
+  - "rust/src/backend/cohere.rs"
+  - "rust/tests/cohere_e2e.rs"
+  - "rust/tests/fixtures/cohere-ja-kyoko.wav"
+  # Cohere's row in describe's asr.models asserts only in this lane.
+  - "rust/src/capabilities.rs"
+  - "rust/src/record.rs"
+  - "rust/tests/record_cli.rs"
+  # The lane's diagnostics ride KESHA_DEBUG's sink selection (#841).
+  - "rust/src/fluid_stdout.rs"
+  - "rust/src/fluid_stderr.rs"
+  # The only lane that *runs* diarize's tests; everything else stops at clippy (#999).
+  - "rust/src/transcribe/diarize.rs"
+  # The only lane that runs the coreml arms of `models --json` (#1677).
+  - "rust/src/cli/models.rs"
+  - "rust/src/models/paths.rs"
+  - "rust/build.rs"
+  - "rust/Cargo.toml"
+  - "rust/Cargo.lock"
+  - "tests/fixtures/benchmark-en/03-review-pull-request.ogg"
+  - ".github/workflows/main.yml"
+  - ".github/filters.yml"
+  - ".github/scripts/coreml-regression.sh"
+  - ".github/actions/setup-rust/**"
+# release.yml shares this build and publishes it only from a tag, so a PR touching the shared
+# machinery is the last place a broken step can surface before a release depends on it (#728).
+linux_packages:
+  - packaging/**
+  - .github/scripts/build-linux-packages.mjs
+  - .github/scripts/linux-package-names.mjs
+  - .github/scripts/install-nfpm.sh
+  - .github/scripts/verify-linux-packages.sh
+  - .github/actions/linux-packages/action.yml
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+# On main, everything the packaged CLI is built from.
+linux_packages_main:
+  - packaging/**
+  - .github/scripts/build-linux-packages.mjs
+  - .github/scripts/linux-package-names.mjs
+  - .github/scripts/install-nfpm.sh
+  - .github/scripts/verify-linux-packages.sh
+  - .github/workflows/release.yml
+  - .github/actions/setup-bun/action.yml
+  - .github/actions/linux-packages/action.yml
+  - package.json
+  - bun.lock
+  - tsconfig.json
+  - bin/**
+  - src/**
+  - README.md
+  - docs/distribution.md
+  - LICENSE
+  - NOTICES.md
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"

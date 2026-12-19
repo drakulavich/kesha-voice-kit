@@ -397,7 +397,7 @@ describe("namedFilterOf", () => {
 
   test("names a changes job with no inline filters", () => {
     expect(namedFilterOf(CI, NO_INLINE_FILTERS, "code")).toEqual({
-      errors: [`${CI}: expected a \`changes\` job with inline paths-filter filters`],
+      errors: [`${CI}: expected a \`changes\` job with paths-filter filters`],
     });
   });
 });
@@ -488,9 +488,7 @@ describe("manifest sources stay inside both path filters", () => {
   // #950 round 2: the rust/src/** workflows-filter entry closes the guard's silent-skip gap on the very
   // PR that violates it — so the entry itself needs a pin, or its removal survives every lane.
   test("ci.yml's workflows filter carries rust/src/**, so check:workflows runs on a rust-pin PR", () => {
-    const raw = readRepoFile(".github/workflows/ci.yml");
-    const filters = /workflows:\n((?:\s+(?:#[^\n]*|- '[^']+')\n)+)/.exec(raw);
-    expect(filters?.[1] ?? "").toContain("- 'rust/src/**'");
+    expect(namedFilterOf(CI, parseRepoYaml(CI), "workflows")).toEqual({ entries: expect.arrayContaining(["rust/src/**"]) });
   });
 
   test("collectManifestSources finds the engine's pinned manifests and nothing else", () => {
@@ -1650,6 +1648,12 @@ describe("requireRustTestCancelsSupersededRuns", () => {
 
   test("passes on the real ci.yml", () => {
     expect(requireRustTestCancelsSupersededRuns(RUST_TEST, parseRepoYaml(RUST_TEST))).toEqual([]);
+  });
+
+  test("holds main.yml, home of the macOS coreml lane, to the same line", () => {
+    const MAIN = ".github/workflows/main.yml";
+    expect(requireRustTestCancelsSupersededRuns(MAIN, parseRepoYaml(MAIN))).toEqual([]);
+    expect(requireRustTestCancelsSupersededRuns(MAIN, { concurrency: { ...ref, "cancel-in-progress": false } })).toHaveLength(1);
   });
 
   // security.yml sets `false` deliberately; auditing that is outside #1105, so this rule

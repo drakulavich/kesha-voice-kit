@@ -5,6 +5,7 @@ import { parseRepoYaml } from "../helpers/repo";
 type Job = { name?: string; if?: string; needs?: string[] };
 const CI = ".github/workflows/ci.yml";
 const ci = parseRepoYaml(CI) as { jobs: Record<string, Job> };
+const main = parseRepoYaml(".github/workflows/main.yml") as { jobs: Record<string, Job> };
 const filter = (name: string) => {
   const result = namedFilterOf(CI, ci, name);
   if ("errors" in result) throw new Error(result.errors.join("\n"));
@@ -17,29 +18,44 @@ describe("the Rust lanes in ci.yml", () => {
     const gate = ci.jobs["rust-tests"]!;
     expect(gate.name).toBe("🧪 Rust Tests");
     expect(gate.if).toBe("always()");
-    expect([...gate.needs!].sort()).toEqual(["changes", "coreml-regression", "coverage", "lint-ubuntu", "rust-push-gate", "test"]);
+    expect([...gate.needs!].sort()).toEqual(["changes", "coverage", "test"]);
   });
 
   test("the PR lanes run on a pull request that touches Rust, never on the schedule", () => {
-    for (const lane of ["lint-ubuntu", "test", "coverage"]) {
+    for (const lane of ["test", "coverage"]) {
       expect([lane, ci.jobs[lane]!.if]).toEqual([lane, "github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'"]);
     }
   });
 
+  test("the coverage lane runs fmt and Linux clippy, so 🧪 Rust Tests still gates both", () => {
+    const runs = (ci.jobs.coverage as Job & { steps: { run?: string }[] }).steps.map((s) => s.run ?? "");
+    expect(runs).toContain("cd rust && cargo fmt -- --check");
+    expect(runs).toContain("bash rust/ci/run-clippy.sh Linux");
+  });
+
   test("coreml-regression runs nightly and on a matching main push, never on a pull request", () => {
-    expect(ci.jobs["coreml-regression"]!.if).toBe("github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')");
+    expect(main.jobs["coreml-regression"]!.if).toBe(
+      "github.event_name == 'schedule' || (github.event_name == 'push' && needs.changes.outputs.coreml == 'true')",
+    );
   });
 
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {
-    expect(ci.jobs["rust-push-gate"]!.if).toBe("github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'");
+    expect(main.jobs["rust-push-gate"]!.if).toBe("github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'");
   });
 
   // rust-test.yml's push trigger and `rust` filter, carried over whole (ci.yml replaces rust-test.yml).
   test("the Rust filters keep rust-test.yml's paths", () => {
-    const push = ["rust/**", "rust-toolchain.toml", ".github/actions/setup-rust/**", ".github/workflows/ci.yml"];
-    expect(filter("rust_main")).toEqual(expect.arrayContaining(push));
+    const push = ["rust/**", "rust-toolchain.toml", ".github/actions/setup-rust/**"];
+    expect(filter("rust_main")).toEqual(expect.arrayContaining([...push, ".github/workflows/main.yml"]));
     expect(filter("rust")).toEqual(
-      expect.arrayContaining([...push, ".github/scripts/pin-msvc-linker.ps1", ".github/scripts/check-coverage.ts", "package.json", "bun.lock"]),
+      expect.arrayContaining([
+        ...push,
+        ".github/workflows/ci.yml",
+        ".github/scripts/pin-msvc-linker.ps1",
+        ".github/scripts/check-coverage.ts",
+        "package.json",
+        "bun.lock",
+      ]),
     );
   });
 });
