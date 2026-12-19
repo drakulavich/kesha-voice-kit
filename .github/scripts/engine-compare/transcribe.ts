@@ -8,7 +8,7 @@ const env = (name: string) => process.env[name] ?? (() => { throw new Error(`${n
 const [SHARD, SHARDS, CLIPS] = [Number(env("SHARD")), Number(env("SHARDS")), Number(env("CLIPS_PER_SET"))];
 const [INPUTS, ENGINE, THREADS, PYTHON] = [env("INPUTS_DIR"), env("KESHA_ENGINE"), env("THREADS"), env("PYTHON")];
 
-type Item = { set: string; id: string; path: string; ref: string; chunk?: number; start?: number };
+type Item = { set: string; id: string; path: string; ref: string; chunk?: number | null; start?: number };
 type Reply = { hyp: string; seconds: number; peakKb: number; audioSeconds?: number };
 type Run = (item: Item) => Promise<Reply>;
 
@@ -45,7 +45,7 @@ const kesha = (argv: string[], debug: boolean): Run => async (item) => {
   const seconds = (performance.now() - start) / 1000;
   const stderr = proc.stderr.toString();
   if (proc.exitCode !== 0) throw new Error(`exit ${proc.exitCode}: ${stderr.slice(-400)}`);
-  if (debug) console.log(item.set, item.id, stderr.split("\n").filter((l) => /asr::mode|vad::detect/.test(l)).join(" | "));
+  if (debug) console.log(item.set, item.id, stderr.slice(0, 1200));
   return { hyp: proc.stdout.toString().trim(), seconds, peakKb: Number(stderr.match(/PEAK_KB=(\d+)/)?.[1] ?? NaN) };
 };
 

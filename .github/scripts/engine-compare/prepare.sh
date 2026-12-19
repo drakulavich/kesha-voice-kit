@@ -57,7 +57,7 @@ echo '{"model_type": "nemo-conformer-tdt", "features_size": 128, "subsampling_fa
   cd "$bench"
   sha256sum data/audio/*.mp3
   echo "4adf675d29922f45b6ed229e7b3f170f0c71022c64c72010f6f02deaa588649b  data/audio/devzen-549.mp3" | sha256sum -c -
-  for stem in podlodka-454 devzen-549; do "$py" -m stt_eval.chunks "data/audio/$stem.mp3" --minutes 65; done
+  "$py" -m stt_eval.chunks data/audio/devzen-549.mp3 --minutes 65
 )
 "$py" "$here/mixed-sets.py" "$INPUTS_DIR"
 df -h "$HOME" | tail -1
