@@ -7,7 +7,7 @@ The Russian Vosk voice garbles Latin words and refuses a sentence that has more 
 
 ## What Changes
 
-- Two Russian voices on every platform, `ru-giga-m01` (male, the default) and `ru-giga-f01` (female), from the `tts/` part of [ai-sage/GigaEdge-Models](https://huggingface.co/ai-sage/GigaEdge-Models).
+- Two Russian voices on every platform, `ru-giga-m01` (male, the default) and `ru-giga-f01` (female), from the `tts/` part of [ai-sage/GigaEdge-Models](https://huggingface.co/ai-sage/GigaEdge-Models). The female voice is the vendor's. The male one is made from the vendor's two voices by a third row in the speaker table of four graphs; the maintainer chose it by ear.
 - Latin words, links, numbers, dates, units and abbreviations in Russian text are read by the model's own text preparation. Kesha's Russian number and abbreviation rules go away.
 - On a Mac, Russian speaks with the new voice once it is installed. Milena stays the fallback without it. This settles #1758.
 - **BREAKING**: Vosk is removed, and its voice names with it. `--voice ru-vosk-m02` fails with an error that lists the new names.
