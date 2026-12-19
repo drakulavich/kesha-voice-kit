@@ -295,7 +295,7 @@ describe("GigaAM in status", () => {
       } finally {
         console.log = originalLog;
       }
-      return lines.filter((line) => line.includes("GigaAM:")).join("\n");
+      return Bun.stripANSI(lines.filter((line) => line.includes("GigaAM:")).join("\n"));
     };
 
     expect(await shown("installed")).toContain("✓ GigaAM: installed");
