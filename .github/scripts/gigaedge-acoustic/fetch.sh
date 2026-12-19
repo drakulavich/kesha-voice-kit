@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# tts/model of the pinned ai-sage/GigaEdge-Models revision, refused on any SHA-256 mismatch.
+# The model files of drakulavich/gigaedge-tts-ru at a pinned revision, refused on any SHA-256 mismatch.
 set -euo pipefail
-base=https://huggingface.co/ai-sage/GigaEdge-Models/resolve/d73a095e41605a0c943b3058d37b63e62c77fb5f/tts/model
+base=https://huggingface.co/drakulavich/gigaedge-tts-ru/resolve/0b6d567ae88685474b1cac4e4b25c5706f50d8c4
 sums="$RUNNER_TEMP/SHA256SUMS"
 tr -d '\r' < .github/scripts/gigaedge-acoustic/SHA256SUMS > "$sums"
 mkdir -p "$GIGAEDGE_MODEL_DIR/models" "$GIGAEDGE_MODEL_DIR/text/ru"

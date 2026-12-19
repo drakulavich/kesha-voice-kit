@@ -74,6 +74,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, shard: 0 }
+          - { os: ubuntu-latest, shard: 1 }
+          - { os: ubuntu-latest, shard: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
