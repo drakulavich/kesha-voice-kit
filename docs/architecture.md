@@ -115,7 +115,7 @@ holder finishes.
 | Apple NLLanguageRecognizer | Text language detection (macOS) | built-in | macOS system framework |
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |
 | Cohere Transcribe 2.0 Nano (opt-in, darwin-arm64) | Speech-to-text for Arabic, Chinese, Japanese, Korean, Vietnamese (`kesha install --cohere`) | ~530 MB | [FluidInference Core ML](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) |
-| GigaAM Multilingual v2 (opt-in, Linux and Windows) | Speech-to-text for Russian and eleven more languages (`kesha install --gigaam`) | ~804 MB | [int8 ONNX](https://huggingface.co/istupakov/gigaam-multilingual-v2-onnx) |
+| GigaAM Multilingual v2 (opt-in, Linux and Windows) | Speech-to-text for Russian and eleven more languages (`kesha install --gigaam`) | ~804 MB | [int8 ONNX](https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx) |
 | Silero VAD v5 (opt-in) | Voice activity detection | ~2.3MB | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
 | Kokoro-82M / GigaEdge (opt-in) | Text-to-speech | English by default; size differs per platform — preview: `kesha install --plan` | [FluidAudio Kokoro](https://github.com/FluidInference/FluidAudio) on darwin-arm64 (staged into FluidAudio's cache by `kesha install --tts`, hash-verified like every other pin since [#856](https://github.com/drakulavich/kesha-voice-kit/pull/856)); ONNX Kokoro elsewhere · [GigaEdge](https://huggingface.co/ai-sage/GigaEdge-Models) |
 

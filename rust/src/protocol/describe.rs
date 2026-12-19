@@ -172,7 +172,6 @@ pub fn gate_rows() -> Vec<GateRow> {
         ),
         row("install", "cohere", Gate::None),
         row("install", "gigaam", Gate::None),
-        row("install", "no-base", Gate::None),
         row("say", "voice", Gate::One("tts")),
         row("say", "lang", Gate::One("tts")),
         row("say", "out", Gate::One("tts")),
