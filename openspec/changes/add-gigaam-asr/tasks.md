@@ -10,6 +10,7 @@
 - [x] 2.1 Copy of the pinned files on Hugging Face with the licenses: `drakulavich/gigaam-multilingual-v2-onnx` at `788cdd586e55a3f3dfb5883af90c42549d77b83f`
 - [ ] 2.2 `GIGAAM_FILES`, Engine `install --gigaam` with VAD, `model-plan.json`
 - [ ] 2.3 CLI: `kesha install --gigaam`, `--plan`, status, doctor, `--disk`, Core API `install({ gigaam })`
+- [ ] 2.4 The weekly canary installs the model with `install --gigaam`, and `rust/ci/download-gigaam.sh` with its second list of hashes goes
 
 ## 3. Routing
 
