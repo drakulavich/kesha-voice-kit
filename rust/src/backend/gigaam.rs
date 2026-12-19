@@ -123,7 +123,10 @@ impl GigaAmBackend {
 
     fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
         let (features, lengths) = preprocess(&mut self.preprocessor, samples)?;
+        dump("features", &features);
         let (encoded, dim, stride, length) = self.encode(features, lengths[0])?;
+        dump("encoded", &encoded);
+        eprintln!("lengths {lengths:?} dim {dim} stride {stride} length {length}");
         let Self {
             decoder,
             joint,
@@ -139,6 +142,15 @@ impl GigaAmBackend {
                 join(joint, frame, state)
             },
         )
+    }
+}
+
+fn dump(what: &str, values: &[f32]) {
+    if let Some(dir) = std::env::var_os("KESHA_GIGAAM_DUMP") {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) / 2;
+        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        std::fs::write(Path::new(&dir).join(format!("{n}-{what}.f32")), bytes).unwrap();
     }
 }
 

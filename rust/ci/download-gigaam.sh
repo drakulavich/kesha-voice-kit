@@ -15,7 +15,8 @@ FLEURS_URL=https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e
 model() { curl -fsSL --retry 3 -o "model/$1" "$MODEL_URL/$1"; }
 preprocessor() {
   curl -fsSL --retry 3 -o onnx_asr.whl "$ONNX_ASR_WHEEL_URL"
-  unzip -p onnx_asr.whl onnx_asr/preprocessors/data/gigaam_v4.onnx > model/gigaam_v4.onnx
+  python3 -m zipfile -e onnx_asr.whl wheel
+  mv wheel/onnx_asr/preprocessors/data/gigaam_v4.onnx model/
 }
 clips() {
   local lang="$1"

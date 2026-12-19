@@ -38,6 +38,9 @@ jobs:
       - name: The engine's ids
         shell: bash
         run: .github/scripts/gigaam/engine.sh
+      - name: Where the two differ
+        if: always() && runner.os == 'Linux'
+        run: .github/scripts/gigaam/diagnose.sh
       - name: One changed id turns the test red
         shell: bash
         run: .github/scripts/gigaam/mutation.sh
