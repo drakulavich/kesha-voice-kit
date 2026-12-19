@@ -1,4 +1,4 @@
-name: GigaEdge, the built engine speaks
+name: Loudness of the old and the new Russian voice
 
 on:
   push:
@@ -8,37 +8,20 @@ permissions:
   contents: read
 
 jobs:
-  install:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, features: darwin }
-          - { os: ubuntu-latest, features: portable }
-          - { os: windows-latest, features: portable }
-    runs-on: ${{ matrix.os }}
+  loudness:
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
     env:
-      ENGINE_FEATURES: ${{ matrix.features }}
+      ENGINE_FEATURES: portable
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select Xcode 16 (Swift 6)
-        if: matrix.os == 'macos-15'
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "16.2"
       - uses: ./.github/actions/setup-rust
       - uses: ./.github/actions/setup-bun
-      - name: Build and stage the engine
-        run: .github/scripts/gigaedge-acoustic/stage-engine.sh
-      - name: Install the voice and speak
-        run: bun .github/scripts/gigaedge-acoustic/install-e2e.ts
+      - run: .github/scripts/gigaedge-acoustic/stage-engine.sh
+      - run: .github/scripts/gigaedge-acoustic/loudness.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
         with:
-          name: heard-${{ matrix.os }}
+          name: loudness
           path: heard
           retention-days: 3
