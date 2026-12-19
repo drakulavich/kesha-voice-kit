@@ -1,5 +1,5 @@
 // install-e2e.ts: `kesha install --tts ru` over a cache that holds Vosk files, then both sentences of #1759.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -23,6 +23,7 @@ function say(name: string, text: string, ...flags: string[]): string {
   const size = existsSync(out) ? statSync(out).size : 0;
   console.log(`--- ${name}: exit ${run.code}, ${size} bytes\n${run.err.trim()}`);
   check(`${name} is spoken`, run.code === 0 && size > 2000);
+  if (existsSync(out)) { mkdirSync("heard", { recursive: true }); copyFileSync(out, join("heard", `${name}.ogg`)); }
   return run.err;
 }
 

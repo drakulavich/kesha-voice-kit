@@ -1,99 +1,44 @@
-{
- "name": "🧪 GigaEdge voice (#1763)",
- "on": {
-  "push": {
-   "branches": [
-    "measure/gigaedge-acoustic"
-   ]
-  }
- },
- "defaults": {
-  "run": {
-   "shell": "bash"
-  }
- },
- "permissions": {
-  "contents": "read"
- },
- "jobs": {
-  "unit-tests": {
-   "runs-on": "${{ matrix.os }}",
-   "timeout-minutes": 20,
-   "strategy": {
-    "matrix": {
-     "os": [
-      "ubuntu-latest",
-      "windows-latest",
-      "macos-latest"
-     ]
-    },
-    "fail-fast": false
-   },
-   "steps": [
-    {
-     "name": "📥 Checkout",
-     "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-    },
-    {
-     "run": "rm -r .github/scripts/gigaedge-acoustic .github/workflows/gigaedge-acoustic.yml rust/measure-ref",
-     "shell": "bash"
-    },
-    {
-     "name": "🍞 Setup Bun workspace",
-     "uses": "./.github/actions/setup-bun"
-    },
-    {
-     "name": "🔍 Type check and lint",
-     "if": "matrix.os == 'ubuntu-latest'",
-     "shell": "bash",
-     "run": "bun run lint"
-    },
-    {
-     "name": "🔢 Check version drift (package.json + Cargo.toml)",
-     "if": "matrix.os == 'ubuntu-latest'",
-     "shell": "bash",
-     "run": "bun run check:versions"
-    },
-    {
-     "name": "🧪 Unit tests",
-     "shell": "bash",
-     "env": {
-      "MATRIX_OS": "${{ matrix.os }}",
-      "SUITE": "${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}"
-     },
-     "run": "mkdir -p test-results && bun run \"$SUITE\" --randomize --reporter=junit --reporter-outfile=\"test-results/unit-$MATRIX_OS.xml\""
-    },
-    {
-     "name": "📊 Test summary",
-     "if": "always()",
-     "shell": "bash",
-     "env": {
-      "MATRIX_OS": "${{ matrix.os }}"
-     },
-     "run": "bun .github/scripts/junit-to-markdown.ts \"Unit Tests ($MATRIX_OS)\" \"test-results/unit-$MATRIX_OS.xml\" >> \"$GITHUB_STEP_SUMMARY\""
-    },
-    {
-     "name": "🧯 Enforce TS coverage gates",
-     "if": "matrix.os == 'ubuntu-latest'",
-     "run": "bun run coverage:check:ts"
-    },
-    {
-     "name": "🧪 Integration tests",
-     "if": "matrix.os == 'macos-latest' && true",
-     "run": "bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml",
-     "timeout-minutes": 10
-    },
-    {
-     "name": "📊 Coverage summary",
-     "if": "always() && matrix.os == 'ubuntu-latest' && hashFiles('coverage/ts/summary.md') != ''",
-     "run": "cat coverage/ts/summary.md >> \"$GITHUB_STEP_SUMMARY\""
-    },
-    {
-     "name": "📊 Integration test summary",
-     "if": "always() && hashFiles('test-results/integration.xml') != ''",
-     "run": "bun .github/scripts/junit-to-markdown.ts \"Integration Tests (macos)\" test-results/integration.xml >> \"$GITHUB_STEP_SUMMARY\""
-    }
-   ]
-  }
- }
-}
+name: GigaEdge, the built engine speaks
+
+on:
+  push:
+    branches: [measure/gigaedge-acoustic]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, features: darwin }
+          - { os: ubuntu-latest, features: portable }
+          - { os: windows-latest, features: portable }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      ENGINE_FEATURES: ${{ matrix.features }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode 16 (Swift 6)
+        if: matrix.os == 'macos-15'
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "16.2"
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-bun
+      - name: Build and stage the engine
+        run: .github/scripts/gigaedge-acoustic/stage-engine.sh
+      - name: Install the voice and speak
+        run: bun .github/scripts/gigaedge-acoustic/install-e2e.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: heard-${{ matrix.os }}
+          path: heard
+          retention-days: 3
