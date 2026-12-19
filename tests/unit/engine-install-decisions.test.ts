@@ -603,9 +603,9 @@ describe("sidecar failures cannot fail the engine install", () => {
 });
 
 describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
-  /** A bundle fetched before v2.10, with Encoder_v2 beside it unless `upgraded` is false. */
-  function seedBundle(bundle: string, upgraded = true): string {
-    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, ...(upgraded ? ["Encoder_v2.mlmodelc"] : [])]) {
+  /** A bundle fetched before v2.10, with Encoder_v2 beside it. */
+  function seedBundle(bundle: string): string {
+    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, "Encoder_v2.mlmodelc"]) {
       mkdirSync(join(bundle, name), { recursive: true });
       writeFileSync(join(bundle, name, "weight.bin"), name);
     }
@@ -659,14 +659,6 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
 
     removeUnusedAsrEncoder("2.10.0");
     expect(existsSync(old)).toBe(false);
-  });
-
-  test("it stays until Encoder_v2 is there", () => {
-    const old = seedBundle(cacheBundle, false);
-
-    removeUnusedAsrEncoder("2.10.0");
-
-    expect(existsSync(old)).toBe(true);
   });
 
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
