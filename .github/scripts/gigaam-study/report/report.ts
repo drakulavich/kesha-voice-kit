@@ -26,17 +26,19 @@ function words(text: string, set: string): string[] {
 }
 
 type Item = { id: string; ref: string; split: string; audioSeconds: number };
-type Clip = { set: string; split: string; s: number; n: number; whole: number; vad: number; wholeWords: number; vadWords: number; vadPasses: number; longest: number };
+type Clip = { edge: Record<string, number>; edgeWords: Record<string, number>; set: string; split: string; s: number; n: number; whole: number; vad: number; wholeWords: number; vadWords: number; vadPasses: number; longest: number };
 const clips: Clip[] = [];
 for (const set of ["ru_ru", "kk_kz", "be_by", "en_us"]) {
   const items = await jsonl<Item>(join(results, `study-${set}-1/${set}.items.jsonl`));
   const runs = new Map((await jsonl<Run>(join(results, `study-${set}-1/${set}.clips.jsonl`))).map((r) => [`${r.id} ${r.mode}`, r]));
+  for (const r of await jsonl<Run>(join(results, `study-${set}-3/${set}.clips.jsonl`))) runs.set(`${r.id} ${r.mode}`, r);
   let failed = 0;
   for (const i of items) {
     const [whole, vad] = [runs.get(`${i.id} plain`), runs.get(`${i.id} vad:10`)];
     if (!whole || !vad || whole.error || vad.error) { failed++; continue; }
     const [ref, a, b] = [words(i.ref, set), words(whole.text, set), words(vad.text, set)];
-    clips.push({ set, split: i.split, s: i.audioSeconds, n: ref.length, whole: align(ref, a).errors, vad: align(ref, b).errors, wholeWords: a.length, vadWords: b.length, vadPasses: vad.passes.length, longest: Math.max(0, ...vad.passes.map((p) => p.seconds)) });
+    const edges = ["vadedge:10", "vadedge:20"].map((m) => [m, words(runs.get(`${i.id} ${m}`)!.text, set)] as const);
+    clips.push({ edge: Object.fromEntries(edges.map(([m, w]) => [m, align(ref, w).errors])), edgeWords: Object.fromEntries(edges.map(([m, w]) => [m, w.length])), set, split: i.split, s: i.audioSeconds, n: ref.length, whole: align(ref, a).errors, vad: align(ref, b).errors, wholeWords: a.length, vadWords: b.length, vadPasses: vad.passes.length, longest: Math.max(0, ...vad.passes.map((p) => p.seconds)) });
   }
   console.log(`- ${set}: ${items.length} clips, ${failed} failed`);
 }
@@ -57,6 +59,17 @@ for (const b of [[20, 22.5], [22.5, 25], [25, 27.5], [27.5, 30], [30, 35], [35, 
 console.log("\n### 1c. Clips at least this long, test and dev\n\nBelow 20 s only the test split was run.\n");
 console.log(head);
 for (const t of [10, 12, 15, 18, 20, 22, 25, 28, 30, 35]) console.log(line("all", `≥${t}`, clips.filter((c) => c.s >= t)));
+console.log("\n### 1d. VAD whose first and last window keep up to 0.5 s of the silence around the speech, test split\n\n| Set | Length, s | Clips | Whole: WER | VAD 10 s | VAD 10 s, edges | VAD 20 s, edges | VAD 10: − with edges | Whole − VAD 10 with edges | Whole − VAD 20 with edges |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+for (const set of ["ru_ru", "kk_kz", "be_by", "en_us", "all"])
+  for (const b of buckets) {
+    const cs = test.filter((c) => (set === "all" || c.set === set) && c.s >= b[0] && c.s < b[1]);
+    if (!cs.length) continue;
+    const n = total(cs.map((c) => c.n));
+    const wer = (f: (c: Clip) => number) => pct(total(cs.map(f)) / n);
+    const [e10, e20] = [(c: Clip) => c.edge["vadedge:10"]!, (c: Clip) => c.edge["vadedge:20"]!];
+    const diff = (f: (c: Clip) => number, g: (c: Clip) => number) => difference(cs.map((c) => [c.n, f(c), g(c)])).text;
+    console.log(`| ${set} | ${label(b)} | ${cs.length} | ${wer((c) => c.whole)} | ${wer((c) => c.vad)} | ${wer(e10)} | ${wer(e20)} | ${diff((c) => c.vad, e10)} | ${diff((c) => c.whole, e10)} | ${diff((c) => c.whole, e20)} |`);
+  }
 console.log("\nClips where a whole pass returns under 80% of the reference words, against VAD\n\n| Length, s | Clips | Whole pass | VAD 10 s | Longest VAD window, s |\n| --- | --- | --- | --- | --- |");
 for (const b of buckets) {
   const cs = clips.filter((c) => c.s >= b[0] && c.s < b[1]);
@@ -94,12 +107,16 @@ for (const [set, ofSet] of Object.entries(stems))
 
 console.log("\n### All recordings together (joined-ru, podlodka-454, devzen-549), WER difference in points\n");
 const pooled = (k: string) => ["joined-ru", "podlodka-454", "devzen-549"].flatMap((stem) => [...perSetting.get(stem)!.get(k)!].map(([id, u]) => [`${stem} ${id}`, u] as const));
-const settings = [...perSetting.get("devzen-549")!.keys()];
-console.log(`| Setting | WER | ${settings.filter((s) => s.startsWith("gigaam")).map((s) => `− ${s.slice(7)}`).join(" | ")} |\n| --- | --- | ${settings.filter((s) => s.startsWith("gigaam")).map(() => "---").join(" | ")} |`);
+const settings = [...perSetting.get("devzen-549")!.keys()].filter((k) => k !== "parakeet novad");
+const podcasts = (k: string) => pooled(k).filter(([id]) => !id.startsWith("joined"));
+const against = ["gigaam vad:10", "gigaam vad:28", "gigaam fixed:15:3", "gigaam bytime:15:3", "gigaam bytime:25:3", "gigaam bytime:25:5"];
+for (const [title, of] of [["all three", pooled], ["the two podcasts", podcasts]] as const) {
+console.log(`\n${title}, row minus column\n\n| Setting | WER | ${against.map((s) => `− ${s.slice(7)}`).join(" | ")} |\n| --- | --- | ${against.map(() => "---").join(" | ")} |`);
 for (const a of settings) {
-  const mine = pooled(a);
-  const cells = settings.filter((s) => s.startsWith("gigaam")).map((b) => { if (a === b) return "—"; const theirs = new Map(pooled(b)); return difference(mine.map(([id, [n, e]]) => [n, e, theirs.get(id)![1]])).text; });
+  const mine = of(a);
+  const cells = against.map((b) => { if (a === b) return "—"; const theirs = new Map(of(b)); return difference(mine.map(([id, [n, e]]) => [n, e, theirs.get(id)![1]])).text; });
   console.log(`| ${a} | ${pct(total(mine.map(([, u]) => u[1])) / total(mine.map(([, u]) => u[0])))} | ${cells.join(" | ")} |`);
+}
 }
 
 const key = (w: string) => simple(w).join(" ");
@@ -143,9 +160,9 @@ function echoes(ws: string[]): number {
 console.log("\n### Seams of the fixed windows\n");
 console.log("From the word times of the two passes over the same audio. Repeated: kept by the second pass although the first wrote the same word within 0.5 s. Doubled otherwise: kept, earlier than the first pass's last word, spelled differently. Dropped: cut from the second pass although the first has no word within 0.5 s. Echo: words in a phrase of 2–12 words that follows itself at once, in the final text; the VAD row shows what speech itself has.\n");
 console.log("| Recording | Setting | Runner | Seams | With a cut | Words cut | Repeated | Doubled otherwise | Dropped | Seams with any | Without times | Echo words | All words |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-for (const r of runs.filter((r) => r.asr === "gigaam" && (r.mode.startsWith("fixed") || r.mode === "vad:10"))) {
+for (const r of runs.filter((r) => r.asr === "gigaam" && (r.mode.startsWith("fixed") || r.mode.startsWith("bytime") || r.mode === "vad:10"))) {
   const ws = simple(r.text);
-  const s = r.mode === "vad:10" ? null : seams(r);
+  const s = r.mode.startsWith("fixed") ? seams(r) : null;
   console.log(`| ${r.id} | ${r.mode} | ${r.runner} | ${s ? [s.seams, s.cut, s.trimmed, s.repeated, s.doubled, s.dropped, s.badSeams, s.untimed].join(" | ") : "— | — | — | — | — | — | — | —"} | ${echoes(ws)} | ${ws.length} |`);
 }
 console.log("\n### Examples of seams\n");

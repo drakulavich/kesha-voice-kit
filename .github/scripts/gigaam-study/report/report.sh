@@ -14,5 +14,7 @@ cat "$results"/*/*.cpu.txt
 cd "$bench"
 rm -rf data/results
 bun "$here/to-eval.ts" "$results" data
-for stem in joined-ru podlodka-454-fair podlodka-454 devzen-549; do "$py" -m stt_eval.evaluate "$stem" > /dev/null; done
+jobs=()
+for stem in joined-ru podlodka-454-fair podlodka-454 devzen-549; do "$py" -m stt_eval.evaluate "$stem" > /dev/null & jobs+=($!); done
+for job in "${jobs[@]}"; do wait "$job"; done
 bun "$here/report.ts" "$results" data/results | tee "$GITHUB_STEP_SUMMARY"
