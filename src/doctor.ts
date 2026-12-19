@@ -322,6 +322,10 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
   const sidecarDir = dirname(getEngineBinPath());
   const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
     engineMissing(states, key, join(cache, dir), installFlag, fallback);
+  const gigaamMissing = [
+    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, modelPlan.gigaam)),
+    fromEngine("vad", GIGAAM_DIR),
+  ].flatMap((found) => found.missing ?? []);
   const components: OptionalComponent[] = [
     {
       name: "VAD (Silero)",
@@ -372,10 +376,7 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
       note: "enabled with `kesha install --gigaam` (Linux, Windows); runs in-engine",
       ...pathSummary(join(cache, GIGAAM_DIR)),
       installFlag: "--gigaam",
-      missing: [
-        ...(fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, modelPlan.gigaam)).missing ?? []),
-        ...(fromEngine("vad", GIGAAM_DIR).missing ?? []),
-      ],
+      ...(gigaamMissing.length > 0 ? { missing: gigaamMissing } : {}),
     },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];
