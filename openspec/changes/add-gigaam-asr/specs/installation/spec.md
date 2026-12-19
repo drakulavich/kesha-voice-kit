@@ -2,7 +2,7 @@
 
 ### Requirement: `kesha install --gigaam` installs GigaAM Multilingual v2
 
-`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model into the Model cache on every supported platform, every file checked against its Pinned hash. No other command downloads it.
+`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model into the Model cache on Linux and Windows, every file checked against its Pinned hash. On macOS it SHALL fail before any download. No other command downloads the model.
 
 #### Scenario: Ira installs GigaAM on Linux
 
@@ -14,6 +14,12 @@
 
 - WHEN Maks runs `kesha install --plan --gigaam`
 - THEN the plan lists GigaAM with its size, about 804 MB, and downloads nothing
+
+#### Scenario: Maks tries it on a Mac
+
+- WHEN Maks runs `kesha install --gigaam` on macOS
+- THEN the error code is `E_UNSUPPORTED_PLATFORM` and the message says GigaAM is for Linux and Windows
+- AND nothing is downloaded and the process exits 1
 
 #### Scenario: An Engine that does not know GigaAM
 

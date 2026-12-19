@@ -8,9 +8,9 @@ flowchart TD
   L -- yes --> G{which group?}
   L -- no, GigaAM or Cohere installed --> D[language detection, first 10 s]
   D --> G
-  G -- GigaAM's 12, installed --> M[GigaAM]
-  G -- Cohere's 5, installed --> K[Cohere]
-  G -- other, unsure, or not installed --> P[Parakeet]
+  G -- "GigaAM's 12, installed, and from --lang or ≥ 0.5" --> M[GigaAM]
+  G -- "Cohere's 5, installed, and from --lang or ≥ 0.8" --> K[Cohere]
+  G -- anything else --> P[Parakeet]
 ```
 
 **D1. The detected label only picks the group.** GigaAM's group is `ru be kk ky uz tg az ka hy ba tt tk`. A top label in the group at a confidence of 0.5 or more sends the file to GigaAM. Share of FLEURS test clips that get there ([run 50494624842](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50494624842), the Engine's own `detect-lang`):
@@ -35,7 +35,7 @@ Cohere's 0.8 stays: its five languages were not measured here.
 
 `GigaAmBackend` runs five files from `models/gigaam-multilingual-v2/`: the preprocessor (`gigaam_v4.onnx` of onnx-asr 0.13.0, 44 KB), encoder, `e2e` decoder and joint (int8), and the vocabulary. Differences from Parakeet: 64 mel features, a `language_vector` input (one-hot over 32 slots; a mix is the mean), a 40 ms encoder frame, and plain RNN-T greedy search with at most 3 tokens a frame and no durations. A word therefore ends one frame after its last token starts.
 
-It is compiled into every Profile, the darwin one included, since ONNX Runtime is already linked there for speech and VAD. This ends the rule of one speech Backend per binary for optional models only; Parakeet keeps exactly one.
+It is compiled into the portable Profile only. The maintainer wants Core ML on a Mac, so the ONNX files are never offered there. GigaAM and Cohere therefore never meet in one Engine yet; `route` still takes both groups, because the Core ML change will bring them together and the groups do not overlap. An optional model is a second speech Backend in the binary, as Cohere already is on a Mac.
 
 **Data added:** 804 MB on disk when installed, nothing otherwise. Peak memory 1.7 GB against 2.7 GB for Parakeet fp32 on Linux; the int8 Parakeet of #1770 was not in that run.
 
@@ -43,22 +43,33 @@ It is compiled into every Profile, the darwin one included, since ONNX Runtime i
 
 ## Long audio
 
-The model takes at most 400 s at once (`max_audio_samples`). VAD windows are 10 s, so `--vad` and automatic VAD are safe. The two other paths depend on the model:
+The model takes at most 400 s at once (`max_audio_samples`). VAD windows are 10 s, so `--vad` and automatic VAD are safe. Everything else depends on the model:
 
 | | Parakeet | GigaAM |
 |---|---|---|
 | Longest single pass; `--no-vad` is refused above it | 24 min | 400 s |
-| Fixed window when VAD is not installed | 10 min | 5 min |
+| Fixed window | 10 min | 5 min |
 
-## Event and older versions
+The single-pass ceiling becomes a property of the chosen model and is asked in all four places that start a whole-file pass:
 
-The `asr` event names the model: `"model":"gigaam"`. Its `cohere` field stays and keeps its meaning; GigaAM's state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint. An Engine without `transcribe.gigaam` in `describe` gets no `--asr gigaam`: the CLI fails with `E_UNSUPPORTED_PLATFORM` and a hint to update the engine.
+- **`decide`:** GigaAM takes fixed windows from 400 s on without VAD, Parakeet from 24 min.
+- **`--no-vad`:** above 24 min it is refused before anything runs, as today. Between 400 s and 24 min the model must be known first, so the refusal follows the language detection.
+- **VAD heard no speech:** the whole-file retry becomes fixed windows above the ceiling.
+- **Unknown length** (no duration in the header): the decoded sample count decides.
+
+The retry after an empty transcript goes to VAD windows or stops, so it adds no path.
+
+## Older CLIs and older Engines
+
+The `asr` event names the model, and today's CLI takes any name but `parakeet` and `cohere` for a broken line and fails with `E_INTERNAL`. So the Engine picks GigaAM by itself only when the caller passes the new bare flag `--gigaam`, which means "I can read that name". The new CLI passes it to every Engine whose `describe` lists `transcribe.gigaam`; an older CLI never does and gets Parakeet, as before. `--asr gigaam` needs no second flag.
+
+The event's `cohere` field keeps its meaning. GigaAM's install state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint. An Engine without `transcribe.gigaam`, every Mac one included, gets neither `--gigaam` nor `--asr gigaam`.
 
 ## Alternatives
 
 - **Sum the probabilities of the whole group** instead of the top label. Slightly better for Kyrgyz, but it changes what `detect-lang` returns for a gain of a few percent on one language.
 - **Keep 0.8.** Half of Russian would stay on Parakeet, and users would not know why.
-- **GigaAM for Linux and Windows only.** The code is the same, and a Mac lacks the same 11 languages.
+- **GigaAM through ONNX Runtime on a Mac too.** The code is the same, but it would run on the CPU and be thrown away once the Core ML build lands, with a second 800 MB download for everyone who installed it.
 
 ## Open Issues
 
