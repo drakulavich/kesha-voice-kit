@@ -60,7 +60,7 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 
 ### Russian and eleven more languages (Linux and Windows)
 
-`kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet. On Russian FLEURS it makes 3.07% word errors against Parakeet's 4.59%; the other eleven languages are missing from Parakeet.
+`kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet. On Russian FLEURS it makes 3.12% word errors against Parakeet's 4.74%; the other eleven languages are missing from Parakeet.
 
 | # | Language | Code | |
 |---:|----------|------|---|
@@ -77,7 +77,7 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 | 11 | Turkmen | `tk` | 🇹🇲 |
 | 12 | Uzbek | `uz` | 🇺🇿 |
 
-The language comes from `--lang`, or from audio language detection when it is at least 0.5 sure. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause. `--asr parakeet` keeps a file on Parakeet whatever its language. Accuracy on Bashkir, Tatar and Turkmen is not measured.
+The language comes from `--lang`, or from audio language detection when it is at least 0.5 sure. Detection hears only the first 10 s, so name the language when a recording opens with music or a pause. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause. `--asr parakeet` keeps a file on Parakeet whatever its language. Accuracy on Bashkir, Tatar and Turkmen is not measured.
 
 A Mac does not have GigaAM yet: [#1772](https://github.com/drakulavich/kesha-voice-kit/issues/1772).
 

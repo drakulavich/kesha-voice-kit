@@ -66,7 +66,7 @@ issue/PR that drove it). Newest concerns first within each section.
 ### GigaAM next to Parakeet for Russian and eleven more languages
 - **Decision:** `kesha install --gigaam` adds GigaAM Multilingual v2 (int8 ONNX, 804 MB) as a second speech
   model on Linux and Windows. The language picks the model; audio over 30 s always goes through VAD.
-- **Context:** on FLEURS ru GigaAM makes 3.07% word errors against Parakeet's 4.59%, and it has 11 languages
+- **Context:** on FLEURS ru GigaAM makes 3.12% word errors against Parakeet's 4.74%, both int8, and it has 11 languages
   Parakeet lacks.
 - **Alternatives:** replacing Parakeet: GigaAM lacks 15 of its languages, Ukrainian among them, and is 9% worse
   on English. The same ONNX files on a Mac: they would run on the CPU until a Core ML build replaces them.
