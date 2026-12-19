@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // One process per clip for every engine, in turn on the same runner, so the times compare (#1767).
 import { Glob } from "bun";
+import { cpus } from "node:os";
 import { basename, join } from "node:path";
 
 const env = (name: string) => process.env[name] ?? (() => { throw new Error(`${name} is not set`); })();
@@ -41,7 +42,7 @@ for (const item of items.filter((_, i) => i % SHARDS === SHARD))
     const cpu = stderr.match(/CPU_S=([\d.]+)\+([\d.]+)/);
     if (!ok) console.error(`${engine} ${item.id}: exit ${proc.exitCode}: ${stderr.slice(-400)}`);
     if (!ok && out.length < Object.keys(engines).length) throw new Error(`${engine} fails on the first clip`);
-    out.push({ cpuSeconds: cpu ? Number(cpu[1]) + Number(cpu[2]) : NaN, engine, ...item, hyp: hyp ?? "", seconds, peakKb: Number(stderr.match(/PEAK_KB=(\d+)/)?.[1] ?? NaN), ok });
+    out.push({ cpuModel: cpus()[0]?.model, cpuSeconds: cpu ? Number(cpu[1]) + Number(cpu[2]) : NaN, engine, ...item, hyp: hyp ?? "", seconds, peakKb: Number(stderr.match(/PEAK_KB=(\d+)/)?.[1] ?? NaN), ok });
   }
 await Bun.write(`engine-${SHARD}.json`, JSON.stringify(out));
 console.log(`shard ${SHARD}: ${out.length} runs, ${out.filter((r) => !r.ok).length} failed`);
