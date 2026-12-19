@@ -2,6 +2,8 @@
 pub(crate) mod diarize;
 mod itn;
 mod options;
+#[cfg(test)]
+mod study;
 
 pub use options::TranscribeOptionsBuilder;
 
@@ -683,8 +685,12 @@ fn transcribe_via_vad(
         return transcribe_without_spans(be.as_mut(), audio_path, &samples, cfg, asr);
     }
 
+    #[cfg(not(test))]
+    let max = VAD_WINDOW_MAX_SECONDS;
+    #[cfg(test)]
+    let max = study::vad_window_max();
     let windows = if pack_windows {
-        pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS)
+        pack_vad_windows(&spans, max, VAD_WINDOW_MIN_PAUSE_SECONDS)
     } else {
         spans
     };
