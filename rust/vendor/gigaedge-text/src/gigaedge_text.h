@@ -82,6 +82,30 @@ int gigaedge_text_prepare(
 
 void gigaedge_text_close(gigaedge_text* text);
 
+typedef struct {
+  int64_t id;
+  size_t begin; /* bytes of the text */
+  size_t size;
+  int unknown;
+} gigaedge_token;
+
+typedef void (*gigaedge_on_token)(void* context, const gigaedge_token* token);
+
+typedef struct gigaedge_wordpiece gigaedge_wordpiece;
+
+/* `vocab` is the content of a BERT vocabulary, a token per line. */
+int gigaedge_wordpiece_open(gigaedge_str vocab, gigaedge_wordpiece** out, gigaedge_error* error);
+
+int gigaedge_wordpiece_tokenize(
+  const gigaedge_wordpiece* wordpiece,
+  gigaedge_str text,
+  gigaedge_on_token on_token,
+  void* context,
+  gigaedge_error* error
+);
+
+void gigaedge_wordpiece_close(gigaedge_wordpiece* wordpiece);
+
 #ifdef __cplusplus
 }
 #endif

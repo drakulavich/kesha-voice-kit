@@ -2,6 +2,7 @@
 
 #include "giga_edge/lib/data_reader/data_reader.h"
 #include "giga_edge/modules/model/interpreter/interpreter.h"
+#include "giga_edge/modules/tts/interpreter/backends/vits/acoustic/wordpiece.h"
 #include "giga_edge/modules/tts/interpreter/backends/vits/text/english.h"
 #include "giga_edge/modules/tts/interpreter/backends/vits/text/latin.h"
 #include "giga_edge/modules/tts/interpreter/backends/vits/text/morph_dict.h"
@@ -256,3 +257,28 @@ int gigaedge_text_prepare(
 }
 
 void gigaedge_text_close(gigaedge_text* text) { delete text; }
+
+struct gigaedge_wordpiece {
+  vits::WordPiece tokenizer;
+};
+
+int gigaedge_wordpiece_open(gigaedge_str vocab, gigaedge_wordpiece** out, gigaedge_error* error) {
+  return Guard(error, [&] { *out = new gigaedge_wordpiece{vits::WordPiece(View(vocab))}; });
+}
+
+int gigaedge_wordpiece_tokenize(
+  const gigaedge_wordpiece* wordpiece,
+  gigaedge_str text,
+  gigaedge_on_token on_token,
+  void* context,
+  gigaedge_error* error
+) {
+  return Guard(error, [&] {
+    for (const auto& token : wordpiece->tokenizer.Tokenize(View(text))) {
+      const gigaedge_token result{token.id, token.range.begin, token.range.size, token.unknown};
+      on_token(context, &result);
+    }
+  });
+}
+
+void gigaedge_wordpiece_close(gigaedge_wordpiece* wordpiece) { delete wordpiece; }

@@ -110,6 +110,68 @@ impl Drop for TextPreparer {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub id: i64,
+    /// Bytes of the text.
+    pub range: Range<usize>,
+    pub unknown: bool,
+}
+
+/// BERT WordPiece of lower-case text, without `[CLS]` and `[SEP]`.
+pub struct WordPiece(*mut RawWordPiece);
+
+impl WordPiece {
+    /// `vocab` is the content of a BERT vocabulary, a token per line.
+    pub fn new(vocab: &str) -> Result<Self, String> {
+        let mut wordpiece = Self(std::ptr::null_mut());
+        let mut error = RawError::new();
+        // SAFETY: the string and the out-pointers outlive the call.
+        let status = unsafe {
+            gigaedge_wordpiece_open(RawStr::new(vocab), &mut wordpiece.0, &mut error)
+        };
+        error.check(status)?;
+        Ok(wordpiece)
+    }
+
+    pub fn tokenize(&self, text: &str) -> Result<Vec<Token>, String> {
+        let mut tokens: Vec<Token> = Vec::new();
+        let mut error = RawError::new();
+        // SAFETY: the handle is open and the pointers outlive the call.
+        let status = unsafe {
+            gigaedge_wordpiece_tokenize(
+                self.0,
+                RawStr::new(text),
+                on_token,
+                (&raw mut tokens).cast(),
+                &mut error,
+            )
+        };
+        error.check(status)?;
+        Ok(tokens)
+    }
+}
+
+impl Drop for WordPiece {
+    fn drop(&mut self) {
+        // SAFETY: the handle is null or came from gigaedge_wordpiece_open and is closed once.
+        unsafe { gigaedge_wordpiece_close(self.0) };
+    }
+}
+
+#[repr(C)]
+struct RawWordPiece {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+struct RawToken {
+    id: i64,
+    begin: usize,
+    size: usize,
+    unknown: c_int,
+}
+
 #[repr(C)]
 struct RawText {
     _opaque: [u8; 0],
@@ -226,6 +288,19 @@ extern "C" {
         error: *mut RawError,
     ) -> c_int;
     fn gigaedge_text_close(text: *mut RawText);
+    fn gigaedge_wordpiece_open(
+        vocab: RawStr,
+        out: *mut *mut RawWordPiece,
+        error: *mut RawError,
+    ) -> c_int;
+    fn gigaedge_wordpiece_tokenize(
+        wordpiece: *const RawWordPiece,
+        text: RawStr,
+        on_token: extern "C" fn(*mut c_void, *const RawToken),
+        context: *mut c_void,
+        error: *mut RawError,
+    ) -> c_int;
+    fn gigaedge_wordpiece_close(wordpiece: *mut RawWordPiece);
 }
 
 /// `slice::from_raw_parts`, which refuses the null pointer an empty C++ vector gives.
@@ -292,6 +367,18 @@ extern "C" fn run_model(
             1
         }
     }
+}
+
+extern "C" fn on_token(context: *mut c_void, token: *const RawToken) {
+    // SAFETY: `context` is the Vec that `tokenize` lends for this call.
+    let tokens = unsafe { &mut *context.cast::<Vec<Token>>() };
+    // SAFETY: the token lives during this call.
+    let raw = unsafe { &*token };
+    tokens.push(Token {
+        id: raw.id,
+        range: raw.begin..raw.begin + raw.size,
+        unknown: raw.unknown != 0,
+    });
 }
 
 extern "C" fn on_sentence(context: *mut c_void, sentence: *const RawSentence) {
