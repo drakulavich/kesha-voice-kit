@@ -37,9 +37,15 @@ With GigaAM installed, on Linux and Windows, a Transcription SHALL run on GigaAM
 - THEN the Transcription runs on GigaAM, and Audio language detection does not run to pick the model
 - AND English words in the speech are kept
 
+#### Scenario: Maks keeps a Russian note on Parakeet
+
+- GIVEN GigaAM is installed
+- WHEN Maks runs `kesha --asr parakeet note.ogg` on Russian speech
+- THEN the Transcription runs on Parakeet
+
 #### Scenario: GigaAM is not installed
 
-- GIVEN GigaAM is not installed
+- GIVEN a file of GigaAM or of the VAD model is missing
 - WHEN Maks transcribes Russian speech
 - THEN the Transcription runs on Parakeet as before
 
@@ -63,11 +69,12 @@ With GigaAM installed, on Linux and Windows, a Transcription SHALL run on GigaAM
 ### Requirement: Long audio is handled via VAD or chunking, never silently truncated
 
 The CLI SHALL transcribe audio of any length: with VAD installed, audio of
-120 seconds or longer is automatically split on speech boundaries (auto mode);
+120 seconds or longer, or over 30 seconds on GigaAM, is automatically split on
+speech boundaries (auto mode);
 `--vad` forces splitting (and fails if the VAD model is not installed);
 `--no-vad` forces a single pass and SHALL fail with `E_INVALID_ARG` when the file
-exceeds the ceiling of its speech model: 24 minutes, or 400 seconds on GigaAM.
-No pass SHALL exceed that ceiling.
+exceeds the single-pass ceiling of its speech model: 24 minutes, or 30 seconds
+on GigaAM.
 
 #### Scenario: Hour-long recording with VAD installed
 
@@ -84,25 +91,19 @@ No pass SHALL exceed that ceiling.
 - AND text repeated across a window boundary appears once
 - AND the process exits 0
 
-#### Scenario: Ten minutes on GigaAM without VAD installed
+#### Scenario: A minute of Russian with GigaAM installed
 
-- GIVEN GigaAM is installed, the Silero VAD model is not, and `talk.ogg` is 10 minutes of Russian speech
-- WHEN Maks runs `kesha talk.ogg`
-- THEN the whole talk is transcribed in fixed overlapping windows shorter than 400 seconds
-- AND text repeated across a window boundary appears once
-- AND stderr carries the `kesha install --vad` hint
+- GIVEN GigaAM is installed
+- WHEN Maks runs `kesha note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
+- THEN the note is split on speech boundaries into pieces of at most 20 seconds, a longer one only where the speech has no pause
+- AND the whole note is in the transcript
 
-#### Scenario: VAD hears no speech in ten minutes
+#### Scenario: GigaAM and a recording where VAD hears nothing
 
-- GIVEN GigaAM and the Silero VAD model are installed
-- WHEN VAD finds no speech in a 10-minute file that runs on GigaAM
-- THEN the file is transcribed in the same fixed windows, not in one pass
-
-#### Scenario: The length is unknown until the file is decoded
-
-- GIVEN the header of `odd.ogg` gives no length and the file holds 10 minutes of Russian speech
-- WHEN Ira runs `kesha odd.ogg` with GigaAM installed
-- THEN the length of the decoded audio decides, and no window given to GigaAM exceeds 400 seconds
+- GIVEN GigaAM is installed
+- WHEN VAD finds no speech in a recording longer than 30 seconds that runs on GigaAM
+- THEN the transcript is empty and stderr says that VAD found no speech
+- AND the process exits 0
 
 #### Scenario: Forcing VAD without the model
 
@@ -120,19 +121,19 @@ No pass SHALL exceed that ceiling.
   choice and dropping it is the remedy, not a bug report
 - AND the refusal does not depend on the ASR model being installed
 
-#### Scenario: --no-vad on ten minutes of Russian with GigaAM
+#### Scenario: --no-vad on a minute of Russian with GigaAM
 
 - GIVEN GigaAM is installed
-- WHEN Ira runs `kesha --no-vad talk.ogg` on 10 minutes of Russian speech
-- THEN the run fails with `E_INVALID_ARG`, naming GigaAM and its 400-second limit, before GigaAM is loaded
+- WHEN Ira runs `kesha --no-vad note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
+- THEN the run fails with `E_INVALID_ARG`, naming GigaAM and its 30-second limit
 - AND the hint says to drop `--no-vad`, or to pass `--asr parakeet` for a single pass
 
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
-> >200 KB); single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
-> for Parakeet; for GigaAM `max_audio_samples` of the model's config.json, 6,400,319 at 16 kHz;
-> fixed-window fallback uses 10-minute windows, 5-minute ones on GigaAM, with 5-second overlap and
-> ≥8-char boundary dedup. `validate_plain_transcribe_safety` runs before
-> `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
+> >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
+> for Parakeet, 30 s for GigaAM;
+> fixed-window fallback uses 10-minute windows with 5-second overlap and
+> ≥8-char boundary dedup. `validate_plain_transcribe_safety` (the 24 min
+> ceiling) runs before `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
 > `rust/src/transcribe/mod.rs`, `rust/src/vad.rs`, `src/cli/main.ts` (VAD flag
 > plumbing).*
 
@@ -219,86 +220,3 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 > as an `asr` stderr event; the CLI reads it in `src/transcribe.ts` and fills
 > `audioLanguage` from it. Model loading: `backend::create_backend_for` and
 > `rust/src/backend/cohere.rs`.*
-
-### Requirement: `--asr` forces the ASR model
-
-The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`. `--asr parakeet` SHALL run Parakeet for any language without pre-detection. `--asr cohere` SHALL run Cohere for any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt), and without `--lang` let the model detect the language, with no Audio language detection before it. `--asr gigaam` SHALL run GigaAM for any of its 21 languages. Any other value is a usage error.
-
-#### Scenario: Sona prefers Cohere for English
-
-- GIVEN Cohere is installed and `talk.wav` holds English speech
-- WHEN Sona runs `kesha --asr cohere talk.wav`
-- THEN the Transcription runs on Cohere
-- AND the process exits 0
-
-#### Scenario: Ira forces Cohere on a language it lacks
-
-- WHEN Ira runs `kesha --asr cohere --lang ru note.ogg`
-- THEN stderr names `ru` as a language Cohere does not transcribe, with error code `E_INVALID_ARG`
-- AND the process exits 2 before any model loads
-
-#### Scenario: Cohere is forced but not installed
-
-- GIVEN Cohere is not installed on darwin-arm64
-- WHEN Maks runs `kesha --asr cohere memo.ogg`
-- THEN the error code is `E_MODEL_MISSING` and the hint names `kesha install --cohere`
-- AND the process exits 1
-
-#### Scenario: Cohere is forced on Linux
-
-- GIVEN Ira runs on Linux
-- WHEN Ira runs `kesha --asr cohere memo.ogg`
-- THEN the error code is `E_UNSUPPORTED_PLATFORM`
-- AND the process exits 1
-
-#### Scenario: Sona prefers GigaAM for English
-
-- GIVEN GigaAM is installed and `talk.wav` holds English speech
-- WHEN Sona runs `kesha --asr gigaam talk.wav`
-- THEN the Transcription runs on GigaAM with no Audio language detection before it
-- AND the process exits 0
-
-#### Scenario: Ira forces GigaAM on a language it lacks
-
-- WHEN Ira runs `kesha --asr gigaam --lang uk note.ogg`
-- THEN stderr names `uk` as a language GigaAM does not transcribe and lists its 21: az, ba, be, de, en, es, fr, hy, it, ka, kk, ky, nl, pl, pt, ro, ru, tg, tk, tt, uz
-- AND the error code is `E_INVALID_ARG`
-- AND the process exits 2 before any model loads
-
-#### Scenario: Ira names a language GigaAM shares with Parakeet
-
-- GIVEN GigaAM is installed
-- WHEN Ira runs `kesha --asr gigaam --lang de note.ogg`
-- THEN the Transcription runs on GigaAM
-- AND the process exits 0
-
-#### Scenario: GigaAM is forced on a Mac
-
-- WHEN Maks runs `kesha --asr gigaam memo.ogg` on macOS
-- THEN the error code is `E_UNSUPPORTED_PLATFORM` and the message says GigaAM is for Linux and Windows
-- AND the process exits 1
-
-#### Scenario: GigaAM is forced on an Engine released before it
-
-- GIVEN the installed Engine is 2.10.0
-- WHEN Ira runs `kesha --asr gigaam memo.ogg`
-- THEN the error code is `E_UNSUPPORTED_PLATFORM` and the hint says to update the Engine with `kesha install`
-- AND the process exits 1
-
-#### Scenario: GigaAM is forced but not installed
-
-- GIVEN GigaAM is not installed
-- WHEN Maks runs `kesha --asr gigaam memo.ogg`
-- THEN the error code is `E_MODEL_MISSING` and the hint names `kesha install --gigaam`
-- AND the process exits 1
-
-#### Scenario: An unknown model name
-
-- WHEN Ira runs `kesha --asr whisper memo.ogg`
-- THEN stderr names the accepted values `parakeet`, `cohere` and `gigaam`, with error code `E_INVALID_ARG`
-- AND the process exits 2
-
-> *Technical Note — the value check and the platform check: `asrFlagError` in
-> `src/asr-routing.ts`; the language check and `E_MODEL_MISSING`: `route` in
-> `rust/src/cli/transcribe.rs`, which holds the lists of Cohere's and GigaAM's
-> languages from their model cards.*

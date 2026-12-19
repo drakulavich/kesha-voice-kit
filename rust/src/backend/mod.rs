@@ -91,9 +91,10 @@ pub fn create_backend_for(
             "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only"
         ),
         #[cfg(portable)]
-        crate::transcribe::AsrChoice::GigaAm { hint } => {
-            Ok(Box::new(gigaam::GigaAmBackend::new(model_dir, hint)?))
-        }
+        crate::transcribe::AsrChoice::GigaAm { hint } => Ok(Box::new(gigaam::GigaAmBackend::new(
+            &crate::models::gigaam_model_dir()?,
+            hint,
+        )?)),
         #[cfg(not(portable))]
         crate::transcribe::AsrChoice::GigaAm { .. } => crate::coded_bail!(
             crate::errors::ErrorCode::UnsupportedPlatform,

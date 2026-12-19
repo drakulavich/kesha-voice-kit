@@ -27,7 +27,7 @@ export interface DebugEvent {
 /** The speech model `transcribe` picked, written once before it transcribes. */
 export interface AsrEvent {
   kind: "asr";
-  model: "parakeet" | "cohere";
+  model: "parakeet" | "cohere" | "gigaam";
   /** Only when the Engine's own lang-id found a language. */
   language?: { code: string; confidence: number };
   cohere: "installed" | "missing" | "unsupported";
@@ -93,7 +93,7 @@ export function parseEventLine(line: string): ParsedLine {
 }
 
 function parseAsrEvent(o: Record<string, unknown>, line: string): ParsedLine {
-  if (o.model !== "parakeet" && o.model !== "cohere") return { ok: false, raw: line };
+  if (o.model !== "parakeet" && o.model !== "cohere" && o.model !== "gigaam") return { ok: false, raw: line };
   if (o.cohere !== "installed" && o.cohere !== "missing" && o.cohere !== "unsupported") return { ok: false, raw: line };
   const event: AsrEvent = { kind: "asr", model: o.model, cohere: o.cohere };
   if (o.language !== undefined) {

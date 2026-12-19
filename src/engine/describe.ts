@@ -21,7 +21,7 @@ export interface TtsLanguageCapability {
   engines: string[];
 }
 
-/** A speech model and the languages it transcribes; `state` is Cohere's install state. */
+/** A speech model and the languages it transcribes; `state` is the install state of an optional one. */
 export interface AsrModelCapability {
   name: string;
   languages: string[];

@@ -2,8 +2,6 @@
 pub(crate) mod diarize;
 mod itn;
 mod options;
-#[cfg(test)]
-mod study;
 
 pub use options::TranscribeOptionsBuilder;
 
@@ -16,7 +14,7 @@ use crate::audio;
 use crate::backend;
 use crate::backend::TranscriptionChunk;
 use crate::coded_bail;
-use crate::errors::ErrorCode;
+use crate::errors::{CodedContext, ErrorCode};
 use crate::models;
 use crate::protocol::events;
 use crate::vad::{VadConfig, VadDetector, SAMPLE_RATE as VAD_SAMPLE_RATE};
@@ -41,6 +39,9 @@ pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
 /// FluidAudio, so only CoreML builds carry it.
 pub const TRANSCRIBE_COHERE_FEATURE: &str = "transcribe.cohere";
 
+/// Capability flag for GigaAM Multilingual v2, which `--asr auto` picks when it is installed.
+pub const TRANSCRIBE_GIGAAM_FEATURE: &str = "transcribe.gigaam";
+
 /// Capability flag for `transcribe --lang-id`: audio lang-id in the transcribing process, its result in the `asr` event.
 pub const TRANSCRIBE_LANG_ID_FEATURE: &str = "transcribe.lang_id";
 
@@ -53,23 +54,6 @@ pub enum AsrChoice {
     Cohere { language: Option<String> },
     /// `hint` is a language code of the model, `auto`, or a mix such as `ru-en`.
     GigaAm { hint: String },
-}
-
-impl AsrChoice {
-    /// The longest audio one pass may take.
-    fn single_pass_max_seconds(&self) -> f32 {
-        match self {
-            AsrChoice::Parakeet | AsrChoice::Cohere { .. } => FULL_FILE_SINGLE_PASS_MAX_SECONDS,
-            AsrChoice::GigaAm { .. } => GIGAAM_SINGLE_PASS_MAX_SECONDS,
-        }
-    }
-
-    fn fixed_chunk_seconds(&self) -> f32 {
-        match self {
-            AsrChoice::Parakeet | AsrChoice::Cohere { .. } => FIXED_CHUNK_SECONDS,
-            AsrChoice::GigaAm { .. } => GIGAAM_FIXED_CHUNK_SECONDS,
-        }
-    }
 }
 
 /// Capability flag for per-word timings inside `--json --timestamps` segments.
@@ -105,9 +89,8 @@ const FULL_FILE_SINGLE_PASS_MAX_SECONDS: f32 = 24.0 * 60.0;
 const FIXED_CHUNK_SECONDS: f32 = 10.0 * 60.0;
 const FIXED_CHUNK_OVERLAP_SECONDS: f32 = 5.0;
 
-/// `max_audio_samples` of GigaAM's config.json, 6,400,319 at 16 kHz.
-const GIGAAM_SINGLE_PASS_MAX_SECONDS: f32 = 400.0;
-const GIGAAM_FIXED_CHUNK_SECONDS: f32 = 5.0 * 60.0;
+/// GigaAM drops words on longer passes; its own code refuses them too.
+const GIGAAM_SINGLE_PASS_MAX_SECONDS: f32 = 30.0;
 
 /// Shortest run of words allowed to anchor a seam splice. Below this a match
 /// is as likely to be a coincidental phrase repeat as the re-transcribed
@@ -125,6 +108,7 @@ const SEAM_WORDS_PER_SECOND: f32 = 3.0;
 const SEAM_MAX_ANCHOR_SKIP_WORDS: usize = 3;
 
 const VAD_WINDOW_MAX_SECONDS: f32 = 10.0;
+const GIGAAM_VAD_WINDOW_MAX_SECONDS: f32 = 20.0;
 const VAD_WINDOW_MIN_PAUSE_SECONDS: f32 = 0.3;
 const VAD_WINDOW_EDGE_SILENCE_SECONDS: f32 = 0.5;
 
@@ -269,44 +253,6 @@ fn for_asr(decision: VadDecision, asr: &AsrChoice) -> VadDecision {
     }
 }
 
-/// What the audio's length settles before any model loads: the duration, when known, and the path.
-/// `Auto` needs a duration for routing. `Off` needs it too, so explicit full-file ASR is refused
-/// as a bad flag for media beyond the single-pass contract of its model.
-fn plan(
-    audio_path: &str,
-    mode: VadMode,
-    vad_installed: bool,
-    asr: &AsrChoice,
-) -> Result<(Option<f32>, VadDecision)> {
-    let mut duration = match mode {
-        VadMode::Auto | VadMode::Off => probe_duration_if_plausible(audio_path),
-        _ => None,
-    };
-    if matches!(asr, AsrChoice::GigaAm { .. }) && mode != VadMode::On {
-        // A quiet or streamed file can pass 400 s unnoticed: under the probe's size floor, or with no length in its header.
-        let known = resolve_segment_duration(audio_path, duration)?;
-        duration = Some(known);
-        if mode == VadMode::Off && known >= GIGAAM_SINGLE_PASS_MAX_SECONDS {
-            coded_bail!(
-                ErrorCode::InvalidArg,
-                "refusing --no-vad: GigaAM takes at most {GIGAAM_SINGLE_PASS_MAX_SECONDS:.0} seconds \
-                 in a single pass and this audio is {known:.0}s. Drop --no-vad, or pass \
-                 --asr parakeet for a single pass."
-            );
-        }
-    }
-    validate_plain_transcribe_safety(mode, duration, vad_installed)?;
-    let decision = match decide(mode, duration, vad_installed) {
-        VadDecision::PlainWithHint
-            if duration.is_some_and(|d| d >= asr.single_pass_max_seconds()) =>
-        {
-            VadDecision::ChunkedWithHint
-        }
-        decision => decision,
-    };
-    Ok((duration, for_asr(decision, asr)))
-}
-
 fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> Option<VadDecision> {
     if mode != VadMode::Auto || !text.trim().is_empty() {
         return None;
@@ -428,16 +374,34 @@ pub fn transcribe_with_options(
         mode
     };
 
-    let (duration, decision) = plan(audio_path, mode, vad_installed, asr)?;
+    if matches!(asr, AsrChoice::GigaAm { .. }) {
+        let output = transcribe_gigaam(
+            &audio::load_audio(Path::new(audio_path))?,
+            mode,
+            |samples| {
+                ensure_vad_installed(Path::new(&vad_dir))?;
+                detect_speech(samples, &vad_dir, VadConfig::default())
+            },
+            || create_timed_backend(Path::new(""), asr),
+        )?;
+        return Ok(finalize_output(output, timestamps_required, itn_required));
+    }
 
-    // Cohere finds its own model (`models::cohere_model_dir`), so it must not need Parakeet installed.
+    // `Auto` needs a duration probe for routing. `Off` probes too so explicit
+    // full-file ASR is refused before any model is required, as a bad flag, for
+    // media beyond the duration/memory-bound single-pass contract.
+    let duration = match mode {
+        VadMode::Auto | VadMode::Off => probe_duration_if_plausible(audio_path),
+        _ => None,
+    };
+    validate_plain_transcribe_safety(mode, duration, vad_installed)?;
+
+    // The others find their own model (`models::cohere_model_dir`), so they must not need Parakeet installed.
     let model_dir = match asr {
         AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
-        AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
-        AsrChoice::GigaAm { .. } => {
-            models::join_rel(&models::cache_dir()?, "models/gigaam-multilingual-v2")
-        }
+        AsrChoice::Cohere { .. } | AsrChoice::GigaAm { .. } => std::path::PathBuf::new(),
     };
+    let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
         duration
@@ -448,7 +412,6 @@ pub fn transcribe_with_options(
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
             || create_timed_backend(&model_dir, asr),
-            asr,
             &vad_dir,
             VadConfig::default(),
             !speakers_required,
@@ -466,7 +429,6 @@ pub fn transcribe_with_options(
                     transcribe_via_vad(
                         audio_path,
                         move || Ok(be),
-                        asr,
                         &vad_dir,
                         VadConfig::default(),
                         true,
@@ -599,6 +561,59 @@ fn transcribe_plain(
     Ok(TranscriptionOutput { segments, text })
 }
 
+/// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio, since a header may give no
+/// length; longer audio goes in the pieces of speech `detect` finds.
+fn transcribe_gigaam(
+    samples: &[f32],
+    mode: VadMode,
+    detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
+    backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
+) -> Result<TranscriptionOutput> {
+    let seconds = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
+    let too_long = seconds > GIGAAM_SINGLE_PASS_MAX_SECONDS;
+    if too_long && mode == VadMode::Off {
+        return Err(anyhow::anyhow!(
+            "refusing --no-vad: GigaAM takes at most {GIGAAM_SINGLE_PASS_MAX_SECONDS:.0} seconds \
+             in a single pass and this audio is {seconds:.1}s"
+        ))
+        .coded_with_hint(
+            ErrorCode::InvalidArg,
+            "drop `--no-vad`, or pass `--asr parakeet` for a single pass",
+        );
+    }
+    if !too_long && mode != VadMode::On {
+        let chunk = backend()?.transcribe_samples(samples)?;
+        return Ok(TranscriptionOutput {
+            segments: single_segment(0.0, seconds, &chunk.text, chunk.words),
+            text: chunk.text,
+        });
+    }
+    let spans = detect(samples)?;
+    if spans.is_empty() {
+        events::warn(
+            events::W_VAD_NO_SPEECH,
+            "warning: VAD found no speech, so the transcript is empty (the audio may be silent, or its speech quieter than the VAD threshold)",
+        );
+        return Ok(TranscriptionOutput {
+            text: String::new(),
+            segments: vec![],
+        });
+    }
+    let windows = pack_vad_windows(
+        &spans,
+        GIGAAM_VAD_WINDOW_MAX_SECONDS,
+        VAD_WINDOW_MIN_PAUSE_SECONDS,
+    );
+    let mut be = backend()?;
+    let segments = build_vad_output_segments(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
+        be.transcribe_samples(slice)
+    });
+    Ok(TranscriptionOutput {
+        text: join_segment_texts(&segments),
+        segments,
+    })
+}
+
 fn transcribe_chunked(
     audio_path: &str,
     model_dir: &Path,
@@ -615,7 +630,7 @@ fn transcribe_chunked(
 
     let mut be = create_timed_backend(model_dir, asr)?;
 
-    transcribe_chunked_samples(&samples, asr, &mut |slice| be.transcribe_samples(slice)).map(
+    transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice)).map(
         |mut output| {
             if !timestamps_required {
                 output.segments.clear();
@@ -623,6 +638,19 @@ fn transcribe_chunked(
             output
         },
     )
+}
+
+fn detect_speech(samples: &[f32], vad_dir: &str, cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
+    let t_vad = Instant::now();
+    let vad_path = Path::new(vad_dir).join("silero_vad.onnx");
+    let mut vad = VadDetector::load(&vad_path).context("load Silero VAD")?;
+    let spans = vad.detect_segments(samples, cfg)?;
+    dtrace!(
+        "vad::detect dt={}ms segments={}",
+        t_vad.elapsed().as_millis(),
+        spans.len()
+    );
+    Ok(spans)
 }
 
 /// VAD-preprocessed transcription: segment the audio with Silero VAD,
@@ -634,7 +662,6 @@ fn transcribe_chunked(
 fn transcribe_via_vad(
     audio_path: &str,
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
-    asr: &AsrChoice,
     vad_dir: &str,
     cfg: VadConfig,
     pack_windows: bool,
@@ -650,19 +677,13 @@ fn transcribe_via_vad(
         samples.len()
     );
 
-    let t_vad = Instant::now();
-    let vad_path = Path::new(vad_dir).join("silero_vad.onnx");
-    let mut vad = VadDetector::load(&vad_path).context("load Silero VAD")?;
-    let spans = vad.detect_segments(&samples, cfg)?;
-    dtrace!(
-        "vad::detect dt={}ms segments={}",
-        t_vad.elapsed().as_millis(),
-        spans.len()
-    );
+    let spans = detect_speech(&samples, vad_dir, cfg)?;
 
     let mut be = backend()?;
 
     if spans.is_empty() {
+        let min_speech_samples =
+            (cfg.min_speech_ms as u64 * VAD_SAMPLE_RATE as u64 / 1000) as usize;
         // #275 D7: surface the input duration + threshold the segmenter
         // saw when it concluded "no speech". With the prior `vad::detect
         // segments=0` line, this gives the user enough to tell "the audio
@@ -682,20 +703,39 @@ fn transcribe_via_vad(
                 text: String::new(),
             });
         }
-        return transcribe_without_spans(be.as_mut(), audio_path, &samples, cfg, asr);
+        if samples.len() >= min_speech_samples {
+            if total_secs >= FULL_FILE_SINGLE_PASS_MAX_SECONDS {
+                events::warn(
+                    events::W_VAD_NO_SPEECH,
+                    "warning: VAD produced no speech segments for very long audio; using fixed-window ASR chunks instead of unsafe full-file ASR",
+                );
+                return transcribe_chunked_samples(&samples, &mut |slice| {
+                    be.transcribe_samples(slice)
+                });
+            } else {
+                // No flag advice here: --no-vad is refused under --speakers (#768).
+                events::warn(
+                    events::W_VAD_NO_SPEECH,
+                    "warning: VAD produced no speech segments; transcribing full file (the audio may be silent, or its speech quieter than the VAD threshold)",
+                );
+            }
+        }
+        // Not transcribe_samples: CoreML zero-pads sub-1.5 s audio and hears "Thank you." in silence (#1535).
+        let chunk = be.transcribe(Path::new(audio_path))?;
+        let text = chunk.text;
+        // Reuse the duration we already computed for the dtrace above
+        // (Greptile follow-up on #282 — was a redundant float divide).
+        return Ok(TranscriptionOutput {
+            segments: single_segment(0.0, total_secs, &text, chunk.words),
+            text,
+        });
     }
 
-    #[cfg(not(test))]
-    let max = VAD_WINDOW_MAX_SECONDS;
-    #[cfg(test)]
-    let max = study::vad_window_max();
     let windows = if pack_windows {
-        pack_vad_windows(&spans, max, VAD_WINDOW_MIN_PAUSE_SECONDS)
+        pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS)
     } else {
         spans
     };
-    #[cfg(test)]
-    let windows = study::with_edges(windows, samples.len() as f32 / VAD_SAMPLE_RATE as f32);
     let output_segments =
         build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
             be.transcribe_samples(slice)
@@ -706,41 +746,6 @@ fn transcribe_via_vad(
     Ok(TranscriptionOutput {
         text,
         segments: output_segments,
-    })
-}
-
-/// The whole file again after VAD heard no speech in it.
-fn transcribe_without_spans(
-    be: &mut dyn backend::TranscribeBackend,
-    audio_path: &str,
-    samples: &[f32],
-    cfg: VadConfig,
-    asr: &AsrChoice,
-) -> Result<TranscriptionOutput> {
-    let min_speech_samples = (cfg.min_speech_ms as u64 * VAD_SAMPLE_RATE as u64 / 1000) as usize;
-    let total_secs = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
-    if samples.len() >= min_speech_samples {
-        if total_secs >= asr.single_pass_max_seconds() {
-            events::warn(
-                events::W_VAD_NO_SPEECH,
-                "warning: VAD produced no speech segments for very long audio; using fixed-window ASR chunks instead of unsafe full-file ASR",
-            );
-            return transcribe_chunked_samples(samples, asr, &mut |slice| {
-                be.transcribe_samples(slice)
-            });
-        }
-        // No flag advice here: --no-vad is refused under --speakers (#768).
-        events::warn(
-            events::W_VAD_NO_SPEECH,
-            "warning: VAD produced no speech segments; transcribing full file (the audio may be silent, or its speech quieter than the VAD threshold)",
-        );
-    }
-    // Not transcribe_samples: CoreML zero-pads sub-1.5 s audio and hears "Thank you." in silence (#1535).
-    let chunk = be.transcribe(Path::new(audio_path))?;
-    let text = chunk.text;
-    Ok(TranscriptionOutput {
-        segments: single_segment(0.0, total_secs, &text, chunk.words),
-        text,
     })
 }
 
@@ -851,7 +856,6 @@ fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -
 
 fn transcribe_chunked_samples<F>(
     samples: &[f32],
-    asr: &AsrChoice,
     transcribe_chunk: &mut F,
 ) -> Result<TranscriptionOutput>
 where
@@ -860,7 +864,7 @@ where
     let segments = build_chunked_output_segments(
         samples,
         VAD_SAMPLE_RATE as f32,
-        asr.fixed_chunk_seconds(),
+        FIXED_CHUNK_SECONDS,
         FIXED_CHUNK_OVERLAP_SECONDS,
         transcribe_chunk,
     )?;
@@ -1947,122 +1951,108 @@ mod tests {
         assert_eq!(for_asr(VadDecision::Vad, &cohere), VadDecision::Vad);
     }
 
-    fn gigaam() -> AsrChoice {
-        AsrChoice::GigaAm {
-            hint: "auto".to_owned(),
-        }
-    }
-
-    /// Silence of `seconds`; `streamed` leaves the header without a length, as a piped WAV has it.
-    fn long_wav(seconds: u32, streamed: bool) -> tempfile::NamedTempFile {
-        let mut tmp = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
-        write_silent_pcm16_wav(tmp.path(), seconds, 8_000).unwrap();
-        if streamed {
-            use std::io::{Seek, SeekFrom};
-            for at in [4, 40] {
-                tmp.seek(SeekFrom::Start(at)).unwrap();
-                tmp.write_all(&u32::MAX.to_le_bytes()).unwrap();
-            }
-            let path = tmp.path().to_str().unwrap();
-            assert_eq!(audio::probe_duration_seconds(path).unwrap(), None);
-        }
-        tmp
-    }
-
-    fn planned(
-        wav: &tempfile::NamedTempFile,
-        mode: VadMode,
-        asr: &AsrChoice,
-    ) -> Result<VadDecision> {
-        plan(wav.path().to_str().unwrap(), mode, false, asr).map(|(_, decision)| decision)
-    }
-
-    #[test]
-    fn gigaam_without_vad_takes_fixed_windows_from_400_s_on() {
-        for streamed in [false, true] {
-            let (below, above) = (long_wav(399, streamed), long_wav(401, streamed));
-            let auto = |wav, asr: &AsrChoice| planned(wav, VadMode::Auto, asr).unwrap();
-            assert_eq!(
-                auto(&below, &gigaam()),
-                VadDecision::PlainWithHint,
-                "streamed: {streamed}"
-            );
-            assert_eq!(
-                auto(&above, &gigaam()),
-                VadDecision::ChunkedWithHint,
-                "streamed: {streamed}"
-            );
-            let parakeet = auto(&above, &AsrChoice::Parakeet);
-            assert_ne!(
-                parakeet,
-                VadDecision::ChunkedWithHint,
-                "streamed: {streamed}"
-            );
-        }
-    }
-
-    #[test]
-    fn no_vad_on_gigaam_is_refused_from_400_s_on() {
-        for streamed in [false, true] {
-            let (below, above) = (long_wav(399, streamed), long_wav(401, streamed));
-            assert_eq!(
-                planned(&below, VadMode::Off, &gigaam()).unwrap(),
-                VadDecision::Plain,
-                "streamed: {streamed}"
-            );
-            let err = planned(&above, VadMode::Off, &gigaam()).unwrap_err();
-            assert_eq!(crate::errors::code_of(&err), ErrorCode::InvalidArg);
-            let msg = err.to_string();
-            for part in [
-                "GigaAM",
-                "400 seconds",
-                "401s",
-                "Drop --no-vad",
-                "--asr parakeet",
-            ] {
-                assert!(
-                    msg.contains(part),
-                    "streamed: {streamed}, no {part:?} in {msg}"
-                );
-            }
-            assert_eq!(
-                planned(&above, VadMode::Off, &AsrChoice::Parakeet).unwrap(),
-                VadDecision::Plain
-            );
-        }
-    }
-
-    #[derive(Default)]
-    struct RecordsPasses {
-        whole_files: usize,
-        windows: Vec<usize>,
-    }
+    /// Answers "piece 1", "piece 2"… and keeps the samples of each pass.
+    struct RecordsPasses(std::rc::Rc<std::cell::RefCell<Vec<usize>>>);
 
     impl backend::TranscribeBackend for RecordsPasses {
         fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
-            self.whole_files += 1;
-            Ok(String::new().into())
+            panic!("the audio is already decoded")
         }
 
         fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
-            self.windows.push(samples.len() / 16_000);
-            Ok(String::new().into())
+            self.0.borrow_mut().push(samples.len());
+            Ok(format!("piece {}", self.0.borrow().len()).into())
+        }
+    }
+
+    /// The transcript and the samples of each pass, where VAD hears `speech`; `None` is for audio VAD must not see.
+    fn on_gigaam(
+        samples: usize,
+        mode: VadMode,
+        speech: Option<&[(f32, f32)]>,
+    ) -> Result<(String, Vec<usize>)> {
+        let passes = std::rc::Rc::default();
+        let output = transcribe_gigaam(
+            &vec![0.1; samples],
+            mode,
+            |_| Ok(speech.expect("VAD must not run").to_vec()),
+            || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
+        )?;
+        let passes = passes.borrow().clone();
+        Ok((output.text, passes))
+    }
+
+    const THIRTY_SECONDS: usize = 30 * 16_000;
+
+    #[test]
+    fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {
+        for mode in [VadMode::Auto, VadMode::Off] {
+            let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, None).unwrap();
+            assert_eq!((text.as_str(), passes), ("piece 1", vec![THIRTY_SECONDS]));
+        }
+        let speech: &[_] = &[(1.0, 12.0), (14.0, 29.0)];
+        for (samples, mode) in [
+            (THIRTY_SECONDS + 1, VadMode::Auto),
+            (THIRTY_SECONDS, VadMode::On),
+        ] {
+            let (text, passes) = on_gigaam(samples, mode, Some(speech)).unwrap();
+            assert_eq!(text, "piece 1 piece 2", "{mode:?}");
+            assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
         }
     }
 
     #[test]
-    fn the_retry_after_an_empty_vad_keeps_to_the_ceiling_of_its_model() {
-        let passes = |seconds: usize, asr: &AsrChoice| {
-            let mut be = RecordsPasses::default();
-            let samples = vec![0.0; seconds * 16_000];
-            transcribe_without_spans(&mut be, "unread.wav", &samples, VadConfig::default(), asr)
-                .unwrap();
-            (be.whole_files, be.windows)
-        };
-        assert_eq!(passes(399, &gigaam()), (1, vec![]));
-        assert_eq!(passes(401, &gigaam()), (0, vec![300, 106]));
-        assert_eq!(passes(401, &AsrChoice::Parakeet), (1, vec![]));
-        assert_eq!(passes(1441, &AsrChoice::Parakeet), (0, vec![600, 600, 251]));
+    fn gigaam_gets_pieces_of_at_most_20_s_unless_the_speech_has_no_pause() {
+        let speech = [(1.0, 9.0), (10.0, 18.0), (19.0, 27.0), (28.0, 63.0)];
+        let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Some(&speech)).unwrap();
+        let seconds: Vec<f32> = passes.iter().map(|p| *p as f32 / 16_000.0).collect();
+        assert_eq!(seconds, [17.5, 9.0, 35.0], "two spans, one span, no pause");
+    }
+
+    #[test]
+    fn gigaam_is_not_even_loaded_when_vad_hears_no_speech() {
+        let samples = vec![0.1; THIRTY_SECONDS + 1];
+        let no_speech = |_: &[f32]| Ok(vec![]);
+        let output = transcribe_gigaam(&samples, VadMode::Auto, no_speech, || {
+            panic!("nothing to transcribe")
+        })
+        .unwrap();
+        assert_eq!((output.text.as_str(), output.segments.len()), ("", 0));
+    }
+
+    #[test]
+    fn no_vad_on_gigaam_is_refused_above_30_s_whatever_the_header_says() {
+        let opts = TranscribeOptionsBuilder::new()
+            .vad(VadMode::Off)
+            .asr(AsrChoice::GigaAm {
+                hint: "auto".to_owned(),
+            })
+            .build();
+        for streamed in [false, true] {
+            let mut wav = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+            write_silent_pcm16_wav(wav.path(), 31, 8_000).unwrap();
+            let path = wav.path().to_str().unwrap().to_owned();
+            if streamed {
+                use std::io::{Seek, SeekFrom};
+                for at in [4, 40] {
+                    wav.seek(SeekFrom::Start(at)).unwrap();
+                    wav.write_all(&u32::MAX.to_le_bytes()).unwrap();
+                }
+                assert_eq!(audio::probe_duration_seconds(&path).unwrap(), None);
+            }
+            let err = transcribe_with_options(&path, &opts).unwrap_err();
+            let refused = err.downcast_ref::<crate::errors::HintedError>();
+            let refused = refused.unwrap_or_else(|| panic!("streamed: {streamed}: {err:#}"));
+            assert_eq!(refused.code, ErrorCode::InvalidArg);
+            assert_eq!(
+                refused.message,
+                "refusing --no-vad: GigaAM takes at most 30 seconds in a single pass and this audio is 31.0s"
+            );
+            assert_eq!(
+                refused.hint,
+                "drop `--no-vad`, or pass `--asr parakeet` for a single pass"
+            );
+        }
     }
 
     #[test]

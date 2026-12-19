@@ -2,18 +2,19 @@
 
 ### Requirement: `kesha install --gigaam` installs GigaAM Multilingual v2
 
-`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model into the Model cache on Linux and Windows, every file checked against its Pinned hash. On macOS it SHALL fail before any download. No other command downloads the model.
+`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model and the VAD model into the Model cache on Linux and Windows, every file checked against its Pinned hash. On macOS it SHALL fail before any download. No other command downloads the model.
 
 #### Scenario: Ira installs GigaAM on Linux
 
 - WHEN Ira runs `kesha install --gigaam`
 - THEN every GigaAM file is in the Model cache under `models/gigaam-multilingual-v2/` with its Pinned hash verified
+- AND the VAD model is installed, as by `kesha install --vad`
 - AND `kesha status` lists GigaAM as installed
 
 #### Scenario: Maks looks at the size first
 
 - WHEN Maks runs `kesha install --plan --gigaam`
-- THEN the plan lists GigaAM with its size, about 804 MB, and downloads nothing
+- THEN the plan lists GigaAM, about 804 MB, and VAD, about 2.3 MB, and downloads nothing
 
 #### Scenario: Maks tries it on a Mac
 
@@ -28,7 +29,7 @@
 
 #### Scenario: The download is interrupted
 
-- GIVEN the connection drops halfway
+- GIVEN the connection drops before every file of GigaAM and VAD is in place
 - WHEN Maks runs `kesha note.ogg` afterwards
 - THEN the Transcription runs on Parakeet, as without GigaAM
 
