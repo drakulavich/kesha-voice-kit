@@ -14,7 +14,7 @@ kesha-engine links ONNX Runtime already and needs it for recognition on Linux an
 | Dictionaries | 101 MB | about 70 MB |
 | Output | 22.05 kHz | 24 kHz |
 
-Nothing is stored per request. Peak memory of another port of the same model is 0.50 GB; ours is measured in task 1.4.
+Nothing is stored per request. Peak memory of another port of the same model is 0.50 GB; ours is measured in task 2.3, the text stage alone in task 1.4.
 
 ## Decisions
 
