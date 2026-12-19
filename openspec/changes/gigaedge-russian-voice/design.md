@@ -46,6 +46,8 @@ Evidence so far: on 2026-12-19 the 20 text sources, with audio.cpp's 282-line re
 
 A voice is a row of the speaker table in the graphs. Rows 0 (female) and 1 (male) are the vendor's. `ru-giga-f01` is row 0. `ru-giga-m01` is row 2, which the vendor does not have: `1.3 * row 1 - 0.3 * row 0`, the male voice moved away from the female one. The maintainer chose it by ear on 2026-12-19. Row 1 has no voice id; the tests speak with it to compare with the reference recordings.
 
+`ru-giga-m01` is raised by a constant 9.4 dB, which leaves the timbre alone. On 12 sentences it spoke at −30.5 LUFS on average and `ru-vosk-m02` of 2.10.0 at −21.0 ([run 50497365592](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50497365592)). The highest peak of the 12 was −10.8 dBFS, so the raised voice stays below full scale. The maintainer asked for this on 2026-12-19, for the male voice only; `ru-giga-f01` keeps the vendor's level, −27.5 LUFS.
+
 ### D3. Kesha's Russian rules go away
 
 `ru/numbers.rs` and `ru/acronym.rs` exist because Vosk could not read digits (#891). The new text code reads both, and needs the digits to choose the case. Checked on 2026-12-19 with the reference program: «МВД» → «эм-вэ-дэ», «ФСБ и ВОЗ» → «эф-эс-бэ и воз», «ДА ЧТО ВЫ» stays words, «кабинет 405» → «четыреста пять», «10-15 минут» → «десять - пятнадцать минут». `ru/letter_table.rs` stays for `<say-as interpret-as="characters">` and learns to separate digits.

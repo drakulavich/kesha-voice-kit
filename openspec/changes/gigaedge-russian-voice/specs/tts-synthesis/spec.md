@@ -3,13 +3,19 @@
 ### Requirement: Russian speaks with a GigaEdge voice
 
 The Engine SHALL offer two Russian voices, `ru-giga-m01` (male) and `ru-giga-f01` (female), on every
-shipped platform, at 24 kHz.
+shipped platform, at 24 kHz. `ru-giga-m01` SHALL be as loud as the male voice of 2.10.0, `ru-vosk-m02`.
 
 #### Scenario: Maks speaks a sentence with a link and a command
 
 - GIVEN `kesha install --tts ru` has run
 - WHEN Maks runs `kesha say --voice ru-giga-m01 "Код лежит на github.com/drakulavich/kesha-voice-kit. Запусти npm install."`
 - THEN the process exits 0 with no warning, and the audio names "гитхаб точка ком" and "эн-пи-эм инстол"
+
+#### Scenario: Maks updates from 2.10.0
+
+- GIVEN Maks listens to Russian replies at the volume set for `ru-vosk-m02`
+- WHEN the same replies are spoken by `ru-giga-m01`
+- THEN their average loudness is within 1 LU of the old voice, and no sample is clipped
 
 ### Requirement: The Vosk voice names are gone
 

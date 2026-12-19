@@ -72,6 +72,25 @@ pub enum Voice {
     Male = 2,
 }
 
+impl Voice {
+    /// What brings the male voice to the loudness of `ru-vosk-m02`, the voice it replaced (#1764).
+    fn gain_db(self) -> f32 {
+        match self {
+            Voice::Female | Voice::VendorMale => 0.0,
+            Voice::Male => 9.4,
+        }
+    }
+}
+
+/// The graphs speak at a level of 20 dB; `level_db` is the one `voice.json` asks for.
+fn at_level(audio: Vec<f32>, level_db: f32, voice: Voice) -> Vec<f32> {
+    let gain = 10_f32.powf((level_db - 20.0 + voice.gain_db()) / 20.0);
+    audio
+        .into_iter()
+        .map(|sample| (sample * gain).clamp(-1.0, 1.0))
+        .collect()
+}
+
 struct OrtModels(HashMap<&'static str, Session>);
 
 impl OrtModels {
@@ -221,11 +240,32 @@ impl GigaEdge {
         let audio = self.acoustic.speak(&utterance, |logits| {
             prosody::labels(sentence, tokens, logits, &self.config, &self.rules)
         })?;
-        // The graphs speak at a level of 20 dB.
-        let gain = 10_f32.powf((self.config.gain_db - 20.0) / 20.0);
-        Ok(audio
-            .into_iter()
-            .map(|sample| (sample * gain).clamp(-1.0, 1.0))
-            .collect())
+        Ok(at_level(audio, self.config.gain_db, voice))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(ours: &[f32], expected: &[f32]) -> bool {
+        ours.len() == expected.len() && ours.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-3)
+    }
+
+    #[test]
+    fn only_the_male_voice_is_raised_to_the_loudness_of_the_voice_it_replaced() {
+        let spoken = vec![0.1, -0.2, 0.0];
+        for voice in [Voice::Female, Voice::VendorMale] {
+            let audio = at_level(spoken.clone(), 20.0, voice);
+            assert!(close(&audio, &[0.1, -0.2, 0.0]), "{voice:?}: {audio:?}");
+        }
+        let audio = at_level(spoken, 20.0, Voice::Male);
+        assert!(close(&audio, &[0.2951, -0.5902, 0.0]), "{audio:?}");
+    }
+
+    #[test]
+    fn the_level_of_the_voice_file_counts_and_a_peak_stops_at_full_scale() {
+        let audio = at_level(vec![0.1, 0.5, -0.5], 26.0, Voice::Male);
+        assert!(close(&audio, &[0.5888, 1.0, -1.0]), "{audio:?}");
     }
 }
