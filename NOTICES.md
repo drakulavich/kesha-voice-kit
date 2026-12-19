@@ -57,6 +57,12 @@ with Language Neutral and Language Specific Representations",
 
 Embedded grapheme-to-phoneme for English (Kokoro pipeline, #207). MIT. Source: [`misaki-rs`](https://github.com/MicheleYin/misaki-rs).
 
+## Test audio in the repository and the Docker image
+
+### FLEURS (Russian)
+
+Ten clips of the Russian test set, by Google. CC BY 4.0. Source: [google/fleurs](https://huggingface.co/datasets/google/fleurs), re-encoded to Ogg Opus; the list is in `tests/fixtures/benchmark/README.md`.
+
 ## System libraries linked by the engine binary
 
 ### ONNX Runtime (`ort` / `ort-sys` crates)

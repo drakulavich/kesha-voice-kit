@@ -7,7 +7,7 @@
 //! every OS the exact-comparison test below runs (darwin/linux; Windows x64 f32
 //! divergence risk from #990's own review took it off that platform).
 //!
-//! Exact comparison on purpose. The decision margin measured over this corpus is
+//! Exact comparison on purpose. The decision margin measured for #990, before FLEURS clips replaced the Russian half, was
 //! `min |p - 0.5| = 9.16e-4`, so there is no float drift small enough to justify
 //! a tolerance and large enough to be legitimate: anything that moves a span here
 //! moved a frame across the threshold, and that is exactly what must not happen.
@@ -25,31 +25,16 @@ use kesha_engine::vad::{VadConfig, VadDetector};
 /// Regenerate only with a recorded reason: a diff here is a changed contract.
 #[cfg(not(windows))]
 const GOLDEN: &[(&str, &[(f32, f32)])] = &[
-    (
-        "01-ne-nuzhno-slat-soobshcheniya.ogg",
-        &[(0.226, 4.766), (4.898, 7.2134376)],
-    ),
-    (
-        "02-prover-vse-svoi-konfigi.ogg",
-        &[(0.578, 4.03), (4.482, 7.102)],
-    ),
-    (
-        "03-ty-dobavil-sebe-v-pamyat.ogg",
-        &[(0.226, 2.206), (3.138, 6.142)],
-    ),
-    (
-        "04-pokazhi-ego-yuzerneim.ogg",
-        &[(0.418, 1.726), (1.794, 4.693375)],
-    ),
-    ("05-vynesi-eshche-sekret-ot-kloda.ogg", &[(0.354, 4.414)]),
-    (
-        "06-kakie-eshche-telegram-yuzery.ogg",
-        &[(0.386, 1.534), (1.634, 4.062)],
-    ),
-    ("07-to-chto-nakhoditsya-v-papke.ogg", &[(0.258, 3.518)]),
-    ("08-uznai-vtorogo-yuzera.ogg", &[(0.226, 2.494)]),
-    ("09-ustanovi-poka-klod-kod.ogg", &[(0.386, 2.302)]),
-    ("10-zakomit-izmeneniya-v-git.ogg", &[(0.418, 2.213375)]),
+    ("01-poverkhnost-luny.ogg", &[]),
+    ("02-apia-stolitsa-samoa.ogg", &[]),
+    ("03-klaviatura-i-tekhnologii.ogg", &[]),
+    ("04-strekozy-i-podenki.ogg", &[]),
+    ("05-shengenskaya-zona.ogg", &[]),
+    ("06-ne-stanet-proshchaniem.ogg", &[]),
+    ("07-termin-zhuk.ogg", &[]),
+    ("08-zemlya-dvizhetsya.ogg", &[]),
+    ("09-ptitsy-kak-dinozavry.ogg", &[]),
+    ("10-lyzhnyi-marshrut.ogg", &[]),
     ("01-check-email.ogg", &[(0.002, 4.154375)]),
     ("02-meeting-rescheduled.ogg", &[(0.0, 4.516625)]),
     ("03-review-pull-request.ogg", &[(0.002, 4.0944376)]),

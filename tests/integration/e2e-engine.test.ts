@@ -12,7 +12,7 @@ const TRANSCRIBE_SEGMENTS_FEATURE = "transcribe.segments";
 const TRANSCRIBE_WORDS_FEATURE = "transcribe.words";
 
 const CWD = `${import.meta.dir}/../..`;
-const FIXTURE_RU = "tests/fixtures/benchmark/01-ne-nuzhno-slat-soobshcheniya.ogg";
+const FIXTURE_RU = "tests/fixtures/benchmark/01-poverkhnost-luny.ogg";
 const FIXTURE_EN = "tests/fixtures/benchmark-en/01-check-email.ogg";
 
 // Presence is not usability: the #796 stub existed, ran, and failed all 19 of these (#801).
@@ -250,7 +250,7 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
   test("engine transcribes Russian audio", async () => {
     const { stdout, exitCode } = await runEngine(["transcribe", FIXTURE_RU]);
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("транскрипцией");
+    expect(stdout).toContain("состоит");
   }, 60_000);
 
   test("engine transcribe --json returns text and segments", async () => {
@@ -397,8 +397,7 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
     expect(Array.isArray(parsed)).toBe(true);
-    // Backend-stable word: CoreML and ONNX disagree on "сообщения"/"сообщение" for this clip.
-    expect(parsed[0].text).toContain("транскрипцией");
+    expect(parsed[0].text).toContain("состоит");
     expect(parsed[0].lang).toBe("ru");
     expect(parsed[0].textLanguage.code).toBe("ru");
     expect(parsed[0].textLanguage.confidence).toBeGreaterThan(0.5);
@@ -439,7 +438,7 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
     expect(exitCode).toBe(0);
     expect(stderr).toContain("expected language");
     // The warning must not suppress the transcript, which a length check never showed.
-    expect(stdout).toContain("транскрипцией");
+    expect(stdout).toContain("состоит");
   }, 60_000);
 
   test("kesha transcribes English audio", async () => {
@@ -467,7 +466,7 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed).toHaveLength(1);
     expect(parsed[0].file).toBe(FIXTURE_RU);
-    expect(parsed[0].text).toContain("транскрипцией");
+    expect(parsed[0].text).toContain("состоит");
   }, 60_000);
 
   test("--toon output decodes to the same shape as --json (#138)", async () => {
