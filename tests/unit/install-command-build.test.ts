@@ -34,6 +34,10 @@ describe("buildInstallCommand", () => {
     expect(buildInstallCommand({ cohere: true }, [])).toBe("kesha install --cohere");
   });
 
+  test("--gigaam renders its own flag", () => {
+    expect(buildInstallCommand({ gigaam: true }, [])).toBe("kesha install --gigaam");
+  });
+
   test("the onnx backend renders its own flag", () => {
     expect(buildInstallCommand({ backend: "onnx" }, [])).toBe("kesha install --onnx");
   });

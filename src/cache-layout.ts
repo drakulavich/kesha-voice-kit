@@ -110,6 +110,7 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
   const onnxRows = [
     { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-v3") },
     { label: "G2P (CharsiuG2P)", path: join(cacheRoot, "models/g2p") },
+    { label: "ASR (GigaAM)", path: join(cacheRoot, "models/gigaam-multilingual-v2") },
   ];
   const [usedRows, unusedRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];
   const version = readInstalledEngineVersion(binPath);

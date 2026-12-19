@@ -100,6 +100,9 @@ describe("buildEngineInstallArgs (#517)", () => {
   test("--cohere reaches the engine on its own", () => {
     expect(buildEngineInstallArgs({ noCache: false, cohere: true })).toEqual(["install", "--cohere"]);
   });
+  test("--gigaam reaches the engine on its own: the engine adds VAD", () => {
+    expect(buildEngineInstallArgs({ noCache: false, gigaam: true })).toEqual(["install", "--gigaam"]);
+  });
 });
 
 describe("engine-install retired sidecar cleanup (#438)", () => {
@@ -171,6 +174,11 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
     expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
     expect(() => assertPlatformCanInstall({ cohere: true }, "darwin", "arm64")).not.toThrow();
+  });
+
+  test("--gigaam is for Linux and Windows, not for any Mac", () => {
+    expect(rejection(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "x64")).code).toBe("E_UNSUPPORTED_PLATFORM");
+    for (const platform of ["linux", "win32"]) expect(() => assertPlatformCanInstall({ gigaam: true }, platform, "x64")).not.toThrow();
   });
 
   test("the same request on darwin-arm64, and a plain request anywhere, pass", () => {

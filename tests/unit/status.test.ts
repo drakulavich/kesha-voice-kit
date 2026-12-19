@@ -267,6 +267,42 @@ exit 2
   });
 });
 
+describe("GigaAM in status", () => {
+  const restoreEnv = saveEngineEnv();
+
+  beforeEach(restoreEnv);
+  afterEach(restoreEnv);
+
+  posixEngineTest("is listed as installed only when the engine says so, and --disk gives its size", async () => {
+    const { cache, binDir } = stageEngineHome("kesha-status-gigaam-");
+    const enginePath = join(binDir, "kesha-engine");
+    mkdirSync(join(cache, "models", "gigaam-multilingual-v2"), { recursive: true });
+    writeFileSync(join(cache, "models", "gigaam-multilingual-v2", "gigaam_v4.onnx"), "x".repeat(44));
+    const originalLog = console.log;
+    const shown = async (state: "installed" | "missing") => {
+      const asr = { models: [{ name: "gigaam", languages: ["ru"], state }] };
+      writeFileSync(
+        enginePath,
+        `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ backend: "onnx", features: ["transcribe.gigaam"], asr })}'\n`,
+      );
+      chmodSync(enginePath, 0o755);
+      const lines: string[] = [];
+      console.log = (msg: string) => lines.push(msg);
+      try {
+        const report = await collectStatus({ disk: true });
+        renderStatus(report);
+        expect(report.disk!.components).toContainEqual({ label: "ASR (GigaAM)", sizeBytes: 44 });
+      } finally {
+        console.log = originalLog;
+      }
+      return lines.filter((line) => line.includes("GigaAM:")).join("\n");
+    };
+
+    expect(await shown("installed")).toContain("✓ GigaAM: installed");
+    expect(await shown("missing")).toContain("✗ GigaAM: not installed");
+  });
+});
+
 describe("collectStatus --json payload (#647)", () => {
   const restoreEnv = saveEngineEnv();
 

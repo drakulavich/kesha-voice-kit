@@ -85,7 +85,7 @@ if (args[0] === "describe") {
           },
         }),
       )}
-      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "tts"] }))},
+      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.gigaam", "tts"] }))},
   );
   process.exit(0);
 }
@@ -1739,6 +1739,30 @@ process.exit(99);
       status: "success",
     });
     expect(typeof events[1]?.durationMs).toBe("number");
+  });
+
+  test("kesha install --gigaam asks the engine for GigaAM, and on a Mac refuses with exit 1", async () => {
+    const dir = makeTempDir("kesha-cli-contract-install-gigaam-");
+    const enginePath = createFakeEngine(dir);
+    markFakeEngineInstalled(enginePath);
+    const installArgsPath = join(dir, "install-args.json");
+    const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_INSTALL_ARGS_PATH: installArgsPath };
+
+    const run = await runCli(["install", "--gigaam"], { env });
+
+    if (process.platform === "darwin") {
+      expectContract(run, { exitCode: 1, stdoutEmpty: true, stderrContains: ["error [E_UNSUPPORTED_PLATFORM]: --gigaam: GigaAM is for Linux and Windows"] });
+      expect(existsSync(installArgsPath)).toBe(false);
+    } else {
+      expectContract(run, { exitCode: 0, stdoutContains: ["Backend installed successfully"] });
+      expect(JSON.parse(readFileSync(installArgsPath, "utf8"))).toEqual(["--gigaam"]);
+    }
+  });
+
+  test("kesha install --plan --gigaam lists GigaAM and the VAD model", async () => {
+    const dir = makeTempDir("kesha-cli-contract-plan-gigaam-");
+    const run = await runCli(["install", "--plan", "--gigaam"], { env: isolatedEnv(dir) });
+    expectContract(run, { exitCode: 0, stdoutContains: ["ASR GigaAM Multilingual v2: 804 MB", "VAD Silero v5: 2.3 MB", "Run: kesha install --gigaam"] });
   });
 
   test("install keeps progress on stderr while --plan's deliverable stays on stdout (#945)", async () => {

@@ -130,6 +130,8 @@ function logEngineCapabilities(caps: EngineCapabilities | null): void {
     log.info(formatStatusLine("Backend", caps.backend, true));
     log.info(formatStatusLine("Protocol", `v${caps.protocolVersion}`, true));
     log.info(formatStatusLine("Features", caps.features.join(", "), true));
+    const gigaam = caps.asr?.models.find((m) => m.name === "gigaam");
+    if (gigaam) log.info(formatStatusLine("GigaAM", "installed", gigaam.state === "installed", "not installed (`kesha install --gigaam`)"));
   } else {
     log.info(formatStatusLine("Capabilities", null, false, "probe failed"));
   }

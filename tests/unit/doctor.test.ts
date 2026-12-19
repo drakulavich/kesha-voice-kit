@@ -1408,6 +1408,19 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(cohere?.missing).toEqual(modelPlan.cohere.map((f) => f.relPath.slice(dir.length + 1)));
   });
 
+  posixTest("GigaAM is installed only when the Engine reports both it and the VAD model", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-gigaam-");
+    mkdirSync(join(home.cache, "models", "gigaam-multilingual-v2"), { recursive: true });
+    const report = async (gigaam: boolean, vad: boolean) => {
+      writeModelStateEngine(home.binDir, { asr: true, langId: true, vad, gigaam });
+      return formatDoctorReport(await collectDoctorReport({ redact: false, homeDir: home.dir }));
+    };
+
+    expect(await report(true, true)).toContain("ASR (GigaAM): installed");
+    expect(await report(false, true)).toContain("ASR (GigaAM): incomplete - missing GigaAM model; re-run `kesha install --gigaam`");
+    expect(await report(true, false)).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
+  });
+
   posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-redact-");
     writeModelStateEngine(home.binDir, "garbage");
