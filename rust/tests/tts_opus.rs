@@ -114,7 +114,7 @@ fn ogg_opus_is_substantially_smaller_than_wav() {
 
 #[test]
 fn ogg_opus_resamples_22050_to_supported_rate() {
-    // Vosk-RU runs at 22.05 kHz; libopus only supports 8/12/16/24/48 kHz.
+    // Milena runs at 22.05 kHz; libopus only supports 8/12/16/24/48 kHz.
     // The encoder must transparently resample.
     let src_sr = 22_050u32;
     let n = (src_sr as f32 * 0.4) as usize;

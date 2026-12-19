@@ -20,7 +20,9 @@ so behavior is identical to the CLI commands.
 - The CLI's output-format layer (`--json`, `--toon`, `--format`) is separate
   from the Core API; programmatic callers receive typed objects, not formatted
   strings (except via `toToon`).
+
 ## Requirements
+
 ### Requirement: Package exports map exposes `./core` as the programmatic entry point
 
 The package SHALL export the programmatic API at the `"./core"` path, mapping
@@ -49,8 +51,8 @@ with the pre-flight codes and Exit codes the scenarios below name; missing
 
 #### Scenario: Sona synthesizes a Russian reply
 
-- GIVEN the Russian Vosk-TTS model is installed
-- WHEN Sona calls `await say({ text: "Привет мир", voice: "ru-vosk-m02" })`
+- GIVEN the Russian GigaEdge model is installed
+- WHEN Sona calls `await say({ text: "Привет мир", voice: "ru-giga-m01" })`
 - THEN the result is a non-empty `Uint8Array` of WAV audio bytes
 
 #### Scenario: Empty text throws immediately
@@ -91,8 +93,7 @@ with the pre-flight codes and Exit codes the scenarios below name; missing
 
 #### Scenario: Acronym expansion cannot be turned off on an older Engine
 
-- GIVEN the Engine advertises neither `tts.ru_acronym_expansion` nor
-  `tts.en_acronym_expansion`
+- GIVEN the Engine does not advertise `tts.en_acronym_expansion`
 - WHEN Sona calls `await say({ text: "NASA", noExpandAbbrev: true })`
 - THEN the flag is dropped and one `warn` event is rendered
 - AND the promise resolves with audio rather than rejecting

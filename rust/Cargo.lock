@@ -769,6 +769,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gigaedge_text"
+version = "0.1.0-kesha"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "hash32"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -944,6 +951,7 @@ dependencies = [
  "dirs",
  "flacenc",
  "fluidaudio-rs",
+ "gigaedge_text",
  "hound",
  "libc",
  "misaki-rs",
@@ -966,7 +974,6 @@ dependencies = [
  "thiserror 2.0.21",
  "unicode-normalization",
  "ureq",
- "vosk_tts",
 ]
 
 [[package]]
@@ -2388,18 +2395,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "vosk_tts"
-version = "0.1.0-kesha"
-dependencies = [
- "ndarray",
- "ort",
- "regex",
- "serde",
- "serde_json",
- "thiserror 1.0.69",
 ]
 
 [[package]]

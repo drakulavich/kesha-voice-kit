@@ -29,7 +29,7 @@ if !(lo..=hi).contains(&raw) {
 
 ## `ort` sessions come from `crate::ort_env`
 
-Since rc.14 `Session::builder` takes an `Environment`, and ONNX Runtime allows one per process: a second `ort::init().build()` fails even after the first is dropped. Build sessions with `crate::ort_env::session_builder()`, and pass `crate::ort_env::environment()` to code outside the crate (the vendored `vosk_tts::Model::new`). The helper also sets `AutoDevicePolicy::PreferCPU`. ort's default, `MaxEfficiency`, puts every session on CoreML on macOS, and the Kokoro mini fails there with a CoreML shape error (#1647). A session built straight from `Session::builder` loses that setting.
+Since rc.14 `Session::builder` takes an `Environment`, and ONNX Runtime allows one per process: a second `ort::init().build()` fails even after the first is dropped. Build sessions with `crate::ort_env::session_builder()`. The helper also sets `AutoDevicePolicy::PreferCPU`. ort's default, `MaxEfficiency`, puts every session on CoreML on macOS, and the Kokoro mini fails there with a CoreML shape error (#1647). A session built straight from `Session::builder` loses that setting.
 
 ## Clippy `needless_update` blocks `..Default::default()` when every field is spelled
 
@@ -52,11 +52,11 @@ Silero VAD v5 at 16 kHz wants ONNX `input` of length **576**, not 512: 64 sample
 
 ## Tests that stage a tempdir cache for es/fr/it/pt must stage G2P too
 
-On ONNX builds, Spanish, French, Italian and Portuguese Kokoro phonemize through CharsiuG2P at `$KESHA_CACHE_DIR/models/g2p/byt5-tiny/`. A test that creates a fresh `KESHA_CACHE_DIR` tempdir for one of those languages and stages only Kokoro fails with `G2P model for es/fr/it/pt voices not installed at …` (`tts::g2p::check_charsiu_files`). English (embedded misaki-rs, #211) and Russian (Vosk) need no G2P artifact — see `rust/tests/tts_smoke.rs::resolves_from_cache_when_installed`.
+On ONNX builds, Spanish, French, Italian and Portuguese Kokoro phonemize through CharsiuG2P at `$KESHA_CACHE_DIR/models/g2p/byt5-tiny/`. A test that creates a fresh `KESHA_CACHE_DIR` tempdir for one of those languages and stages only Kokoro fails with `G2P model for es/fr/it/pt voices not installed at …` (`tts::g2p::check_charsiu_files`). English (embedded misaki-rs, #211) and Russian (GigaEdge, whose text files are part of the voice) need no G2P artifact — see `rust/tests/tts_smoke.rs::resolves_from_cache_when_installed`.
 
 ## Verification tooling: `cargo nextest`, clippy, rustfmt
 
-- Always `cargo nextest run`, never plain `cargo test`. CI uses nextest (`ci` profile, JUnit → Flakiness.io); it isolates tests in fresh processes, runs integration binaries in parallel, and streams `SLOW [>60.000s]` markers for Vosk/Kokoro. Install once: `cargo install cargo-nextest --locked`. The only sanctioned plain `cargo test` calls are `--doc` and the pin-bump's `cargo test models::manifest`.
+- Always `cargo nextest run`, never plain `cargo test`. CI uses nextest (`ci` profile, JUnit → Flakiness.io); it isolates tests in fresh processes, runs integration binaries in parallel, and streams `SLOW [>60.000s]` markers for GigaEdge/Kokoro. Install once: `cargo install cargo-nextest --locked`. The only sanctioned plain `cargo test` calls are `--doc` and the pin-bump's `cargo test models::manifest`.
 - Keep `--all-targets` on clippy. Without it, local clippy misses `#[cfg(test)]` dead code that ubuntu CI catches (#125 M1).
 - The root `rust-toolchain.toml` pins CI and local Rust. Confirm the active compiler with `rustup show`; if CI-only clippy fails, read `gh run view <id> --log-failed` before changing code.
 - CI `rustfmt --check` wins over local formatting. If it rejects line wrapping, re-run `cargo fmt` and push the whitespace-only diff (#309).

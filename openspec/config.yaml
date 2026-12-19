@@ -4,7 +4,7 @@ context: |
   Kesha Voice Kit: local-only multilingual voice toolkit. CLI `kesha` (Bun/TypeScript)
   wraps a Rust binary `kesha-engine` (subprocess, never linked in-process).
   Capabilities: speech-to-text (Parakeet TDT 0.6B; CoreML on Apple Silicon, ONNX elsewhere),
-  audio/text language detection, TTS (Kokoro / Vosk-TTS / AVSpeech), MCP server, OpenClaw plugin.
+  audio/text language detection, TTS (Kokoro / GigaEdge / AVSpeech), MCP server, OpenClaw plugin.
   Conventions: conventional commits; engine and models are NEVER auto-downloaded
   (explicit `kesha install` only); default TTS voices must be male (brand rule);
   stdout stays pipe-friendly (progress/errors on stderr); user-facing install

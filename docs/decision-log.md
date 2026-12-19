@@ -75,24 +75,41 @@ issue/PR that drove it). Newest concerns first within each section.
 ## Text-to-speech (TTS)
 
 ### Three engines selected by voice-id prefix
-- **Decision:** `en-*` → Kokoro-82M (24 kHz), `ru-*` → Vosk-TTS (22.05 kHz),
+- **Decision:** `en-*` → Kokoro-82M (24 kHz), `ru-*` → GigaEdge (24 kHz),
   `macos-*` → an AVSpeech Swift sidecar (zero model download).
 - **Rationale:** best-in-class small models per language plus a zero-install OS option
   on macOS. Prefix routing keeps the selection explicit and testable.
-- **Status:** active ([#141] AVSpeech sidecar, [#214] Vosk-TTS).
+- **Status:** active ([#141] AVSpeech sidecar, [#1763] GigaEdge, which replaced Vosk-TTS from [#214]).
+
+### Russian voice: Vosk → GigaEdge
+- **Decision:** Russian speaks with Sber's GigaEdge TTS. Its C++ text preparation is
+  vendored at a pinned commit (`rust/vendor/gigaedge-text`) and compiled into the engine;
+  its ONNX graphs run through the ONNX Runtime the engine already links. The `ru-vosk-*`
+  names are not mapped to the new ones: they fail with an error that lists them.
+- **Context:** Vosk garbled Latin words and refused sentences with more Latin letters than
+  Cyrillic ones ([#1759]), and took 33 s for 12 s of speech ([#1758]). GigaEdge is
+  280 MB instead of 937 MB and speaks 7–10 s in 1.2–1.7 s on an M2 Mac, load included.
+- **Alternatives:** audio.cpp runs the same model, but brings a second inference runtime; as
+  a replacement for ONNX Runtime it gave no real speed gain at 1.5 to 2.5 times the memory
+  ([#1767]). A Rust port of the text code means 10,900 lines to port again at every vendor
+  update. The SDK's own CMake build brings its ONNX Runtime setup and unrelated modules.
+- **Cost:** the engine build compiles C++20 on every platform.
+- **Voice:** `ru-giga-m01` is not a vendor voice. It is a third row in the speaker table,
+  `1.3 × male − 0.3 × female`, chosen by ear; `ru-giga-f01` is the vendor's.
+- **Status:** active ([#1763]).
 
 ### Default voices must be male
 - **Decision:** every language's default voice is male (`en-am_michael`,
-  `ru-vosk-m02`), except three deliberate female routes: `fr-ff_siwis`, AVSpeech
-  Milena for `ru` on darwin, and Lekha for Devanagari `hi` on darwin. Female voices
+  `ru-giga-m01`), except three deliberate female routes: `fr-ff_siwis`, AVSpeech
+  Milena for `ru` on darwin without the Russian model, and Lekha for Devanagari `hi` on darwin. Female voices
   remain selectable via explicit `--voice`.
 - **Rationale:** Kesha (Кеша) is a male name — this is the brand voice. New defaults
   are chosen by ear from the `m_*` set, not alphabetically.
 - **Status:** active (hard rule).
 
-### G2P: espeak-ng → CharsiuG2P → embedded misaki-rs / Vosk internals (+ CharsiuG2P for es/fr/it/pt)
+### G2P: espeak-ng → CharsiuG2P → embedded misaki-rs / the Russian voice's own code (+ CharsiuG2P for es/fr/it/pt)
 - **Decision:** grapheme-to-phoneme uses embedded `misaki-rs` for English ([#207])
-  and Vosk-TTS internals (BERT prosody + dictionary) for Russian ([#214]). No system deps.
+  and the Russian voice's own text code for Russian ([#1763]; Vosk-TTS internals before it, [#214]). No system deps.
   The Romance languages go through CharsiuG2P (ONNX ByT5-tiny) on ONNX builds and
   FluidAudio's own G2P on darwin-arm64 `system_kokoro` ([#509]).
 - **Context / pivots:** CharsiuG2P ([#123]) replaced espeak-ng, which then came back for
@@ -109,7 +126,7 @@ issue/PR that drove it). Newest concerns first within each section.
 ### TTS engine pivot: Silero → Piper → (removed)
 - **Decision:** the original spec assumed Silero TTS; it was dropped during the M3
   spike because Silero ships PyTorch-only with no public ONNX export. Piper was adopted
-  as the interim path and later removed in favor of the current Kokoro/Vosk/AVSpeech split.
+  as the interim path and later removed in favor of the Kokoro/Vosk/AVSpeech split.
 - **Rationale / lesson:** verify third-party model formats with a throwaway end-to-end
   spike *before* committing a plan to them — now a standing rule in CLAUDE.md.
 - **Status:** superseded by the three-engine split.
@@ -232,6 +249,10 @@ issue/PR that drove it). Newest concerns first within each section.
 [#210]: https://github.com/drakulavich/kesha-voice-kit/issues/210
 [#211]: https://github.com/drakulavich/kesha-voice-kit/pull/211
 [#214]: https://github.com/drakulavich/kesha-voice-kit/pull/214
+[#1758]: https://github.com/drakulavich/kesha-voice-kit/issues/1758
+[#1759]: https://github.com/drakulavich/kesha-voice-kit/issues/1759
+[#1763]: https://github.com/drakulavich/kesha-voice-kit/issues/1763
+[#1767]: https://github.com/drakulavich/kesha-voice-kit/issues/1767
 [#223]: https://github.com/drakulavich/kesha-voice-kit/issues/223
 [#242]: https://github.com/drakulavich/kesha-voice-kit/issues/242
 [#264]: https://github.com/drakulavich/kesha-voice-kit/issues/264

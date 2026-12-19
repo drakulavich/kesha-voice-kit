@@ -222,7 +222,7 @@ pub fn kokoro_voice_or_skip(
 /// mini stand-in, and the PR matrix promises `KESHA_REQUIRE_MODEL_TESTS: mini`,
 /// so the tier check would fail the moment a lane actually staged the real 2.3 MB
 /// file. `KESHA_REQUIRE_VAD_TESTS` is the separate promise, following the
-/// `KESHA_REQUIRE_VOSK_TESTS` / `KESHA_REQUIRE_G2P_TESTS` precedent (#990).
+/// `KESHA_REQUIRE_G2P_TESTS` precedent (#990).
 pub fn vad_model_or_skip(test: &str) -> Option<PathBuf> {
     let path = std::env::var_os("VAD_MODEL")
         .map(PathBuf::from)
@@ -256,6 +256,50 @@ pub fn asr_model_or_skip(test: &str) -> bool {
     );
     eprintln!("ASR weights not installed (`kesha install`) — skipping {test}");
     false
+}
+
+/// `GIGAEDGE_MODEL_DIR`: the files of `models/gigaedge-ru` as `kesha install --tts ru` pins them.
+/// `KESHA_REQUIRE_GIGAEDGE_TESTS` is the promise of a lane that downloads it.
+pub fn gigaedge_model_dir_or_skip(test: &str) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("GIGAEDGE_MODEL_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    assert!(
+        std::env::var_os("KESHA_REQUIRE_GIGAEDGE_TESTS").is_none(),
+        "GIGAEDGE_MODEL_DIR unset while KESHA_REQUIRE_GIGAEDGE_TESTS is set — \
+         this lane downloads the files, so skipping here would be a green run of nothing"
+    );
+    eprintln!("GIGAEDGE_MODEL_DIR unset (the GigaEdge model files) — skipping {test}");
+    None
+}
+
+/// A cache of its own with the Russian voice installed. The files are hard links where the disk allows it, so a test
+/// that changes one removes it first.
+#[cfg(feature = "tts")]
+pub fn gigaedge_cache_or_skip(test: &str) -> Option<tempfile::TempDir> {
+    let source = gigaedge_model_dir_or_skip(test)?;
+    let cache = tempfile::tempdir().unwrap();
+    for file in kesha_engine::tts::gigaedge::FILES {
+        let (from, to) = (source.join(file), gigaedge_file(cache.path(), file));
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        // macOS names a hard link by any of its paths, and ONNX Runtime refuses weights that seem to lie in another test's cache.
+        let linked = !cfg!(target_os = "macos") && std::fs::hard_link(&from, &to).is_ok();
+        let staged = if linked {
+            Ok(0)
+        } else {
+            std::fs::copy(&from, &to)
+        };
+        staged.unwrap_or_else(|e| panic!("cannot stage {}: {e}", from.display()));
+    }
+    Some(cache)
+}
+
+pub fn gigaedge_file(cache: &Path, file: &str) -> PathBuf {
+    cache.join("models/gigaedge-ru").join(file)
+}
+
+pub fn gigaedge_text_dir_or_skip(test: &str) -> Option<PathBuf> {
+    Some(gigaedge_model_dir_or_skip(test)?.join("text/ru"))
 }
 
 /// Resolve the cache base used by every cache-based skip gate.

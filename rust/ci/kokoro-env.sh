@@ -30,9 +30,8 @@ else
 fi
 
 # Gate on the runtime layout `common::kokoro_cache_dir_or_skip` resolves against.
-# This used to gate on the Vosk-RU bundle, which no test ever read — deleting
-# that bundle would then have left KESHA_CACHE_DIR unset and skipped
-# tts_multilang_audio silently, on a green run (#741).
+# Gating on a bundle no test reads would leave KESHA_CACHE_DIR unset once that
+# bundle goes, and skip tts_multilang_audio silently, on a green run (#741).
 if [[ -f "$_kokoro_cache/models/kokoro-82m/model.onnx" ]]; then
   _kokoro_export KESHA_CACHE_DIR "$_kokoro_cache"
   echo "KESHA_CACHE_DIR=$_kokoro_cache (cache-resolved gated tests enabled)"

@@ -11,14 +11,14 @@
 //! The rule is meant to be complete: every model-gated skip site either asserts
 //! the flag or is listed here as deliberately exempt. Exempt today:
 //! `kokoro_rate_e2e.rs` and `diarize_e2e.rs` (ANE/Sortformer bundles no lane
-//! stages), and `vosk.rs`'s synth test, which carries `KESHA_REQUIRE_VOSK_TESTS`
-//! because only the weekly canary stages that bundle. The CharsiuG2P skips in
+//! stages). The CharsiuG2P skips in
 //! `rust/src/tts/` are no longer exempt: they gained `KESHA_REQUIRE_G2P_TESTS`
 //! when those IPA assertions became the named owner of phoneme fidelity.
 //! `common::vad_model_or_skip` carries `KESHA_REQUIRE_VAD_TESTS` and skips the tier check, Silero having no mini (#990).
 //! `vad.rs`'s own `#[cfg(test)]` module duplicates that gate locally since `frame_probs` is private to integration tests (#990).
 //! `common::asr_model_or_skip` carries `KESHA_REQUIRE_ASR_TESTS` the same way: Parakeet has no mini, and
 //! the tier flag is a promise about Kokoro, so `real` in the canary does not stage it — no lane sets this one yet (#1223).
+//! `common::gigaedge_model_dir_or_skip` carries `KESHA_REQUIRE_GIGAEDGE_TESTS`, its files having no mini either.
 //! Exempt: `seam_long_form::backend_or_skip` in `rust/src/transcribe/mod.rs` gates on the same weights from inside the
 //! crate, where `common` is out of reach; a lane that sets `KESHA_REQUIRE_ASR_TESTS` still gets the loud signal from
 //! `transcribe_progress_cli`, which needs the same bundle.
@@ -257,6 +257,25 @@ fn the_vad_gate_fails_loudly_rather_than_skipping_when_required() {
     assert!(
         outcome.is_err(),
         "a lane that promised VAD models must fail loudly on a missing file, not skip"
+    );
+}
+
+#[test]
+fn the_gigaedge_gate_fails_loudly_rather_than_skipping_when_required() {
+    std::env::remove_var("GIGAEDGE_MODEL_DIR");
+    std::env::remove_var("KESHA_REQUIRE_GIGAEDGE_TESTS");
+    assert!(
+        common::gigaedge_model_dir_or_skip("probe").is_none(),
+        "an unstaged laptop must still skip"
+    );
+
+    std::env::set_var("KESHA_REQUIRE_GIGAEDGE_TESTS", "1");
+    let outcome = std::panic::catch_unwind(|| common::gigaedge_model_dir_or_skip("probe"));
+    std::env::remove_var("KESHA_REQUIRE_GIGAEDGE_TESTS");
+
+    assert!(
+        outcome.is_err(),
+        "a lane that promised the GigaEdge files must fail loudly without them, not skip"
     );
 }
 

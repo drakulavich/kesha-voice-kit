@@ -17,7 +17,7 @@ const TTS_LANG_LABELS: Record<string, string> = {
   ja: "Japanese (Kokoro ANE)",
   pt: "Portuguese (Kokoro)",
   zh: "Chinese (Kokoro ANE)",
-  ru: "Russian (Vosk-TTS)",
+  ru: "Russian (GigaEdge)",
 };
 
 /** Signature of the interactive TTS-language picker (injectable for tests). */
