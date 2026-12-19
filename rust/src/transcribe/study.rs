@@ -7,6 +7,21 @@ use std::rc::Rc;
 
 thread_local! { static VAD_MAX: Cell<f32> = const { Cell::new(VAD_WINDOW_MAX_SECONDS) }; }
 
+thread_local! { static EDGES: Cell<bool> = const { Cell::new(false) }; }
+
+/// The first and the last window reach 0.5 s into the silence around the speech, as the windows between do.
+pub fn with_edges(mut windows: Vec<(f32, f32)>, total: f32) -> Vec<(f32, f32)> {
+    if EDGES.get() {
+        if let Some(first) = windows.first_mut() {
+            first.0 = (first.0 - VAD_WINDOW_EDGE_SILENCE_SECONDS).max(0.0);
+        }
+        if let Some(last) = windows.last_mut() {
+            last.1 = (last.1 + VAD_WINDOW_EDGE_SILENCE_SECONDS).min(total);
+        }
+    }
+    windows
+}
+
 pub fn vad_window_max() -> f32 {
     VAD_MAX.get()
 }
@@ -62,7 +77,8 @@ fn run(
     let number = |i: usize| parts[i].parse::<f32>().unwrap();
     match parts[0] {
         "plain" => transcribe_plain(&mut recorder, path, None, true),
-        "vad" => {
+        "vad" | "vadedge" => {
+            EDGES.set(parts[0] == "vadedge");
             VAD_MAX.set(number(1));
             transcribe_via_vad(
                 path,

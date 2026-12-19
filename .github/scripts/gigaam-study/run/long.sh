@@ -11,5 +11,4 @@ pass() {
   grep -E '^load|warning' "$log" | head -5
   jq -c '{mode, error, seconds, peakKb, passes: (.passes | length), chars: (.text | length)}' "out/$3.$1.${2//:/-}.long.jsonl"
 }
-for mode in vad:10 fixed:10:5 fixed:15:5 fixed:20:5 fixed:25:5 fixed:15:2 fixed:15:3 vad:20 vad:28; do pass gigaam "$mode" "$2"; done
-pass parakeet novad "$2"
+for mode in vad:45 vad:60 vad:90 vad:120 fixed:20:3 fixed:25:2 fixed:25:3; do pass gigaam "$mode" "$2"; done

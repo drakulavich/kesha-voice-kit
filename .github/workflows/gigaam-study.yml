@@ -33,6 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         set: [ru_ru, kk_kz, be_by, en_us]
+        runner: [3]
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
@@ -59,8 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [joined-ru, podlodka-454, devzen-549]
-        runner: [1, 2]
+        set: [podlodka-454, devzen-549, joined-ru]
+        runner: [3]
     steps: *steps
     env:
       SET: ${{ matrix.set }}

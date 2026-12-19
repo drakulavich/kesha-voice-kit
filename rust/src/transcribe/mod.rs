@@ -694,6 +694,8 @@ fn transcribe_via_vad(
     } else {
         spans
     };
+    #[cfg(test)]
+    let windows = study::with_edges(windows, samples.len() as f32 / VAD_SAMPLE_RATE as f32);
     let output_segments =
         build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
             be.transcribe_samples(slice)
