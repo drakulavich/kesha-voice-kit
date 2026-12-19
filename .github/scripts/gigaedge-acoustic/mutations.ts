@@ -19,10 +19,7 @@ const entries: Entry[] = [
     file: G,
     find: "VendorMale = 1,\n    Male = 2,",
     to: "VendorMale = 2,\n    Male = 1,",
-    tests: [
-      "a_russian_voice_resolves_with_or_without_the_giga_infix",
-      "the_audio_is_as_long_and_as_loud_as_the_reference",
-    ],
+    tests: ["a_russian_voice_resolves_with_or_without_the_giga_infix", "the_audio_is_as_long_and_as_loud_as_the_reference"],
   },
   {
     file: L,
