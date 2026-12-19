@@ -121,8 +121,8 @@ impl Acoustic {
             "length_scale" => Tensor::from_array(Array2::from_elem((1, length), 1.0 / utterance.speed))?,
             "noise_scale_w" => scalar(utterance.noise_scale_w)?,
         ])?;
-        let frames = output(&prior, "y_lengths")?.try_extract_tensor::<i64>()?.1[0];
-        let frames = usize::try_from(frames)?;
+        let lengths = output(&prior, "y_lengths")?.try_extract_tensor::<i64>()?.1;
+        let frames = usize::try_from(*lengths.first().context("y_lengths is empty")?)?;
         let regulated = self.length_regulator.run(inputs![
             "m_p" => take(&mut prior, "m_p")?,
             "logs_p" => take(&mut prior, "logs_p")?,

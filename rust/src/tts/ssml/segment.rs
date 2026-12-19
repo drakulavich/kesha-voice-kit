@@ -12,10 +12,10 @@ pub enum Segment {
         text: String,
     },
     Break(Duration),
-    /// `<say-as interpret-as="characters">`. Vosk expands via `letter_table::expand_chars`;
+    /// `<say-as interpret-as="characters">`. GigaEdge expands via `letter_table::expand_chars`;
     /// other engines receive it as text until per-engine support lands.
     Spell(String),
-    /// `<emphasis>` content. Vosk honors `+vowel` stress markers (#233); other engines strip them.
+    /// `<emphasis>` content. GigaEdge honors `+vowel` stress markers (#233); other engines strip them.
     /// `suppress` (`level="none"`) forces stripping regardless of voice.
     Emphasis {
         content: String,

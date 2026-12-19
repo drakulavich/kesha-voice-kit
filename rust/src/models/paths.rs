@@ -348,6 +348,9 @@ pub enum ModelKind {
     /// Vosk-TTS multi-speaker Russian model (model + dictionary + BERT).
     #[cfg(feature = "tts")]
     VoskRu,
+    /// GigaEdge Russian voice, in the layout of the vendor's `tts/model`.
+    #[cfg(feature = "tts")]
+    GigaEdgeRu,
     /// FluidAudio Sortformer streaming diarizer (`.mlpackage`).
     #[cfg(feature = "system_diarize")]
     Diarize,
@@ -365,6 +368,8 @@ impl ModelKind {
             ModelKind::Vad => "models/silero-vad",
             #[cfg(feature = "tts")]
             ModelKind::VoskRu => "models/vosk-ru",
+            #[cfg(feature = "tts")]
+            ModelKind::GigaEdgeRu => "models/gigaedge-ru",
             #[cfg(feature = "system_diarize")]
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
@@ -413,6 +418,10 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::Vad => has_all_files(dir, VAD_FILES),
         #[cfg(feature = "tts")]
         ModelKind::VoskRu => has_vosk_ru_layout(dir),
+        #[cfg(feature = "tts")]
+        ModelKind::GigaEdgeRu => crate::tts::gigaedge::FILES
+            .iter()
+            .all(|file| join_rel(dir, file).exists()),
         #[cfg(feature = "system_diarize")]
         ModelKind::Diarize => has_diarize_layout(dir),
         #[cfg(feature = "coreml")]

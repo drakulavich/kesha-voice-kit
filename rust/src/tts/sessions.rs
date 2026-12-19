@@ -1,29 +1,27 @@
 //! Long-lived inference sessions.
 //!
-//! `tts::say()` is one-shot: it loads the Kokoro / Vosk model on every call,
-//! pays the ~1 s (Kokoro) / ~21 s (Vosk RU cold) load cost, then drops it.
+//! `tts::say()` is one-shot: it loads the Kokoro / GigaEdge model on every call,
+//! pays the load cost (~1 s for Kokoro), then drops it.
 //! That's fine for CLI usage. For batch / interactive callers (`--stdin-loop`,
 //! issue #213) we want to amortise that cost across many requests.
 //!
-//! [`KokoroSession`] and [`VoskCache`] are the shared building blocks. The
+//! [`KokoroSession`] and [`GigaEdgeSlot`] are the shared building blocks. The
 //! one-shot path in `tts::say()` constructs them fresh per call (preserving
 //! existing behaviour bit-for-bit); the loop path holds them across requests.
 //!
 //! Voice embeddings (510 × 256 f32 ≈ 0.5 MB each) are cached unbounded; a
 //! bounded LRU is a follow-up if anyone ships more than a few dozen voices.
-//! `VoskCache::infer` evicts on synth error so half-corrupted state can't
-//! poison subsequent calls.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::{
     charsiu::Charsiu,
+    gigaedge::GigaEdge,
     kokoro::{self, Kokoro},
     seam,
     tokenizer::{self, Tokenizer},
     voices,
-    vosk::Vosk,
 };
 
 /// Cached Kokoro inference state. One ONNX session, one tokenizer, one voice
@@ -141,70 +139,27 @@ impl KokoroSlot {
 
 /// The full set of cacheable TTS sessions. The one-shot `tts::say()` path
 /// constructs this fresh per call; `--stdin-loop` holds one across requests
-/// so Kokoro (~1 s), Vosk RU (~21 s cold), and CharsiuG2P (~100 MB, #509)
+/// so Kokoro (~1 s), the Russian GigaEdge, and CharsiuG2P (~100 MB, #509)
 /// load at most once per process.
 #[derive(Default)]
 pub struct TtsSessions {
     pub kokoro: KokoroSlot,
-    pub vosk: VoskCache,
+    pub gigaedge: GigaEdgeSlot,
     pub charsiu: CharsiuCache,
 }
 
-/// Map of `Vosk` instances keyed by model directory. Eviction on infer error.
-///
-/// Vosk holds mutable BERT prosody / dictionary state; a synth error may leave
-/// it inconsistent, so we evict rather than risk poisoning the next call.
-/// Kokoro's `Session::run` is stateless per call, so no eviction needed there.
+/// The Russian voice, loaded on first use. Its directory never changes within a process.
 #[derive(Default)]
-pub struct VoskCache {
-    inner: HashMap<PathBuf, Vosk>,
+pub struct GigaEdgeSlot {
+    inner: Option<GigaEdge>,
 }
 
-impl VoskCache {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn ensure(&mut self, model_dir: &Path) -> anyhow::Result<&mut Vosk> {
-        use std::collections::hash_map::Entry;
-        match self.inner.entry(model_dir.to_path_buf()) {
-            Entry::Occupied(e) => Ok(e.into_mut()),
-            Entry::Vacant(e) => {
-                let v = Vosk::load(model_dir)?;
-                Ok(e.insert(v))
-            }
-        }
-    }
-
-    /// Expose the model's reported sample rate without synthesising. Loads
-    /// the model on first call. Used by the SSML segment iterator so a
-    /// leading `<break>` knows the silence buffer's sample rate before the
-    /// first speakable segment arrives.
-    pub fn sample_rate(&mut self, model_dir: &Path) -> anyhow::Result<u32> {
-        Ok(self.ensure(model_dir)?.sample_rate())
-    }
-
-    /// Synthesise `text` and return `(audio, sample_rate)`. The cached
-    /// `Vosk` instance is *evicted* on error — the next request triggers a
-    /// fresh load, sidestepping any half-corrupted internal state.
-    pub fn infer(
-        &mut self,
-        model_dir: &Path,
-        text: &str,
-        speaker_id: u32,
-        speed: f32,
-    ) -> anyhow::Result<(Vec<f32>, u32)> {
-        let v = self.ensure(model_dir)?;
-        let sr = v.sample_rate();
-        match v.infer(text, speaker_id, speed) {
-            Ok(audio) => Ok((audio, sr)),
-            Err(e) => {
-                self.inner.remove(model_dir);
-                Err(anyhow::anyhow!(
-                    "{e} (cached vosk session evicted; will reload on next request)"
-                ))
-            }
-        }
+impl GigaEdgeSlot {
+    pub fn get(&mut self, model_dir: &Path) -> anyhow::Result<&mut GigaEdge> {
+        Ok(match &mut self.inner {
+            Some(engine) => engine,
+            slot => slot.insert(GigaEdge::open(model_dir)?),
+        })
     }
 }
 
@@ -212,7 +167,7 @@ impl VoskCache {
 ///
 /// CharsiuG2P loads three ONNX sessions (~100 MB total); without this cache
 /// each `--stdin-loop` Romance-language request would reload them from disk.
-/// `to_ipa` is stateless per call, so unlike Vosk we never evict on error.
+/// `to_ipa` is stateless per call, so we never evict on error.
 #[derive(Default)]
 pub struct CharsiuCache {
     inner: Option<(PathBuf, Charsiu)>,

@@ -273,6 +273,25 @@ pub fn gigaedge_model_dir_or_skip(test: &str) -> Option<PathBuf> {
     None
 }
 
+/// A cache of its own with the Russian voice installed. The files are hard links where the disk allows it, so a test
+/// that changes one removes it first.
+pub fn gigaedge_cache_or_skip(test: &str) -> Option<tempfile::TempDir> {
+    let source = gigaedge_model_dir_or_skip(test)?;
+    let cache = tempfile::tempdir().unwrap();
+    for file in kesha_engine::tts::gigaedge::FILES {
+        let (from, to) = (source.join(file), gigaedge_file(cache.path(), file));
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::hard_link(&from, &to)
+            .or_else(|_| std::fs::copy(&from, &to).map(|_| ()))
+            .unwrap_or_else(|e| panic!("cannot stage {}: {e}", from.display()));
+    }
+    Some(cache)
+}
+
+pub fn gigaedge_file(cache: &Path, file: &str) -> PathBuf {
+    cache.join("models/gigaedge-ru").join(file)
+}
+
 pub fn gigaedge_text_dir_or_skip(test: &str) -> Option<PathBuf> {
     Some(gigaedge_model_dir_or_skip(test)?.join("text/ru"))
 }

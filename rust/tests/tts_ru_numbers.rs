@@ -1,4 +1,4 @@
-//! Russian number verbalization on the Vosk path (#891).
+//! Russian number verbalization, which Vosk needed (#891).
 //!
 //! Pure text-in / text-out, so no model gate: these run in every lane.
 //! The contract under test is what a listener can observe — every digit is
@@ -7,14 +7,10 @@
 
 #![cfg(feature = "tts")]
 
-use kesha_engine::tts::ru::normalize_segments;
-use kesha_engine::tts::ssml::Segment;
+use kesha_engine::tts::ru::expand_text;
 
 fn normalize(text: &str) -> String {
-    match normalize_segments(vec![Segment::Text(text.to_string())], false).as_slice() {
-        [Segment::Text(t)] => t.clone(),
-        other => panic!("expected a single Text segment, got {other:?}"),
-    }
+    expand_text(text, false)
 }
 
 #[test]
