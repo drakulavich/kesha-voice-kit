@@ -115,6 +115,7 @@ holder finishes.
 | Apple NLLanguageRecognizer | Text language detection (macOS) | built-in | macOS system framework |
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |
 | Cohere Transcribe 2.0 Nano (opt-in, darwin-arm64) | Speech-to-text for Arabic, Chinese, Japanese, Korean, Vietnamese (`kesha install --cohere`) | ~530 MB | [FluidInference Core ML](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) |
+| GigaAM Multilingual v2 (opt-in, Linux and Windows) | Speech-to-text for Russian and eleven more languages (`kesha install --gigaam`) | ~804 MB | [int8 ONNX](https://huggingface.co/istupakov/gigaam-multilingual-v2-onnx) |
 | Silero VAD v5 (opt-in) | Voice activity detection | ~2.3MB | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
 | Kokoro-82M / GigaEdge (opt-in) | Text-to-speech | English by default; size differs per platform — preview: `kesha install --plan` | [FluidAudio Kokoro](https://github.com/FluidInference/FluidAudio) on darwin-arm64 (staged into FluidAudio's cache by `kesha install --tts`, hash-verified like every other pin since [#856](https://github.com/drakulavich/kesha-voice-kit/pull/856)); ONNX Kokoro elsewhere · [GigaEdge](https://huggingface.co/ai-sage/GigaEdge-Models) |
 
@@ -152,7 +153,7 @@ rust/src/             kesha-engine (Rust)
   lang_id.rs         SpeechBrain ONNX audio language detection (always built)
   text_lang.rs       macOS NLLanguageRecognizer (macOS only)
   vad.rs             Silero VAD v5
-  backend/           ASR backends — onnx.rs, fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
+  backend/           ASR backends — onnx.rs, gigaam.rs (onnx), fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
   transcribe/        transcribe pipeline + diarize.rs
   tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), gigaedge.rs (ru),
                      avspeech.rs (macos), charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
@@ -211,7 +212,8 @@ per-platform variants selected by cargo features: every `build` row of
   `coreml` (FluidAudio / Apple Neural Engine, darwin-arm64) or `onnx`
   (ONNX Runtime, Linux/Windows/fallback). They're mutually exclusive at the
   module level (`backend/mod.rs` trait, `onnx.rs`, `fluidaudio.rs`). A `coreml`
-  build also holds the opt-in Cohere model (`cohere.rs`, `--asr parakeet|cohere`).
+  build also holds the opt-in Cohere model (`cohere.rs`, `--asr parakeet|cohere`), an
+  `onnx` build the opt-in GigaAM (`gigaam.rs`, picked by language).
 - `lang_id.rs` always uses ONNX regardless of ASR backend.
 - TTS (`tts` feature): with no `--voice`, `tts/voices.rs::route_voice` picks the
   voice id from the stated or detected language; the id is then routed by

@@ -58,6 +58,36 @@ kesha meeting-ja.m4a              # detected as Japanese, transcribed by Cohere
 kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 ```
 
+### Russian and eleven more languages (Linux and Windows)
+
+`kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet. On Russian FLEURS it makes 3.07% word errors against Parakeet's 4.59%; the other eleven languages are missing from Parakeet.
+
+| # | Language | Code | |
+|---:|----------|------|---|
+| 1 | Armenian | `hy` | 🇦🇲 |
+| 2 | Azerbaijani | `az` | 🇦🇿 |
+| 3 | Bashkir | `ba` | |
+| 4 | Belarusian | `be` | 🇧🇾 |
+| 5 | Georgian | `ka` | 🇬🇪 |
+| 6 | Kazakh | `kk` | 🇰🇿 |
+| 7 | Kyrgyz | `ky` | 🇰🇬 |
+| 8 | Russian | `ru` | 🇷🇺 |
+| 9 | Tajik | `tg` | 🇹🇯 |
+| 10 | Tatar | `tt` | |
+| 11 | Turkmen | `tk` | 🇹🇲 |
+| 12 | Uzbek | `uz` | 🇺🇿 |
+
+The language comes from `--lang`, or from audio language detection when it is at least 0.5 sure. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause. `--asr parakeet` keeps a file on Parakeet whatever its language. Accuracy on Bashkir, Tatar and Turkmen is not measured.
+
+A Mac does not have GigaAM yet: [#1772](https://github.com/drakulavich/kesha-voice-kit/issues/1772).
+
+```bash
+kesha install --gigaam            # Linux and Windows only
+kesha note.ogg                    # detected as Russian, transcribed by GigaAM
+kesha --lang kk call.wav          # Kazakh, without language detection
+kesha --asr parakeet note.ogg     # Russian through Parakeet
+```
+
 ## Text-to-speech
 
 Mostly Cyrillic text gets the Russian voice on every platform (`ru-giga-m01`, or Milena on a Mac where `kesha install --tts ru` has not run). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).

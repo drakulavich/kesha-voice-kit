@@ -16,6 +16,8 @@ An interruption is recoverable: Ctrl-C (or SIGTERM) stops the session, still pri
 
 Install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD, long audio falls back to fixed ASR chunks. See [vad.md](vad.md).
 
+On [GigaAM](languages.md#russian-and-eleven-more-languages-linux-and-windows) anything over 30 s goes through VAD, which `kesha install --gigaam` brings along. `--no-vad` is refused there; add `--asr parakeet` for a single pass. If VAD hears no speech, the transcript is empty and stderr says so.
+
 ## Speaker diarization (darwin-arm64)
 
 `kesha install --diarize` (which installs VAD too), then `kesha --json --speakers meeting.m4a` stamps each segment with a `speaker` id. `--speakers` engages VAD windowing itself at any duration, so it cannot be combined with `--no-vad`. Linux/Windows return a clear "darwin-arm64 only" error ([#199](https://github.com/drakulavich/kesha-voice-kit/issues/199)).
@@ -24,8 +26,8 @@ Install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD,
 
 `kesha --json --timestamps audio.ogg` adds a `words` array to each segment — `{ "word": "email", "start": 0.72, "end": 1.12 }` — on the same file-relative clock as the segment, so a word always lies inside the segment carrying it. Kesha reads them off the decoder's own frame grid, so:
 
-- times are quantised to 0.08 s;
-- consecutive spans may overlap (each `end` is a per-word duration prediction, not the next word's `start`);
+- times are quantised to 0.08 s, on GigaAM to 0.04 s;
+- consecutive spans may overlap (each `end` is a per-word duration prediction, not the next word's `start`; on GigaAM a word ends one step after its last token starts);
 - `end >= start` rather than strictly greater;
 - punctuation stays attached to its word.
 

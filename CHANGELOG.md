@@ -10,6 +10,9 @@ were CLI-only releases that reused the previous engine binary.
 
 ## [Unreleased]
 
+### Added
+- **`kesha install --gigaam` adds GigaAM Multilingual v2 on Linux and Windows** (~804 MB, with the VAD model). Speech in Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen then goes to it on its own; everything else stays on Parakeet. On FLEURS ru it makes 3.07% word errors against Parakeet's 4.59%, and Parakeet lacks the other eleven languages. Audio over 30 s is cut on pauses. `--asr parakeet` keeps a file on Parakeet; the Core API takes `install({ gigaam: true })` ([#1762](https://github.com/drakulavich/kesha-voice-kit/issues/1762)).
+
 ### Fixed
 - **Silero VAD and the Kokoro ONNX graph download from byte-identical copies under `drakulavich/` on Hugging Face**, not from a GitHub commit and a GitHub release asset that upstream could move or delete. SHA-256 pins are unchanged, and `KESHA_MODEL_MIRROR` now covers both: mirror `drakulavich/silero-vad` and `drakulavich/kokoro-onnx`. The CoreML speech-to-text model FluidAudio fetches on macOS stays unpinned, an accepted risk noted in `docs/model-mirror.md` ([#1747](https://github.com/drakulavich/kesha-voice-kit/issues/1747)).
 - **ONNX transcription decodes greedily, as NeMo and onnx-asr do.** The beam search it replaces ranked hypotheses by raw logits and advanced the decoder state on blanks; on FLEURS ru Parakeet v3's WER drops from 6.8% to 5.5%, and the long-rant clip from 16.2% to 12.8%. The CoreML path through FluidAudio is unchanged ([#1741](https://github.com/drakulavich/kesha-voice-kit/issues/1741)).

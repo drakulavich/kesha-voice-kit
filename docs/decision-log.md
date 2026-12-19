@@ -37,7 +37,7 @@ issue/PR that drove it). Newest concerns first within each section.
 ## Speech-to-text (ASR)
 
 ### Dual compile-time backend: CoreML (Apple Silicon) / ONNX (everywhere else)
-- **Decision:** exactly one ASR backend is compiled per binary — CoreML via
+- **Decision:** exactly one ASR runtime is compiled per binary — CoreML via
   `fluidaudio-rs` (Apple Neural Engine) on `darwin-arm64`, ONNX via `ort` on
   Linux/Windows/fallback. No runtime fallback between them.
 - **Rationale:** the ANE path is dramatically faster on Macs; ONNX is the portable
@@ -62,6 +62,15 @@ issue/PR that drove it). Newest concerns first within each section.
   8-bit, and took 1.5 to 2.5 times the memory. ONNX Runtime also runs language detection, VAD and
   Kokoro, so audio.cpp would be a second runtime, not a replacement.
 - **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
+
+### GigaAM next to Parakeet for Russian and eleven more languages
+- **Decision:** `kesha install --gigaam` adds GigaAM Multilingual v2 (int8 ONNX, 804 MB) as a second speech
+  model on Linux and Windows. The language picks the model; audio over 30 s always goes through VAD.
+- **Context:** on FLEURS ru GigaAM makes 3.07% word errors against Parakeet's 4.59%, and it has 11 languages
+  Parakeet lacks.
+- **Alternatives:** replacing Parakeet: GigaAM lacks 15 of its languages, Ukrainian among them, and is 9% worse
+  on English. The same ONNX files on a Mac: they would run on the CPU until a Core ML build replaces them.
+- **Status:** active ([#1762](https://github.com/drakulavich/kesha-voice-kit/issues/1762)).
 
 ### The ONNX encoder is int8, with unsigned weights and 29 convolutions in fp32
 - **Decision:** ship Parakeet Ultra's encoder as int8 (0.66 GB instead of 2.48 GB); the decoder stays fp32.

@@ -61,6 +61,8 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 - an option the command does not declare (`unknown option --timestamp`, with the nearest real flag suggested);
 - a directory or another non-regular file (a named pipe, `/dev/stdin` or `/dev/fd/*` whatever stdin holds, `<(...)`) passed where an audio file is expected, or `-` given for stdin;
 - `--no-vad` on audio past the 24-minute single-pass ceiling (drop the flag; VAD or fixed windows take over);
+- `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);
+- `kesha install --gigaam` with an engine older than v2.11.0, such as one named by `--engine-version`;
 - `kesha init` without a terminal on stdin and stdout and without `--yes` or `--plan`;
 - a `kesha record --out` path that cannot be written (a directory, an unwritable location; the message carries the OS reason);
 - a `kesha support-bundle --output` path that names a directory or an existing file, sits under a file, or is refused for permission or a read-only filesystem;
@@ -122,8 +124,9 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
   a missing file reaches it directly (e.g. `kesha-engine say` with conflicting
   `--model` / `--voice-file`, or a malformed `--format`).
 - **`E_UNSUPPORTED_PLATFORM`** is likewise emitted by both: the engine when a
-  build lacks what a request needs, and the CLI from the `kesha install --diarize`
-  pre-check, which refuses off darwin-arm64 before any engine exists.
+  build lacks what a request needs, and the CLI from the `kesha install`
+  pre-check, which refuses `--diarize` and `--cohere` off darwin-arm64 and `--gigaam` on a Mac
+  before any engine exists.
 
 ## Stability
 
@@ -179,7 +182,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the 24-minute ceiling. `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the 24-minute ceiling (30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
 
 ### Exit 4
 
@@ -199,7 +202,7 @@ the CLI raised before the spawn — a flag the installed build lacks, a missing
 engine, a protocol mismatch, a backend this platform's release does not ship, an
 engine directory the CLI cannot write — maps its code through the table above.
 Two edges of that rule are worth knowing. A CLI-raised `E_UNSUPPORTED_PLATFORM`
-(no engine is published for this host, or `--diarize` off darwin-arm64) is the
+(no engine is published for this host, `--diarize` off darwin-arm64, or `--gigaam` on a Mac) is the
 operational `1`: the remedy is another machine, not another command line. And
 an engine that exits non-zero without reporting anything has no code of its own:
 all three report it as `E_INTERNAL`, naming the signal when one killed the engine;

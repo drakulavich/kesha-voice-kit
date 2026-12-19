@@ -214,9 +214,11 @@ mod tests {
         let doc = include_str!("../../../docs/languages.md");
         let (_, speech) = doc.split_once("## Speech-to-text").expect("ASR section");
         let (speech, _) = speech.split_once("## Text-to-speech").expect("TTS section");
-        let (parakeet, cohere_only) = speech.split_once("### ").expect("Cohere section");
-        assert_eq!(documented_codes(parakeet), crate::models::asr_languages());
-        assert_eq!(documented_codes(cohere_only), COHERE_ONLY);
+        let tables: Vec<_> = speech.split("\n### ").map(documented_codes).collect();
+        assert_eq!(
+            tables,
+            [crate::models::asr_languages(), COHERE_ONLY, GIGAAM]
+        );
     }
 
     fn cohere(code: &str) -> AsrChoice {
