@@ -11,38 +11,85 @@ defaults:
 permissions:
   contents: read
 
+env:
+  MACOSX_DEPLOYMENT_TARGET: "14.0"
+  GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/gigaedge-model
+  KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
+  KESHA_REQUIRE_MODEL_TESTS: mini
+  KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
+
 jobs:
-  spike:
+  tests:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-15
-          - os: ubuntu-latest
-          - os: windows-latest
+        os: [macos-15, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
-      GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/gigaedge-model
-      KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - name: Select Xcode 16 (Swift 6)
         if: matrix.os == 'macos-15'
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "16.2"
       - uses: ./.github/actions/setup-rust
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: nextest
       - name: 📥 Model files
         run: .github/scripts/gigaedge-acoustic/fetch.sh
-      - name: 🧪 Text and voice against the reference
-        run: cargo test --manifest-path rust/Cargo.toml --test gigaedge_text --test gigaedge_voice
-      - name: 🧪 Model gates, one at a time since they change the environment
-        run: cargo test --manifest-path rust/Cargo.toml --test model_gate -- --test-threads=1
-      - name: 🧪 Question rules
-        run: cargo test --manifest-path rust/Cargo.toml --lib gigaedge
-      - name: 📏 Waveforms, speed and memory
-        run: .github/scripts/gigaedge-acoustic/measure.sh
+      - name: 🎚️ Stage Kokoro stand-ins
+        run: bash rust/ci/stage-mini-models.sh "$KOKORO_CACHE"
+      - name: 🧪 The whole Rust suite
+        run: bash rust/ci/run-cargo-test.sh "$KOKORO_CACHE" "$RUNNER_OS"
+
+  darwin-lint:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "16.2"
+      - uses: ./.github/actions/setup-rust
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: just@1.58.0
+      - name: Lint the darwin release feature set
+        run: just verify-darwin-full
+
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
+      - run: bun run lint
+      - run: bun run test:unit
+
+  mutations:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, shard: 0 }
+          - { os: ubuntu-latest, shard: 1 }
+          - { os: ubuntu-latest, shard: 2 }
+          - { os: ubuntu-latest, shard: 3 }
+          - { os: macos-15, shard: mac }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-bun
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: nextest
+      - name: 📥 Model files
+        run: .github/scripts/gigaedge-acoustic/fetch.sh
+      - name: 💥 Break the line behind each new test
+        run: bun .github/scripts/gigaedge-acoustic/mutations.ts "$SHARD"
