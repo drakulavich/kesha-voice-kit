@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { engineGate } from "../helpers/model-gate";
 
-const FIXTURE_RU = "tests/fixtures/benchmark/01-poverkhnost-luny.ogg";
+const FIXTURE_RU = "tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg";
 
 // Presence is not usability: the #796 stub existed, ran, and failed every case here (#801).
 const engineGateResult = await engineGate();
@@ -31,6 +31,6 @@ describe.skipIf(!engineInstalled)("mcp e2e", () => {
     const cl = await client();
     const res = await cl.callTool({ name: "transcribe_audio", arguments: { path: FIXTURE_RU } });
     expect(res.isError).toBeUndefined();
-    expect((res.content as Array<{ text: string }>)[0]?.text).toContain("состоит");
+    expect((res.content as Array<{ text: string }>)[0]?.text).toContain("динозавры");
   }, 60_000);
 });
