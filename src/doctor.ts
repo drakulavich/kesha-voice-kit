@@ -322,9 +322,10 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
   const sidecarDir = dirname(getEngineBinPath());
   const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
     engineMissing(states, key, join(cache, dir), installFlag, fallback);
+  const gigaamLacksVad = existsSync(join(cache, GIGAAM_DIR)) && modelPlan.vad.some((f) => !existsSync(join(cache, f.relPath)));
   const gigaamMissing = [
     fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, modelPlan.gigaam)),
-    fromEngine("vad", GIGAAM_DIR),
+    fromEngine("vad", GIGAAM_DIR, undefined, gigaamLacksVad ? { missing: [ENGINE_LABELS.vad!] } : {}),
   ].flatMap((found) => found.missing ?? []);
   const components: OptionalComponent[] = [
     {

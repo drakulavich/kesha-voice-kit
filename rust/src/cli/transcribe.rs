@@ -101,7 +101,7 @@ pub fn route(
         }
         AsrArg::Auto => {
             let cohere = cohere == CohereState::Installed;
-            // An older CLI takes "gigaam" in the `asr` event for a broken line, and on these platforms it passes no --asr.
+            // No --asr means a CLI older than GigaAM, which rejects an `asr` event that names it.
             let gigaam = gigaam_installed && asr.is_some();
             if !cohere && !gigaam {
                 return Ok(route(AsrChoice::Parakeet));

@@ -1421,6 +1421,21 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(await report(true, false)).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
   });
 
+  posixTest("GigaAM without the VAD model is incomplete when the Engine reports no states", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-gigaam-files-");
+    writeModelStateEngine(home.binDir, "garbage");
+    const stage = (relPath: string) => {
+      mkdirSync(dirname(join(home.cache, relPath)), { recursive: true });
+      writeFileSync(join(home.cache, relPath), "x");
+    };
+    const report = async () => formatDoctorReport(await collectDoctorReport({ redact: false, homeDir: home.dir }));
+
+    for (const file of modelPlan.gigaam) stage(file.relPath);
+    expect(await report()).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
+    stage("models/silero-vad/silero_vad.onnx");
+    expect(await report()).toContain("ASR (GigaAM): installed");
+  });
+
   posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-redact-");
     writeModelStateEngine(home.binDir, "garbage");
