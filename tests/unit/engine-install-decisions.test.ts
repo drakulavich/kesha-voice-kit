@@ -677,15 +677,19 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
     30_000,
   );
 
-  test("an engine before v2.10 still loads it, so it stays", () => {
-    const old = seedBundle(cacheBundle);
+  posixTest(
+    "installing an engine before v2.10, which still loads it, keeps it",
+    async () => {
+      stageInstalledEngine("kesha-old-encoder-downgrade-");
+      stubRelease();
+      const old = seedBundle(cacheBundle);
 
-    removeUnusedAsrEncoder("2.9.0");
-    expect(existsSync(old)).toBe(true);
+      await installEngine({ version: "2.9.0" });
 
-    removeUnusedAsrEncoder("2.10.0");
-    expect(existsSync(old)).toBe(false);
-  });
+      expect(existsSync(old)).toBe(true);
+    },
+    30_000,
+  );
 
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
     const shared = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);
