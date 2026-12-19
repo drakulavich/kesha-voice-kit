@@ -68,7 +68,8 @@ issue/PR that drove it). Newest concerns first within each section.
 - **Rationale:** FLEURS ru WER goes from 4.59% to 4.74%, peak memory from 2.55 GB to 1.12 GB, and a clip
   takes about 30% less time. Weights must be unsigned or 7-bit: a signed 8-bit encoder returned empty
   text on 173 of 178 clips on a CPU without VNNI (EPYC 7763), because its products overflow there.
-  The depthwise and input convolutions stay fp32, since quantizing them costs accuracy.
+  The depthwise and input convolutions stay fp32, as sherpa-onnx does: the upstream int8 export, which
+  quantizes them per tensor, is about 2 points of WER worse.
 - **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
 
 ## Text-to-speech (TTS)
