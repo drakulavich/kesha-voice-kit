@@ -258,9 +258,9 @@ new layout applies to fresh installs. The legacy directories are found from the 
 directory, so they are read even when `KESHA_CACHE_DIR` or `KESHA_HOME` points elsewhere. Nothing is ever moved or deleted; the two
 layouts simply coexist, and `kesha doctor` prints whichever is in play.
 
-Two leftovers inside the Kesha cache are the exception. Once `Encoder_v2.mlmodelc`
-is there, `kesha install` removes the 6-bit `Encoder.mlmodelc` that engines before
-v2.10 loaded; in the legacy directory it stays, and `kesha status --disk` names it.
+Two leftovers inside the Kesha cache are the exception. Before it
+downloads `Encoder_v2.mlmodelc`, `kesha install` removes the 6-bit `Encoder.mlmodelc`
+that engines before v2.10 loaded; in the legacy directory it stays, and `kesha status --disk` names it.
 
 The other is the compiled diarizer. fluidaudio-rs names each compilation
 after a hash of the `.mlpackage` path, size and newest mtime, so every

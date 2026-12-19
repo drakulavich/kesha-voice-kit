@@ -2,13 +2,14 @@ import { dirname, join, resolve, sep } from "node:path";
 import { errorMessage } from "./error-utils";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, mkdirSync, chmodSync, accessSync, constants, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirSizeBytes } from "./diagnostic-paths";
 import { getDescribe, getEngineBinPath } from "./engine";
 import { engineFunctionalHealth, probeExecutable, readExecutableVersion } from "./engine-health";
 import { engineTarget, engineTargetEntries, isDarwinArm64, parseSha256Sums, SIDECARS, type SidecarSpec, targetKey } from "./engine-targets";
 import { validateArgv } from "./engine/describe";
 import { engineFailure, KeshaError, offProtocolLine, SUPPORT_BUNDLE_HINT } from "./engine/events";
 import { engineExitCause, runEngineProcess } from "./engine/spawn";
-import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrRequiredFor, legacyFluidAsrCachePath, unusedAsrEncoder } from "./fluid-asr-cache";
+import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrRequiredFor, legacyFluidAsrCachePath } from "./fluid-asr-cache";
 import { humanBytes } from "./format";
 import { acquireInstallLock } from "./install-lock";
 import { log } from "./log";
@@ -256,18 +257,20 @@ export function cleanupRetiredSidecars(engineDir: string): string[] {
   return removed;
 }
 
-/** Removes the 6-bit encoder an engine before v2.10 left beside Encoder_v2; best-effort. */
+/** Removes the 6-bit encoder only engines before v2.10 load, ahead of the Encoder_v2 download so the disk never holds both; best-effort. */
 export function removeUnusedAsrEncoder(version: string): void {
   if (fluidAsrRequiredFor(version) !== FLUID_ASR_REQUIRED) return;
   // FluidAudio's own directory is shared with other apps, which may still load the 6-bit encoder.
-  if (fluidAsrCachePath() === legacyFluidAsrCachePath()) return;
-  const unused = unusedAsrEncoder();
-  if (!unused) return;
+  const bundle = fluidAsrCachePath();
+  if (bundle === legacyFluidAsrCachePath()) return;
+  const encoder = join(bundle, "Encoder.mlmodelc");
+  if (!existsSync(encoder)) return;
+  const size = humanBytes(dirSizeBytes(encoder));
   try {
-    rmSync(unused.path, { recursive: true });
-    log.progress(`Removed the unused 6-bit ASR encoder (${humanBytes(unused.sizeBytes)}).`);
+    rmSync(encoder, { recursive: true });
+    log.progress(`Removed the unused 6-bit ASR encoder (${size}).`);
   } catch (e) {
-    log.warn(`Could not remove the unused 6-bit ASR encoder ${unused.path} (${errorMessage(e)}); continuing.`);
+    log.warn(`Could not remove the unused 6-bit ASR encoder ${encoder} (${errorMessage(e)}); continuing.`);
   }
 }
 
@@ -971,6 +974,7 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
 
   const installArgs = await validateInstallRequest({ noCache, backend, ...options });
 
+  removeUnusedAsrEncoder(version);
   await runEngineModelInstall(binPath, installArgs);
 
   // Warm the FluidAudio Kokoro CoreML cache only when a Kokoro language is
@@ -986,7 +990,6 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   }
 
   await assertRequestedVersionLanded(binPath, version);
-  removeUnusedAsrEncoder(version);
   log.success(`Backend installed successfully (engine v${version}).`);
   return binPath;
 }

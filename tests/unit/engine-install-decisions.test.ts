@@ -603,9 +603,9 @@ describe("sidecar failures cannot fail the engine install", () => {
 });
 
 describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
-  /** A bundle fetched before v2.10, with Encoder_v2 beside it. */
-  function seedBundle(bundle: string): string {
-    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, "Encoder_v2.mlmodelc"]) {
+  /** A bundle fetched before v2.10, plus the files in `added`. */
+  function seedBundle(bundle: string, added: string[] = []): string {
+    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, ...added]) {
       mkdirSync(join(bundle, name), { recursive: true });
       writeFileSync(join(bundle, name, "weight.bin"), name);
     }
@@ -623,30 +623,32 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
   });
 
   posixTest(
-    "an install removes it from the kesha cache and keeps the encoder the engine loads",
+    "an install removes it from the kesha cache and keeps the files the engine loads",
     async () => {
       stageInstalledEngine("kesha-old-encoder-");
       stubRelease();
-      const old = seedBundle(cacheBundle);
+      const old = seedBundle(cacheBundle, ["Encoder_v2.mlmodelc"]);
 
       await installEngine();
 
       expect(existsSync(old)).toBe(false);
+      expect(readFileSync(join(cacheBundle, "Decoder.mlmodelc", "weight.bin"), "utf8")).toBe("Decoder.mlmodelc");
       expect(readFileSync(join(cacheBundle, "Encoder_v2.mlmodelc", "weight.bin"), "utf8")).toBe("Encoder_v2.mlmodelc");
     },
     30_000,
   );
 
   posixTest(
-    "a failed install keeps it",
+    "it is gone before the model download starts, so the disk never holds both encoders",
     async () => {
       stageInstalledEngine("kesha-old-encoder-fails-", { installExit: 42 });
       stubRelease();
       const old = seedBundle(cacheBundle);
 
+      // The model install fails, so anything that ran after it would have left the encoder.
       await expect(installEngine()).rejects.toThrow(/42/);
 
-      expect(existsSync(old)).toBe(true);
+      expect(existsSync(old)).toBe(false);
     },
     30_000,
   );
@@ -686,7 +688,7 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
   });
 
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
-    const old = seedBundle(legacyBundle);
+    const old = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);
 
     removeUnusedAsrEncoder("2.10.0");
 
