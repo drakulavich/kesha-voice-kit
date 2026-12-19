@@ -211,7 +211,7 @@ describe("the plan's download economics", () => {
   const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
   const total = (plan: string, label: string) => new RegExp(`${label}: (.+)`).exec(plan)?.[1];
 
-  // Explicit --coreml/--onnx must beat the probe, or the plan quotes 2.43 GB nobody downloads (#684).
+  // Explicit --coreml/--onnx must beat the probe, or the plan quotes 0.73 GB nobody downloads (#684).
   test("the requested backend decides which ASR component is planned", async () => {
     await withCache("backend", async () => {
       const coreml = await renderInstallPlan({ backend: "coreml" });
@@ -575,6 +575,24 @@ describe("Engine model state", () => {
       const state = async (engineVersion?: string) =>
         /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", engineVersion }))?.[1];
       expect({ older: await state("2.7.0"), current: await state() }).toEqual({ older: "cached", current: "needed" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an ONNX plan for an engine before v2.11 counts the fp32 encoder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-fp32-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
+    try {
+      const bytes = async (engineVersion: string) =>
+        /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
+      expect({ before: await bytes("2.10.0"), beta: await bytes("2.11.0-beta.1"), after: await bytes("2.11.0") }).toEqual({
+        before: "2549945622",
+        beta: "728003112",
+        after: "728003112",
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

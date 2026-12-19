@@ -2,7 +2,7 @@
 
 Every install path delivers the same `kesha` CLI. None of them downloads the Rust
 engine or the models: `kesha install` does that, explicitly, into the Kesha cache
-(~2.5 GB for speech-to-text on Linux and Windows, ~0.6 GB on Apple Silicon). The
+(~0.8 GB for speech-to-text on Linux and Windows, ~0.6 GB on Apple Silicon). The
 canonical path is Bun:
 
 ```bash

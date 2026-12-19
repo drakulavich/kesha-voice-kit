@@ -185,6 +185,21 @@ Fluid Speech Pro writes `<unk>` where a reference has a quote mark: 290 times on
 
 Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). The switch rule of [#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705): a model replaces Parakeet v3 when, on the engine it ships on, its FLEURS ru WER is at least 10% lower, it adds no Ukrainian letters on FLEURS, and a pass over the clips where the two differ finds no class of error Parakeet does not make. Ultra passes on ONNX (−16.8%, 0 letters against 1) and is the ONNX default; Pro adds 15 Ukrainian letters. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
 
+### The int8 encoder (Parakeet TDT Ultra)
+
+FLEURS `ru_ru` (775 clips) and `en_us` (647 clips), 2 threads, same runners for both encoders ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767), [run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50474458494)):
+
+| | fp32 | int8 |
+| --- | --- | --- |
+| Model size | 2.55 GB | **0.73 GB** |
+| WER, fleurs-ru | **4.59%** | 4.74% |
+| WER, fleurs-en | **4.84%** | 4.92% |
+| Clips with Ukrainian letters, fleurs-ru | 0 | 1 |
+| s/clip, fleurs-ru | 3.67 | **2.52** |
+| Peak memory, fleurs-ru | 2552 MB | **1118 MB** |
+
+On CPUs without VNNI ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50478233387), 273 Russian clips) the int8 encoder scores 5.38% against 5.27%, with no empty transcripts. kesha ships the int8 encoder.
+
 ### macOS: the CoreML encoder build (Parakeet TDT v3)
 
 Same sets through kesha's CoreML path (FluidAudio 0.18.7) on an Apple Silicon Mac, only the v3 encoder build changed:

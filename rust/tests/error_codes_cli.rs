@@ -85,7 +85,6 @@ fn a_missing_vad_model_under_vad_is_reported_as_model_missing() {
     std::fs::create_dir_all(&asr).unwrap();
     for f in [
         "encoder-model.onnx",
-        "encoder-model.onnx.data",
         "decoder_joint-model.onnx",
         "nemo128.onnx",
         "vocab.txt",
@@ -304,7 +303,6 @@ fn an_asr_model_that_will_not_load_names_its_path_and_the_reinstall_command() {
     std::fs::create_dir_all(&asr).unwrap();
     for f in [
         "encoder-model.onnx",
-        "encoder-model.onnx.data",
         "decoder_joint-model.onnx",
         "nemo128.onnx",
         "vocab.txt",

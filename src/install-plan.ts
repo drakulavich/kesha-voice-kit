@@ -7,6 +7,7 @@ import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
+import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
@@ -111,6 +112,19 @@ function releaseAssetSize(assetName: string, version: string): number | null {
   return injectedEnginePins?.version === version ? (injectedEnginePins.size[assetName] ?? null) : null;
 }
 
+/** Engines before v2.11 load the fp32 encoder: a graph and its 2.4 GB of weights. */
+export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
+  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes: 41770866 },
+  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx.data", sizeBytes: 2435420160 },
+  ...ASR_FILES.filter((file) => !file.relPath.endsWith("/encoder-model.onnx")),
+];
+
+/** The ONNX files the Engine of `version` loads; an unparsable version is taken as current. */
+function onnxAsrFilesFor(version: string): PlanFile[] {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "int8 encoder")) < 0 ? OLDER_ENGINE_ASR_FILES : ASR_FILES;
+}
+
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
   return files.every((file) => {
     const path = join(cacheRoot, file.relPath);
@@ -163,7 +177,7 @@ function bundleComponent(input: {
 }
 
 /**
- * A CoreML engine cannot read the ONNX weights, so quoting their 2.43 GB would
+ * A CoreML engine cannot read the ONNX weights, so quoting their 0.73 GB would
  * promise a download that never happens. FluidAudio fetches its own bundle during
  * the install warm-up instead — still a cost, so it is named rather than dropped (#684).
  *
@@ -394,7 +408,9 @@ function assembleComponents(input: {
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, input.engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
-    input.coreml ? fluidAsrComponent(states, input.version) : modelBundle("ASR Parakeet TDT Ultra", ASR_FILES, "required for speech-to-text", "asr"),
+    input.coreml
+      ? fluidAsrComponent(states, input.version)
+      : modelBundle("ASR Parakeet TDT Ultra", onnxAsrFilesFor(input.version), "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
       LANG_ID_FILES,
