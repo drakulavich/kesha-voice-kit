@@ -258,7 +258,7 @@ pub fn asr_model_or_skip(test: &str) -> bool {
     false
 }
 
-/// `GIGAEDGE_MODEL_DIR`: `tts/model` of the pinned ai-sage/GigaEdge-Models revision.
+/// `GIGAEDGE_MODEL_DIR`: the files of `models/gigaedge-ru` as `kesha install --tts ru` pins them.
 /// `KESHA_REQUIRE_GIGAEDGE_TESTS` is the promise of a lane that downloads it.
 pub fn gigaedge_model_dir_or_skip(test: &str) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("GIGAEDGE_MODEL_DIR") {
@@ -281,9 +281,14 @@ pub fn gigaedge_cache_or_skip(test: &str) -> Option<tempfile::TempDir> {
     for file in kesha_engine::tts::gigaedge::FILES {
         let (from, to) = (source.join(file), gigaedge_file(cache.path(), file));
         std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-        std::fs::hard_link(&from, &to)
-            .or_else(|_| std::fs::copy(&from, &to).map(|_| ()))
-            .unwrap_or_else(|e| panic!("cannot stage {}: {e}", from.display()));
+        // macOS names a hard link by any of its paths, and ONNX Runtime refuses weights that seem to lie in another test's cache.
+        let linked = !cfg!(target_os = "macos") && std::fs::hard_link(&from, &to).is_ok();
+        let staged = if linked {
+            Ok(0)
+        } else {
+            std::fs::copy(&from, &to)
+        };
+        staged.unwrap_or_else(|e| panic!("cannot stage {}: {e}", from.display()));
     }
     Some(cache)
 }
