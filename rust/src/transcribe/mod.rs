@@ -49,6 +49,8 @@ pub enum AsrChoice {
     Parakeet,
     /// `language: None` lets the model detect it; the CLI checks the code before it gets here.
     Cohere { language: Option<String> },
+    /// `hint` is a language code of the model, `auto`, or a mix such as `ru-en`.
+    GigaAm { hint: String },
 }
 
 /// Capability flag for per-word timings inside `--json --timestamps` segments.
@@ -207,7 +209,7 @@ pub struct TranscribeOptions {
     /// Rewrite spoken-form numbers, money, dates and times in the transcript
     /// to written form. Off by default; segment timing is unaffected (#710).
     pub itn: bool,
-    /// The speech model; Parakeet unless the caller routed the audio to Cohere.
+    /// The speech model; Parakeet unless the caller routed the audio elsewhere.
     pub asr: AsrChoice,
 }
 
@@ -378,6 +380,9 @@ pub fn transcribe_with_options(
     let model_dir = match asr {
         AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
         AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
+        AsrChoice::GigaAm { .. } => {
+            models::join_rel(&models::cache_dir()?, "models/gigaam-multilingual-v2")
+        }
     };
     let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
