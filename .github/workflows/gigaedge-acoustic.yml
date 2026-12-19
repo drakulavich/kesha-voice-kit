@@ -42,7 +42,7 @@ jobs:
       - name: 🎚️ Stage Kokoro stand-ins
         run: bash rust/ci/stage-mini-models.sh "$KOKORO_CACHE"
       - name: 🧪 The whole Rust suite
-        run: bash rust/ci/run-cargo-test.sh "$KOKORO_CACHE" "$RUNNER_OS"
+        run: .github/scripts/gigaedge-acoustic/tests.sh
 
   darwin-lint:
     runs-on: macos-15
