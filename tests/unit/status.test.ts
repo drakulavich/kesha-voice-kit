@@ -1290,14 +1290,13 @@ describe("kesha status --check", () => {
   }
 
   const ASR_SIZES: Record<string, number> = {
-    "encoder-model.onnx": 41770866,
-    "encoder-model.onnx.data": 2435420160,
+    "encoder-model.onnx": 655248516,
     "decoder_joint-model.onnx": 72520893,
     "nemo128.onnx": 139764,
     "vocab.txt": 93939,
   };
 
-  // Sparse files: the pinned sizes without writing 2.5 GB.
+  // Sparse files: the pinned sizes without writing 0.7 GB.
   function writeAsrFiles(home: string, sizes: Record<string, number>): void {
     for (const [name, size] of Object.entries(sizes)) {
       const file = join(home, "cache", "models", "parakeet-tdt-v3", name);

@@ -289,6 +289,20 @@ fn is_compiled_mlpackage_sidecar(path: &Path) -> bool {
         .is_some_and(|name| name.ends_with(".mlpackage.mlmodelc"))
 }
 
+/// Removes the 2.4 GB of fp32 encoder weights only engines before v2.11 load; best-effort.
+#[cfg(not(feature = "coreml"))]
+pub(super) fn remove_fp32_weights(cache: &Path) {
+    let weights = join_rel(cache, "models/parakeet-tdt-v3/encoder-model.onnx.data");
+    match fs::remove_file(&weights) {
+        Ok(()) => events::progress(None, "Removed the unused fp32 ASR weights.".to_string()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => events::warn(
+            events::W_GENERIC,
+            format!("could not remove the unused {}: {e}", weights.display()),
+        ),
+    }
+}
+
 /// Download the Silero VAD ONNX. Opt-in via `kesha install --vad` (#128).
 pub fn download_vad(no_cache: bool) -> Result<()> {
     download_manifest(VAD_FILES, no_cache)
@@ -1485,6 +1499,23 @@ mod characterization_tests {
             fs::write(dir.join(name), b"dummy").unwrap();
         }
         assert!(!is_cached_in(ModelKind::Asr, &dir));
+    }
+
+    #[test]
+    #[cfg(not(feature = "coreml"))]
+    fn removing_the_fp32_weights_keeps_every_file_the_engine_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("models/parakeet-tdt-v3");
+        fs::create_dir_all(&dir).unwrap();
+        for f in ASR_FILES {
+            fs::write(join_rel(tmp.path(), f.rel_path), b"dummy").unwrap();
+        }
+        fs::write(dir.join("encoder-model.onnx.data"), b"fp32").unwrap();
+
+        remove_fp32_weights(tmp.path());
+
+        assert!(!dir.join("encoder-model.onnx.data").exists());
+        assert!(is_cached_in(ModelKind::Asr, &dir));
     }
 
     #[cfg(feature = "tts")]

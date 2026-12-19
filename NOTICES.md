@@ -12,6 +12,7 @@ Automatic speech recognition. CC-BY 4.0. [moondream/parakeet-ultra](https://hugg
 a post-trained [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3); ONNX export by
 [Masterx/parakeet-tdt-0.6b-ultra-onnx](https://huggingface.co/Masterx/parakeet-tdt-0.6b-ultra-onnx), on the graphs,
 preprocessor and vocabulary of [istupakov/parakeet-tdt-0.6b-v3-onnx](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
+Changed by Kesha: the encoder is quantized to int8.
 
 ### SpeechBrain ECAPA-TDNN VoxLingua107
 

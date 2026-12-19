@@ -51,7 +51,25 @@ issue/PR that drove it). Newest concerns first within each section.
 - **Rationale:** ~19× faster than Whisper on Apple Silicon at competitive accuracy,
   multilingual, and available as a clean ONNX export. Language detection (SpeechBrain
   ECAPA-TDNN) always runs through ONNX regardless of the ASR backend.
-- **Status:** active.
+- **Status:** active on CoreML. ONNX builds moved to Parakeet TDT Ultra, a post-trained v3
+  ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)).
+
+### ONNX Runtime stays the engine for Linux and Windows
+- **Decision:** two ASR engines, CoreML on Apple Silicon and ONNX Runtime everywhere else;
+  audio.cpp (ggml) does not replace ONNX Runtime.
+- **Context:** on 2026-12-19 both ran Parakeet Ultra in CI on FLEURS ru and en, 2 threads each.
+- **Rationale:** at equal precision audio.cpp was no more accurate and 4% faster in fp32, slower in
+  8-bit, and took 1.5 to 2.5 times the memory. ONNX Runtime also runs language detection, VAD and
+  Kokoro, so audio.cpp would be a second runtime, not a replacement.
+- **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
+
+### The ONNX encoder is int8, with unsigned weights and 29 convolutions in fp32
+- **Decision:** ship Parakeet Ultra's encoder as int8 (0.66 GB instead of 2.48 GB); the decoder stays fp32.
+- **Rationale:** FLEURS ru WER goes from 4.59% to 4.74%, peak memory from 2.55 GB to 1.12 GB, and a clip
+  takes about 30% less time. Weights must be unsigned or 7-bit: a signed 8-bit encoder returned empty
+  text on 173 of 178 clips on a CPU without VNNI (EPYC 7763), because its products overflow there.
+  The depthwise and input convolutions stay fp32, since quantizing them costs accuracy.
+- **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
 
 ## Text-to-speech (TTS)
 

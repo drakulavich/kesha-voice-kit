@@ -163,7 +163,7 @@ function bundleComponent(input: {
 }
 
 /**
- * A CoreML engine cannot read the ONNX weights, so quoting their 2.43 GB would
+ * A CoreML engine cannot read the ONNX weights, so quoting their 0.73 GB would
  * promise a download that never happens. FluidAudio fetches its own bundle during
  * the install warm-up instead — still a cost, so it is named rather than dropped (#684).
  *

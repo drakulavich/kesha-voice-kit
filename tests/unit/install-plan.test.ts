@@ -211,7 +211,7 @@ describe("the plan's download economics", () => {
   const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
   const total = (plan: string, label: string) => new RegExp(`${label}: (.+)`).exec(plan)?.[1];
 
-  // Explicit --coreml/--onnx must beat the probe, or the plan quotes 2.43 GB nobody downloads (#684).
+  // Explicit --coreml/--onnx must beat the probe, or the plan quotes 0.73 GB nobody downloads (#684).
   test("the requested backend decides which ASR component is planned", async () => {
     await withCache("backend", async () => {
       const coreml = await renderInstallPlan({ backend: "coreml" });
