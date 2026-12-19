@@ -142,6 +142,24 @@ fn text_with_nothing_to_pronounce_is_refused() {
 }
 
 #[test]
+fn a_fullwidth_word_is_spoken_alone_and_inside_a_russian_sentence() {
+    let Some(cache) = common::gigaedge_cache_or_skip("fullwidth Latin") else {
+        return;
+    };
+    let length = |text: &str| silent_samples(&speak(&[text], cache.path())).len() as f32;
+    for (fullwidth, plain) in [
+        ("Ｃｏｎｆｅｒｅｎｃｅ ｒｏｏｍ", "Conference room"),
+        (
+            "Зайди в Ｃｏｎｆｅｒｅｎｃｅ ｒｏｏｍ",
+            "Зайди в Conference room",
+        ),
+    ] {
+        let ratio = length(fullwidth) / length(plain);
+        assert!((0.8..1.25).contains(&ratio), "{fullwidth}: {ratio}");
+    }
+}
+
+#[test]
 fn a_mark_alone_after_a_break_does_not_fail_the_text() {
     let Some(cache) = common::gigaedge_cache_or_skip("a mark after a break") else {
         return;
