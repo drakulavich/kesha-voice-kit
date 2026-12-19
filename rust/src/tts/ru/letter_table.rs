@@ -71,7 +71,7 @@ pub(super) fn expand_chars(input: &str) -> String {
     }
 
     let mut out = String::with_capacity(input.len() * 3);
-    // Spaces only around letters and digits ("AБ1" → "A бэ один", "---" → "---").
+    // Spaces only next to letters and digits ("AБ1" → "A бэ один", "---" → "---").
     let mut last_was_named = false;
     for (i, c) in input.chars().enumerate() {
         let lc = c.to_lowercase().next().unwrap_or(c);
@@ -92,7 +92,7 @@ pub(super) fn expand_chars(input: &str) -> String {
                 last_was_named = true;
             }
             None => {
-                if last_was_named || (c.is_alphabetic() && !out.is_empty()) {
+                if last_was_named {
                     out.push(' ');
                 }
                 out.push(c);
