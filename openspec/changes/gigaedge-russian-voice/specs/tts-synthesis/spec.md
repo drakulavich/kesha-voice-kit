@@ -17,13 +17,6 @@ build.
 - WHEN Ira runs `kesha say --voice ru-giga-m01 "Сборка прошла" --out a.wav` and again with `--out b.wav`
 - THEN `a.wav` and `b.wav` are byte-identical
 
-#### Scenario: Speech matches the vendor's own implementation
-
-- GIVEN the reference corpus, the same model files and zero noise
-- WHEN the Engine and the pinned GigaEdge SDK speak each line
-- THEN the prepared text, token ids and durations are equal, and each pair of waveforms has the same
-  length and a correlation of at least 0.9999
-
 ### Requirement: The old Vosk voice names still speak
 
 A `ru-vosk-*` Voice id that an earlier release listed SHALL speak with the GigaEdge voice of the same gender

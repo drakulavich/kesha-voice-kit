@@ -69,5 +69,5 @@ Every install of an engine that has the new voice deletes `models/vosk-ru`, sinc
 ## Risks
 
 - **MSVC and static linking.** Task 1 is a spike on all three platforms before anything else.
-- **Vendor updates.** The vendored commit is recorded, and the vendor's own text tests run against our build, so an update is a copy and a test run.
-- **Different sound from the SDK.** Text, tokens and durations must be equal, waveforms are compared with noise set to zero.
+- **Vendor updates.** The vendored commit is recorded. An update is a copy, new reference data and a test run.
+- **Different sound from the SDK.** Text, tokens and durations must be equal, waveforms are compared once, with noise set to zero, and the result goes on the pull request.

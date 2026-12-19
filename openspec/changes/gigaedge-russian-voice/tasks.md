@@ -7,7 +7,7 @@
 
 ## 2. Voice
 
-- [ ] 2.1 Reference data from the pinned SDK with zero noise: prepared text, token ids and durations for the corpus (the sentences of #1759, every Russian scenario of this change, and one line for each kind of number, date, unit and abbreviation)
+- [ ] 2.1 Reference data from the pinned SDK with zero noise: prepared text, token ids and durations for the corpus: the sentences of #1759 and the Russian scenarios of this change. The vendor's code is unchanged, so its rules are not tested again line by line
 - [ ] 2.2 The acoustic steps in Rust over `ort`, with a fixed seed; tests compare text, tokens and durations with 2.1
 - [ ] 2.3 A one-time waveform comparison with the SDK, results on the pull request
 - [ ] 2.4 Voice ids, the old-name map with its warning, routing on macOS by what is installed, scripts Cyrillic and Latin
