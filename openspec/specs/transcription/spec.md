@@ -375,7 +375,7 @@ The CLI SHALL decide whether audio is in a language Kesha can transcribe from th
 > and `COHERE_ONLY` + `SHARED` in `rust/src/cli/transcribe.rs` (Cohere), published
 > as `asr.models` by `rust/src/capabilities.rs`; read by
 > `src/language-routing.ts::unsupportedAudioLanguageWarning` and
-> `src/asr-routing.ts::cohereAwareWarning`.*
+> `src/asr-routing.ts::withInstallHint`.*
 
 ### Requirement: Transcription picks the ASR model by the audio's language when Cohere is installed
 

@@ -3,7 +3,7 @@
 - [x] 1.1 `GigaAmBackend`: preprocessor, encoder with the language vector, decoder, joint, RNN-T greedy search, word timings at 40 ms
 - [x] 1.2 Token ids equal to onnx-asr 0.13.0's on FLEURS clips in Russian, English and Kazakh, shown once on Linux and Windows (run 50503612484)
 - [x] 1.3 GigaAM goes through VAD above 30 s of decoded audio; `--no-vad` is refused above it; pieces of at most 20 s; no speech gives an empty transcript. The 400 s ceiling, the fixed windows, the language slots nobody can ask for and the id fixture with its download script go
-- [ ] 1.4 The weekly canary transcribes one Russian clip of `tests/fixtures/benchmark` on the real model and checks its text
+- [x] 1.4 The weekly canary transcribes one Russian clip of `tests/fixtures/benchmark` on the real model and checks its text
 
 ## 2. Install
 

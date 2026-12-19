@@ -32,9 +32,10 @@ fn transcribe_russian(args: &[&str]) -> Option<(String, Vec<serde_json::Value>)>
     Some((stdout.trim().to_owned(), events.collect()))
 }
 
+/// Not every clip can serve: near ties in the int8 model change a word of 04, 06 and 09 between CPUs.
 #[test]
 fn a_russian_clip_comes_out_of_gigaam_as_it_was_read() {
-    let Some((text, events)) = transcribe_russian(&["benchmark/07-termin-zhuk.ogg"]) else {
+    let Some((text, events)) = transcribe_russian(&["benchmark/01-poverkhnost-luny.ogg"]) else {
         return;
     };
     assert!(
@@ -45,7 +46,7 @@ fn a_russian_clip_comes_out_of_gigaam_as_it_was_read() {
     );
     assert_eq!(
         text,
-        "Термин «жук» используется энтомологами формально для обозначения группы насекомых."
+        "Поверхность Луны состоит из камней и пыли. Внешний слой Луны называется корой."
     );
 }
 

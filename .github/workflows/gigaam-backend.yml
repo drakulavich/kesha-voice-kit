@@ -94,4 +94,6 @@ jobs:
         run: bun run check:workflows
       - if: matrix.os == 'ubuntu-latest'
         run: bun run check:specs
-      - run: .github/scripts/gigaam/integration.sh
+      - run: bun run test:unit --randomize
+      - if: always()
+        run: bun run test:integration
