@@ -9,15 +9,17 @@ It cannot replace Parakeet: it lacks 15 of Parakeet's languages, Ukrainian among
 
 ## What Changes
 
-- `kesha install --gigaam` installs GigaAM Multilingual v2 (int8, ~804 MB, pinned hashes) on Linux and Windows. Nothing downloads it implicitly.
+- `kesha install --gigaam` installs GigaAM Multilingual v2 (int8, ~804 MB, pinned hashes) and the VAD model on Linux and Windows. Nothing downloads it implicitly.
 - With it installed, speech in Russian and in Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen goes to GigaAM. Everything else stays where it was.
-- `--asr gigaam` forces it for any of its 21 languages; `--asr parakeet` keeps a file on Parakeet.
+- Audio over 30 s on GigaAM always goes through VAD, because the model loses words on long passes.
+- `--asr parakeet` keeps a file on Parakeet.
 - The unsupported-language warning names `kesha install --gigaam` for a language only GigaAM has.
-- On a Mac nothing changes: `kesha install --gigaam` and `--asr gigaam` say that GigaAM is for Linux and Windows.
+- On a Mac nothing changes: `kesha install --gigaam` says that GigaAM is for Linux and Windows.
 - `install({ gigaam: true })` in the Core API.
 
 ## Non-goals
 
+- `--asr gigaam`: the language picks the model.
 - Replacing Parakeet, or sending English to GigaAM by default.
 - GigaAM on a Mac. It is the next change and runs on Core ML, not on ONNX Runtime.
 - Telling Russian from Belarusian better (#1769).
@@ -29,7 +31,7 @@ It cannot replace Parakeet: it lacks 15 of Parakeet's languages, Ukrainian among
 
 ### Modified Capabilities
 
-- `transcription`: routing by language, `--asr gigaam`, the warning's hint.
+- `transcription`: routing by language, long audio on GigaAM, the warning's hint.
 - `installation`: `kesha install --gigaam`.
 
 ## Impact

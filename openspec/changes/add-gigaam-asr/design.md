@@ -3,7 +3,7 @@
 ```mermaid
 flowchart TD
   A[transcribe] --> S{--asr}
-  S -- parakeet / gigaam / cohere --> F[that model]
+  S -- parakeet / cohere --> F[that model]
   S -- auto --> L{--lang given?}
   L -- yes --> G{which group?}
   L -- no, GigaAM or Cohere installed --> D[language detection, first 10 s]
@@ -43,30 +43,37 @@ It is compiled into the portable Profile only. The maintainer wants Core ML on a
 
 ## Long audio
 
-The model takes at most 400 s at once (`max_audio_samples`). VAD windows are 10 s, so `--vad` and automatic VAD are safe. Everything else depends on the model:
+GigaAM loses words on long passes, in onnx-asr and in the Engine alike: 45% word errors on 5 minutes in one pass, with 10 GB of memory ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50500315040)). The 400 s of its config.json are an input limit only, and the model's own code refuses more than 30 s.
 
-| | Parakeet | GigaAM |
+Measured in the Engine with the hint `auto` ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50514008062)):
+
+| Pieces of speech from VAD, at most | Word errors, Podlodka 454 and DevZen 549 | Against 28 s, points [95% interval] |
 |---|---|---|
-| Longest single pass; `--no-vad` is refused above it | 24 min | 400 s |
-| Fixed window | 10 min | 5 min |
+| 10 s, what the Engine packs today | 11.26% | +0.75 [+0.45, +1.06] |
+| **20 s** | **10.60%** | +0.08 [−0.14, +0.30] |
+| 28 s | 10.52% | |
+| 60 s | 11.17% | +0.66 [+0.31, +1.01] |
+| 90 s | 12.33% | +1.81 [+1.35, +2.27] |
 
-The single-pass ceiling becomes a property of the chosen model and is asked in all four places that start a whole-file pass:
+- **Pieces of 20 s.** As good as 28 s on podcasts. Where the speaker changes every few seconds, longer pieces drop words: 16 of 1,469 at 10 s, 86 at 20 s, 180 at 28 s. Parakeet keeps its 10 s.
+- **One pass up to 30 s.** On single natural clips a whole pass beat VAD at every length measured, up to 35 s. 30 to 45 s would all fit the data; 30 is the model's own limit.
 
-- **`decide`:** GigaAM takes fixed windows from 400 s on without VAD, Parakeet from 24 min.
-- **`--no-vad`:** above 24 min it is refused before anything runs, as today. Between 400 s and 24 min the model must be known first, so the refusal follows the language detection.
-- **VAD heard no speech:** the whole-file retry becomes fixed windows above the ceiling.
-- **Unknown length** (no duration in the header): the decoded sample count decides.
+So GigaAM gets one rule: audio longer than 30 s, or of unknown length, goes through VAD. `kesha install --gigaam` brings the VAD model (2.3 MB), and GigaAM counts as installed only with both, so there is no path without VAD to design for. That leaves two edges:
 
-The retry after an empty transcript goes to VAD windows or stops, so it adds no path.
+- **`--no-vad`** above 30 s is refused once the model is chosen. `--asr parakeet --no-vad` still gives a single pass up to 24 min.
+- **VAD heard no speech:** the transcript is empty, with today's `W_VAD_NO_SPEECH` warning. Parakeet's retry on the whole file stays Parakeet's.
 
 ## Older CLIs and older Engines
 
 The `asr` event names the model, and today's CLI takes any name but `parakeet` and `cohere` for a broken line and fails with `E_INTERNAL`. So the Engine picks GigaAM by itself only when the caller passes `--asr auto`. Today's CLI passes that flag only to an Engine with `transcribe.cohere`, which is a Mac one, so on Linux and Windows an older CLI keeps Parakeet with no new flag. The new CLI passes `--asr auto` and `--lang` to an Engine with either feature, and the gate of both flags in `describe` accepts either. The Core ML change has to solve this again for a Mac, where an older CLI does pass `--asr auto`.
 
-The event's `cohere` field keeps its meaning. GigaAM's install state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint. An Engine without `transcribe.gigaam`, every Mac one included, is never sent `--asr gigaam`.
+The event's `cohere` field keeps its meaning. GigaAM's install state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint.
 
 ## Alternatives
 
+- **Fixed windows for a user without VAD.** A second way to cut audio, with its own window, ceiling and seams in four code paths, to spare a 2.3 MB download next to 804 MB.
+- **`--asr gigaam`.** It would only matter for the nine languages Parakeet also has, where Parakeet is the default, and it needs a language check and four error cases. It can be added when someone asks.
+- **A weekly check of token ids against onnx-asr.** It downloads 2.1 GB, and near ties in the int8 model move the ids between CPUs. The equality was shown once, on six runners ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50503612484)); the weekly canary checks the text of one Russian clip instead.
 - **Sum the probabilities of the whole group** instead of the top label. Slightly better for Kyrgyz, but it changes what `detect-lang` returns for a gain of a few percent on one language.
 - **Keep 0.8.** Half of Russian would stay on Parakeet, and users would not know why.
 - **GigaAM through ONNX Runtime on a Mac too.** The code is the same, but it would run on the CPU and be thrown away once the Core ML build lands, with a second 800 MB download for everyone who installed it.
@@ -75,3 +82,5 @@ The event's `cohere` field keeps its meaning. GigaAM's install state is in `desc
 
 - FLEURS is read speech. How detection does on voice notes is not measured.
 - FLEURS has no Tatar, Bashkir or Turkmen; neither accuracy nor routing is measured for them.
+- VAD never cuts speech that has no pause: Podlodka 454 has one piece of 69 s. Such a piece goes to the model whole.
+- The packing drops the silence before the first and after the last piece, which costs words on short clips. Parakeet shares that code, so it is its own issue.
