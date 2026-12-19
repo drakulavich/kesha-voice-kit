@@ -396,10 +396,11 @@ pub fn transcribe_with_options(
     };
     validate_plain_transcribe_safety(mode, duration, vad_installed)?;
 
-    // The others find their own model (`models::cohere_model_dir`), so they must not need Parakeet installed.
+    // Cohere finds its own model (`models::cohere_model_dir`), so it must not need Parakeet installed.
     let model_dir = match asr {
         AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
-        AsrChoice::Cohere { .. } | AsrChoice::GigaAm { .. } => std::path::PathBuf::new(),
+        AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
+        AsrChoice::GigaAm { .. } => unreachable!("transcribe_gigaam returned above"),
     };
     let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
