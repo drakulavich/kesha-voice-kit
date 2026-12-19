@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { assertSingleTranscript } from "./assert-transcript";
 
 const ENGLISH = "The quick brown fox jumps over the lazy dog.";
-// English only: the ru voice costs ~940MB of vosk per lane, and `say.test.ts` already covers the
+// English only: the ru voice costs 280 MB per lane, and `say.test.ts` already covers the
 // Russian path against a fake engine. Pass `--voice` to smoke another one.
 const ALL_VOICES = [{ voice: "en-am_michael", text: ENGLISH }];
 

@@ -54,7 +54,7 @@ jobs:
     name: Kokoro models (${{ matrix.os }})
     # Linux only: the macOS and Windows lanes run against the committed Kokoro
     # stand-in and download nothing, so there is no entry left to seed for them
-    # (#741). CharsiuG2P and Vosk-RU are platform-independent ONNX, covered once.
+    # (#741). CharsiuG2P is platform-independent ONNX, covered once.
     strategy:
       fail-fast: false
       matrix:
