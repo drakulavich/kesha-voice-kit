@@ -166,25 +166,31 @@ Engine process besides the cached `describe`.
 
 #### Scenario: Explicit voice beats explicit language
 
-- WHEN Maks runs `kesha say --voice ru-vosk-f01 --lang en "привет"`
-- THEN synthesis uses `ru-vosk-f01` (the `--voice` wins)
+- WHEN Maks runs `kesha say --voice ru-giga-f01 --lang en "привет"`
+- THEN synthesis uses `ru-giga-f01` (the `--voice` wins)
 - AND `--lang` is still forwarded to the Engine as the G2P language override
 
 #### Scenario: --lang skips detection on Linux
 
 - GIVEN Ira's Linux runner, where macOS text-language detection is unavailable
 - WHEN Ira runs `kesha say --lang ru "Сборка прошла успешно"`
-- THEN the voice resolves to `ru-vosk-m02` without any detection call
+- THEN the voice resolves to `ru-giga-m01` without any detection call
 - AND the process exits 0
 
 #### Scenario: Auto-detection routes Russian to AVSpeech on macOS
 
-- GIVEN Maks's Mac with no `--voice` or `--lang` given
+- GIVEN Maks's Mac without the Russian voice model, and no `--voice` or `--lang` given
 - WHEN Maks runs `kesha say "Привет, это Кеша"`
 - THEN no text-language detection runs, because most of the words are Cyrillic
 - AND the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena`
-  (zero-install AVSpeech path; `--voice ru-vosk-m02` opts into Vosk quality)
+  (zero-install AVSpeech path)
 - AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
+
+#### Scenario: Russian on a Mac with the Russian model
+
+- GIVEN Maks's Mac after `kesha install --tts ru`
+- WHEN Maks runs `kesha say "Привет, это Кеша"` with no `--voice` or `--lang`
+- THEN the voice resolves to `ru-giga-m01`
 
 #### Scenario: Low-confidence detection falls back to the engine default
 
@@ -196,12 +202,12 @@ Engine process besides the cached `describe`.
 
 - GIVEN Ira's Linux runner with no `--voice` or `--lang` given
 - WHEN Ira runs `kesha say "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."`
-- THEN the voice resolves to `ru-vosk-m02`, because most of the words are Cyrillic
-  (#1387); on macOS the same text resolves to Milena
+- THEN the voice resolves to `ru-giga-m01`, because most of the words are Cyrillic
+  (#1387); on a Mac without the Russian model the same text resolves to Milena
 
 #### Scenario: A short Cyrillic word speaks Russian on macOS
 
-- GIVEN Maks's Mac with no `--voice` or `--lang` given
+- GIVEN Maks's Mac without the Russian voice model and with no `--voice` or `--lang` given
 - WHEN Maks runs `kesha say "Привет"` or `kesha say "Да"`, which macOS text-language detection
   calls Bulgarian
 - THEN the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena` and the process exits 0
@@ -251,7 +257,8 @@ Engine process besides the cached `describe`.
 > | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
 > |---|---|---|---|
 > | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
-> | `ru` | `macos-com.apple.voice.compact.ru-RU.Milena` | `macos-com.apple.voice.compact.ru-RU.Milena` | `ru-vosk-m02` |
+> | `ru`, model installed | `ru-giga-m01` | `ru-giga-m01` | `ru-giga-m01` |
+> | `ru`, model not installed | `macos-com.apple.voice.compact.ru-RU.Milena` | `macos-com.apple.voice.compact.ru-RU.Milena` | `ru-giga-m01`, which fails with `E_MODEL_MISSING` |
 > | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
 > | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
 > | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
@@ -264,8 +271,7 @@ Engine process besides the cached `describe`.
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional; names `m01` and `f01`,
-> `rust/src/tts/voices.rs::resolve_gigaedge`); `macos-*` → AVSpeech (suffix
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional); `macos-*` → AVSpeech (suffix
 > forwarded as identifier or language code; empty suffix rejected). The routing function takes
 > the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
 
@@ -315,10 +321,10 @@ the Kokoro voice.
 
 ### Requirement: Default voices are male
 
-Every Default voice SHALL be male: `en-am_michael`, `ru-vosk-m02`,
+Every Default voice SHALL be male: `en-am_michael`, `ru-giga-m01`,
 `es-em_alex`, `it-im_nicola` and `pt-pm_alex`. There are three documented
 female exceptions: `fr` defaults to `fr-ff_siwis` until a male French voice
-exists; on darwin-arm64, `ru` with no `--voice` routes to AVSpeech
+exists; on macOS without the Russian model, `ru` with no `--voice` routes to AVSpeech
 `macos-com.apple.voice.compact.ru-RU.Milena`, and Hindi in Devanagari routes to
 the AVSpeech voice `Lekha`.
 
@@ -336,16 +342,17 @@ the AVSpeech voice `Lekha`.
 
 #### Scenario: The three documented exceptions are the only female defaults
 
-- WHEN Ira lists the default voice of every routed language on darwin-arm64
+- GIVEN a darwin-arm64 Mac without the Russian model
+- WHEN Ira lists the default voice of every routed language
 - THEN every default is male except `fr-ff_siwis`, the darwin `ru` route to Milena and the darwin Devanagari `hi` route to Lekha
 
 > *Technical Note — per-language defaults:
 > `rust/src/tts/voices.rs::default_voice_for_lang`, with the brand-rule
 > exception comment inline.
-> Female Vosk voices `ru-vosk-f01/f02/f03` stay selectable via explicit
+> The female voice `ru-giga-f01` is selectable via explicit
 > `--voice`. Male because Kesha is a male brand voice. Why each exception:
 > Kokoro v1.0 ships no male French voice; Milena is the zero-install Russian
-> path, and `--voice ru-vosk-m02` opts into the male Vosk voice; macOS ships no
+> path, used only until `kesha install --tts ru`; macOS ships no
 > male `hi-IN` voice, so `Lekha` is the only one.*
 
 ### Requirement: TTS models are never auto-downloaded
@@ -365,9 +372,9 @@ requirement).
 
 #### Scenario: Missing Russian model
 
-- GIVEN the Vosk Russian model is not installed
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 "привет"`
-- THEN stderr reads `voice 'ru-vosk-m02' not installed. run: kesha install --tts`
+- GIVEN the Russian model is not installed
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "привет"`
+- THEN stderr reads `voice 'ru-giga-m01' not installed. run: kesha install --tts ru`
   with Error code `E_MODEL_MISSING`
 - AND the process exits 1 without downloading anything
 
@@ -381,7 +388,7 @@ requirement).
 
 > *Technical Note — model presence gates:
 > `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
-> `::resolve_gigaedge` (GigaEdge). `macos-*` voices need no model download.
+> its Russian counterpart. `macos-*` voices need no model download.
 > The darwin-arm64 pre-check is `rust/src/models/staging.rs::missing_kokoro_assets`,
 > called from `rust/src/tts/fluid_kokoro.rs::with_kokoro` alongside
 > `fluidaudio_rs::set_offline_mode(true)` — two defences because neither covers
@@ -654,8 +661,8 @@ capped at 30 s), `<say-as interpret-as="characters">` (letter by letter),
 `<phoneme alphabet="ipa" ph>` (bypasses G2P where the engine accepts IPA;
 `alphabet` defaults to ipa), `<emphasis>` (`level="none"` strips `+`
 markers) and `<prosody rate>` wrapping the whole
-utterance. On an engine with no IPA input (darwin-arm64 FluidAudio Kokoro)
-`<phoneme>` SHALL be stripped with one stderr warning and its text spoken.
+utterance. On a voice with no IPA input (darwin-arm64 FluidAudio Kokoro,
+`ru-giga-*`) `<phoneme>` SHALL be stripped with one warning and its text spoken.
 
 #### Scenario: Sona spells an initialism with say-as
 
@@ -667,6 +674,12 @@ utterance. On an engine with no IPA input (darwin-arm64 FluidAudio Kokoro)
 - WHEN Maks passes `<speak><phoneme alphabet="x-sampa" ph="kES@">Kesha</phoneme></speak>`
 - THEN stderr warns that the alphabet is not supported
 - AND `Kesha` is spoken from its text and the process exits 0
+
+#### Scenario: A phoneme on the Russian voice
+
+- WHEN Maks runs `kesha say --ssml --voice ru-giga-m01 '<speak><phoneme alphabet="ipa" ph="ˈslovə">слово</phoneme></speak>'`
+- THEN `слово` is spoken from its text and the process exits 0
+- AND stderr carries one warning that the voice ignores `<phoneme>`
 
 ### Requirement: Unknown SSML content degrades to its text
 
@@ -726,10 +739,8 @@ handoff, and exactly once on every path.
 
 #### Scenario: Russian initialism vs pronounceable acronym
 
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 "ФСБ и ВОЗ"`
-- THEN `ФСБ` is expanded to "эф эс бэ" (no vowels — fails the
-  pronounceability heuristic)
-- AND `ВОЗ` is read as a word (strict consonant-vowel alternation)
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "ФСБ и ВОЗ"`
+- THEN `ФСБ` is spelled "эф-эс-бэ" and `ВОЗ` is read as a word
 
 #### Scenario: Spanish numbers and acronyms
 
@@ -754,8 +765,7 @@ handoff, and exactly once on every path.
 
 #### Scenario: --no-expand-abbrev on an old engine warns instead of lying
 
-- GIVEN an Engine whose describe document lists neither `tts.ru_acronym_expansion`
-  nor `tts.en_acronym_expansion` in `features`
+- GIVEN an Engine whose describe document does not list `tts.en_acronym_expansion` in `features`
 - WHEN Ira passes `--no-expand-abbrev`
 - THEN the CLI omits the flag from the argv it spawns, because the schema row
   is `whenUngated: drop`, and renders one warning naming the flag and the
@@ -771,9 +781,9 @@ handoff, and exactly once on every path.
 
 #### Scenario: A formatted Russian phone number is read digit by digit
 
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 '+7 999 123-45-67' --out p.wav`
+- WHEN Maks runs `kesha say --voice ru-giga-m01 --ssml '<speak><say-as interpret-as="characters">79991234567</say-as></speak>' --out p.wav`
 - THEN `p.wav` round-trips as eleven single digits
-- AND «с 10-15 мая» still reads the range as two cardinals
+- AND the same number in plain text is read in groups
 
 > *Technical Note — the `protocol-v4` delta (archived) wrote this scenario as
 > a refusal, where the spec before it had drop-and-warn with a version remedy; the landed row is `whenUngated: drop` and the warning
@@ -799,25 +809,6 @@ handoff, and exactly once on every path.
 > `src/synth.ts` once carried (`applyNoExpandAbbrev`) is replaced by the
 > generic `validateArgv` in `src/engine/describe.ts`.*
 
-### Requirement: Russian normalization spells initialisms and reads phone numbers digit by digit
-
-For `ru-vosk-*` voices, Normalization SHALL letter-spell an all-caps Cyrillic
-token of 2–5 letters that fails the pronounceability heuristic (strict
-consonant-vowel alternation reads as a word) and is not on the Russian
-stop-list. It SHALL read a phone-shaped token (leading `+` or `8`, ten or more
-digits separated by spaces, hyphens or parentheses) digit by digit as one
-token, while ranges such as «10-15» keep their cardinal reading.
-
-#### Scenario: Maks names a ministry
-
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 "Звонили из МВД" --out m.wav`
-- THEN `МВД` is spelled letter by letter ("эм вэ дэ") and the process exits 0
-
-#### Scenario: A stop-listed capital word is read as a word
-
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 "ДА ЧТО ВЫ"`
-- THEN `ДА`, `ЧТО` and `ВЫ` are read as words, not spelled
-
 ### Requirement: Spanish, French, Italian and Portuguese normalization expands numbers and acronyms
 
 For Spanish, French, Italian and Portuguese, Normalization SHALL expand
@@ -837,36 +828,11 @@ language's stop-list.
 - THEN `FIFA` (stop-listed) is read as a word
 - AND `UNESCO` (six letters) passes through unspelled
 
-### Requirement: `--no-expand-abbrev` disables letter-spelling where the engine allows it and warns elsewhere
-
-`--no-expand-abbrev` SHALL disable the automatic letter-spelling for Russian
-and for English on ONNX Kokoro builds, while the English IPA lexicon and
-`<say-as interpret-as="characters">` keep working. On every other path
-(FluidAudio Kokoro, `macos-*` AVSpeech and the Romance normalizer inside
-CharsiuG2P) the Engine SHALL emit a `warn` event on the Event stream instead of
-accepting the flag silently, and the CLI SHALL render it on stderr on a
-successful run.
-
-#### Scenario: Maks keeps a Russian initialism unspelled
-
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 --no-expand-abbrev "ФСБ"`
-- THEN `ФСБ` passes through unspelled and the process exits 0
-
-#### Scenario: The flag on a system voice warns
-
-- WHEN Sona runs `kesha say --voice macos-com.apple.voice.compact.ru-RU.Milena --no-expand-abbrev "ФСБ"`
-- THEN synthesis succeeds with exit 0
-- AND stderr carries one warning that the flag does not apply to this voice
-
-> *Technical Note — expansion on FluidAudio Kokoro, `macos-*` AVSpeech and
-> the Romance normalizer inside CharsiuG2P belongs to an engine that offers no
-> suppression knob, which is why those paths warn instead of honoring the flag.*
-
 ### Requirement: Script gates — unsupported writing systems fail fast
 
 The Engine SHALL classify the input's letters by writing system, after NFKC
 normalisation, before inference on every arm that phonemizes the text itself
-(ONNX Kokoro, FluidAudio Kokoro and Vosk). When the dominant script (more than
+(ONNX Kokoro, FluidAudio Kokoro and GigaEdge). When the dominant script (more than
 half of the letters) is one the chosen voice's G2P cannot pronounce, the run
 SHALL fail before any model loads with `E_SCRIPT_UNSUPPORTED` naming the script
 and the voice, and the hint SHALL list installed voices that handle that
@@ -904,9 +870,13 @@ script.
 
 #### Scenario: A Russian sentence naming an English product
 
-- WHEN Ira runs `kesha say --voice ru-vosk-m02 'Установи Kesha Voice Kit сегодня'`
-- THEN synthesis proceeds and exits 0
-- AND stderr carries one warning naming `Kesha`, `Voice` and `Kit` as tokens the voice cannot pronounce
+- WHEN Ira runs `kesha say --voice ru-giga-m01 'Установи Kesha Voice Kit сегодня'`
+- THEN synthesis proceeds, reads all three Latin words and exits 0 with no warning
+
+#### Scenario: Mostly Latin text on the Russian voice
+
+- WHEN Ira runs `kesha say --voice ru-giga-m01 'Install Kesha Voice Kit today'`
+- THEN synthesis proceeds and exits 0 with no warning
 
 #### Scenario: Emoji-only text
 
@@ -928,7 +898,7 @@ script.
 ### Requirement: Each voice family has a fixed set of scripts its G2P handles
 
 The script gate SHALL treat `en-*`, `es-*`, `fr-*`, `it-*`, `pt-*`, `hi-*` and
-`ja-*` voices as Latin, `ru-vosk-*` as Cyrillic, and `zh-*` as Han and Latin,
+`ja-*` voices as Latin, `ru-giga-*` as Cyrillic and Latin, and `zh-*` as Han and Latin,
 with fullwidth Latin counting as Latin. Chinese SHALL be supported natively on
 darwin-arm64 (Han text, tone-aware Mandarin G2P, voice `zh-zm_050`). On
 darwin-arm64 the hint for an unsupported script SHALL name the `macos-*`
@@ -1016,8 +986,8 @@ and `pt` the CharsiuG2P model too.
 ### Requirement: List installed voices
 
 `kesha say --list-voices` SHALL print one installed Voice id per line, sorted,
-to stdout and exit 0. The list covers installed Kokoro voices, the five Vosk
-Russian speakers when the Vosk model is installed, and the OS-provided
+to stdout and exit 0. The list covers installed Kokoro voices, the two
+GigaEdge Russian voices when their model is installed, and the OS-provided
 `macos-*` voices on macOS. With nothing installed stdout SHALL be empty, the
 `kesha install --tts` hint SHALL be a `progress` event on stderr, and the
 process SHALL still exit 0.
@@ -1026,7 +996,7 @@ process SHALL still exit 0.
 
 - GIVEN Maks ran `kesha install --tts en es ru`
 - WHEN Maks runs `kesha say --list-voices`
-- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-vosk-m02`, and his
+- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-giga-f01`, `ru-giga-m01`, and his
   installed `macos-*` voices, sorted
 - AND the process exits 0
 
@@ -1043,10 +1013,10 @@ process SHALL still exit 0.
 > code through (`src/synth.ts::listVoiceIds`, shared by the `kesha say` flag
 > and the MCP `list_voices` tool: blank lines dropped, a non-event stderr line
 > is `E_INTERNAL`). Under `--quiet` the hint is silenced like any other
-> progress event, so a fresh machine prints nothing and exits 0. Partial Vosk
-> installs advertise no `ru-vosk-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when its bundle, text frontend and pack are all present in directories that resolve, the files synthesis checks before it loads a model; an unresolvable directory (no `HOME`) lists none (#1695).
+> progress event, so a fresh machine prints nothing and exits 0. Partial GigaEdge
+> installs advertise no `ru-giga-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when its bundle, text frontend and pack are all present in directories that resolve, the files synthesis checks before it loads a model; an unresolvable directory (no `HOME`) lists none (#1695).
 > AVSpeech enumeration is best-effort: a missing Sidecar still shows
-> Kokoro/Vosk voices. The hint stays off stdout because stdout is the list,
+> Kokoro/GigaEdge voices. The hint stays off stdout because stdout is the list,
 > and a sentence there is a Voice id to every consumer of the list: the MCP
 > `list_voices` tool reported it as one voice with an unknown model and no
 > language (#1168).*
@@ -1152,6 +1122,78 @@ Settings and `--list-voices`.
 - WHEN Ira runs `kesha say --voice macos-com.apple.voice.compact.en-US.Samantha "hi"`
 - THEN the run fails with `E_SIDECAR_MISSING` naming the path beside the Engine binary
 - AND the process exits 1
+
+### Requirement: Russian speaks with a GigaEdge voice
+
+The Engine SHALL offer two Russian voices, `ru-giga-m01` (male) and `ru-giga-f01` (female), on every
+shipped platform, at 24 kHz. `ru-giga-m01` SHALL be as loud as the male voice of 2.10.0, `ru-vosk-m02`.
+
+#### Scenario: Maks speaks a sentence with a link and a command
+
+- GIVEN `kesha install --tts ru` has run
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "Код лежит на github.com/drakulavich/kesha-voice-kit. Запусти npm install."`
+- THEN the process exits 0 with no warning, and the audio names "гитхаб точка ком" and "эн-пи-эм инстол"
+
+#### Scenario: Maks updates from 2.10.0
+
+- GIVEN Maks listens to Russian replies at the volume set for `ru-vosk-m02`
+- WHEN the same replies are spoken by `ru-giga-m01`
+- THEN their average loudness is within 1 LU of the old voice, and no sample is clipped
+
+### Requirement: The Vosk voice names are gone
+
+A Voice id of the Vosk release (`ru-vosk-*`, `ru-m02`, `ru-f02`, `ru-f03`) SHALL fail like any other unknown
+Russian voice, with an error that lists `ru-giga-m01` and `ru-giga-f01`.
+
+#### Scenario: Sona's script still names the old voice
+
+- WHEN Sona runs `kesha say --voice ru-vosk-m02 "Привет"`
+- THEN the run fails with `E_VOICE_UNKNOWN` listing `ru-giga-m01` and `ru-giga-f01`, and exits 1
+
+### Requirement: The voice model prepares Russian text
+
+For `ru-giga-*` voices the voice model's own text preparation SHALL read numbers, dates, units, money,
+abbreviations, Latin words and links, and SHALL place stress. The Engine SHALL pass it the text with only its
+own common steps applied (emoji removal, SSML). A `+` before a vowel SHALL set the stress of that word.
+
+#### Scenario: Maks names a ministry
+
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "Звонили из МВД"`
+- THEN `МВД` is spelled ("эм-вэ-дэ") and the process exits 0
+
+#### Scenario: A word in capitals is read as a word
+
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "ДА ЧТО ВЫ"`
+- THEN `ДА`, `ЧТО` and `ВЫ` are read as words, not spelled
+
+#### Scenario: A phone number is read in groups
+
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "+7 999 123-45-67"`
+- THEN it is read "плюс семь, девятьсот девяносто девять, сто двадцать три, сорок пять, шестьдесят семь"
+
+#### Scenario: Sona moves the stress
+
+- WHEN Sona runs `kesha say --voice ru-giga-m01 "Открой гитх+аб"`
+- THEN the stress falls on the second syllable of `гитхаб`
+
+### Requirement: `--no-expand-abbrev` works for English on ONNX Kokoro and warns elsewhere
+
+`--no-expand-abbrev` SHALL disable the automatic letter-spelling for English on ONNX Kokoro builds, while the
+English IPA lexicon and `<say-as interpret-as="characters">` keep working. On every other path (FluidAudio
+Kokoro, `ru-giga-*`, `macos-*` and the Romance normalizer inside CharsiuG2P) the Engine SHALL emit a `warn`
+event, which the CLI SHALL render on stderr on a successful run.
+
+#### Scenario: The flag on the Russian voice warns
+
+- WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "ФСБ"`
+- THEN `ФСБ` is still spelled and the process exits 0
+- AND stderr carries one warning that the flag does not apply to this voice
+
+#### Scenario: The flag on a system voice warns
+
+- WHEN Sona runs `kesha say --voice macos-com.apple.voice.compact.ru-RU.Milena --no-expand-abbrev "ФСБ"`
+- THEN synthesis succeeds with exit 0
+- AND stderr carries one warning that the flag does not apply to this voice
 
 ## Open Issues
 

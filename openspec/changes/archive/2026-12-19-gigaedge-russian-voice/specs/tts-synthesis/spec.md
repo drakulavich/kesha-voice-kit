@@ -502,7 +502,7 @@ capped at 30 s), `<say-as interpret-as="characters">` (letter by letter),
 `alphabet` defaults to ipa), `<emphasis>` (`level="none"` strips `+`
 markers) and `<prosody rate>` wrapping the whole
 utterance. On a voice with no IPA input (darwin-arm64 FluidAudio Kokoro,
-`ru-giga-*`) `<phoneme>` SHALL be stripped with one stderr warning and its text spoken.
+`ru-giga-*`) `<phoneme>` SHALL be stripped with one warning and its text spoken.
 
 #### Scenario: Sona spells an initialism with say-as
 

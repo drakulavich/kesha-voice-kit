@@ -20,7 +20,9 @@ available and well-behaved on his Apple Silicon Mac.
 - The Engine's audio decode pipeline (symphonia + rubato) is not specified here.
 - Model hash pinning and download mechanics are covered in the installation
   spec.
+
 ## Requirements
+
 ### Requirement: The Engine is always a subprocess, never linked in-process
 
 The CLI SHALL spawn `kesha-engine` as a child process via `Bun.spawn`. It SHALL
@@ -55,7 +57,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 - GIVEN the Engine is a build that synthesizes speech
 - WHEN the CLI runs `kesha-engine describe`
 - THEN the result has `protocolVersion: 4` and `features` contains `"tts"`
-- AND `tts.languages` contains at least `{ code: "en", engines: ["kokoro"] }` and `{ code: "ru", engines: ["vosk"] }`
+- AND `tts.languages` contains at least `{ code: "en", engines: ["kokoro"] }` and `{ code: "ru", engines: ["gigaedge"] }`
 
 #### Scenario: A flag the Engine does not accept never reaches it
 
@@ -74,7 +76,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 
 #### Scenario: An optional flag on an Engine without its feature
 
-- GIVEN the Engine advertises neither `tts.ru_acronym_expansion` nor `tts.en_acronym_expansion`
+- GIVEN the Engine does not advertise `tts.en_acronym_expansion`
 - WHEN Sona calls `say({ text: "NASA", noExpandAbbrev: true })`
 - THEN the CLI omits `--no-expand-abbrev` from the argv and renders one `warn` event naming the flag
 - AND synthesis proceeds and resolves with audio
@@ -123,7 +125,6 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | `"vad"` | always |
 > | `"detect-text-lang"` | `target_os = "macos"` |
 > | `"tts"` | `feature = "tts"` |
-> | `"tts.ru_acronym_expansion"` | `feature = "tts"` |
 > | `"tts.en_acronym_expansion"` | `feature = "tts"` |
 > | `"tts.ru_emphasis_marker"` | `feature = "tts"` |
 > | `"tts.prosody_rate"` | `feature = "tts"` |

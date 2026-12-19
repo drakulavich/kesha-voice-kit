@@ -30,7 +30,7 @@ English only and `--tts <lang>…` the listed languages. Language codes given wi
 `--tts` SHALL fail with `error [E_INVALID_ARG]: …` and exit 2 explaining the required
 flag. Unsupported language codes SHALL fail the same way, listing the supported set,
 before any download, even under `--plan`. ONNX builds support `en`, `es`,
-`fr`, `it`, `pt`, `ru`; darwin-arm64 adds `hi`, `ja`, `zh`. Installs SHALL be additive, the Vosk removal aside.
+`fr`, `it`, `pt`, `ru`; darwin-arm64 adds `hi`, `ja`, `zh`. Installs SHALL be additive.
 
 #### Scenario: Ira installs English TTS
 

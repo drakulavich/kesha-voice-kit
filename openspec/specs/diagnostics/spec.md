@@ -106,7 +106,7 @@ to stdout.
 The `kesha doctor` report SHALL cover: CLI package name and version; Bun version,
 platform and architecture; Engine binary path, install status, version marker and
 describe document; Model cache path, existence, total size and per-component
-breakdown; install status of VAD, TTS Kokoro, TTS Vosk, the FluidAudio Kokoro cache,
+breakdown; install status of VAD, TTS Kokoro, TTS GigaEdge, the FluidAudio Kokoro cache,
 Diarization and Sidecars; staged TTS languages and installed Voice ids; Stats DB and Diagnostic log status; and the known `KESHA_*`
 environment variables.
 
@@ -123,7 +123,7 @@ environment variables.
 
 - GIVEN only the Engine and ASR models are installed
 - WHEN Ira runs `kesha doctor`
-- THEN VAD, TTS Kokoro, TTS Vosk, Diarization and each Sidecar are still listed, each
+- THEN VAD, TTS Kokoro, TTS GigaEdge, Diarization and each Sidecar are still listed, each
   shown as `missing`
 - AND the process exits 0
 
@@ -323,16 +323,16 @@ otherwise) and exit 0.
 
 #### Scenario: Status without an Engine still lists what is on disk
 
-- GIVEN no Engine binary but Vosk-TTS files in the Model cache
+- GIVEN no Engine binary but GigaEdge files in the Model cache
 - WHEN Ira runs `kesha status`
-- THEN the five `ru-vosk-*` ids are listed from the cache and the setup hint is printed
+- THEN `ru-giga-f01` and `ru-giga-m01` are listed from the cache and the setup hint is printed
 
 > *Technical Note — sources: `src/status.ts::collectStatus` and `renderStatus`, `src/status.ts::showDiskUsage`,
 > `src/cli/status.ts::statusCommand`. TTS voice enumeration is
 > `src/voice-inventory.ts::installedVoiceIds`: `kesha-engine say --list-voices` when the
 > Engine is installed, otherwise (or when that probe fails) `cachedVoiceIds`, which reads
-> `kokoro-82m/voices/*.bin` (prefixed `en-`) and checks the Vosk-RU files' presence
-> (voices `ru-vosk-f01`, `ru-vosk-f02`, `ru-vosk-f03`, `ru-vosk-m01`, `ru-vosk-m02`).
+> `kokoro-82m/voices/*.bin` (prefixed `en-`) and checks the GigaEdge files' presence
+> (voices `ru-giga-f01`, `ru-giga-m01`).
 > `activeModelMirror()` trims and strips trailing slashes from `KESHA_MODEL_MIRROR`;
 > returns null when unset or empty. Capabilities are `engineFunctionalHealth()`'s
 > (`src/engine-health.ts`) `capabilities` when its status is `ok` and null otherwise, so a
@@ -370,7 +370,7 @@ disk.
 ### Requirement: `kesha status --disk` reports disk usage per component
 
 `kesha status --disk` SHALL additionally print a per-component disk-usage table
-(Engine, ASR, Language ID, VAD, TTS Kokoro, TTS Vosk) and the grand total, and SHALL
+(Engine, ASR, Language ID, VAD, TTS Kokoro, TTS GigaEdge) and the grand total, and SHALL
 report the FluidAudio Kokoro external cache separately when it exists.
 
 #### Scenario: Maks checks usage after a full install
