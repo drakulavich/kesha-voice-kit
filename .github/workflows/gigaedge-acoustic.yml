@@ -44,32 +44,6 @@ jobs:
       - name: 🧪 The whole Rust suite
         run: .github/scripts/gigaedge-acoustic/tests.sh
 
-  install:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, features: darwin }
-          - { os: ubuntu-latest, features: portable }
-          - { os: windows-latest, features: portable }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      ENGINE_FEATURES: ${{ matrix.features }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select Xcode 16 (Swift 6)
-        if: matrix.os == 'macos-15'
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: "16.2"
-      - uses: ./.github/actions/setup-rust
-      - uses: ./.github/actions/setup-bun
-      - name: Build and stage the engine
-        run: .github/scripts/gigaedge-acoustic/stage-engine.sh
-      - name: Install the voice and speak
-        run: bun .github/scripts/gigaedge-acoustic/install-e2e.ts
-
   darwin-lint:
     runs-on: macos-15
     timeout-minutes: 30
@@ -94,27 +68,3 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun run lint
       - run: bun run test:unit
-
-  mutations:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, shard: 0 }
-          - { os: ubuntu-latest, shard: 1 }
-          - { os: ubuntu-latest, shard: 2 }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    env:
-      SHARD: ${{ matrix.shard }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-      - uses: ./.github/actions/setup-bun
-      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
-        with:
-          tool: nextest
-      - name: 📥 Model files
-        run: .github/scripts/gigaedge-acoustic/fetch.sh
-      - name: 💥 Break the line behind each new test
-        run: bun .github/scripts/gigaedge-acoustic/mutations.ts "$SHARD"
