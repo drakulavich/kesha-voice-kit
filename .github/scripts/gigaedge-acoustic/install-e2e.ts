@@ -32,7 +32,7 @@ mkdirSync(join(vosk, "bert"), { recursive: true });
 writeFileSync(join(vosk, "model.onnx"), Buffer.alloc(1_500_000));
 writeFileSync(join(vosk, "bert", "model.onnx"), Buffer.alloc(1_500_000));
 
-if (mac) check("without the model Russian is Milena", /Milena/.test(say("milena", "Привет")));
+if (mac) check("without the model Russian is Milena", /Milena/.test(say("milena", "Привет", "--verbose")));
 const before = kesha("say", "--voice", "ru-giga-m01", "Привет");
 check("without the model the voice names the install command", before.code === 1 && before.err.includes("kesha install --tts ru"), before.err.trim());
 console.log(kesha("install", "--plan", "--tts", "ru").out);
@@ -63,7 +63,7 @@ for (const [name, text] of [["a", a], ["b", b]] as const) {
   const other = err.split("\n").filter((l) => l.trim() && !/^\W*(Synthesizing|Saved) /.test(l.trim()));
   check(`${name} has no other line on stderr`, other.length === 0, other.join(" | "));
 }
-check("with the model Russian is ru-giga-m01", /ru-giga-m01/.test(say("auto", "Привет")));
+check("with the model Russian is ru-giga-m01", /ru-giga-m01/.test(say("auto", "Привет", "--verbose")));
 console.log(kesha("status", "--disk").out);
 console.log(failed === 0 ? "all checks passed" : `${failed} checks failed`);
 process.exit(failed === 0 ? 0 : 1);
