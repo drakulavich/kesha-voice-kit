@@ -9,7 +9,7 @@ import { engineTarget, engineTargetEntries, isDarwinArm64, parseSha256Sums, SIDE
 import { validateArgv } from "./engine/describe";
 import { engineFailure, KeshaError, offProtocolLine, SUPPORT_BUNDLE_HINT } from "./engine/events";
 import { engineExitCause, runEngineProcess } from "./engine/spawn";
-import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrRequiredFor, legacyFluidAsrCachePath } from "./fluid-asr-cache";
+import { FLUID_ASR_REQUIRED, fluidAsrRequiredFor, keshaFluidAsrCachePath } from "./fluid-asr-cache";
 import { humanBytes } from "./format";
 import { acquireInstallLock } from "./install-lock";
 import { log } from "./log";
@@ -260,10 +260,8 @@ export function cleanupRetiredSidecars(engineDir: string): string[] {
 /** Removes the 6-bit encoder only engines before v2.10 load, ahead of the Encoder_v2 download so the disk never holds both; best-effort. */
 export function removeUnusedAsrEncoder(version: string): void {
   if (fluidAsrRequiredFor(version) !== FLUID_ASR_REQUIRED) return;
-  // FluidAudio's own directory is shared with other apps, which may still load the 6-bit encoder.
-  const bundle = fluidAsrCachePath();
-  if (bundle === legacyFluidAsrCachePath()) return;
-  const encoder = join(bundle, "Encoder.mlmodelc");
+  // Never fluidAsrCachePath: it can be FluidAudio's own directory, which other apps share.
+  const encoder = join(keshaFluidAsrCachePath(), "Encoder.mlmodelc");
   if (!existsSync(encoder)) return;
   const size = humanBytes(dirSizeBytes(encoder));
   try {

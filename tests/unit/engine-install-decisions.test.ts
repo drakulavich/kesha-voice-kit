@@ -688,10 +688,11 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
   });
 
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
-    const old = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);
+    const shared = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);
+    const old = seedBundle(cacheBundle);
 
     removeUnusedAsrEncoder("2.10.0");
 
-    expect(existsSync(old)).toBe(true);
+    expect([existsSync(shared), existsSync(old)]).toEqual([true, false]);
   });
 });
