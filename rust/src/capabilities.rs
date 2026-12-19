@@ -85,6 +85,9 @@ pub fn get_capabilities() -> Capabilities {
     #[cfg(feature = "coreml")]
     features.push(crate::transcribe::TRANSCRIBE_COHERE_FEATURE);
 
+    #[cfg(portable)]
+    features.push(crate::transcribe::TRANSCRIBE_GIGAAM_FEATURE);
+
     // Mirrors `create_backend`: both decoders keep the emission frame of every
     // token, so any build with an ASR backend can time its words (#720).
     #[cfg(any(feature = "coreml", feature = "onnx"))]
@@ -123,6 +126,16 @@ fn asr_capabilities() -> AsrCapabilities {
         name: "cohere",
         languages: crate::cli::transcribe::cohere_languages(),
         state: Some(crate::models::cohere_state().as_str()),
+    });
+    #[cfg(portable)]
+    models.push(AsrModel {
+        name: "gigaam",
+        languages: crate::cli::transcribe::GIGAAM.to_vec(),
+        state: Some(if crate::models::gigaam_installed() {
+            "installed"
+        } else {
+            "missing"
+        }),
     });
     AsrCapabilities { models }
 }

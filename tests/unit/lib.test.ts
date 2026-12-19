@@ -199,6 +199,14 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
     expect(out.cohere).toBeUndefined();
   });
 
+  fakeEngineIt("an Engine with GigaAM gets --asr auto and --lang, and --asr cohere is still refused", async () => {
+    routedEngine(["transcribe.gigaam"], '{"kind":"asr","model":"gigaam","cohere":"unsupported"}');
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ru" });
+    expect(out.text).toBe("--asr auto --lang ru -- audio.wav");
+    expect(out.asrModel).toBe("gigaam");
+    await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+  });
+
   fakeEngineIt("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
     routedEngine([], '{"kind":"progress","message":"x"}');
     await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });

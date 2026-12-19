@@ -14,7 +14,7 @@
 ## 3. Routing
 
 - [x] 3.1 `route` with the two groups, the two thresholds and the hint. Detection runs when either optional model is installed: today it returns early without Cohere. `Route.language` keeps the detector's answer
-- [ ] 3.2 `describe` with the gate of `--asr` and `--lang`, the `asr` event, the warning's hint
+- [x] 3.2 `describe` with the gate of `--asr` and `--lang`, the `asr` event, the warning's hint
 
 ## 4. Docs
 

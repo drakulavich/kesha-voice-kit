@@ -1,4 +1,4 @@
-import type { AsrModel, CohereState } from "./asr-routing";
+import type { AsrModel, CohereState, RanAsrModel } from "./asr-routing";
 import {
   assertSpeakerModelsInstalled,
   buildTranscribeArgs,
@@ -112,9 +112,9 @@ export interface TranscribeOptions {
   expectedLang?: string;
 }
 
-/** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere transcribed. */
+/** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere or GigaAM transcribed. */
 export interface RoutedTranscription extends TranscriptionOutput {
-  asrModel: AsrModel;
+  asrModel: RanAsrModel;
   /** The language the Engine detected to pick the model; absent when it did not run lang-id. */
   audioLanguage?: LangDetectResult;
   cohere?: CohereState;
@@ -154,9 +154,10 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
 /** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. */
 export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions & { langId?: boolean } = {}): Promise<RoutedTranscription> {
   const doc = await getDescribe({ signal: opts.signal });
-  const routes = doc.features.includes("transcribe.cohere");
+  const hasCohere = doc.features.includes("transcribe.cohere");
+  const routes = hasCohere || doc.features.includes("transcribe.gigaam");
   const langId = Boolean(opts.langId) && doc.features.includes("transcribe.lang_id");
-  if (opts.asr === "cohere" && !routes) {
+  if (opts.asr === "cohere" && !hasCohere) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only", {
       hint: "Cohere Transcribe runs on Apple Silicon Macs; drop --asr to use Parakeet",
     });

@@ -958,6 +958,30 @@ esac
     expect(run.stderr).toContain("`kesha install --cohere` adds it on this Mac");
   });
 
+  posixTest("Kazakh audio without GigaAM names kesha install --gigaam, and with it draws no warning", async () => {
+    const onGigaam = (model: "parakeet" | "gigaam", state: "missing" | "installed") =>
+      runKesha(
+        ["--json"],
+        {
+          features: ["transcribe", "transcribe.lang_id", "transcribe.gigaam"],
+          asr: {
+            models: [
+              { name: "parakeet", languages: ["en", "ru"] },
+              { name: "gigaam", languages: ["kk", "ru"], state },
+            ],
+          },
+        },
+        `{"kind":"asr","model":"${model}","language":{"code":"kk","confidence":0.99},"cohere":"unsupported"}`,
+      );
+    const missing = await onGigaam("parakeet", "missing");
+    expect(missing.exitCode).toBe(0);
+    expect(missing.stderr).toContain('audio language "kk" is not one kesha can transcribe');
+    expect(missing.stderr).toContain("`kesha install --gigaam` adds it");
+    const installed = await onGigaam("gigaam", "installed");
+    expect(installed.exitCode).toBe(0);
+    expect(installed.stderr).not.toContain("is not one kesha can transcribe");
+  });
+
   posixTest("a plain kesha note.ogg runs no lang-id", async () => {
     const run = await runKesha([], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
     expect(run.exitCode).toBe(0);
