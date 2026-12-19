@@ -50,7 +50,10 @@ impl Acoustic {
             // The vendor runs every graph at the basic level: its decoder fails to load at a higher one.
             let builder = crate::ort_env::session_builder().and_then(|builder| {
                 Ok(builder
-                    .with_optimization_level(GraphOptimizationLevel::Level1)?
+                    .with_optimization_level(match std::env::var("GIGAEDGE_LEVEL").as_deref() {
+                        Ok("all") => GraphOptimizationLevel::All,
+                        _ => GraphOptimizationLevel::Level1,
+                    })?
                     .with_intra_threads(threads())?)
             });
             crate::tts::open_session("GigaEdge", &models.join(file), builder)
