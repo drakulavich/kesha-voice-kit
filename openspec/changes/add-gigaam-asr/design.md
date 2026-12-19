@@ -61,9 +61,9 @@ The retry after an empty transcript goes to VAD windows or stops, so it adds no 
 
 ## Older CLIs and older Engines
 
-The `asr` event names the model, and today's CLI takes any name but `parakeet` and `cohere` for a broken line and fails with `E_INTERNAL`. So the Engine picks GigaAM by itself only when the caller passes the new bare flag `--gigaam`, which means "I can read that name". The new CLI passes it to every Engine whose `describe` lists `transcribe.gigaam`; an older CLI never does and gets Parakeet, as before. `--asr gigaam` needs no second flag.
+The `asr` event names the model, and today's CLI takes any name but `parakeet` and `cohere` for a broken line and fails with `E_INTERNAL`. So the Engine picks GigaAM by itself only when the caller passes `--asr auto`. Today's CLI passes that flag only to an Engine with `transcribe.cohere`, which is a Mac one, so on Linux and Windows an older CLI keeps Parakeet with no new flag. The new CLI passes `--asr auto` and `--lang` to an Engine with either feature, and the gate of both flags in `describe` accepts either. The Core ML change has to solve this again for a Mac, where an older CLI does pass `--asr auto`.
 
-The event's `cohere` field keeps its meaning. GigaAM's install state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint. An Engine without `transcribe.gigaam`, every Mac one included, gets neither `--gigaam` nor `--asr gigaam`.
+The event's `cohere` field keeps its meaning. GigaAM's install state is in `describe` (`asr.models[].state`), where the CLI reads it for the warning's hint. An Engine without `transcribe.gigaam`, every Mac one included, is never sent `--asr gigaam`.
 
 ## Alternatives
 
