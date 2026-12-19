@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::path::Path;
 
 pub struct Input<'a> {
-    pub name: &'a str,
+    pub name: String,
     pub shape: &'a [usize],
     pub data: &'a [i64],
 }
@@ -254,7 +254,7 @@ extern "C" fn run_model(
     let model = unsafe { model.to_string() };
     // SAFETY: the C++ side passes `input_count` inputs that live during this call.
     let raw = unsafe { slice(inputs, input_count) };
-    let parts: Vec<(String, &[usize], &[i64])> = raw
+    let inputs: Vec<Input> = raw
         .iter()
         .map(|input| {
             // SAFETY: as above, for the name.
@@ -263,12 +263,8 @@ extern "C" fn run_model(
             let shape = unsafe { slice(input.shape, input.rank) };
             // SAFETY: as above; the C++ side sizes the data by the shape.
             let data = unsafe { slice(input.data, shape.iter().product()) };
-            (name, shape, data)
+            Input { name, shape, data }
         })
-        .collect();
-    let inputs: Vec<Input> = parts
-        .iter()
-        .map(|(name, shape, data)| Input { name, shape, data })
         .collect();
     match host.models.run(&model, &inputs) {
         Ok(result) if result.shape.iter().product::<usize>() == result.data.len() => {
