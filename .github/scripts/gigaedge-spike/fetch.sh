@@ -7,4 +7,4 @@ tr -d '\r' < .github/scripts/gigaedge-spike/SHA256SUMS > "$sums"
 mkdir -p "$GIGAEDGE_TEXT_DIR"
 cd "$GIGAEDGE_TEXT_DIR"
 awk '{print $2}' "$sums" | xargs -P 4 -I{} curl -fsSL --retry 5 --retry-all-errors -o {} "$base/{}"
-shasum -a 256 -c "$sums"
+if command -v sha256sum > /dev/null; then sha256sum -c "$sums"; else shasum -a 256 -c "$sums"; fi
