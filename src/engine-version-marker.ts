@@ -35,3 +35,9 @@ export function readInstalledEngineVersion(binPath: string): string | null {
 export function writeInstalledEngineVersion(binPath: string, version: string): void {
   writeFileSync(getVersionMarkerPath(binPath), `${version}\n`);
 }
+
+/** Vosk was the Russian voice before v2.11; an unparsable version is taken as current. */
+export function speaksWithVosk(version: string): boolean {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "GigaEdge voice")) < 0;
+}

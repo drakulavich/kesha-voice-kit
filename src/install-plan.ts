@@ -4,10 +4,9 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { readInstalledEngineVersion } from "./engine-version-marker";
+import { readInstalledEngineVersion, speaksWithVosk } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
-import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
@@ -120,10 +119,8 @@ const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
   { relPath: "models/vosk-ru/bert/vocab.txt", sizeBytes: 1780720 },
 ];
 
-/** The Russian voice the Engine of `version` installs: Vosk before v2.11; an unparsable version is taken as current. */
 function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
-  const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "GigaEdge voice")) < 0
+  return speaksWithVosk(version)
     ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
     : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
 }
