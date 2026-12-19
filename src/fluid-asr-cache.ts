@@ -29,6 +29,11 @@ export function legacyFluidAsrCachePath(homeDir = diagnosticHomeDir()): string {
   return join(homeDir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
 }
 
+/** Where the engine roots a fresh install (#688). */
+export function keshaFluidAsrCachePath(cacheRoot = keshaCacheDir()): string {
+  return join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3");
+}
+
 /**
  * Where the Parakeet bundle actually is. Mirrors `models/paths.rs::fluidaudio_asr_location`: a
  * complete legacy bundle keeps its place so an upgrade never re-downloads the bundle, and
@@ -36,7 +41,7 @@ export function legacyFluidAsrCachePath(homeDir = diagnosticHomeDir()): string {
  */
 export function fluidAsrCachePath(homeDir = diagnosticHomeDir(), cacheRoot = keshaCacheDir(), required = FLUID_ASR_REQUIRED): string {
   const legacy = legacyFluidAsrCachePath(homeDir);
-  return fluidAsrCacheReady(legacy, required) ? legacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3");
+  return fluidAsrCacheReady(legacy, required) ? legacy : keshaFluidAsrCachePath(cacheRoot);
 }
 
 /**

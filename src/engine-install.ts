@@ -2,12 +2,15 @@ import { dirname, join, resolve, sep } from "node:path";
 import { errorMessage } from "./error-utils";
 import { homedir, tmpdir } from "node:os";
 import { existsSync, mkdirSync, chmodSync, accessSync, constants, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirSizeBytes } from "./diagnostic-paths";
 import { getDescribe, getEngineBinPath } from "./engine";
 import { engineFunctionalHealth, probeExecutable, readExecutableVersion } from "./engine-health";
 import { engineTarget, engineTargetEntries, isDarwinArm64, parseSha256Sums, SIDECARS, type SidecarSpec, targetKey } from "./engine-targets";
 import { validateArgv } from "./engine/describe";
 import { engineFailure, KeshaError, offProtocolLine, SUPPORT_BUNDLE_HINT } from "./engine/events";
 import { engineExitCause, runEngineProcess } from "./engine/spawn";
+import { FLUID_ASR_REQUIRED, fluidAsrRequiredFor, keshaFluidAsrCachePath } from "./fluid-asr-cache";
+import { humanBytes } from "./format";
 import { acquireInstallLock } from "./install-lock";
 import { log } from "./log";
 import { type AssetPins, engineVersion, injectedEnginePins } from "./package-info";
@@ -252,6 +255,21 @@ export function cleanupRetiredSidecars(engineDir: string): string[] {
   }
 
   return removed;
+}
+
+/** Removes the 6-bit encoder only engines before v2.10 load, ahead of the Encoder_v2 download so the disk never holds both; best-effort. */
+export function removeUnusedAsrEncoder(version: string): void {
+  if (fluidAsrRequiredFor(version) !== FLUID_ASR_REQUIRED) return;
+  // Never fluidAsrCachePath: it can be FluidAudio's own directory, which other apps share.
+  const encoder = join(keshaFluidAsrCachePath(), "Encoder.mlmodelc");
+  if (!existsSync(encoder)) return;
+  const size = humanBytes(dirSizeBytes(encoder));
+  try {
+    rmSync(encoder, { recursive: true });
+    log.progress(`Removed the unused 6-bit ASR encoder (${size}).`);
+  } catch (e) {
+    log.warn(`Could not remove the unused 6-bit ASR encoder ${encoder} (${errorMessage(e)}); continuing.`);
+  }
 }
 
 /** Best-effort; `alreadyDoneExit1` marks the exit-1 stderr that means the work was already done. */
@@ -954,6 +972,7 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
 
   const installArgs = await validateInstallRequest({ noCache, backend, ...options });
 
+  removeUnusedAsrEncoder(version);
   await runEngineModelInstall(binPath, installArgs);
 
   // Warm the FluidAudio Kokoro CoreML cache only when a Kokoro language is
