@@ -248,5 +248,12 @@
     { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/model.mil", "sizeBytes": 1276775 },
     { "relPath": "models/cohere-transcribe-2.0-nano/cohere_encoder_v3.mlmodelc/weights/weight.bin", "sizeBytes": 359977728 },
     { "relPath": "models/cohere-transcribe-2.0-nano/vocab.json", "sizeBytes": 322131 }
+  ],
+  "gigaam": [
+    { "relPath": "models/gigaam-multilingual-v2/gigaam_v4.onnx", "sizeBytes": 44359 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_encoder.int8.onnx", "sizeBytes": 796123673 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx", "sizeBytes": 5999236 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx", "sizeBytes": 1775018 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt", "sizeBytes": 40401 }
   ]
 }

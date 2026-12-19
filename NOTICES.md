@@ -28,6 +28,10 @@ Pinned to a commit (the `v6.2.1` tag's target at the time of pinning).
 
 Speech-to-text for Arabic, Chinese, Japanese, Korean and Vietnamese. Apache 2.0. Core ML conversion by [FluidInference/cohere-transcribe-2.0-nano-coreml](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml).
 
+### GigaAM Multilingual v2 (opt-in: `kesha install --gigaam`, Linux and Windows)
+
+Speech-to-text for Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen. MIT, Copyright (c) 2026 Giga. [ai-sage/GigaAM-Multilingual-v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2); int8 ONNX files by [istupakov/gigaam-multilingual-v2-onnx](https://huggingface.co/istupakov/gigaam-multilingual-v2-onnx). The audio features graph `gigaam_v4.onnx` comes from [onnx-asr](https://github.com/istupakov/onnx-asr) 0.13.0, MIT, Copyright (c) 2025 Ilya Stupakov. The files are unchanged; the copy with both license texts is [drakulavich/gigaam-multilingual-v2-onnx](https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx).
+
 ### NVIDIA Sortformer (opt-in: `kesha install --diarize`, darwin-arm64)
 
 Speaker diarization. CC BY 4.0. Core ML conversion by [FluidInference/diar-streaming-sortformer-coreml](https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml).

@@ -199,6 +199,14 @@ describe("transcribeWithSegments and the Engine's model choice (add-cohere-asr)"
     expect(out.cohere).toBeUndefined();
   });
 
+  fakeEngineIt("an Engine with GigaAM gets --asr auto and --lang, and --asr cohere is still refused", async () => {
+    routedEngine(["transcribe.gigaam"], '{"kind":"asr","model":"gigaam","cohere":"unsupported"}');
+    const out = await transcribeWithSegments("audio.wav", { expectedLang: "ru" });
+    expect(out.text).toBe("--asr auto --lang ru -- audio.wav");
+    expect(out.asrModel).toBe("gigaam");
+    await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+  });
+
   fakeEngineIt("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
     routedEngine([], '{"kind":"progress","message":"x"}');
     await expect(transcribeWithSegments("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
@@ -516,7 +524,7 @@ describe("install() mirrors kesha install", () => {
       binPath,
       `#!/bin/sh
 case "$1" in
-  describe) printf '%s\\n' '${describeJson({ features: ["tts"] })}'; exit 0 ;;
+  describe) printf '%s\\n' '${describeJson({ features: ["tts", "transcribe.gigaam"] })}'; exit 0 ;;
   --version) printf 'kesha-engine ${engineVersion}\\n'; exit 0 ;;
   install) printf '%s\\n' "$*" > '${argvFile}'
 ${installBody}
@@ -550,6 +558,19 @@ exit 0
     const { argvFile } = stageInstalledEngine();
     await install();
     expect(readFileSync(argvFile, "utf8").trim()).toBe("install");
+  });
+
+  (["win32", "darwin"].includes(process.platform) ? it.skip : it)("gigaam: true asks the engine for GigaAM", async () => {
+    const { argvFile } = stageInstalledEngine();
+    await install({ gigaam: true });
+    expect(readFileSync(argvFile, "utf8").trim()).toBe("install --gigaam");
+  });
+
+  (process.platform === "darwin" ? it : it.skip)("refuses gigaam on a Mac with E_UNSUPPORTED_PLATFORM before downloading", async () => {
+    stageAbsentEngine();
+    const err = await rejectionOf(install({ gigaam: true }));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(requested).toEqual([]);
   });
 
   posixIt("an install failure nothing coded still rejects as E_INTERNAL", async () => {

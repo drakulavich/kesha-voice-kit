@@ -132,6 +132,7 @@ export interface DoctorReport {
 }
 
 const COHERE_DIR = "models/cohere-transcribe-2.0-nano";
+const GIGAAM_DIR = "models/gigaam-multilingual-v2";
 
 /** What doctor names for a component the Engine reports not installed (#1677): a label, so an upstream file rename changes nothing here. */
 const ENGINE_LABELS: Record<string, string> = {
@@ -140,6 +141,7 @@ const ENGINE_LABELS: Record<string, string> = {
   gigaedgeRu: "GigaEdge RU model",
   diarize: "Sortformer diarization model",
   cohere: "Cohere model",
+  gigaam: "GigaAM model",
 };
 
 /** The Engine's verdict on a component that is on disk; `fallback` when its answer names no such key. */
@@ -156,7 +158,7 @@ function engineMissing(
   return { missing: [ENGINE_LABELS[key]!], ...(installFlag ? { installFlag } : {}) };
 }
 
-/** The plan's files absent under `dir`, the set `kesha install --cohere` stages and the Engine requires whole. */
+/** The plan's files absent under `dir`, the set `kesha install --cohere` or `--gigaam` stages and the Engine requires whole. */
 function missingPlanFiles(cache: string, dir: string, files: { relPath: string }[]): { missing?: string[] } {
   if (!existsSync(join(cache, dir))) return {};
   const missing = files.filter((f) => !existsSync(join(cache, f.relPath))).map((f) => f.relPath.slice(dir.length + 1));
@@ -320,6 +322,11 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
   const sidecarDir = dirname(getEngineBinPath());
   const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
     engineMissing(states, key, join(cache, dir), installFlag, fallback);
+  const gigaamLacksVad = existsSync(join(cache, GIGAAM_DIR)) && modelPlan.vad.some((f) => !existsSync(join(cache, f.relPath)));
+  const gigaamMissing = [
+    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, modelPlan.gigaam)),
+    fromEngine("vad", GIGAAM_DIR, undefined, gigaamLacksVad ? { missing: [ENGINE_LABELS.vad!] } : {}),
+  ].flatMap((found) => found.missing ?? []);
   const components: OptionalComponent[] = [
     {
       name: "VAD (Silero)",
@@ -364,6 +371,13 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
       ...pathSummary(join(cache, COHERE_DIR)),
       installFlag: "--cohere",
       ...fromEngine("cohere", COHERE_DIR, "--cohere", missingPlanFiles(cache, COHERE_DIR, modelPlan.cohere)),
+    },
+    {
+      name: "ASR (GigaAM)",
+      note: "enabled with `kesha install --gigaam` (Linux, Windows); runs in-engine",
+      ...pathSummary(join(cache, GIGAAM_DIR)),
+      installFlag: "--gigaam",
+      ...(gigaamMissing.length > 0 ? { missing: gigaamMissing } : {}),
     },
     ...(await Promise.all(SIDECAR_COMPONENTS.map((spec) => sidecarComponent(spec, sidecarDir)))),
   ];

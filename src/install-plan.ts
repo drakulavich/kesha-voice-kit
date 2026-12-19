@@ -20,6 +20,7 @@ export interface InstallPlanOptions {
   vad?: boolean;
   diarize?: boolean;
   cohere?: boolean;
+  gigaam?: boolean;
   /** `--engine-version`; the plan must preview the release the real install would fetch. */
   engineVersion?: string;
 }
@@ -44,6 +45,7 @@ interface ModelPlan {
   gigaedgeRu: PlanFile[];
   diarize: PlanFile[];
   cohere: PlanFile[];
+  gigaam: PlanFile[];
 }
 
 interface PlanComponent {
@@ -76,6 +78,7 @@ const {
   gigaedgeRu: GIGAEDGE_RU_FILES,
   diarize: DIARIZE_FILES,
   cohere: COHERE_FILES,
+  gigaam: GIGAAM_FILES,
   aneEn: ANE_EN_FILES,
   kokoroG2p: KOKORO_G2P_FILES,
   aneVoices: ANE_VOICE_FILES,
@@ -428,12 +431,16 @@ function assembleComponents(input: {
     ...input.ttsComponents,
   ];
   // #768: --diarize implies VAD — speaker labels attach to VAD-windowed segments.
-  if (options.vad || options.diarize) {
+  if (options.vad || options.diarize || options.gigaam) {
     components.push(
       modelBundle(
         "VAD Silero v5",
         VAD_FILES,
-        options.vad ? "long-audio preprocessing" : "long-audio preprocessing; --diarize installs it to window audio into labelable segments",
+        options.vad
+          ? "long-audio preprocessing"
+          : options.diarize
+            ? "long-audio preprocessing; --diarize installs it to window audio into labelable segments"
+            : "long-audio preprocessing; --gigaam installs it to cut audio over 30 s",
         "vad",
       ),
     );
@@ -457,6 +464,18 @@ function assembleComponents(input: {
           ? "Arabic, Chinese, Japanese, Korean and Vietnamese speech"
           : "darwin-arm64 only; install will reject this flag on the current platform",
         "cohere",
+      ),
+    );
+  }
+  if (options.gigaam) {
+    components.push(
+      modelBundle(
+        "ASR GigaAM Multilingual v2",
+        GIGAAM_FILES,
+        process.platform === "darwin"
+          ? "Linux and Windows only; install will reject this flag on the current platform"
+          : "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
+        "gigaam",
       ),
     );
   }
@@ -547,6 +566,7 @@ export function installCommandTokens(options: InstallPlanOptions, ttsLangs: stri
     options.vad ? "--vad" : "",
     options.diarize ? "--diarize" : "",
     options.cohere ? "--cohere" : "",
+    options.gigaam ? "--gigaam" : "",
   ].filter(Boolean);
 }
 

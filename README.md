@@ -57,6 +57,7 @@ All three targets transcribe, detect the spoken language, run VAD, and speak. Th
 |---|:---:|:---:|:---:|
 | Transcribe · audio language ID · [VAD](docs/vad.md) | CoreML / ANE | ONNX CPU | ONNX CPU |
 | Arabic, Chinese, Japanese, Korean, Vietnamese speech ([Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon)) | ✅ | — | — |
+| Better Russian, and Belarusian, Kazakh and nine more languages ([GigaAM](docs/languages.md#russian-and-eleven-more-languages-linux-and-windows)) | — | ✅ | ✅ |
 | TTS — `en` `ru` `es` `fr` `it` `pt` | ✅ | ✅ | ✅ |
 | TTS — `hi` `ja` `zh` and macOS system voices | ✅ | — | — |
 | Mic capture and live dictation (`kesha record`) | ✅ | — | — |
@@ -101,6 +102,7 @@ $ kesha freedom.ogg tahiti.ogg
 - **Long / silence-heavy audio:** install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD, long audio falls back to fixed ASR chunks. See [docs/vad.md](docs/vad.md).
 - **Speaker diarization (darwin-arm64):** `kesha install --diarize`, then `kesha --json --speakers meeting.m4a` stamps each segment with a `speaker` id. See [docs/stt.md](docs/stt.md#speaker-diarization-darwin-arm64).
 - **Arabic, Chinese, Japanese, Korean and Vietnamese speech (darwin-arm64):** `kesha install --cohere` adds Cohere Transcribe 2.0 Nano (~530 MB). The engine then sends speech in those five languages to Cohere on its own, from `--lang` or the detected language; `--asr cohere` or `--asr parakeet` picks the model yourself. Cohere's transcripts have no word timings. See [docs/languages.md](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon).
+- **Russian and eleven more languages (Linux, Windows):** `kesha install --gigaam` adds GigaAM Multilingual v2 (~804 MB) and VAD. The engine then sends speech in those languages to GigaAM on its own; `--asr parakeet` keeps a file on Parakeet. See [docs/languages.md](docs/languages.md#russian-and-eleven-more-languages-linux-and-windows).
 - **Word-level timestamps (every platform):** `kesha --json --timestamps audio.ogg` adds a `words` array to each segment. See [docs/stt.md](docs/stt.md#word-level-timestamps-every-platform).
 - **Text-language detection:** JSON and TOON results include `textLanguage`, separate from the spoken `audioLanguage`. See [docs/stt.md](docs/stt.md#text-language-detection).
 - **Written-form numbers:** `--itn` turns spelled-out English numbers into digits (`"two hundred thirty two"` → `"232"`). See [docs/stt.md](docs/stt.md#written-form-numbers---itn).
@@ -131,7 +133,7 @@ kesha say "Hello" --format flac --out hi.flac     # FLAC — lossless, plays in 
 
 ## Languages
 
-**Speech-to-text** spans 25 languages, plus Arabic, Chinese, Japanese, Korean and Vietnamese on Apple Silicon after `kesha install --cohere`, and **text-to-speech** 9 — full tables with codes, flags, and per-platform availability in **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
+**Speech-to-text** spans 25 languages, plus Arabic, Chinese, Japanese, Korean and Vietnamese on Apple Silicon after `kesha install --cohere`, and eleven more, from Belarusian to Uzbek, on Linux and Windows after `kesha install --gigaam`; **text-to-speech** spans 9 — full tables with codes, flags, and per-platform availability in **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
 
 ## Performance
 

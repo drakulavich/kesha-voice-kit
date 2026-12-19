@@ -9,6 +9,8 @@ pub mod cohere;
 #[cfg(feature = "coreml")]
 pub mod fluidaudio;
 #[cfg(portable)]
+pub mod gigaam;
+#[cfg(portable)]
 pub mod onnx;
 
 /// One backend pass over a waveform. `words` is `None` on backends that cannot
@@ -72,7 +74,7 @@ impl TranscribeBackend for SilenceGuard {
     }
 }
 
-/// The backend for `asr`: Parakeet through [`create_backend`], or Cohere on CoreML builds.
+/// The backend for `asr`: Parakeet through [`create_backend`], Cohere on CoreML builds, GigaAM on portable ones.
 pub fn create_backend_for(
     model_dir: &Path,
     asr: &crate::transcribe::AsrChoice,
@@ -87,6 +89,16 @@ pub fn create_backend_for(
         crate::transcribe::AsrChoice::Cohere { .. } => crate::coded_bail!(
             crate::errors::ErrorCode::UnsupportedPlatform,
             "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only"
+        ),
+        #[cfg(portable)]
+        crate::transcribe::AsrChoice::GigaAm { hint } => Ok(Box::new(gigaam::GigaAmBackend::new(
+            &crate::models::model_dir(crate::models::ModelKind::GigaAm)?,
+            hint,
+        )?)),
+        #[cfg(not(portable))]
+        crate::transcribe::AsrChoice::GigaAm { .. } => crate::coded_bail!(
+            crate::errors::ErrorCode::UnsupportedPlatform,
+            "GigaAM is for Linux and Windows"
         ),
     }
 }

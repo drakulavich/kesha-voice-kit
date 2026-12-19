@@ -228,6 +228,7 @@ kesha install --tts                              # + English Kokoro; add langs a
 kesha install --tts --vad                        # + Silero VAD (long-audio chunking)
 kesha install --tts --diarize                    # + speaker diarization, VAD included (darwin-arm64 only)
 kesha install --cohere                           # + Cohere Transcribe 2.0 Nano, ~530 MB (darwin-arm64 only): ar, zh, ja, ko, vi
+kesha install --gigaam                           # + GigaAM Multilingual v2 and VAD, ~804 MB (Linux, Windows only): ru, be, kk, ky, uz, tg, az, ka, hy, ba, tt, tk
 ```
 
 Kesha's runtime error/warning messages adapt to the same split: when `kesha` is invoked from a TTY, hints suggest `kesha init`; when stderr is piped (CI logs, OpenClaw, agent subprocess), hints suggest the equivalent `kesha install [...flags]`. Both run the same install code under the hood — pick the one your caller is.
@@ -238,7 +239,7 @@ No system deps — English G2P is embedded (`misaki-rs`); Russian text preparati
 
 ## Supported languages
 
-**Speech-to-text (25):** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian. On darwin-arm64, `kesha install --cohere` adds Arabic, Chinese, Japanese, Korean and Vietnamese; the Engine routes those files to Cohere on its own.
+**Speech-to-text (25):** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian. On darwin-arm64, `kesha install --cohere` adds Arabic, Chinese, Japanese, Korean and Vietnamese; the Engine routes those files to Cohere on its own. On Linux and Windows, `kesha install --gigaam` does the same for Russian and eleven more languages, from Belarusian to Uzbek.
 
 **Text-to-speech (9):** English (Kokoro-82M; FluidAudio CoreML on darwin-arm64, ONNX elsewhere), Russian (GigaEdge, `ru-giga-m01` by default and `ru-giga-f01`), Spanish, French, Italian, Portuguese (Kokoro — CharsiuG2P on ONNX builds, FluidAudio G2P on darwin-arm64), plus Hindi, Japanese, Chinese (Kokoro, darwin-arm64 only). The `hi`/`ja` Kokoro voices read romanized Latin input only; on macOS, text that is mostly Devanagari or kana/kanji with no `--voice` routes to an installed AVSpeech voice (Lekha for `hi-IN`, Otoya for `ja-JP`), while an explicit `--voice hi-*`/`ja-*` refuses them with `E_SCRIPT_UNSUPPORTED`; non-macOS builds have no `hi`/`ja` voices, so the text is refused by the default English voice (`E_SCRIPT_UNSUPPORTED`) and `--voice hi-*`/`ja-*` is `E_VOICE_UNKNOWN` — see [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). Any macOS system voice is also available via `--voice macos-*`.
 

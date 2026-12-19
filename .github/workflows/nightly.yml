@@ -320,6 +320,7 @@ jobs:
       GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/.gigaedge-model
       KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
       KESHA_REQUIRE_G2P_TESTS: "1"
+      KESHA_REQUIRE_GIGAAM_TESTS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -339,6 +340,14 @@ jobs:
         env:
           WITH_REAL_KOKORO: "1"
         run: bash rust/ci/download-kokoro.sh "$KOKORO_CACHE"
+
+      # A failure here is reported by the suite: KESHA_REQUIRE_GIGAAM_TESTS refuses a missing model.
+      - name: ⬇️ Install GigaAM
+        continue-on-error: true
+        shell: bash
+        env:
+          KESHA_CACHE_DIR: ${{ env.KOKORO_CACHE }}
+        run: cargo run --manifest-path rust/Cargo.toml -- install --gigaam --no-warmup
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

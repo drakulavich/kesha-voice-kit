@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { asrFlagError, cohereAwareWarning, transcribableLanguages } from "../../src/asr-routing";
+import { asrFlagError, transcribableLanguages, withInstallHint } from "../../src/asr-routing";
 import { buildTranscribeArgs } from "../../src/engine";
 import { parseEventLine } from "../../src/engine/events";
 
@@ -36,6 +36,10 @@ describe("the asr event", () => {
       ok: true,
       event: { kind: "asr", model: "parakeet", cohere: "missing" },
     });
+    expect(parseEventLine('{"kind":"asr","model":"gigaam","language":{"code":"be","confidence":0.62},"cohere":"unsupported"}')).toEqual({
+      ok: true,
+      event: { kind: "asr", model: "gigaam", language: { code: "be", confidence: 0.62 }, cohere: "unsupported" },
+    });
   });
 
   test("an unknown model or Cohere state is off-protocol", () => {
@@ -47,12 +51,14 @@ describe("the asr event", () => {
 const models = [
   { name: "parakeet", languages: ["en", "ru"] },
   { name: "cohere", languages: ["en", "ja"], state: "missing" as const },
+  { name: "gigaam", languages: ["kk", "ru"], state: "missing" as const },
 ];
 
 describe("transcribableLanguages", () => {
-  test("Parakeet's languages, plus Cohere's when Cohere ran", () => {
+  test("Parakeet's languages, plus those of the model that ran", () => {
     expect(transcribableLanguages(models, "parakeet")).toEqual(new Set(["en", "ru"]));
     expect(transcribableLanguages(models, "cohere")).toEqual(new Set(["en", "ru", "ja"]));
+    expect(transcribableLanguages(models, "gigaam")).toEqual(new Set(["en", "ru", "kk"]));
   });
 
   test("none from an Engine that publishes no asr.models", () => {
@@ -60,19 +66,26 @@ describe("transcribableLanguages", () => {
   });
 });
 
-describe("cohereAwareWarning", () => {
+describe("withInstallHint", () => {
   const base = 'warning: audio is "ja"';
 
   test("names kesha install --cohere when Cohere lists the language, Parakeet does not and Cohere is missing", () => {
-    expect(cohereAwareWarning(base, "ja", models, "missing")).toBe(`${base}; \`kesha install --cohere\` adds it on this Mac`);
+    expect(withInstallHint(base, "ja", models, "missing")).toBe(`${base}; \`kesha install --cohere\` adds it on this Mac`);
+  });
+
+  test("names kesha install --gigaam when GigaAM lists the language, Parakeet does not and GigaAM is missing", () => {
+    expect(withInstallHint(base, "kk", models, "unsupported")).toBe(`${base}; \`kesha install --gigaam\` adds it`);
+    expect(withInstallHint(base, "ru", models, "unsupported")).toBe(base);
+    const installed = models.map((m) => ({ ...m, state: "installed" as const }));
+    expect(withInstallHint(base, "kk", installed, "unsupported")).toBe(base);
   });
 
   test("unchanged where Cohere cannot help", () => {
-    expect(cohereAwareWarning(base, "ja", models, "unsupported")).toBe(base);
-    expect(cohereAwareWarning(base, "ja", models, undefined)).toBe(base);
-    expect(cohereAwareWarning(base, "hi", models, "missing")).toBe(base);
-    expect(cohereAwareWarning(base, "en", models, "missing")).toBe(base);
-    expect(cohereAwareWarning(base, "ja", undefined, "missing")).toBe(base);
-    expect(cohereAwareWarning(base, undefined, models, "missing")).toBe(base);
+    expect(withInstallHint(base, "ja", models, "unsupported")).toBe(base);
+    expect(withInstallHint(base, "ja", models, undefined)).toBe(base);
+    expect(withInstallHint(base, "hi", models, "missing")).toBe(base);
+    expect(withInstallHint(base, "en", models, "missing")).toBe(base);
+    expect(withInstallHint(base, "ja", undefined, "missing")).toBe(base);
+    expect(withInstallHint(base, undefined, models, "missing")).toBe(base);
   });
 });

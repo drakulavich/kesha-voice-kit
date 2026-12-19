@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { renderInstallPlan } from "../../src/install-plan";
@@ -7,6 +7,7 @@ import { engineVersion } from "../../src/package-info";
 import { downloadedAssetNames } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
 import { writeModelStateEngine } from "../helpers/fake-engine";
+import { tempDir } from "../helpers/temp-dir";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
 const savedEnv = {
@@ -106,6 +107,20 @@ describe("renderInstallPlan", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("--gigaam plans GigaAM and the VAD model it needs, with their sizes", async () => {
+    const dir = tempDir("kesha-install-plan-gigaam-test-");
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
+
+    const output = await renderInstallPlan({ gigaam: true });
+
+    expect(output).toContain("  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)");
+    expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");
+    expect(output).toContain("Run: kesha install --gigaam");
+    expect(existsSync(join(dir, "cache"))).toBe(false);
   });
 
   test("--tts plan on non-darwin includes G2P + multilingual voice packs", async () => {

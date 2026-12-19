@@ -8,6 +8,7 @@ use crate::errors::{Category, ErrorCode};
 pub enum Gate {
     None,
     One(&'static str),
+    AnyOf(&'static [&'static str]),
 }
 
 impl Serialize for Gate {
@@ -15,6 +16,7 @@ impl Serialize for Gate {
         match self {
             Gate::None => s.serialize_none(),
             Gate::One(f) => s.serialize_str(f),
+            Gate::AnyOf(fs) => fs.serialize(s),
         }
     }
 }
@@ -91,12 +93,18 @@ pub fn gate_rows() -> Vec<GateRow> {
         row(
             "transcribe",
             "asr",
-            Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
+            Gate::AnyOf(&[
+                crate::transcribe::TRANSCRIBE_COHERE_FEATURE,
+                crate::transcribe::TRANSCRIBE_GIGAAM_FEATURE,
+            ]),
         ),
         row(
             "transcribe",
             "lang",
-            Gate::One(crate::transcribe::TRANSCRIBE_COHERE_FEATURE),
+            Gate::AnyOf(&[
+                crate::transcribe::TRANSCRIBE_COHERE_FEATURE,
+                crate::transcribe::TRANSCRIBE_GIGAAM_FEATURE,
+            ]),
         ),
         row(
             "transcribe",
@@ -163,6 +171,7 @@ pub fn gate_rows() -> Vec<GateRow> {
             Gate::One(crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE),
         ),
         row("install", "cohere", Gate::None),
+        row("install", "gigaam", Gate::None),
         row("say", "voice", Gate::One("tts")),
         row("say", "lang", Gate::One("tts")),
         row("say", "out", Gate::One("tts")),
@@ -198,6 +207,7 @@ pub fn gate_rows() -> Vec<GateRow> {
         ("say", _) | ("install", "tts") => TTS_BUILD,
         ("install", "diarize") => DIARIZE_BUILD,
         ("install", "cohere") => COHERE_BUILD,
+        ("install", "gigaam") => cfg!(portable),
         _ => true,
     });
     rows
@@ -545,8 +555,35 @@ mod tests {
                 "{}",
                 models[1]
             );
+        } else if cfg!(portable) {
+            assert_eq!(models.len(), 2, "{models:?}");
+            assert_eq!(models[1]["name"], "gigaam");
+            assert_eq!(
+                languages(&models[1]),
+                ["az", "ba", "be", "hy", "ka", "kk", "ky", "ru", "tg", "tk", "tt", "uz"]
+            );
+            assert!(
+                matches!(models[1]["state"].as_str(), Some("installed" | "missing")),
+                "{}",
+                models[1]
+            );
         } else {
             assert_eq!(models.len(), 1, "{models:?}");
+        }
+    }
+
+    #[test]
+    fn asr_and_lang_are_open_to_an_engine_with_either_optional_model() {
+        let d = document();
+        let has = |feature: &str| d.features.contains(&feature);
+        assert_eq!(has("transcribe.gigaam"), cfg!(portable));
+        assert_eq!(has("transcribe.cohere"), cfg!(feature = "coreml"));
+        for flag in ["asr", "lang"] {
+            assert_eq!(
+                d.commands["transcribe"].flags[flag].gate,
+                Gate::AnyOf(&["transcribe.cohere", "transcribe.gigaam"]),
+                "--{flag}"
+            );
         }
     }
 

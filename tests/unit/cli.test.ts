@@ -353,6 +353,7 @@ OPTIONS
                               --vad    Also install Silero VAD (~2.3MB) for long-audio preprocessing (Default: false)
                           --diarize    Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199) (Default: false)
                            --cohere    Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech (Default: false)
+                           --gigaam    Also install GigaAM Multilingual v2 (~804MB, Linux and Windows only) and VAD: Russian and 11 more languages (Default: false)
   --engine-version=<engine_version>    Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)`);
   });
 
@@ -956,6 +957,30 @@ esac
     expect(run.exitCode).toBe(0);
     expect(run.stderr).toContain('audio language "ja" is not one kesha can transcribe');
     expect(run.stderr).toContain("`kesha install --cohere` adds it on this Mac");
+  });
+
+  posixTest("Kazakh audio without GigaAM names kesha install --gigaam, and with it draws no warning", async () => {
+    const onGigaam = (model: "parakeet" | "gigaam", state: "missing" | "installed") =>
+      runKesha(
+        ["--json"],
+        {
+          features: ["transcribe", "transcribe.lang_id", "transcribe.gigaam"],
+          asr: {
+            models: [
+              { name: "parakeet", languages: ["en", "ru"] },
+              { name: "gigaam", languages: ["kk", "ru"], state },
+            ],
+          },
+        },
+        `{"kind":"asr","model":"${model}","language":{"code":"kk","confidence":0.99},"cohere":"unsupported"}`,
+      );
+    const missing = await onGigaam("parakeet", "missing");
+    expect(missing.exitCode).toBe(0);
+    expect(missing.stderr).toContain('audio language "kk" is not one kesha can transcribe');
+    expect(missing.stderr).toContain("`kesha install --gigaam` adds it");
+    const installed = await onGigaam("gigaam", "installed");
+    expect(installed.exitCode).toBe(0);
+    expect(installed.stderr).not.toContain("is not one kesha can transcribe");
   });
 
   posixTest("a plain kesha note.ogg runs no lang-id", async () => {

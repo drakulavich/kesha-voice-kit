@@ -354,6 +354,9 @@ pub enum ModelKind {
     /// Cohere Transcribe 2.0 Nano Core ML, run through FluidAudio.
     #[cfg(feature = "coreml")]
     Cohere,
+    /// GigaAM Multilingual v2 int8 ONNX.
+    #[cfg(portable)]
+    GigaAm,
 }
 
 impl ModelKind {
@@ -369,6 +372,8 @@ impl ModelKind {
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
             ModelKind::Cohere => "models/cohere-transcribe-2.0-nano",
+            #[cfg(portable)]
+            ModelKind::GigaAm => "models/gigaam-multilingual-v2",
         }
     }
 }
@@ -419,6 +424,8 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::Diarize => has_diarize_layout(dir),
         #[cfg(feature = "coreml")]
         ModelKind::Cohere => has_manifest_layout(dir, ModelKind::Cohere.subdir(), COHERE_FILES),
+        #[cfg(portable)]
+        ModelKind::GigaAm => has_all_files(dir, GIGAAM_FILES),
     }
 }
 
@@ -460,6 +467,17 @@ pub fn cohere_state() -> CohereState {
 #[cfg(not(feature = "coreml"))]
 pub fn cohere_state() -> CohereState {
     CohereState::Unsupported
+}
+
+/// Whether `--asr auto` may pick GigaAM: its five files and the VAD model it needs above 30 s.
+#[cfg(portable)]
+pub fn gigaam_installed() -> bool {
+    is_cached(ModelKind::Vad) && is_cached(ModelKind::GigaAm)
+}
+
+#[cfg(not(portable))]
+pub fn gigaam_installed() -> bool {
+    false
 }
 
 /// Takes the cache-root resolution so a null home stays `E_INTERNAL`, as `lang_id_model_dir` does (#969).
@@ -568,6 +586,8 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
     out.insert("cohere".into(), kind(ModelKind::Cohere));
+    #[cfg(portable)]
+    out.insert("gigaam".into(), kind(ModelKind::GigaAm));
     #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
     {
         out.insert(
@@ -677,6 +697,40 @@ mod tts_tests {
     }
 
     use crate::util::test_env::EnvGuard;
+}
+
+#[cfg(all(test, portable))]
+mod gigaam_tests {
+    use super::*;
+    use crate::util::test_env::{self, EnvGuard};
+
+    const FILES: [&str; 6] = [
+        "models/gigaam-multilingual-v2/gigaam_v4.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_encoder.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt",
+        "models/silero-vad/silero_vad.onnx",
+    ];
+
+    #[test]
+    fn gigaam_is_installed_only_with_its_five_files_and_the_vad_model() {
+        let cache = tempfile::tempdir().unwrap();
+        let lock = test_env::lock();
+        let _env = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.path().to_str().unwrap());
+        for file in FILES {
+            let path = join_rel(cache.path(), file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        assert!(gigaam_installed());
+        for file in FILES {
+            let path = join_rel(cache.path(), file);
+            fs::remove_file(&path).unwrap();
+            assert!(!gigaam_installed(), "without {file}");
+            fs::write(path, b"x").unwrap();
+        }
+    }
 }
 
 #[cfg(all(test, feature = "coreml"))]
@@ -789,6 +843,7 @@ mod models_json_tests {
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
             "diarize" => !cfg!(feature = "system_diarize"),
             "cohere" => !cfg!(feature = "coreml"),
+            "gigaam" => !cfg!(portable),
             _ => false,
         };
         plan()
@@ -865,6 +920,8 @@ mod models_json_tests {
         stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]
         stage(&at.cache, COHERE_FILES);
+        #[cfg(portable)]
+        stage(&at.cache, GIGAAM_FILES);
         #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
         {
             stage(&at.cache, G2P_CHARSIU_FILES);

@@ -22,6 +22,14 @@ fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
     })
 }
 
+pub(super) fn load_session(path: &Path, role: &str) -> Result<Session> {
+    crate::ort_env::session_builder()
+        .with_context(|| format!("Failed to create {role} session builder"))
+        .coded(ErrorCode::ModelLoad)?
+        .commit_from_file(path)
+        .map_err(|e| load_failed(path, e))
+}
+
 const DECODER_LAYERS: usize = 2;
 const DECODER_HIDDEN: usize = 640;
 const MAX_TOKENS_PER_STEP: usize = 10;
@@ -41,26 +49,11 @@ pub struct OnnxBackend {
 
 impl OnnxBackend {
     pub fn new(model_path: &Path) -> Result<Self> {
-        let preprocessor = crate::ort_env::session_builder()
-            .context("Failed to create preprocessor session builder")
-            .coded(ErrorCode::ModelLoad)?
-            .commit_from_file(model_path.join("nemo128.onnx"))
-            .map_err(|e| load_failed(&model_path.join("nemo128.onnx"), e))?;
+        let preprocessor = load_session(&model_path.join("nemo128.onnx"), "preprocessor")?;
+        let encoder = load_session(&model_path.join("encoder-model.onnx"), "encoder")?;
+        let decoder = load_session(&model_path.join("decoder_joint-model.onnx"), "decoder")?;
 
-        let encoder = crate::ort_env::session_builder()
-            .context("Failed to create encoder session builder")
-            .coded(ErrorCode::ModelLoad)?
-            .commit_from_file(model_path.join("encoder-model.onnx"))
-            .map_err(|e| load_failed(&model_path.join("encoder-model.onnx"), e))?;
-
-        let decoder = crate::ort_env::session_builder()
-            .context("Failed to create decoder session builder")
-            .coded(ErrorCode::ModelLoad)?
-            .commit_from_file(model_path.join("decoder_joint-model.onnx"))
-            .map_err(|e| load_failed(&model_path.join("decoder_joint-model.onnx"), e))?;
-
-        let vocab = load_vocab(model_path.join("vocab.txt"))
-            .map_err(|e| load_failed(&model_path.join("vocab.txt"), format!("{e:#}")))?;
+        let vocab = load_vocab(&model_path.join("vocab.txt"))?;
 
         let blank_id = vocab.len() - 1;
 
@@ -71,43 +64,6 @@ impl OnnxBackend {
             vocab,
             blank_id,
         })
-    }
-
-    fn preprocess(&mut self, audio_samples: &[f32]) -> Result<(Vec<f32>, Vec<usize>)> {
-        let num_samples = audio_samples.len();
-
-        let waveforms = Array2::<f32>::from_shape_vec((1, num_samples), audio_samples.to_vec())
-            .context("Failed to create waveforms tensor")?;
-        let waveforms_lens = Array1::<i64>::from_vec(vec![num_samples as i64]);
-
-        let waveforms_value =
-            Value::from_array(waveforms).context("Failed to create waveforms Value")?;
-        let waveforms_lens_value =
-            Value::from_array(waveforms_lens).context("Failed to create waveforms_lens Value")?;
-
-        let outputs = self
-            .preprocessor
-            .run(ort::inputs![
-                "waveforms" => waveforms_value,
-                "waveforms_lens" => waveforms_lens_value,
-            ])
-            .context("Preprocessor inference failed")
-            .coded(ErrorCode::TranscribeFailed)?;
-
-        // features shape: [1, 128, T]
-        let (features_shape, features_data) = outputs[0]
-            .try_extract_tensor::<f32>()
-            .context("Failed to extract features tensor")?;
-        let features_shape: Vec<usize> = features_shape.iter().map(|&x| x as usize).collect();
-        let features_data: Vec<f32> = features_data.to_vec();
-
-        let (_lens_shape, lens_data) = outputs[1]
-            .try_extract_tensor::<i64>()
-            .context("Failed to extract features_lens tensor")?;
-        let lens: Vec<usize> = lens_data.iter().map(|&x| x as usize).collect();
-
-        let _ = features_shape; // shape is [1, 128, T], we pass raw data
-        Ok((features_data, lens))
     }
 
     fn encode(
@@ -228,6 +184,43 @@ impl OnnxBackend {
     }
 }
 
+/// Mel features, row-major `[1, mels, T]`, and their lengths. NeMo's and GigaAM's graphs share this interface.
+pub(super) fn preprocess(
+    preprocessor: &mut Session,
+    audio_samples: &[f32],
+) -> Result<(Vec<f32>, Vec<usize>)> {
+    let num_samples = audio_samples.len();
+
+    let waveforms = Array2::<f32>::from_shape_vec((1, num_samples), audio_samples.to_vec())
+        .context("Failed to create waveforms tensor")?;
+    let waveforms_lens = Array1::<i64>::from_vec(vec![num_samples as i64]);
+
+    let waveforms_value =
+        Value::from_array(waveforms).context("Failed to create waveforms Value")?;
+    let waveforms_lens_value =
+        Value::from_array(waveforms_lens).context("Failed to create waveforms_lens Value")?;
+
+    let outputs = preprocessor
+        .run(ort::inputs![
+            "waveforms" => waveforms_value,
+            "waveforms_lens" => waveforms_lens_value,
+        ])
+        .context("Preprocessor inference failed")
+        .coded(ErrorCode::TranscribeFailed)?;
+
+    let (_, features_data) = outputs[0]
+        .try_extract_tensor::<f32>()
+        .context("Failed to extract features tensor")?;
+    let features_data: Vec<f32> = features_data.to_vec();
+
+    let (_lens_shape, lens_data) = outputs[1]
+        .try_extract_tensor::<i64>()
+        .context("Failed to extract features_lens tensor")?;
+    let lens: Vec<usize> = lens_data.iter().map(|&x| x as usize).collect();
+
+    Ok((features_data, lens))
+}
+
 impl TranscribeBackend for OnnxBackend {
     fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
         let audio_samples = audio::load_audio(audio_path)?;
@@ -237,7 +230,7 @@ impl TranscribeBackend for OnnxBackend {
     fn transcribe_samples(&mut self, audio_samples: &[f32]) -> Result<TranscriptionChunk> {
         super::ensure_transcribable(audio_samples)?;
 
-        let (features_data, features_lens) = self.preprocess(audio_samples)?;
+        let (features_data, features_lens) = preprocess(&mut self.preprocessor, audio_samples)?;
         let (logits_data, logits_shape, encoded_lengths) =
             self.encode(&features_data, &features_lens)?;
 
@@ -266,10 +259,14 @@ impl TranscribeBackend for OnnxBackend {
 /// prediction. `end_frame == start_frame` when the model predicted duration 0
 /// (another token on the same frame).
 #[derive(Debug, Clone, PartialEq)]
-struct TokenTiming {
-    id: usize,
-    start_frame: usize,
-    end_frame: usize,
+pub(super) struct TokenTiming {
+    pub(super) id: usize,
+    pub(super) start_frame: usize,
+    pub(super) end_frame: usize,
+}
+
+fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
+    group_words_at(SECONDS_PER_ENCODER_FRAME, vocab, timings)
 }
 
 /// Group decoded tokens into words on the SentencePiece `▁` boundary.
@@ -278,14 +275,18 @@ struct TokenTiming {
 /// [`detokenize`]'s output over the same tokens, so callers can drop words in
 /// step with a trimmed text prefix. Word `end` is floored one frame past
 /// `start`, so a span is never empty even when the duration head predicts 0.
-fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
+pub(super) fn group_words_at(
+    seconds_per_frame: f32,
+    vocab: &[String],
+    timings: &[TokenTiming],
+) -> Vec<WordTiming> {
     let mut out: Vec<WordTiming> = Vec::new();
     for t in timings {
         let Some(piece) = text_piece(vocab, t.id) else {
             continue;
         };
-        let start = t.start_frame as f32 * SECONDS_PER_ENCODER_FRAME;
-        let end = t.end_frame.max(t.start_frame + 1) as f32 * SECONDS_PER_ENCODER_FRAME;
+        let start = t.start_frame as f32 * seconds_per_frame;
+        let end = t.end_frame.max(t.start_frame + 1) as f32 * seconds_per_frame;
         for (i, part) in piece.replace('\u{2581}', " ").split(' ').enumerate() {
             if i > 0 || out.is_empty() {
                 out.push(WordTiming {
@@ -311,7 +312,7 @@ fn text_piece(vocab: &[String], id: usize) -> Option<&String> {
     vocab.get(id).filter(|piece| *piece != "<unk>")
 }
 
-fn detokenize(vocab: &[String], token_ids: &[usize]) -> String {
+pub(super) fn detokenize(vocab: &[String], token_ids: &[usize]) -> String {
     let text: String = token_ids
         .iter()
         .filter_map(|&id| text_piece(vocab, id))
@@ -322,7 +323,7 @@ fn detokenize(vocab: &[String], token_ids: &[usize]) -> String {
 
 /// Extracts one encoder frame: encoder_data is row-major [1, D, T'], so
 /// element [0, d, t] = d * T' + t.
-fn extract_encoder_frame(
+pub(super) fn extract_encoder_frame(
     encoder_data: &[f32],
     encoder_dim: usize,
     encoder_length: usize,
@@ -368,9 +369,39 @@ fn classify_decoder_outputs(
     Ok((output_data, new_state1, new_state2))
 }
 
-/// TDT greedy search over pre-computed encoder frames, as NeMo and onnx-asr
-/// decode. `step` runs one decoder inference (`(frame, last_token, state1,
-/// state2)` → `(joint_output, new_state1, new_state2)`); injecting it keeps the
+/// Greedy transducer search, as NeMo and onnx-asr decode. `step` scores the
+/// encoder frame it is given and answers `(token, duration)`: duration 0 stays on
+/// the frame until a blank or the cap.
+pub(super) fn transducer_search(
+    encoder_length: usize,
+    blank_id: usize,
+    max_tokens_per_step: usize,
+    mut step: impl FnMut(usize) -> Result<(usize, usize)>,
+) -> Result<Vec<TokenTiming>> {
+    let mut tokens: Vec<TokenTiming> = Vec::new();
+    let mut t = 0;
+    let mut emitted = 0;
+
+    while t < encoder_length {
+        let (token, duration) = step(t)?;
+        if token != blank_id {
+            tokens.push(TokenTiming {
+                id: token,
+                start_frame: t,
+                end_frame: t + duration,
+            });
+            emitted += 1;
+        }
+        if duration > 0 || token == blank_id || emitted == max_tokens_per_step {
+            t += duration.max(1);
+            emitted = 0;
+        }
+    }
+    Ok(tokens)
+}
+
+/// TDT greedy search over pre-computed encoder frames. `step` runs one decoder
+/// inference (`(frame, last_token, state1, state2)` → `(joint_output, new_state1, new_state2)`); injecting it keeps the
 /// search testable without an ONNX session.
 fn greedy_search<F>(
     encoder_data: &[f32],
@@ -387,11 +418,7 @@ where
     let mut state1 = vec![0.0; state_size];
     let mut state2 = vec![0.0; state_size];
     let mut last_token = blank_id as i32;
-    let mut tokens: Vec<TokenTiming> = Vec::new();
-    let mut t = 0;
-    let mut emitted = 0;
-
-    while t < encoder_length {
+    transducer_search(encoder_length, blank_id, MAX_TOKENS_PER_STEP, |t| {
         let frame = extract_encoder_frame(encoder_data, encoder_dim, encoder_length, t);
         let (output, new_state1, new_state2) = step(&frame, last_token, &state1, &state2)?;
         if output.len() <= vocab_size {
@@ -412,25 +439,19 @@ where
             state1 = new_state1;
             state2 = new_state2;
             last_token = token as i32;
-            tokens.push(TokenTiming {
-                id: token,
-                start_frame: t,
-                end_frame: t + duration,
-            });
-            emitted += 1;
         }
-        if duration > 0 || token == blank_id || emitted == MAX_TOKENS_PER_STEP {
-            t += duration.max(1);
-            emitted = 0;
-        }
-    }
-    Ok(tokens)
+        Ok((token, duration))
+    })
 }
 
 /// Load vocab.txt: each line has "token id" format, or just one token per line.
-fn load_vocab<P: AsRef<Path>>(path: P) -> Result<Vec<String>> {
-    let content = std::fs::read_to_string(path.as_ref())
-        .with_context(|| format!("Cannot read vocab file: {}", path.as_ref().display()))?;
+pub(super) fn load_vocab(path: &Path) -> Result<Vec<String>> {
+    read_vocab(path).map_err(|e| load_failed(path, format!("{e:#}")))
+}
+
+fn read_vocab(path: &Path) -> Result<Vec<String>> {
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("Cannot read vocab file: {}", path.display()))?;
 
     let mut vocab: Vec<String> = Vec::new();
 
@@ -455,7 +476,7 @@ fn load_vocab<P: AsRef<Path>>(path: P) -> Result<Vec<String>> {
     }
 
     if vocab.is_empty() {
-        anyhow::bail!("Vocab file is empty: {}", path.as_ref().display());
+        anyhow::bail!("Vocab file is empty: {}", path.display());
     }
 
     Ok(vocab)

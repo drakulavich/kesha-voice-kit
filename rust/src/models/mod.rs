@@ -6,6 +6,8 @@ mod staging;
 
 #[cfg(feature = "coreml")]
 pub use download::download_cohere;
+#[cfg(portable)]
+pub use download::download_gigaam;
 #[cfg(feature = "tts")]
 pub use download::download_tts;
 pub use download::{apply_mirror, download_vad, init_mirror_logging, model_mirror};
@@ -28,8 +30,9 @@ pub use paths::fluidaudio_bridge;
 pub use paths::fluidaudio_diarize_location;
 pub use paths::{
     cache_dir, cohere_state, component_states, fluidaudio_location, fluidaudio_models_root,
-    is_cached, is_cached_in, join_rel, model_dir, model_dir_at, stale_legacy_notice, CohereState,
-    FluidAudioLocation, ModelKind, ModelRoots, FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
+    gigaam_installed, is_cached, is_cached_in, join_rel, model_dir, model_dir_at,
+    stale_legacy_notice, CohereState, FluidAudioLocation, ModelKind, ModelRoots,
+    FLUIDAUDIO_ROOT_DIR, FLUID_ASR_REPO_DIR,
 };
 #[cfg(feature = "coreml")]
 pub use paths::{

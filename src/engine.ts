@@ -301,9 +301,9 @@ export interface TranscribeEngineOptions {
   onProgressLine?: (line: string) => void;
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
-  /** The speech model; absent, an Engine with `transcribe.cohere` picks it by language. */
+  /** The speech model; `auto` picks it by language, and only `auto` can pick GigaAM. */
   asr?: "auto" | "parakeet" | "cohere";
-  /** The audio's language; it picks the model and Cohere is told it. Only for an Engine with `transcribe.cohere`. */
+  /** The audio's language; it picks the model, and Cohere and GigaAM are told it. Only for an Engine with `transcribe.cohere` or `transcribe.gigaam`. */
   lang?: string;
   /** Ask the Engine for the audio language in its `asr` event. Only for an Engine with `transcribe.lang_id`. */
   langId?: boolean;

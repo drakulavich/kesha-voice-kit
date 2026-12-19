@@ -211,7 +211,7 @@ export function getEngineBinaryName(platform: string = process.platform, arch: s
 
 /** The platform pre-check: a request this host can never serve fails before the lock, the download or any Engine exists. */
 export function assertPlatformCanInstall(
-  request: Pick<EngineInstallRequest, "diarize" | "cohere">,
+  request: Pick<EngineInstallRequest, "diarize" | "cohere" | "gigaam">,
   platform: string = process.platform,
   arch: string = process.arch,
 ): void {
@@ -222,6 +222,11 @@ export function assertPlatformCanInstall(
   }
   if (request.cohere && !isDarwinArm64(platform, arch)) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`);
+  }
+  if (request.gigaam && platform === "darwin") {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--gigaam: GigaAM is for Linux and Windows; this host is ${platform} ${arch}`, {
+      hint: "GigaAM on a Mac is tracked in https://github.com/drakulavich/kesha-voice-kit/issues/1772",
+    });
   }
 }
 
@@ -418,7 +423,7 @@ export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Pr
 }
 
 /** Build the `kesha-engine install` argv from options. Exported for testing. */
-export function buildEngineInstallArgs(opts: { noCache: boolean; ttsLangs?: string[]; vad?: boolean; diarize?: boolean; cohere?: boolean }): string[] {
+export function buildEngineInstallArgs(opts: { noCache: boolean } & InstallOptions): string[] {
   return [
     "install",
     ...(opts.noCache ? ["--no-cache"] : []),
@@ -427,6 +432,7 @@ export function buildEngineInstallArgs(opts: { noCache: boolean; ttsLangs?: stri
     ...(opts.vad || opts.diarize ? ["--vad"] : []),
     ...(opts.diarize ? ["--diarize"] : []),
     ...(opts.cohere ? ["--cohere"] : []),
+    ...(opts.gigaam ? ["--gigaam"] : []),
   ];
 }
 
@@ -440,6 +446,8 @@ interface InstallOptions {
   diarize?: boolean;
   /** Also install Cohere Transcribe 2.0 Nano (darwin-arm64 only). */
   cohere?: boolean;
+  /** Also install GigaAM Multilingual v2 (Linux and Windows only); the engine adds the VAD model it needs. */
+  gigaam?: boolean;
 }
 
 /** A sidecar that is present but unrunnable is as useless as an absent one, and `kesha install` is the repair (#770). */
@@ -666,6 +674,7 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
     vad: opts.vad,
     diarize: opts.diarize,
     cohere: opts.cohere,
+    gigaam: opts.gigaam,
   });
   if (!opts.backend && wanted.length === 1) return wanted;
 
@@ -693,6 +702,11 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
           hint: "install via the npm release with `bun add -g @drakulavich/kesha-voice-kit`, which ships the diarize-enabled engine on darwin-arm64",
         },
       );
+    }
+    if (err instanceof KeshaError && err.message.includes("--gigaam")) {
+      throw new KeshaError("E_INVALID_ARG", "The installed engine has no GigaAM: engines for Linux and Windows carry it from v2.11.0 on.", {
+        hint: "run `kesha install --gigaam` without --engine-version",
+      });
     }
     throw err;
   }

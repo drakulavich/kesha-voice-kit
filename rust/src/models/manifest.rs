@@ -157,6 +157,36 @@ pub(super) const COHERE_FILES: &[ModelFile] = &[
     },
 ];
 
+/// GigaAM Multilingual v2 (int8 ONNX), opt-in via `kesha install --gigaam`.
+#[cfg(any(portable, test))]
+pub(super) const GIGAAM_FILES: &[ModelFile] = &[
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/gigaam_v4.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/gigaam_v4.onnx",
+        sha256: "0196a5ba14af53db9ed37b8647d2c8f10ecdedaf643c758e30fbd9f1fa84b56f",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_encoder.int8.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_encoder.int8.onnx",
+        sha256: "587d8ef7ff9932d5054aefaf3f5d572cc3ca9b0a52b32c0e180894f6c914a73e",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        sha256: "bab697d6896760c718170934b1ab1ff607457041e52730691042b89270b8e122",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        sha256: "67cbbafbd22625012f25bce351add925f62cff7bfb7b73238676a5a57374cd92",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_vocab.txt",
+        sha256: "0d6873073f5ba056dcd2ecd57654f27ff84c2474c7b399b6d39a9dfecdf533f1",
+    },
+];
+
 /// SpeechBrain ECAPA-TDNN VoxLingua107 lang-id ONNX. Hashes pinned from
 /// `huggingface.co/drakulavich/SpeechBrain-coreml`.
 pub(super) const LANG_ID_FILES: &[ModelFile] = &[
@@ -1367,6 +1397,7 @@ mod manifest_tests {
 
         assert_plan_paths(&plan, "diarize", DIARIZE_FILES);
         assert_plan_paths(&plan, "cohere", COHERE_FILES);
+        assert_plan_paths(&plan, "gigaam", GIGAAM_FILES);
 
         #[cfg(feature = "tts")]
         assert_plan_paths(&plan, "gigaedgeRu", GIGAEDGE_RU_FILES);
@@ -1449,6 +1480,15 @@ mod manifest_tests {
                 "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958"
             )
         );
+    }
+
+    #[test]
+    #[cfg(portable)]
+    fn gigaam_manifest_is_what_the_backend_loads() {
+        let pinned: Vec<&str> = GIGAAM_FILES.iter().map(|f| f.rel_path).collect();
+        let loaded =
+            crate::backend::gigaam::FILES.map(|f| format!("models/gigaam-multilingual-v2/{f}"));
+        assert_eq!(pinned, loaded);
     }
 
     #[test]
@@ -1684,6 +1724,9 @@ mod manifest_tests {
             assert_pins_immutable_revision(f);
         }
         for f in COHERE_FILES {
+            assert_pins_immutable_revision(f);
+        }
+        for f in GIGAAM_FILES {
             assert_pins_immutable_revision(f);
         }
         for f in LANG_ID_FILES {

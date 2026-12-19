@@ -27,6 +27,11 @@ pub struct InstallArgs {
     #[cfg(feature = "coreml")]
     #[arg(long)]
     pub cohere: bool,
+    /// Also install GigaAM Multilingual v2 (~804MB, Linux and Windows) and the VAD
+    /// model it needs: Russian and eleven more languages.
+    #[cfg(portable)]
+    #[arg(long)]
+    pub gigaam: bool,
     /// Skip the ASR-backend warm-up step at the end of install. On macOS
     /// (CoreML) the warm-up triggers the 1-2 min Apple Neural Engine
     /// model-compile so the first `kesha audio.ogg` invocation is fast.
@@ -49,6 +54,8 @@ pub fn run(args: InstallArgs) -> Result<()> {
         diarize,
         #[cfg(feature = "coreml")]
         cohere,
+        #[cfg(portable)]
+        gigaam,
         no_warmup,
     } = args;
     // Emit once at the top; push-down to each download_* would hide a stderr write behind Ok(()).
@@ -77,6 +84,11 @@ pub fn run(args: InstallArgs) -> Result<()> {
     if cohere {
         models::download_cohere(no_cache)?;
         events::progress(None, "Cohere Transcribe model installed.");
+    }
+    #[cfg(portable)]
+    if gigaam {
+        models::download_gigaam(no_cache)?;
+        events::progress(None, "GigaAM and VAD models installed.");
     }
     // Pre-pay ANE model-compile (1-2 min CoreML) / ORT session init (~500 ms) here so the
     // first real `kesha audio.ogg` is fast. CoreML cache is keyed by (model bytes, signing
