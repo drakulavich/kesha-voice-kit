@@ -37,7 +37,7 @@ clips en_us 10197164397713068203.wav 10335587906469246566.wav & jobs+=($!)
 clips kk_kz 10061467512061153556.wav 10021401141536914918.wav & jobs+=($!)
 for job in "${jobs[@]}"; do wait "$job"; done
 
-shasum -a 256 -c <<'SHA256'
+sha256sum -c <<'SHA256'
 0196a5ba14af53db9ed37b8647d2c8f10ecdedaf643c758e30fbd9f1fa84b56f  model/gigaam_v4.onnx
 587d8ef7ff9932d5054aefaf3f5d572cc3ca9b0a52b32c0e180894f6c914a73e  model/multilingual_v2_rnnt_encoder.int8.onnx
 bab697d6896760c718170934b1ab1ff607457041e52730691042b89270b8e122  model/multilingual_v2_rnnt_e2e_decoder.int8.onnx

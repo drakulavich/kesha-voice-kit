@@ -429,4 +429,33 @@ mod tests {
             chunk.words.unwrap().len()
         );
     }
+
+    #[test]
+    fn throwaway_study() {
+        let Some(study) = std::env::var_os("KESHA_GIGAAM_STUDY") else {
+            return;
+        };
+        let study = Path::new(&study);
+        let model = Path::new(&std::env::var_os("KESHA_GIGAAM_REFERENCE").unwrap()).join("model");
+        let mut backend = GigaAmBackend::new(&model, "auto").unwrap();
+        let mut out = String::new();
+        for file in std::fs::read_to_string(study.join("list.txt"))
+            .unwrap()
+            .lines()
+        {
+            let samples = audio::load_audio(&study.join(file)).unwrap();
+            let started = std::time::Instant::now();
+            let ids: Vec<usize> = backend
+                .recognize(&samples)
+                .unwrap()
+                .iter()
+                .map(|t| t.id)
+                .collect();
+            let seconds = started.elapsed().as_secs_f32();
+            let sum: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+            let row = serde_json::json!({"file": file, "ids": ids, "seconds": seconds, "samples": samples.len(), "energy": sum});
+            out.push_str(&format!("{row}\n"));
+        }
+        std::fs::write(study.join("engine.jsonl"), out).unwrap();
+    }
 }
