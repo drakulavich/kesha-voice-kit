@@ -2,8 +2,7 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
-import { readInstalledEngineVersion } from "./engine-version-marker";
-import { speaksWithVosk } from "./install-plan";
+import { readInstalledEngineVersion, speaksWithVosk } from "./engine-version-marker";
 
 export const KOKORO_ONNX_UNUSED_NOTE = "not used on darwin-arm64, where Kokoro runs from the TTS (Kokoro ANE) bundle";
 
