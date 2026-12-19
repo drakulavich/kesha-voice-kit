@@ -37,11 +37,23 @@ Speaker diarization. CC BY 4.0. Core ML conversion by [FluidInference/diar-strea
 
 Text-to-speech (English, Spanish, French, Italian, Portuguese; Hindi, Japanese, Chinese on darwin-arm64). Apache 2.0. ONNX export by [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX).
 
-### Vosk-TTS (Russian, multi-speaker)
+### GigaEdge TTS (Russian)
 
-Text-to-speech (Russian, 5 baked-in speakers). Apache 2.0. Model: [alphacep/vosk-tts](https://huggingface.co/alphacep/vosk-tts) (`vosk-model-tts-ru-0.9-multi`).
+Text-to-speech (Russian, `ru-giga-m01` and `ru-giga-f01`). Copied from `tts/model` of [ai-sage/GigaEdge-Models](https://huggingface.co/ai-sage/GigaEdge-Models) to [drakulavich/gigaedge-tts-ru](https://huggingface.co/drakulavich/gigaedge-tts-ru). `kesha install --tts ru` puts the vendor's `NOTICE` and `licenses/` beside the files; they hold the full texts and the exact sources. No author below endorses this package.
 
-**Runtime code:** Originally pulled from `crates.io` as `vosk-tts-rs 0.1.0`. As of #216 the runtime subset is **vendored** under `rust/vendor/vosk-tts/` (Apache 2.0; copied from [`andreytkachenko/vosk-tts-rs`](https://github.com/andreytkachenko/vosk-tts-rs) — see `rust/vendor/vosk-tts/LICENSE` and `rust/vendor/vosk-tts/NOTICE`). The vendored copy drops the upstream gRPC server/CLI/HTTP-model-fetch modules and replaces the `tokenizers` crate with a small inline BERT WordPiece tokenizer, eliminating the `prost`, `tonic`, `tokio`, `axum`, `hyper`, `reqwest`, `tokenizers`, `onig_sys`, `esaxx-rs`, `bzip2-sys`, `lzma-sys`, and `zstd-sys` transitive dependencies that broke Windows MSVC linkage.
+**Changed by Kesha:** eight files, the `.onnx` and `.onnx.data` of `text_qf0`, `full_text`, `flow` and `decoder`. Their speaker table has a third row, made from the vendor's two voices; `ru-giga-m01` speaks with it. The other files are the vendor's, unchanged.
+
+| Part | Authors | License |
+|---|---|---|
+| Voice and pause models, `*.tsv` tables, `no_pause_words.txt` | Giga | MIT |
+| `bert.onnx` and its vocabulary: the first layer of [ruBert-base](https://huggingface.co/ai-forever/ruBert-base) | ai-forever | Apache 2.0 |
+| `stress.dict`, `homographs.dict`, `stress.onnx`, `homographs2.onnx` and their vocabularies: [RUAccent](https://github.com/Den4ikAI/ruaccent) | Denis Petrov | MIT |
+| `homographs.onnx` and its data: [Silero Stress](https://github.com/snakers4/silero-stress) | Silero Team | MIT |
+| `yo.dict` | Built from [OpenCorpora](https://opencorpora.org/) (its contributors, CC BY-SA 3.0), [Wiktionary through Kaikki](https://kaikki.org/dictionary/) (the authors of the entries, CC BY-SA), the Russian Hunspell dictionary (Copyright (c) 1997-2008 Alexander I. Lebedev, under its own notice) and [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (Hermit Dave, CC BY-SA 4.0) | CC BY-SA 4.0 |
+| `morph.dict` | Built from OpenCorpora (its contributors, CC BY-SA 3.0) and FrequencyWords (Hermit Dave, CC BY-SA 4.0) | CC BY-SA 4.0 |
+| `english.dict` | Built from the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict), Copyright (C) 1993-2015 Carnegie Mellon University, and names from [Wikidata](https://www.wikidata.org/) | BSD-style, CC0 1.0 |
+
+**Text preparation code:** 46 files of the [GigaEdge SDK](https://github.com/salute-developers/giga-edge-sdk) are vendored unchanged under `rust/vendor/gigaedge-text/sdk/` and compiled into the engine. MIT, Copyright (c) 2026 Giga; see `rust/vendor/gigaedge-text/LICENSE` and `rust/vendor/gigaedge-text/NOTICE`.
 
 ### klebster — CharsiuG2P byt5-tiny ONNX (multilingual G2P)
 

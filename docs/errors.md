@@ -3,7 +3,7 @@
 Every user-facing failure prints a stable code on stderr:
 
 ```
-error [E_MODEL_MISSING]: voice 'ru-vosk-m02' not installed. run: kesha install --tts
+error [E_MODEL_MISSING]: voice 'ru-giga-m01' not installed. run: kesha install --tts ru
 ```
 
 The code is stable across releases — quote it in bug reports. Engine codes are
@@ -29,7 +29,7 @@ code never needs sanitizing.
 | `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, or a `macos-*` voice is not downloaded on this Mac. | `kesha say --list-voices`; for a `macos-*` voice, download it in System Settings > Accessibility > Spoken Content. |
 | `E_SSML_INVALID` | tts | no | SSML was malformed (missing `<speak>` root, a second root or text after `</speak>`, an unclosed tag, DOCTYPE, or unsupported relative rate). | Fix the SSML; see [docs/tts.md](tts.md). |
 | `E_SSML_UNSUPPORTED` | tts | no | SSML isn't supported for this engine/voice. | Use a plain-text request or a supported voice. |
-| `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic for `ru-vosk-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
+| `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic or Latin for `ru-giga-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
 | `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, every fixed window of a long file failed, or `--speakers` labeled too little of the transcript. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so); for incomplete speaker labels, re-run without `--speakers` for a plain transcript. |
 | `E_DIARIZE_TIMEOUT` | transcribe | yes | A diarization phase exceeded its budget, or `KESHA_DIARIZE_TIMEOUT_SECS` cut the run short. The message names the phase: model load, reading the audio, or processing chunks. | Model load: re-run once warm (`kesha install --diarize`), or `KESHA_DIARIZE_COMPUTE_UNITS=cpu-and-gpu`, or raise `KESHA_DIARIZE_LOAD_TIMEOUT_SECS` (default 300). Own cap: raise or unset `KESHA_DIARIZE_TIMEOUT_SECS`. Otherwise file a bug. |
 | `E_ENGINE_SPAWN` | platform | no | The Engine binary is missing or failed to start (CLI-side). The message names the path the CLI looked at, and the hint names `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR` or `KESHA_HOME` when one of them chose that path. | `kesha install`; or set `KESHA_ENGINE_BIN`; or fix or unset the variable the hint names. |

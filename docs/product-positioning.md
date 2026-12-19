@@ -47,7 +47,7 @@ The product promise is not "one model for every audio problem." The promise is a
 | JSON / TOON / transcript output formats | Stable | Intended for scripts, agents, and downstream tooling. |
 | Audio language detection | Stable | Used for warnings and structured metadata. |
 | VAD preprocessing | Beta | Useful for long or silence-heavy audio; short voice messages stay on the fast path. |
-| Kokoro and Vosk TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
+| Kokoro and GigaEdge TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
 | macOS AVSpeech voices | Stable on macOS | Zero-install system voices; quality is OS voice quality, not neural TTS. |
 | SSML subset | Preview | `<prosody rate>`, Russian stress markers, and IPA support are engine-specific. |
 | Speaker diarization | Preview | darwin-arm64 only; cluster IDs are stable within one file only. |
@@ -64,7 +64,7 @@ The product promise is not "one model for every audio problem." The promise is a
 | Audio language detection | Supported | Not shipped | Supported | Supported | Supported where the flake builds |
 | VAD | Supported with `kesha install --vad` | Not shipped | Supported with `kesha install --vad` | Supported with `kesha install --vad` | Supported where the engine path includes VAD assets |
 | TTS: Kokoro (`en` `es` `fr` `it` `pt`) | Supported, FluidAudio/CoreML in release builds | Not shipped | Supported, ONNX path | Supported, ONNX path | Supported except where noted in `docs/distribution.md#nix` |
-| TTS: Russian Vosk-TTS | Supported | Not shipped | Supported | Supported | Supported except where noted in `docs/distribution.md#nix` |
+| TTS: Russian GigaEdge | Supported | Not shipped | Supported | Supported | Supported except where noted in `docs/distribution.md#nix` |
 | TTS: Kokoro (`hi` `ja` `zh`) | Supported, darwin-arm64 only | Not shipped | Not supported | Not supported | `aarch64-darwin` only |
 | macOS system voices | Supported | Not shipped | Not applicable | Not applicable | Supported on `aarch64-darwin` |
 | Speaker diarization | Preview, darwin-arm64 only | Not supported | Not supported | Not supported | Not wired into the Nix build yet |
@@ -74,8 +74,8 @@ The product promise is not "one model for every audio problem." The promise is a
 
 `macOS x64` means Intel Macs. Kesha does not currently publish a `darwin-x64` engine binary, so Intel Macs are intentionally marked as not shipped rather than implied to use the ONNX fallback.
 
-`Windows x64` runs the same ONNX engine as Linux, with the Vosk-TTS runtime vendored
-under `rust/vendor/vosk-tts/` ([issue #216](https://github.com/drakulavich/kesha-voice-kit/issues/216)).
+`Windows x64` runs the same ONNX engine as Linux, with the Russian voice's text code vendored
+under `rust/vendor/gigaedge-text/`.
 CI runs a cold `kesha install --tts en` on `windows-latest`, synthesises an English
 sentence with Kokoro and transcribes the result back.
 

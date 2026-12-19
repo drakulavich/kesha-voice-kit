@@ -108,15 +108,15 @@ $ kesha freedom.ogg tahiti.ogg
 
 ## Text-to-speech
 
-Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Vosk-TTS, while `macos-*` system voices need no model download. Mostly Cyrillic text gets the Russian voice everywhere. On macOS Kesha picks the voice for other text from its own language; on Linux and Windows, for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
+Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Sber's GigaEdge voice, while `macos-*` system voices need no model download. Mostly Cyrillic text gets the Russian voice everywhere. On macOS Kesha picks the voice for other text from its own language; on Linux and Windows, for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
 
 ```bash
 kesha install --tts                              # English voices; sizes differ per platform — preview: kesha install --plan
-kesha install --tts en ru                        # + Russian (+~937 MB, Vosk)
+kesha install --tts en ru                        # + Russian (+~280 MB, GigaEdge)
 kesha say "Hello, world" > hello.wav
 kesha say "Привет, мир" > privet.wav             # auto-routes by language (macOS)
 kesha say --lang ru "Привет, мир" > privet.wav   # explicit — the Linux/Windows path
-kesha say --voice ru-vosk-m02 "Голос в текст." > ru.wav
+kesha say --voice ru-giga-m01 "Голос в текст." > ru.wav
 ```
 
 **Output formats** (`--format`, or inferred from the `--out` extension):

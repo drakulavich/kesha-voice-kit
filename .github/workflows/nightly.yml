@@ -330,7 +330,7 @@ jobs:
         with:
           tool: nextest
 
-      # Deliberately uncached: this runs weekly, and a ~1.4 GB entry to save one
+      # Deliberately uncached: this runs weekly, and a ~430 MB entry to save one
       # download a week is exactly the trade #741 exists to refuse.
       - name: ⬇️ Download the real TTS weights
         id: models

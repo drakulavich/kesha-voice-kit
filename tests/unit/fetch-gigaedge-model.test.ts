@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { gigaedgePins, unverified } from "../../.github/scripts/fetch-gigaedge-model";
 import { readRepoFile } from "../helpers/repo";
+import { tempDir } from "../helpers/temp-dir";
 
 describe("fetch-gigaedge-model.ts", () => {
   test("it fetches every file the install plan counts for the Russian voice", () => {
@@ -19,14 +19,10 @@ describe("fetch-gigaedge-model.ts", () => {
   });
 
   test("a missing file and a file with other bytes are both refused", () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-gigaedge-pins-"));
+    const dir = tempDir("kesha-gigaedge-pins-");
     const pin = (file: string) => ({ file, url: "", sha256: createHash("sha256").update("pinned").digest("hex") });
     writeFileSync(join(dir, "good"), "pinned");
     writeFileSync(join(dir, "changed"), "other");
-    try {
-      expect(unverified(dir, [pin("good"), pin("changed"), pin("absent")])).toEqual(["changed", "absent"]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(unverified(dir, [pin("good"), pin("changed"), pin("absent")])).toEqual(["changed", "absent"]);
   });
 });

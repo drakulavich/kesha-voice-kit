@@ -7,8 +7,8 @@ English replies into Telegram voice notes; Ira scripts batch narration in CI;
 Sona calls the same path through the `say()` Core API and the MCP server. The
 CLI resolves a Voice id, spawns the Engine, and streams audio bytes to stdout
 (or `--out`), keeping stderr for progress and errors. Three TTS engines sit
-behind one flag surface: Kokoro (Kokoro-82M, 24 kHz), Vosk (Vosk-TTS Russian,
-22.05 kHz, multi-speaker), and AVSpeech (macOS system voices via the
+behind one flag surface: Kokoro (Kokoro-82M, 24 kHz), GigaEdge (Russian,
+24 kHz), and AVSpeech (macOS system voices via the
 `say-avspeech` Sidecar).
 
 ## Non-Goals
@@ -476,7 +476,7 @@ knobs). Without `--format` the format SHALL follow the `--out` extension
 > (`rust/src/tts/encode.rs::OPUS_VALID_SR`), bitrate `6000..=510000`
 > (both checked in `rust/src/tts/encode.rs::encode_ogg_opus`), defaults 32000 bps
 > / 24000 Hz (`rust/src/tts/encode.rs::OutputFormat::ogg_opus_default`). Native
-> rates: Kokoro 24 kHz, Vosk 22.05 kHz (resampled for Opus, kept as-is for
+> rates: Kokoro and GigaEdge 24 kHz, AVSpeech the voice's own (resampled for Opus, kept as-is for
 > wav/flac). FLAC quantizes f32 to 16-bit PCM
 > (`rust/src/tts/encode.rs::encode_flac`). The CLI pre-validates knob/format
 > combinations (`src/cli/say.ts::resolveSayFlags`); the Engine repeats the check
@@ -636,7 +636,7 @@ with `E_SSML_UNSUPPORTED`.
 > | `<break time>` | silence; default 250 ms (`rust/src/tts/ssml/segment.rs::DEFAULT_BREAK`); capped at `MAX_BREAK_SECS = 30.0` (`rust/src/tts/say.rs::MAX_BREAK_SECS`) |
 > | `<say-as interpret-as="characters">` | letter-spell; other `interpret-as` values warn-strip |
 > | `<phoneme alphabet="ipa">` | `ph` fed verbatim to the tokenizer; non-ipa alphabets warn-strip |
-> | `<emphasis>` | `+` stress markers honored on `ru-vosk-*` only; `level="none"` suppresses them everywhere |
+> | `<emphasis>` | `+` stress markers honored on `ru-giga-*` only; `level="none"` suppresses them everywhere |
 > | `<prosody rate>` | whole-utterance only; mid-utterance warn-strips; multiplies `--rate`, clamped 0.5–2.0 |
 > | anything else | warn once per tag name, strip, keep inner text |
 >
@@ -786,10 +786,7 @@ handoff, and exactly once on every path.
 > PostgreSQL, GraphQL, Linux, Tokio, macOS, Granola) in
 > `rust/src/tts/en/acronym.rs` (`STOP_LIST`, `IPA_LEXICON`); the lexicon fires
 > even with `--no-expand-abbrev` (test `ipa_fires_even_without_auto_expand`).
-> Russian: rules and 25-entry stop-list (ВСЁ, ВЫ, ДА, …, ЧТО) in
-> `rust/src/tts/ru/acronym.rs::STOP_LIST`; tokens must be 2–5 chars of `[А-ЯЁ]`
-> without Ъ/Ь, and spell only when length ≤ 2 or an adjacent same-type letter
-> pair exists (`rust/src/tts/ru/acronym.rs::is_acronym_token`). Romance languages: numbers 0–999,999
+> Russian: the voice model's own text preparation. Romance languages: numbers 0–999,999
 > (`rust/src/tts/normalize/numbers.rs`), letter tables and stop-lists
 > `ES_STOP_LIST` = OTAN, OVNI, SIDA, OPEP, OEA, ONU, FIFA, OMS;
 > `FR_STOP_LIST` = OTAN, OVNI, SIDA, FIFA, OPEP, ONU, OMS;
@@ -1082,7 +1079,7 @@ failure); and 5 when the text exceeds the length limit.
 - GIVEN the darwin-arm64 build without the Italian voice pack staged
 - WHEN Maks runs `kesha say --voice it-im_nicola "Ciao"`
 - THEN the run fails with `E_MODEL_MISSING` and the `kesha install --tts it` hint
-- AND the process exits 1, the same code the Vosk path uses
+- AND the process exits 1, the same code the GigaEdge path uses
 
 #### Scenario: A system voice that is not downloaded
 
@@ -1119,7 +1116,7 @@ failure); and 5 when the text exceeds the length limit.
 ### Requirement: The exit code follows the Error code's class
 
 The Exit code SHALL be derived from the Error code's class, not from how far
-the run got, so `E_MODEL_MISSING` exits 1 whether Vosk or the darwin-arm64
+the run got, so `E_MODEL_MISSING` exits 1 whether GigaEdge or the darwin-arm64
 FluidAudio pre-check raised it. The CLI SHALL propagate the Engine's exit code
 unchanged (`KeshaError.exitCode`), and its own pre-checks SHALL use the same
 map.

@@ -37,8 +37,8 @@ verbatim; if you need a new term, add it here first.
 | **Language detection (audio)** | Identifying the spoken language of audio (ECAPA-TDNN VoxLingua107, first 10 s), returning `{code, confidence}`. |
 | **Language detection (text)** | Identifying the language of a string (macOS `NLLanguageRecognizer`; `tinyld` fallback in the CLI). |
 | **TTS** | Text-to-speech via `kesha say` or the `say()` API. |
-| **TTS engine** | One of **Kokoro** (Kokoro-82M, 24 kHz), **Vosk** (Vosk-TTS Russian, multi-speaker), or **AVSpeech** (macOS system voices via Swift sidecar). Selected by Voice id prefix. |
-| **Voice id** | `<lang>-<name>` identifier such as `en-am_michael`, `ru-vosk-m02`, `macos-com.apple.voice.compact.ru-RU.Milena`. The prefix routes to a TTS engine. |
+| **TTS engine** | One of **Kokoro** (Kokoro-82M, 24 kHz), **GigaEdge** (Russian, 24 kHz), or **AVSpeech** (macOS system voices via Swift sidecar). Selected by Voice id prefix. |
+| **Voice id** | `<lang>-<name>` identifier such as `en-am_michael`, `ru-giga-m01`, `macos-com.apple.voice.compact.ru-RU.Milena`. The prefix routes to a TTS engine. |
 | **Default voice** | The voice chosen when none is given. Must be male (brand rule); documented exception: `fr-ff_siwis`. |
 | **Voice routing** | Choosing a Voice id from `--voice`, `--lang`, or detected text language (`route_voice` in the Engine), in that precedence order. |
 | **SSML** | Speech Synthesis Markup Language subset accepted by `kesha say --ssml` (`<speak>`, `<break>`, `<say-as>`, `<phoneme>`, `<emphasis>`, `<prosody>`). |
