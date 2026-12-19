@@ -264,8 +264,8 @@ Engine process besides the cached `describe`.
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → Vosk (the `vosk-` infix is optional; speakers map `f01→0, f02→1, f03→2,
-> m01→3, m02→4`, `rust/src/tts/voices.rs::resolve_vosk_ru`); `macos-*` → AVSpeech (suffix
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional; names `m01` and `f01`,
+> `rust/src/tts/voices.rs::resolve_gigaedge`); `macos-*` → AVSpeech (suffix
 > forwarded as identifier or language code; empty suffix rejected). The routing function takes
 > the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
 
@@ -381,7 +381,7 @@ requirement).
 
 > *Technical Note — model presence gates:
 > `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
-> `::resolve_vosk_ru` (Vosk). `macos-*` voices need no model download.
+> `::resolve_gigaedge` (GigaEdge). `macos-*` voices need no model download.
 > The darwin-arm64 pre-check is `rust/src/models/staging.rs::missing_kokoro_assets`,
 > called from `rust/src/tts/fluid_kokoro.rs::with_kokoro` alongside
 > `fluidaudio_rs::set_offline_mode(true)` — two defences because neither covers
@@ -1105,7 +1105,7 @@ failure); and 5 when the text exceeds the length limit.
 > resolution failures return 1 from `rust/src/cli/say.rs::resolve_voice`, which
 > is where the `ModelMissing` bails in
 > `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
-> `rust/src/tts/voices.rs::resolve_vosk_ru` surface; `--model`/`--voice-file`
+> `rust/src/tts/voices.rs::resolve_gigaedge` surface; `--model`/`--voice-file`
 > and output-format errors return 2 from `resolve_voice` and
 > `rust/src/cli/say.rs::run`.
 > `E_SSML_UNSUPPORTED`, `E_SCRIPT_UNSUPPORTED` and the darwin-arm64 late
