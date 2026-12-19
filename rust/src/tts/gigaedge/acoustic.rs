@@ -11,7 +11,10 @@ use ort::value::{DynValue, Tensor, TensorRef};
 use super::prosody::Windows;
 
 /// As the vendor configures the voice.
-const THREADS: usize = 2;
+// Throwaway: the measurement picks the number; 0 is every core.
+fn threads() -> usize {
+    std::env::var("GIGAEDGE_THREADS").map_or(2, |n| n.parse().unwrap())
+}
 
 pub struct Acoustic {
     bert: Session,
@@ -48,7 +51,7 @@ impl Acoustic {
             let builder = crate::ort_env::session_builder().and_then(|builder| {
                 Ok(builder
                     .with_optimization_level(GraphOptimizationLevel::Level1)?
-                    .with_intra_threads(THREADS)?)
+                    .with_intra_threads(threads())?)
             });
             crate::tts::open_session("GigaEdge", &models.join(file), builder)
         };
