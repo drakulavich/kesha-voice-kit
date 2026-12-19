@@ -66,7 +66,7 @@ TTS models are installed per-language via `kesha install --tts <codes>`. Bare `-
 
 ```bash
 kesha install --tts              # English only (~326 MB on Linux/Windows, ~105 MB on Apple Silicon)
-kesha install --tts en ru        # add Russian (~937 MB)
+kesha install --tts en ru        # add Russian (~280 MB)
 kesha install --tts es fr it pt  # Romance languages (all platforms)
 ```
 

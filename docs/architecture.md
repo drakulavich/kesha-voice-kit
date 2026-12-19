@@ -258,14 +258,17 @@ new layout applies to fresh installs. The legacy directories are found from the 
 directory, so they are read even when `KESHA_CACHE_DIR` or `KESHA_HOME` points elsewhere. Nothing is ever moved or deleted; the two
 layouts simply coexist, and `kesha doctor` prints whichever is in play.
 
-Three leftovers inside the Kesha cache are the exception. Before it
+Four leftovers inside the Kesha cache are the exception. Before it
 downloads `Encoder_v2.mlmodelc`, `kesha install` removes the 6-bit `Encoder.mlmodelc`
 that engines before v2.10 loaded; in the legacy directory it stays, and `kesha status --disk` names it.
 
 On ONNX builds `kesha install` downloads the int8 encoder, then deletes the fp32 weights
 (`encoder-model.onnx.data`, 2.4 GB) that v2.10 and earlier loaded.
 
-The third is the compiled diarizer. fluidaudio-rs names each compilation
+`kesha install --tts ru` deletes `models/vosk-ru`, the 937 MB of the Russian voice of v2.10 and earlier,
+before it downloads the new one.
+
+The fourth is the compiled diarizer. fluidaudio-rs names each compilation
 after a hash of the `.mlpackage` path, size and newest mtime, so every
 re-download or new cache path adds another ~245 MB copy (#1473 S5-6).
 `kesha install --diarize` computes the name of the copy the installed package
