@@ -275,6 +275,7 @@ pub fn gigaedge_model_dir_or_skip(test: &str) -> Option<PathBuf> {
 
 /// A cache of its own with the Russian voice installed. The files are hard links where the disk allows it, so a test
 /// that changes one removes it first.
+#[cfg(feature = "tts")]
 pub fn gigaedge_cache_or_skip(test: &str) -> Option<tempfile::TempDir> {
     let source = gigaedge_model_dir_or_skip(test)?;
     let cache = tempfile::tempdir().unwrap();
