@@ -12,8 +12,7 @@ just dev-setup           # checks toolchains/system deps, runs safe local setup
 
 `just dev-setup` is the one-command bootstrap: it auto-runs the safe,
 project-local steps (`bun install`, `bun link`, and installs `cargo-nextest`)
-and **checks** for the system dependencies the Rust build needs (`protoc`,
-`libopus` + `pkg-config`, `libclang` on Linux), printing
+and **checks** for the system dependencies the Rust build needs (`libopus` + `pkg-config`, `libclang` on Linux), printing
 the exact per-OS install command for anything missing. It never runs
 `brew`/`sudo apt-get` on your behalf, and it's safe to re-run. The manual
 equivalent:
@@ -124,13 +123,13 @@ kesha-voice-kit/
 │   │   ├── text_lang.rs        # macOS NLLanguageRecognizer (macOS only)
 │   │   ├── vad.rs              # Silero VAD v5 (576-sample rolling context)
 │   │   ├── capabilities.rs     # feature list `describe` serves
-│   │   ├── tts/                # Kokoro + Vosk + AVSpeech + SSML
+│   │   ├── tts/                # Kokoro + GigaEdge + AVSpeech + SSML
 │   │   │   ├── kokoro.rs       # ONNX Kokoro-82M
-│   │   │   ├── vosk.rs         # vosk-tts-rs wrapper
+│   │   │   ├── gigaedge.rs     # Russian voice; its C++ text code is vendor/gigaedge-text
 │   │   │   ├── avspeech.rs     # macOS AVSpeechSynthesizer Swift sidecar
 │   │   │   ├── ssml/           # ssml-parser → Segment { Text, Spell, Emphasis, Break, Ipa }
 │   │   │   ├── en/             # English acronym auto-expansion (#244)
-│   │   │   ├── ru/             # Russian acronym auto-expansion (#232)
+│   │   │   ├── ru/             # <say-as characters> and <emphasis> for Russian
 │   │   │   └── encode.rs       # WAV / OGG-Opus / FLAC encoder
 │   │   ├── say_loop.rs         # `--stdin-loop` warm session for batch TTS
 │   │   └── backend/            # transcribe backend trait + onnx + fluidaudio

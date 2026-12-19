@@ -1,6 +1,6 @@
 ---
 name: tts-internals
-description: Use when working on kesha TTS internals — voice routing and which engine serves which voice-id prefix, Kokoro/Vosk ONNX I/O shapes, the CharsiuG2P vs FluidAudio G2P split, SSML handling, multilingual behaviour (es/fr/it/pt on ONNX, hi/ja/zh on darwin-arm64), or the KESHA_* TTS environment variables. Explains why darwin-arm64 routes differently from every other build.
+description: Use when working on kesha TTS internals — voice routing and which engine serves which voice-id prefix, Kokoro/GigaEdge ONNX I/O shapes, the CharsiuG2P vs FluidAudio G2P split, SSML handling, multilingual behaviour (es/fr/it/pt on ONNX, hi/ja/zh on darwin-arm64), or the KESHA_* TTS environment variables. Explains why darwin-arm64 routes differently from every other build.
 ---
 
 # TTS internals
@@ -10,23 +10,23 @@ description: Use when working on kesha TTS internals — voice routing and which
 Text-to-speech via three engines selected by voice id prefix:
 
 - `en-*` → **Kokoro-82M**. Separate model + per-voice style embedding. Output 24 kHz.
-- `ru-*` → **Vosk-TTS** (`alphacep/vosk-tts`). Multi-speaker model, 5 baked-in speakers. Output 22.05 kHz.
+- `ru-*` → **GigaEdge** (`ai-sage/GigaEdge-Models`), voices `ru-giga-m01` and `ru-giga-f01`. Output 24 kHz.
 - `macos-*` → **AVSpeechSynthesizer** Swift sidecar (#141). Zero model download, notification-grade quality, shipped in the darwin-arm64 `darwin` profile; `kesha install` places `say-avspeech-darwin-arm64` next to the engine and runtime lookup is sibling-first (`rust/src/tts/avspeech.rs::helper_path`).
 
-`kesha install --tts` installs English only (Kokoro); add Russian (Vosk-TTS) with `kesha install --tts en ru`, and preview sizes with `kesha install --plan`. `macos-*` voices use installed macOS voices and need no model install.
+`kesha install --tts` installs English only (Kokoro); add Russian (GigaEdge) with `kesha install --tts en ru`, and preview sizes with `kesha install --plan`. `macos-*` voices use installed macOS voices and need no model install.
 
 ## Behavior, G2P, and SSML
 
 - TTS models are **never auto-downloaded** — `kesha say` fails loudly with a `kesha install --tts` hint when models are missing.
 - `kesha say` writes WAV mono f32 to stdout unless `--out` is given. Stderr is progress/errors only.
-- G2P split: English (`en`/`en-us`/`en-gb`) uses embedded `misaki-rs` (Kokoro-trained inventory, no system deps, OOV letter-spell); Russian uses Vosk-TTS internals (BERT prosody + dictionary, no system deps); `es`/`fr`/`it`/`pt` use CharsiuG2P on ONNX builds and FluidAudio's own G2P on darwin-arm64 `system_kokoro` (see below); every other language bails out of `g2p::text_to_ipa_cached` with a pointer to #212 — darwin-arm64 `hi`/`ja`/`zh` never reach that function at all (#492, below).
-- Auto-routing: omitted `--voice` makes the CLI pass `--voice auto` to an engine that advertises `tts.voice_routing`; mostly Cyrillic text (`mostly_cyrillic_words`) maps to `ru` before any detection; otherwise the engine detects the text language itself and picks the language's voice from `voice_for_lang` (en, es, fr, it, pt everywhere; ru as Milena on darwin and `ru-vosk-m02` elsewhere; hi, ja, zh on darwin-arm64), then names the voice in a `voice` event on stderr. Below 0.5 confidence, or for an unmapped language, the engine default `en-am_michael` speaks. Routing table: `rust/src/tts/voices.rs::route_voice`.
+- G2P split: English (`en`/`en-us`/`en-gb`) uses embedded `misaki-rs` (Kokoro-trained inventory, no system deps, OOV letter-spell); Russian text goes whole to the voice's own C++ preparation (`rust/vendor/gigaedge-text`, no system deps); `es`/`fr`/`it`/`pt` use CharsiuG2P on ONNX builds and FluidAudio's own G2P on darwin-arm64 `system_kokoro` (see below); every other language bails out of `g2p::text_to_ipa_cached` with a pointer to #212 — darwin-arm64 `hi`/`ja`/`zh` never reach that function at all (#492, below).
+- Auto-routing: omitted `--voice` makes the CLI pass `--voice auto` to an engine that advertises `tts.voice_routing`; mostly Cyrillic text (`mostly_cyrillic_words`) maps to `ru` before any detection; otherwise the engine detects the text language itself and picks the language's voice from `voice_for_lang` (en, es, fr, it, pt everywhere; ru as `ru-giga-m01`, or Milena on darwin while its model is not installed; hi, ja, zh on darwin-arm64), then names the voice in a `voice` event on stderr. Below 0.5 confidence, or for an unmapped language, the engine default `en-am_michael` speaks. Routing table: `rust/src/tts/voices.rs::route_voice`.
 - SSML (`--ssml`): `ssml-parser`; supports required `<speak>` root, `<break time="...">`, `<phoneme alphabet="ipa" ph="...">`, `<say-as interpret-as="characters">`, `<emphasis level="...">` and whole-utterance `<prosody rate="...">` (other `interpret-as` values and mid-utterance prosody warn and fall back to plain text; FluidAudio Kokoro cannot take IPA or letter-spell, so there `<phoneme>` and `<say-as characters>` warn once and read the wrapped text); rejects `<!DOCTYPE>`; unknown tags warn once and strip tags while synthesizing contained text. `tts::ssml::parse` returns `Vec<Segment>`; `tts::say()` loads the engine once, concatenates text/silence f32 samples, then calls `wav::encode_wav`. Scope/future tags: #122.
 
 ## ONNX I/O shapes
 
 - Kokoro ONNX (post-#207 official `kokoro-onnx` v1.0): inputs `tokens` int64 `[1,N]`, `style` f32 `[1,256]` rank-2, `speed` f32 `[1]`; output `"audio"`; voice file 510x256. The earlier HF onnx-community variant used `input_ids`/`waveform` and broke `af_heart`.
-- Vosk-TTS ONNX (post-#214): one `Synth` + `Model` per call (`Vosk::load`: `model.onnx`, `bert/model.onnx`, dictionary, ~20 s cold on Apple Silicon, measured in #213). `Model::new` takes `Option<&str>` dir; `Synth::synth_audio` returns i16 PCM at model sample rate (22050 Hz for `vosk-model-tts-ru-0.9-multi`); `rust/src/tts/vosk.rs` converts to f32 / 32768.0. Speakers 0..4 map to `ru-vosk-{f01,f02,f03,m01,m02}` in `voices::resolve_vosk_ru`; multi-call perf tracked in #213.
+- GigaEdge ONNX: `rust/vendor/gigaedge-text` turns text into sentences and calls back into Rust for its three stress and homograph models; `rust/src/tts/gigaedge/acoustic.rs` then runs the seven acoustic graphs, 24 kHz f32 out. A voice is a row of the speaker table: 0 is `ru-giga-f01`, 1 is the vendor's male voice with no id (the tests compare it with the reference), 2 is `ru-giga-m01`, which only our copy of the four changed graphs has.
 - AVSpeech (#141, `system_tts`, default darwin-arm64): engine spawns `say-avspeech`; path resolution tries sibling-of-exe (`~/.cache/kesha/engine/bin/say-avspeech`) then build-time `$OUT_DIR/say-avspeech`. stdin UTF-8, argv[1] voice id, `--list-voices` emits `identifier|language|name`, Rust prefixes `macos-` and merges into `say --list-voices`. Output: complete mono f32 IEEE_FLOAT WAV at the voice's own sample rate (22050 Hz for the legacy voices). Must pump `CFRunLoopRun()` because callbacks dispatch on main queue; `DispatchSemaphore` hangs. `speed` (0.5–2.0) is forwarded as `--rate` (`avspeech.rs`); SSML + AVSpeech is rejected.
 
 ## Environment variables

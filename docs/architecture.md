@@ -59,7 +59,7 @@ Users / agents
 |  Symphonia decode            TTS preprocessing           runtime probes |
 |       |                           |                                     |
 |       +--> optional VAD           +--> voice routing                    |
-|       |    + diarization          |    Kokoro / Vosk / macOS voices     |
+|       |    + diarization          |    Kokoro / GigaEdge / macOS voices |
 |       |                           |                                     |
 |       +--> audio lang ID          +--> speech synthesis                 |
 |       |    SpeechBrain ONNX                                             |
@@ -116,7 +116,7 @@ holder finishes.
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |
 | Cohere Transcribe 2.0 Nano (opt-in, darwin-arm64) | Speech-to-text for Arabic, Chinese, Japanese, Korean, Vietnamese (`kesha install --cohere`) | ~530 MB | [FluidInference Core ML](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml) |
 | Silero VAD v5 (opt-in) | Voice activity detection | ~2.3MB | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
-| Kokoro-82M / Vosk-TTS (opt-in) | Text-to-speech | English by default; size differs per platform — preview: `kesha install --plan` | [FluidAudio Kokoro](https://github.com/FluidInference/FluidAudio) on darwin-arm64 (staged into FluidAudio's cache by `kesha install --tts`, hash-verified like every other pin since [#856](https://github.com/drakulavich/kesha-voice-kit/pull/856)); ONNX Kokoro elsewhere · [Vosk-TTS](https://github.com/alphacep/vosk-tts) |
+| Kokoro-82M / GigaEdge (opt-in) | Text-to-speech | English by default; size differs per platform — preview: `kesha install --plan` | [FluidAudio Kokoro](https://github.com/FluidInference/FluidAudio) on darwin-arm64 (staged into FluidAudio's cache by `kesha install --tts`, hash-verified like every other pin since [#856](https://github.com/drakulavich/kesha-voice-kit/pull/856)); ONNX Kokoro elsewhere · [GigaEdge](https://huggingface.co/ai-sage/GigaEdge-Models) |
 
 All models run through `kesha-engine` — a Rust binary using
 [FluidAudio](https://github.com/FluidInference/FluidAudio) (CoreML) on Apple
@@ -154,7 +154,7 @@ rust/src/             kesha-engine (Rust)
   vad.rs             Silero VAD v5
   backend/           ASR backends — onnx.rs, fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
   transcribe/        transcribe pipeline + diarize.rs
-  tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), vosk.rs (ru),
+  tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), gigaedge.rs (ru),
                      avspeech.rs (macos), charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
 
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
@@ -219,7 +219,7 @@ per-platform variants selected by cargo features: every `build` row of
   - `en-*` → ONNX Kokoro (`kokoro.rs`), or FluidAudio Kokoro (`fluid_kokoro.rs`) on darwin-arm64 `system_kokoro`;
   - `es-*` `fr-*` `it-*` `pt-*` → ONNX Kokoro with CharsiuG2P (`charsiu/`), or FluidAudio Kokoro on darwin-arm64;
   - `hi-*` `ja-*` `zh-*` → FluidAudio Kokoro, darwin-arm64 only;
-  - `ru-*` → Vosk-TTS (`vosk.rs`);
+  - `ru-*` → GigaEdge (`gigaedge.rs`, text prepared by the C++ in `rust/vendor/gigaedge-text`);
   - `macos-*` → AVSpeech (`avspeech.rs`).
 
 **Sidecars** are resolved at runtime sibling-first (next to the engine binary,
@@ -258,14 +258,17 @@ new layout applies to fresh installs. The legacy directories are found from the 
 directory, so they are read even when `KESHA_CACHE_DIR` or `KESHA_HOME` points elsewhere. Nothing is ever moved or deleted; the two
 layouts simply coexist, and `kesha doctor` prints whichever is in play.
 
-Three leftovers inside the Kesha cache are the exception. Before it
+Four leftovers inside the Kesha cache are the exception. Before it
 downloads `Encoder_v2.mlmodelc`, `kesha install` removes the 6-bit `Encoder.mlmodelc`
 that engines before v2.10 loaded; in the legacy directory it stays, and `kesha status --disk` names it.
 
 On ONNX builds `kesha install` downloads the int8 encoder, then deletes the fp32 weights
 (`encoder-model.onnx.data`, 2.4 GB) that v2.10 and earlier loaded.
 
-The third is the compiled diarizer. fluidaudio-rs names each compilation
+`kesha install --tts ru` deletes `models/vosk-ru`, the 937 MB of the Russian voice of v2.10 and earlier,
+before it downloads the new one.
+
+The fourth is the compiled diarizer. fluidaudio-rs names each compilation
 after a hash of the `.mlpackage` path, size and newest mtime, so every
 re-download or new cache path adds another ~245 MB copy (#1473 S5-6).
 `kesha install --diarize` computes the name of the copy the installed package

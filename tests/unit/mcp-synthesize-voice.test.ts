@@ -87,11 +87,11 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
   });
 
   skipOnWin32("empty voice routes the same as an omitted one (#1473)", async () => {
-    const engine = synthesizingEngine(ROUTING, "ru-vosk-m02");
+    const engine = synthesizingEngine(ROUTING, "ru-giga-m01");
     const { res, voice } = await synthesize(engine, { text: "Совещание начинается.", voice: "" });
 
     expect(res.isError).toBeUndefined();
-    expect(voice).toBe("ru-vosk-m02");
+    expect(voice).toBe("ru-giga-m01");
     expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "auto"]);
   });
 

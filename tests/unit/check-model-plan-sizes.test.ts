@@ -46,14 +46,14 @@ describe("flattenPlan", () => {
 describe("parseManifestUrls", () => {
   test("reads a plain ModelFile, including a url wrapped onto its own line", () => {
     const urls = parseManifestUrls(`
-      const VOSK_RU_FILES: &[ModelFile] = &[
+      const NESTED_FILES: &[ModelFile] = &[
           ModelFile {
-              rel_path: "models/vosk-ru/model.onnx",
+              rel_path: "models/nested/model.onnx",
               url: "https://example.test/model.onnx",
               sha256: "aa",
           },
           ModelFile {
-              rel_path: "models/vosk-ru/bert/vocab.txt",
+              rel_path: "models/nested/bert/vocab.txt",
               url:
                   "https://example.test/bert/vocab.txt",
               sha256: "bb",
@@ -61,8 +61,8 @@ describe("parseManifestUrls", () => {
       ];
     `);
 
-    expect(urls.get("models/vosk-ru/model.onnx")).toBe("https://example.test/model.onnx");
-    expect(urls.get("models/vosk-ru/bert/vocab.txt")).toBe("https://example.test/bert/vocab.txt");
+    expect(urls.get("models/nested/model.onnx")).toBe("https://example.test/model.onnx");
+    expect(urls.get("models/nested/bert/vocab.txt")).toBe("https://example.test/bert/vocab.txt");
   });
 
   test("expands a macro-built entry through the macro's own url template", () => {

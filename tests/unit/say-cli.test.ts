@@ -320,7 +320,7 @@ function untrimmedListVoicesEngine(): string {
   const binPath = join(dir, "kesha-engine");
   writeFileSync(
     binPath,
-    `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '  en-am_adam  \\n\\nru-vosk-m02\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
+    `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '  en-am_adam  \\n\\nru-giga-m01\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
   chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
@@ -334,7 +334,7 @@ function listVoicesErrorEventExitsZero(code: string, message: string): string {
   const binPath = join(dir, "kesha-engine");
   writeFileSync(
     binPath,
-    `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\n  printf 'en-am_michael\\nru-vosk-m02\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
+    `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\n  printf 'en-am_michael\\nru-giga-m01\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
   chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
@@ -460,7 +460,7 @@ describe("kesha say --list-voices speaks protocol 4", () => {
     untrimmedListVoicesEngine();
     const { exitCode, stdout } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(0);
-    expect(stdout).toBe("en-am_adam\nru-vosk-m02\n");
+    expect(stdout).toBe("en-am_adam\nru-giga-m01\n");
   });
 
   skipOnWin32("an error event fails the listing even though the engine exits 0, and no ids reach stdout", async () => {
@@ -503,7 +503,7 @@ exit 0
 
 describe("kesha say leaves the voice to the Engine (#1676)", () => {
   skipOnWin32("one Engine process: an Engine with voice routing is asked once, for say --voice auto", async () => {
-    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-vosk-m02");
+    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-giga-m01");
     const { exitCode, stderr } = await runSay({ text: "Привет", rate: "1.0" });
     expect(stderr).toBe("");
     expect(exitCode).toBe(0);
@@ -511,7 +511,7 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
   });
 
   skipOnWin32("one Engine process: --lang still reaches the Engine beside --voice auto", async () => {
-    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-vosk-m02");
+    const engine = routingEngine(["tts", "tts.voice_routing"], "ru-giga-m01");
     const { exitCode } = await runSay({ text: "Сборка прошла успешно", lang: "ru", rate: "1.0" });
     expect(exitCode).toBe(0);
     expect(engine.calls()).toEqual(["say --voice auto --lang ru"]);
@@ -519,9 +519,9 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
 
   skipOnWin32("an explicit --voice is passed as given and never replaced by auto", async () => {
     const engine = routingEngine(["tts", "tts.voice_routing"]);
-    const { exitCode } = await runSay({ text: "Привет", voice: "ru-vosk-f01", rate: "1.0" });
+    const { exitCode } = await runSay({ text: "Привет", voice: "ru-giga-f01", rate: "1.0" });
     expect(exitCode).toBe(0);
-    expect(engine.calls()).toEqual(["say --voice ru-vosk-f01"]);
+    expect(engine.calls()).toEqual(["say --voice ru-giga-f01"]);
   });
 
   skipOnWin32("older Engine: without tts.voice_routing the CLI passes no --voice and the run exits 0", async () => {

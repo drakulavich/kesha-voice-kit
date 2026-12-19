@@ -137,7 +137,7 @@ const COHERE_DIR = "models/cohere-transcribe-2.0-nano";
 const ENGINE_LABELS: Record<string, string> = {
   vad: "Silero VAD model",
   kokoroGraph: "Kokoro ONNX graph",
-  voskRu: "Vosk RU model",
+  gigaedgeRu: "GigaEdge RU model",
   diarize: "Sortformer diarization model",
   cohere: "Cohere model",
 };
@@ -334,10 +334,10 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
       ...fromEngine("kokoroGraph", "models/kokoro-82m"),
     },
     {
-      name: "TTS (Vosk RU)",
+      name: "TTS (GigaEdge)",
       note: "enabled with `kesha install --tts ru`",
-      ...pathSummary(join(cache, "models/vosk-ru")),
-      ...fromEngine("voskRu", "models/vosk-ru", "--tts ru"),
+      ...pathSummary(join(cache, "models/gigaedge-ru")),
+      ...fromEngine("gigaedgeRu", "models/gigaedge-ru", "--tts ru"),
     },
     ...kokoroAneComponents({ homeDir, cacheRoot: cache }, states).map((c) => ({
       name: c.label,

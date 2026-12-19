@@ -60,13 +60,13 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 
 ## Text-to-speech
 
-Mostly Cyrillic text gets the Russian voice on every platform (Milena on macOS, `ru-vosk-m02` on Linux and Windows). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
+Mostly Cyrillic text gets the Russian voice on every platform (`ru-giga-m01`, or Milena on a Mac where `kesha install --tts ru` has not run). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
 
-TTS models are installed per-language via `kesha install --tts <codes>`. Bare `--tts` defaults to English only. Re-running is additive. `kesha init` presents a multi-select of available languages.
+TTS models are installed per-language via `kesha install --tts <codes>`. Bare `--tts` defaults to English only. Re-running adds to what is installed. `kesha init` presents a multi-select of available languages.
 
 ```bash
 kesha install --tts              # English only (~326 MB on Linux/Windows, ~105 MB on Apple Silicon)
-kesha install --tts en ru        # add Russian (~937 MB)
+kesha install --tts en ru        # add Russian (~280 MB)
 kesha install --tts es fr it pt  # Romance languages (all platforms)
 ```
 
@@ -75,7 +75,7 @@ Languages marked **darwin-arm64** below require a darwin-arm64 engine build (Flu
 | # | Language | Code | | Engine (voice prefix) | Platform | Notes |
 |---:|----------|------|---|------------------------|----------|-------|
 | 1 | English | `en` | 🇬🇧 | Kokoro (`en-*`) | all | default `en-am_michael` |
-| 2 | Russian | `ru` | 🇷🇺 | Vosk-TTS (`ru-*`) | all | default `ru-vosk-m02` on Linux/Windows; on macOS the default is the AVSpeech voice Milena (`macos-*`, no model download) |
+| 2 | Russian | `ru` | 🇷🇺 | GigaEdge (`ru-*`) | all | default `ru-giga-m01`, also `ru-giga-f01`; on a Mac without the model the default is the AVSpeech voice Milena (`macos-*`, no model download) |
 | 3 | Spanish | `es` | 🇪🇸 | Kokoro (`es-*`) | all | FluidAudio CoreML on darwin-arm64, CharsiuG2P ONNX elsewhere |
 | 4 | French | `fr` | 🇫🇷 | Kokoro (`fr-*`) | all | female voice only (`fr-ff_siwis`) |
 | 5 | Italian | `it` | 🇮🇹 | Kokoro (`it-*`) | all | FluidAudio CoreML on darwin-arm64, CharsiuG2P ONNX elsewhere |
@@ -85,7 +85,7 @@ Languages marked **darwin-arm64** below require a darwin-arm64 engine build (Flu
 | 9 | Chinese | `zh` | 🇨🇳 | Kokoro (`zh-*`) | darwin-arm64 | native Han supported through FluidAudio's Mandarin KokoroAne variant |
 | — | *(system voices)* | — | 🍎 | AVSpeech (`macos-*`) | macOS | any of the 180+ voices already installed on your Mac; zero model download |
 
-On Linux/Windows, text-to-speech covers English (Kokoro ONNX), Russian (Vosk-TTS), and the Romance languages es/fr/it/pt (CharsiuG2P ONNX). The FluidAudio Kokoro voices for hi/ja/zh are darwin-arm64 only, so native Devanagari or kana/kanji there falls to the default English voice and is refused with `E_SCRIPT_UNSUPPORTED`. `macos-*` AVSpeech voices need no install.
+On Linux/Windows, text-to-speech covers English (Kokoro ONNX), Russian (GigaEdge), and the Romance languages es/fr/it/pt (CharsiuG2P ONNX). The FluidAudio Kokoro voices for hi/ja/zh are darwin-arm64 only, so native Devanagari or kana/kanji there falls to the default English voice and is refused with `E_SCRIPT_UNSUPPORTED`. `macos-*` AVSpeech voices need no install.
 
 ## Audio language detection (107)
 

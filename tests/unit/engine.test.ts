@@ -1339,7 +1339,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
       tts: {
         languages: [
           { code: "en", engines: ["kokoro"] },
-          { code: "ru", engines: ["vosk"] },
+          { code: "ru", engines: ["gigaedge"] },
         ],
       },
     });
@@ -1347,7 +1347,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
       const caps = await getEngineCapabilities();
       expect(caps?.tts?.languages).toEqual([
         { code: "en", engines: ["kokoro"] },
-        { code: "ru", engines: ["vosk"] },
+        { code: "ru", engines: ["gigaedge"] },
       ]);
     });
   });

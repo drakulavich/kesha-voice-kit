@@ -8,7 +8,6 @@ use crate::errors::{Category, ErrorCode};
 pub enum Gate {
     None,
     One(&'static str),
-    AnyOf(&'static [&'static str]),
 }
 
 impl Serialize for Gate {
@@ -16,7 +15,6 @@ impl Serialize for Gate {
         match self {
             Gate::None => s.serialize_none(),
             Gate::One(f) => s.serialize_str(f),
-            Gate::AnyOf(fs) => fs.serialize(s),
         }
     }
 }
@@ -194,7 +192,7 @@ pub fn gate_rows() -> Vec<GateRow> {
             ..row(
                 "say",
                 "no-expand-abbrev",
-                Gate::AnyOf(&["tts.ru_acronym_expansion", "tts.en_acronym_expansion"]),
+                Gate::One("tts.en_acronym_expansion"),
             )
         },
     ];
@@ -458,10 +456,7 @@ mod tests {
     fn no_expand_abbrev_is_dropped_when_ungated() {
         let d = document();
         let f = &d.commands["say"].flags["no-expand-abbrev"];
-        assert_eq!(
-            f.gate,
-            Gate::AnyOf(&["tts.ru_acronym_expansion", "tts.en_acronym_expansion"])
-        );
+        assert_eq!(f.gate, Gate::One("tts.en_acronym_expansion"));
         assert_eq!(f.when_ungated, WhenUngated::Drop);
         assert!(d.tts.is_some());
     }

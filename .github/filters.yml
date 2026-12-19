@@ -55,7 +55,7 @@ code:
   # resolveFile also accepts rust/build.rs and rust/tests/*.rs as reference targets, so a rename there must fire the cross-reference test too (#1132).
   - "rust/build.rs"
   - "rust/tests/**"
-  # Same reason, and tracked: rust/vendor/vosk-tts/src/*.rs are legal rust/… reference targets too (#1141 review round 1).
+  # Same reason, and tracked: rust/vendor/gigaedge-text/src/*.rs are legal rust/… reference targets too (#1141 review round 1).
   - "rust/vendor/**"
   # tests/unit/say-avspeech-tail.test.ts compiles and runs it on the macOS row (#1386).
   - "rust/swift/say-avspeech.swift"
@@ -209,6 +209,7 @@ rust:
   - ".github/actions/setup-rust/**"
   - ".github/scripts/pin-msvc-linker.ps1"
   - ".github/scripts/check-coverage.ts"
+  - ".github/scripts/fetch-gigaedge-model.ts"
   - "package.json"
   - "bun.lock"
 # What rust-test.yml's push trigger was filtered on: rust-push-gate runs on main only for these.

@@ -345,9 +345,9 @@ pub enum ModelKind {
     LangId,
     /// Silero VAD v5 ONNX.
     Vad,
-    /// Vosk-TTS multi-speaker Russian model (model + dictionary + BERT).
+    /// GigaEdge Russian voice, in the layout of the vendor's `tts/model`.
     #[cfg(feature = "tts")]
-    VoskRu,
+    GigaEdgeRu,
     /// FluidAudio Sortformer streaming diarizer (`.mlpackage`).
     #[cfg(feature = "system_diarize")]
     Diarize,
@@ -364,7 +364,7 @@ impl ModelKind {
             ModelKind::LangId => "models/lang-id-ecapa",
             ModelKind::Vad => "models/silero-vad",
             #[cfg(feature = "tts")]
-            ModelKind::VoskRu => "models/vosk-ru",
+            ModelKind::GigaEdgeRu => "models/gigaedge-ru",
             #[cfg(feature = "system_diarize")]
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
@@ -412,7 +412,9 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::LangId => has_all_files(dir, LANG_ID_FILES),
         ModelKind::Vad => has_all_files(dir, VAD_FILES),
         #[cfg(feature = "tts")]
-        ModelKind::VoskRu => has_vosk_ru_layout(dir),
+        ModelKind::GigaEdgeRu => crate::tts::gigaedge::FILES
+            .iter()
+            .all(|file| join_rel(dir, file).exists()),
         #[cfg(feature = "system_diarize")]
         ModelKind::Diarize => has_diarize_layout(dir),
         #[cfg(feature = "coreml")]
@@ -503,26 +505,9 @@ fn has_manifest_layout(dir: &Path, subdir: &str, files: &[ModelFile]) -> bool {
     })
 }
 
-/// Every file in `VOSK_RU_FILES` — the same set `Vosk::load` opens — checked at
-/// its manifest-relative path. `has_all_files` flattens the manifest to basenames,
-/// which would treat the top-level `model.onnx` and `bert/model.onnx` as
-/// duplicates; deriving from the manifest keeps this gate honest when the bundle
-/// grows a sixth file (#1132).
-#[cfg(feature = "tts")]
-fn has_vosk_ru_layout(dir: &Path) -> bool {
-    VOSK_RU_FILES.iter().all(|f| {
-        let rel = f
-            .rel_path
-            .strip_prefix("models/vosk-ru/")
-            .expect("VOSK_RU_FILES rel_paths live under models/vosk-ru/");
-        join_rel(dir, rel).exists()
-    })
-}
-
 /// `.mlpackage` is a directory tree — the runtime-required files live at
-/// nested paths under `Data/com.apple.CoreML/`. Same basename-flattening
-/// problem as the Vosk layout above (two `*-weight.bin` siblings under
-/// different `weights/` subdirs), so we walk each path explicitly. (#199)
+/// nested paths under `Data/com.apple.CoreML/`. `has_all_files` flattens them to
+/// basenames, so we walk each path explicitly. (#199)
 #[cfg(feature = "system_diarize")]
 pub(super) fn has_diarize_layout(dir: &Path) -> bool {
     dir.join("Manifest.json").exists()
@@ -596,7 +581,7 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("langId".into(), kind(ModelKind::LangId));
     out.insert("vad".into(), kind(ModelKind::Vad));
     #[cfg(feature = "tts")]
-    out.insert("voskRu".into(), kind(ModelKind::VoskRu));
+    out.insert("gigaedgeRu".into(), kind(ModelKind::GigaEdgeRu));
     #[cfg(feature = "system_diarize")]
     out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
@@ -851,7 +836,7 @@ mod models_json_tests {
         let ane = cfg!(all(system_kokoro, target_arch = "aarch64"));
         let tts = cfg!(feature = "tts");
         let skip = |key: &str| match key {
-            "voskRu" => !tts,
+            "gigaedgeRu" => !tts,
             "g2pCharsiu" | "kokoroGraph" | "kokoroVoices" => !tts || ane,
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
             "diarize" => !cfg!(feature = "system_diarize"),
@@ -927,7 +912,7 @@ mod models_json_tests {
             fs::create_dir_all(at.fluid_asr.join(name)).unwrap();
         }
         #[cfg(feature = "tts")]
-        stage(&at.cache, VOSK_RU_FILES);
+        stage(&at.cache, GIGAEDGE_RU_FILES);
         #[cfg(feature = "system_diarize")]
         stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]

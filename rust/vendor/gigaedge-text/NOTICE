@@ -1,0 +1,18 @@
+Kesha Voice Kit — Russian text preparation of the GigaEdge SDK
+==============================================================
+
+`sdk/` holds 46 files of https://github.com/salute-developers/giga-edge-sdk at commit
+2b6ffad3c4f07be7a1447f267c1e12009698c6eb, byte for byte, at their paths in that repository: the `text/` part of the
+`vits` speech backend and the six files outside it that it includes or calls. Copyright (c) 2026 Giga, MIT License,
+see `LICENSE`.
+
+The rest is Kesha's:
+
+- `shim/` — headers at the SDK's include paths with the few SDK framework types that the text code uses. Which types
+  those are was learned from the port in audio.cpp (https://github.com/0xShug0/audio.cpp, Apache-2.0), file
+  `gigaedge_tts/sdk/shim.h`; no code was copied from it.
+- `src/gigaedge_text.{h,cpp}` — the C interface. It puts the stage together as `VitsTtsInterpreter::Initialize` of the
+  SDK does.
+- `src/lib.rs` — the Rust side of that interface.
+
+An update copies the same files from a newer commit and changes the commit above.

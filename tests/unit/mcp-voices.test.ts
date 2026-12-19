@@ -24,22 +24,28 @@ describe("parseVoiceInfo", () => {
     });
   });
 
-  test("maps ru-vosk-m02 to Vosk-TTS, male", () => {
-    expect(parseVoiceInfo("ru-vosk-m02")).toEqual({
-      voiceId: "ru-vosk-m02",
-      modelId: "vosk",
-      modelName: "Vosk-TTS",
+  test("maps ru-giga-m01 to GigaEdge, male", () => {
+    expect(parseVoiceInfo("ru-giga-m01")).toEqual({
+      voiceId: "ru-giga-m01",
+      modelId: "gigaedge",
+      modelName: "GigaEdge TTS",
       languageCode: "ru",
       languageName: "Russian",
       gender: "male",
     });
   });
 
-  test("maps ru-vosk-f01 to Vosk-TTS, female", () => {
-    expect(parseVoiceInfo("ru-vosk-f01")).toEqual({
-      voiceId: "ru-vosk-f01",
-      modelId: "vosk",
-      modelName: "Vosk-TTS",
+  test("a Vosk voice of an older engine is unknown and adds no language", () => {
+    const vosk = parseVoiceInfo("ru-vosk-m02");
+    expect(vosk.modelId).toBe("unknown");
+    expect(aggregateLanguages([vosk])).toEqual([]);
+  });
+
+  test("maps ru-giga-f01 to GigaEdge, female", () => {
+    expect(parseVoiceInfo("ru-giga-f01")).toEqual({
+      voiceId: "ru-giga-f01",
+      modelId: "gigaedge",
+      modelName: "GigaEdge TTS",
       languageCode: "ru",
       languageName: "Russian",
       gender: "female",
@@ -119,9 +125,9 @@ describe("aggregateLanguages", () => {
         gender: "male",
       },
       {
-        voiceId: "ru-vosk-m02",
-        modelId: "vosk",
-        modelName: "Vosk-TTS",
+        voiceId: "ru-giga-m01",
+        modelId: "gigaedge",
+        modelName: "GigaEdge TTS",
         languageCode: "ru",
         languageName: "Russian",
         gender: "male",
