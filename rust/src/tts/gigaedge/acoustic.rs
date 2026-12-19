@@ -4,17 +4,13 @@ use std::path::Path;
 
 use ndarray::{s, Array1, Array2, Array3, ArrayView3, Axis, Ix3, Ix4};
 use ort::inputs;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::{DynValue, Tensor, TensorRef};
 
 use super::prosody::Windows;
 
-/// As the vendor configures the voice.
-// Throwaway: the measurement picks the number; 0 is every core.
-fn threads() -> usize {
-    std::env::var("GIGAEDGE_THREADS").map_or(2, |n| n.parse().unwrap())
-}
+/// The vendor's setting; on 4-core Linux and Windows runners more threads were no faster (#1763).
+const THREADS: usize = 2;
 
 pub struct Acoustic {
     bert: Session,
@@ -47,15 +43,8 @@ struct Latent {
 impl Acoustic {
     pub fn load(models: &Path, windows: Windows) -> anyhow::Result<Self> {
         let open = |file: &str| {
-            // The vendor runs every graph at the basic level: its decoder fails to load at a higher one.
-            let builder = crate::ort_env::session_builder().and_then(|builder| {
-                Ok(builder
-                    .with_optimization_level(match std::env::var("GIGAEDGE_LEVEL").as_deref() {
-                        Ok("all") => GraphOptimizationLevel::All,
-                        _ => GraphOptimizationLevel::Level1,
-                    })?
-                    .with_intra_threads(threads())?)
-            });
+            let builder = crate::ort_env::session_builder()
+                .and_then(|builder| Ok(builder.with_intra_threads(THREADS)?));
             crate::tts::open_session("GigaEdge", &models.join(file), builder)
         };
         Ok(Self {
