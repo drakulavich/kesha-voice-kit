@@ -4,10 +4,9 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { readInstalledEngineVersion, speaksWithVosk } from "./engine-version-marker";
+import { predatesV211, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
-import { cmp, parseSemver, tryParseSemver } from "./semver.mjs";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
@@ -121,7 +120,7 @@ const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
 ];
 
 function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
-  return speaksWithVosk(version)
+  return predatesV211(version)
     ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
     : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
 }
@@ -133,10 +132,8 @@ export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
   ...ASR_FILES.filter((file) => !file.relPath.endsWith("/encoder-model.onnx")),
 ];
 
-/** The ONNX files the Engine of `version` loads; an unparsable version is taken as current. */
 function onnxAsrFilesFor(version: string): PlanFile[] {
-  const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "int8 encoder")) < 0 ? OLDER_ENGINE_ASR_FILES : ASR_FILES;
+  return predatesV211(version) ? OLDER_ENGINE_ASR_FILES : ASR_FILES;
 }
 
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
