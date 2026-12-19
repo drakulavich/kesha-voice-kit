@@ -14,7 +14,7 @@ use crate::audio;
 use crate::backend;
 use crate::backend::TranscriptionChunk;
 use crate::coded_bail;
-use crate::errors::ErrorCode;
+use crate::errors::{CodedContext, ErrorCode};
 use crate::models;
 use crate::protocol::events;
 use crate::vad::{VadConfig, VadDetector, SAMPLE_RATE as VAD_SAMPLE_RATE};
@@ -86,6 +86,9 @@ const FULL_FILE_SINGLE_PASS_MAX_SECONDS: f32 = 24.0 * 60.0;
 const FIXED_CHUNK_SECONDS: f32 = 10.0 * 60.0;
 const FIXED_CHUNK_OVERLAP_SECONDS: f32 = 5.0;
 
+/// GigaAM drops words on longer passes; its own code refuses them too.
+const GIGAAM_SINGLE_PASS_MAX_SECONDS: f32 = 30.0;
+
 /// Shortest run of words allowed to anchor a seam splice. Below this a match
 /// is as likely to be a coincidental phrase repeat as the re-transcribed
 /// overlap, and splicing on it would drop real speech.
@@ -102,6 +105,7 @@ const SEAM_WORDS_PER_SECOND: f32 = 3.0;
 const SEAM_MAX_ANCHOR_SKIP_WORDS: usize = 3;
 
 const VAD_WINDOW_MAX_SECONDS: f32 = 10.0;
+const GIGAAM_VAD_WINDOW_MAX_SECONDS: f32 = 20.0;
 const VAD_WINDOW_MIN_PAUSE_SECONDS: f32 = 0.3;
 const VAD_WINDOW_EDGE_SILENCE_SECONDS: f32 = 0.5;
 
@@ -367,6 +371,19 @@ pub fn transcribe_with_options(
         mode
     };
 
+    if matches!(asr, AsrChoice::GigaAm { .. }) {
+        let output = transcribe_gigaam(
+            &audio::load_audio(Path::new(audio_path))?,
+            mode,
+            |samples| {
+                ensure_vad_installed(Path::new(&vad_dir))?;
+                detect_speech(samples, &vad_dir, VadConfig::default())
+            },
+            || create_timed_backend(Path::new(""), asr),
+        )?;
+        return Ok(finalize_output(output, timestamps_required, itn_required));
+    }
+
     // `Auto` needs a duration probe for routing. `Off` probes too so explicit
     // full-file ASR is refused before any model is required, as a bad flag, for
     // media beyond the duration/memory-bound single-pass contract.
@@ -539,6 +556,59 @@ fn transcribe_plain(
         vec![]
     };
     Ok(TranscriptionOutput { segments, text })
+}
+
+/// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio, since a header may give no
+/// length; longer audio goes in the pieces of speech `detect` finds.
+fn transcribe_gigaam(
+    samples: &[f32],
+    mode: VadMode,
+    detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
+    backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
+) -> Result<TranscriptionOutput> {
+    let seconds = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
+    let too_long = seconds > GIGAAM_SINGLE_PASS_MAX_SECONDS;
+    if too_long && mode == VadMode::Off {
+        return Err(anyhow::anyhow!(
+            "refusing --no-vad: GigaAM takes at most {GIGAAM_SINGLE_PASS_MAX_SECONDS:.0} seconds \
+             in a single pass and this audio is {seconds:.1}s"
+        ))
+        .coded_with_hint(
+            ErrorCode::InvalidArg,
+            "drop `--no-vad`, or pass `--asr parakeet` for a single pass",
+        );
+    }
+    if !too_long && mode != VadMode::On {
+        let chunk = backend()?.transcribe_samples(samples)?;
+        return Ok(TranscriptionOutput {
+            segments: single_segment(0.0, seconds, &chunk.text, chunk.words),
+            text: chunk.text,
+        });
+    }
+    let spans = detect(samples)?;
+    if spans.is_empty() {
+        events::warn(
+            events::W_VAD_NO_SPEECH,
+            "warning: VAD found no speech, so the transcript is empty (the audio may be silent, or its speech quieter than the VAD threshold)",
+        );
+        return Ok(TranscriptionOutput {
+            text: String::new(),
+            segments: vec![],
+        });
+    }
+    let windows = pack_vad_windows(
+        &spans,
+        GIGAAM_VAD_WINDOW_MAX_SECONDS,
+        VAD_WINDOW_MIN_PAUSE_SECONDS,
+    );
+    let mut be = backend()?;
+    let segments = build_vad_output_segments(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
+        be.transcribe_samples(slice)
+    });
+    Ok(TranscriptionOutput {
+        text: join_segment_texts(&segments),
+        segments,
+    })
 }
 
 fn transcribe_chunked(
@@ -1876,6 +1946,110 @@ mod tests {
             VadDecision::ChunkedWithHint
         );
         assert_eq!(for_asr(VadDecision::Vad, &cohere), VadDecision::Vad);
+    }
+
+    /// Answers "piece 1", "piece 2"… and keeps the samples of each pass.
+    struct RecordsPasses(std::rc::Rc<std::cell::RefCell<Vec<usize>>>);
+
+    impl backend::TranscribeBackend for RecordsPasses {
+        fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
+            panic!("the audio is already decoded")
+        }
+
+        fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+            self.0.borrow_mut().push(samples.len());
+            Ok(format!("piece {}", self.0.borrow().len()).into())
+        }
+    }
+
+    /// The transcript and the samples of each pass, where VAD hears `speech`; `None` is for audio VAD must not see.
+    fn on_gigaam(
+        samples: usize,
+        mode: VadMode,
+        speech: Option<&[(f32, f32)]>,
+    ) -> Result<(String, Vec<usize>)> {
+        let passes = std::rc::Rc::default();
+        let output = transcribe_gigaam(
+            &vec![0.1; samples],
+            mode,
+            |_| Ok(speech.expect("VAD must not run").to_vec()),
+            || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
+        )?;
+        let passes = passes.borrow().clone();
+        Ok((output.text, passes))
+    }
+
+    const THIRTY_SECONDS: usize = 30 * 16_000;
+
+    #[test]
+    fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {
+        for mode in [VadMode::Auto, VadMode::Off] {
+            let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, None).unwrap();
+            assert_eq!((text.as_str(), passes), ("piece 1", vec![THIRTY_SECONDS]));
+        }
+        let speech: &[_] = &[(1.0, 12.0), (14.0, 29.0)];
+        for (samples, mode) in [
+            (THIRTY_SECONDS + 1, VadMode::Auto),
+            (THIRTY_SECONDS, VadMode::On),
+        ] {
+            let (text, passes) = on_gigaam(samples, mode, Some(speech)).unwrap();
+            assert_eq!(text, "piece 1 piece 2", "{mode:?}");
+            assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
+        }
+    }
+
+    #[test]
+    fn gigaam_gets_pieces_of_at_most_20_s_unless_the_speech_has_no_pause() {
+        let speech = [(1.0, 9.0), (10.0, 18.0), (19.0, 27.0), (28.0, 63.0)];
+        let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Some(&speech)).unwrap();
+        let seconds: Vec<f32> = passes.iter().map(|p| *p as f32 / 16_000.0).collect();
+        assert_eq!(seconds, [17.5, 9.0, 35.0], "two spans, one span, no pause");
+    }
+
+    #[test]
+    fn gigaam_is_not_even_loaded_when_vad_hears_no_speech() {
+        let samples = vec![0.1; THIRTY_SECONDS + 1];
+        let no_speech = |_: &[f32]| Ok(vec![]);
+        let output = transcribe_gigaam(&samples, VadMode::Auto, no_speech, || {
+            panic!("nothing to transcribe")
+        })
+        .unwrap();
+        assert_eq!((output.text.as_str(), output.segments.len()), ("", 0));
+    }
+
+    #[test]
+    fn no_vad_on_gigaam_is_refused_above_30_s_whatever_the_header_says() {
+        let opts = TranscribeOptionsBuilder::new()
+            .vad(VadMode::Off)
+            .asr(AsrChoice::GigaAm {
+                hint: "auto".to_owned(),
+            })
+            .build();
+        for streamed in [false, true] {
+            let mut wav = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+            write_silent_pcm16_wav(wav.path(), 31, 8_000).unwrap();
+            let path = wav.path().to_str().unwrap().to_owned();
+            if streamed {
+                use std::io::{Seek, SeekFrom};
+                for at in [4, 40] {
+                    wav.seek(SeekFrom::Start(at)).unwrap();
+                    wav.write_all(&u32::MAX.to_le_bytes()).unwrap();
+                }
+                assert_eq!(audio::probe_duration_seconds(&path).unwrap(), None);
+            }
+            let err = transcribe_with_options(&path, &opts).unwrap_err();
+            let refused = err.downcast_ref::<crate::errors::HintedError>();
+            let refused = refused.unwrap_or_else(|| panic!("streamed: {streamed}: {err:#}"));
+            assert_eq!(refused.code, ErrorCode::InvalidArg);
+            assert_eq!(
+                refused.message,
+                "refusing --no-vad: GigaAM takes at most 30 seconds in a single pass and this audio is 31.0s"
+            );
+            assert_eq!(
+                refused.hint,
+                "drop `--no-vad`, or pass `--asr parakeet` for a single pass"
+            );
+        }
     }
 
     #[test]
