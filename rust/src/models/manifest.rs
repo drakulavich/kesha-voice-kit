@@ -37,7 +37,7 @@ pub(super) const ASR_FILES: &[ModelFile] = &[
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/2358d15a9854003c81547067b9f619c64c2696cd/decoder_joint-model.onnx",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/b3c63950364a06a20adaf2916fa3d95e8583c647/decoder_joint-model.onnx",
         sha256: "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958",
     },
     ModelFile {
@@ -1238,18 +1238,22 @@ mod manifest_tests {
                 .map(|f| (f.url, f.sha256))
                 .unwrap()
         };
-        let ultra = "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/2358d15a9854003c81547067b9f619c64c2696cd";
+        let ultra = "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve";
         assert_eq!(
             pin("/encoder-model.onnx"),
             (
-                format!("{ultra}/encoder-model.int8.onnx").as_str(),
+                format!("{ultra}/2358d15a9854003c81547067b9f619c64c2696cd/encoder-model.int8.onnx")
+                    .as_str(),
                 "8124da5362adb8d340a02c0a7a4d5f02946592401651a3f3e75beb6f245181f1"
             )
         );
         assert_eq!(
             pin("/decoder_joint-model.onnx"),
             (
-                format!("{ultra}/decoder_joint-model.onnx").as_str(),
+                format!(
+                    "{ultra}/b3c63950364a06a20adaf2916fa3d95e8583c647/decoder_joint-model.onnx"
+                )
+                .as_str(),
                 "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958"
             )
         );

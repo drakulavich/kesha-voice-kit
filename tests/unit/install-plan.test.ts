@@ -580,6 +580,24 @@ describe("Engine model state", () => {
     }
   });
 
+  test("an ONNX plan for an engine before v2.11 counts the fp32 encoder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-fp32-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
+    try {
+      const bytes = async (engineVersion: string) =>
+        /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
+      expect({ before: await bytes("2.10.0"), beta: await bytes("2.11.0-beta.1"), after: await bytes("2.11.0") }).toEqual({
+        before: "2549945622",
+        beta: "728003112",
+        after: "728003112",
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
     try {
