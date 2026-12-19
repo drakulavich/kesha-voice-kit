@@ -181,7 +181,8 @@ fn an_absent_file_is_an_error_with_its_name() {
     let error = open_text(partial.path(), ALPHABET)
         .err()
         .expect("yo.dict is absent");
-    assert_eq!(error.to_string(), "cannot read yo.dict");
+    let message = error.to_string();
+    assert!(message.contains("(cannot read yo.dict)"), "{message}");
 }
 
 struct NoModels;
