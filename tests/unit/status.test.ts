@@ -701,6 +701,22 @@ describe("collectStatus disk accounting (#647)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
+  posixEngineTest("the Russian voice has its own row", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-ru-"));
+    const cache = join(dir, ".cache", "kesha");
+    process.env.KESHA_ENGINE_BIN = writeFakeEngine(join(cache, "engine", "bin"));
+    process.env.KESHA_CACHE_DIR = cache;
+    process.env.HOME = dir;
+    mkdirSync(join(cache, "models", "gigaedge-ru"), { recursive: true });
+    writeFileSync(join(cache, "models", "gigaedge-ru", "voice.json"), "x".repeat(48));
+    try {
+      const disk = (await collectStatus({ disk: true })).disk!;
+      expect(disk.components.find((c) => c.label === "TTS (GigaEdge)")?.sizeBytes).toBe(48);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   posixEngineTest("empty component directories are dropped and the rest are summed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-sum-"));
     const cache = join(dir, ".cache", "kesha");
