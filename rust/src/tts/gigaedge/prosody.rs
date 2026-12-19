@@ -57,7 +57,7 @@ impl VoiceConfig {
 }
 
 /// Russian and English letters.
-pub fn is_letter(ch: char) -> bool {
+fn is_letter(ch: char) -> bool {
     matches!(ch, 'a'..='z' | 'A'..='Z' | 'А'..='я' | 'ё' | 'Ё')
 }
 
