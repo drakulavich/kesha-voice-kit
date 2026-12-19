@@ -1,8 +1,8 @@
-name: 📏 Engine compare (#1767)
+name: 📏 GigaAM ONNX compare (#1762)
 
 on:
   push:
-    branches: [measure/audiocpp-same-quants]
+    branches: [measure/gigaam-onnx]
 
 defaults:
   run:
@@ -13,16 +13,17 @@ permissions:
 
 env:
   INPUTS_DIR: /home/runner/asr-inputs
-  SHARDS: "8"
+  SHARDS: "1"
+  CLIPS_PER_SET: "4"
 
 jobs:
   transcribe:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0]
     env:
       SHARD: ${{ matrix.shard }}
     steps:
@@ -30,20 +31,20 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - name: 📥 Engines, models and inputs
         run: bash .github/scripts/engine-compare/prepare.sh
-      - name: 🔁 Convert Ultra to GGUF
-        run: .github/scripts/engine-compare/convert-ultra.sh
       - name: 📝 Transcribe
         run: bun .github/scripts/engine-compare/transcribe.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: engine-${{ matrix.shard }}
           path: engine-${{ matrix.shard }}.json
+          retention-days: 1
 
   report:
     needs: transcribe
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
@@ -55,5 +56,6 @@ jobs:
         run: .github/scripts/engine-compare/report.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: engine-report
-          path: results
+          name: scores
+          path: results/scores
+          retention-days: 1
