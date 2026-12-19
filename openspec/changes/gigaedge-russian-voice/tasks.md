@@ -30,13 +30,13 @@
 What each command prints on 2026-12-19 is in brackets.
 
 - [ ] 5.1 `npx openspec validate gigaedge-russian-voice --strict` passes, and the specs are synced and archived
-- [ ] 5.2 `git grep -il vosk -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the deletion of the old files, the rejected old names, their tests and specs, and `docs/decision-log.md` (112 files)
-- [ ] 5.3 `ls rust/vendor/vosk-tts` fails (the directory exists)
-- [ ] 5.4 `jq '[.gigaedgeRu[].sizeBytes] | add' model-plan.json` prints the size of the pinned files, at most 280,000,000 (fails, there is no such list)
-- [ ] 5.5 The text and length tests against the reference data pass in CI on all three platforms, and changing one expected value turns them red
-- [ ] 5.6 Waveforms against the reference audio: equal length and correlation of at least 0.999 on every line, shown on the pull request
-- [ ] 5.7 With the built engine, both sentences of #1759 exit 0 with no warning (the second one fails with `E_SCRIPT_UNSUPPORTED`)
-- [ ] 5.8 With Vosk files in a temporary `KESHA_CACHE_DIR`, `kesha install --tts ru` leaves no `models/vosk-ru` and `kesha say --list-voices` lists `ru-giga-f01` and `ru-giga-m01`
-- [ ] 5.9 On a Mac, `kesha say "Привет"` reports `ru-giga-m01` with the model installed and Milena without it
+- [x] 5.2 `git grep -il vosk -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the deletion of the old files, the rejected old names, their tests and specs, and `docs/decision-log.md` (112 files)
+- [x] 5.3 `ls rust/vendor/vosk-tts` fails (the directory exists)
+- [x] 5.4 `jq '[.gigaedgeRu[].sizeBytes] | add' model-plan.json` prints the size of the pinned files, at most 280,000,000 (fails, there is no such list)
+- [x] 5.5 The text and length tests against the reference data pass in CI on all three platforms, and changing one expected value turns them red
+- [x] 5.6 Waveforms against the reference audio: equal length and correlation of at least 0.999 on every line, shown on the pull request
+- [x] 5.7 With the built engine, both sentences of #1759 exit 0 with no warning (the second one fails with `E_SCRIPT_UNSUPPORTED`)
+- [x] 5.8 With Vosk files in a temporary `KESHA_CACHE_DIR`, `kesha install --tts ru` leaves no `models/vosk-ru` and `kesha say --list-voices` lists `ru-giga-f01` and `ru-giga-m01`
+- [x] 5.9 On a Mac, `kesha say "Привет"` reports `ru-giga-m01` with the model installed and Milena without it
 - [ ] 5.10 The maintainer approves, by ear, an m4a of the sentences of #1759 spoken by the built engine, sent in the session
 - [ ] 5.11 `just check` and CI green
