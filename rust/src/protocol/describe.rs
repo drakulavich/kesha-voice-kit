@@ -8,6 +8,7 @@ use crate::errors::{Category, ErrorCode};
 pub enum Gate {
     None,
     One(&'static str),
+    AnyOf(&'static [&'static str]),
 }
 
 impl Serialize for Gate {
@@ -15,6 +16,7 @@ impl Serialize for Gate {
         match self {
             Gate::None => s.serialize_none(),
             Gate::One(f) => s.serialize_str(f),
+            Gate::AnyOf(fs) => fs.serialize(s),
         }
     }
 }
