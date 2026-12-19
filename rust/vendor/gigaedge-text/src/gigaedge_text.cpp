@@ -52,7 +52,13 @@ public:
     return std::make_unique<StringSpan>(std::move(bytes));
   }
 
-  IDataSpanPtr ReadPersistentData(const std::string& file_path) override { return ReadTransientData(file_path); }
+  // The SDK only asks whether a model is there; the caller that runs it reads the bytes.
+  IDataSpanPtr ReadPersistentData(const std::string& file_path) override {
+    if (file_path.ends_with(".onnx") && std::filesystem::is_regular_file(root_ / Utf8Path(file_path))) {
+      return std::make_shared<StringSpan>("");
+    }
+    return ReadTransientData(file_path);
+  }
 
   bool Exists(const std::filesystem::path&) override { return true; }
 

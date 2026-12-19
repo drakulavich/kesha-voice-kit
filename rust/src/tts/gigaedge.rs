@@ -49,7 +49,8 @@ impl OrtModels {
             tensors.push((&input.name, tensor.into()));
         }
         let outputs = session.run(tensors)?;
-        let (shape, data) = outputs["logits"].try_extract_tensor::<f32>()?;
+        let output = outputs.get("logits").context("no output logits")?;
+        let (shape, data) = output.try_extract_tensor::<f32>()?;
         Ok(Logits {
             shape: shape
                 .iter()

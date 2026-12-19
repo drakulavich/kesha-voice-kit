@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
+use anyhow::Context;
 use ndarray::{s, Array1, Array2, Array3, ArrayView3, Axis, Ix3, Ix4};
 use ort::inputs;
-use ort::session::Session;
+use ort::session::{Session, SessionOutputs};
 use ort::value::{DynValue, Tensor, TensorRef};
 
 use super::prosody::Windows;
@@ -66,7 +67,7 @@ impl Acoustic {
             "token_ids" => Tensor::from_array(([1, ids.len()], ids))?,
             "attention_mask" => mask,
         ])?;
-        let encodings = outputs["encodings"].try_extract_array::<f32>()?;
+        let encodings = output(&outputs, "encodings")?.try_extract_array::<f32>()?;
         Ok(encodings.into_dimensionality::<Ix3>()?.to_owned())
     }
 
@@ -75,7 +76,7 @@ impl Acoustic {
         let outputs = self.pause_predictor.run(inputs![
             "bert_embeddings" => TensorRef::from_array_view(bert)?,
         ])?;
-        let scores = outputs["pause_scores"].try_extract_array::<f32>()?;
+        let scores = output(&outputs, "pause_scores")?.try_extract_array::<f32>()?;
         let scores = scores.into_dimensionality::<Ix3>()?;
         Ok(scores.slice(s![0, .., ..]).to_owned())
     }
@@ -106,7 +107,7 @@ impl Acoustic {
             "speaker_ids" => scalar(utterance.speaker)?,
         ])?;
         let labels = {
-            let logits = text["qf0_logits"].try_extract_array::<f32>()?;
+            let logits = output(&text, "qf0_logits")?.try_extract_array::<f32>()?;
             let logits = logits.into_dimensionality::<Ix4>()?;
             labels(logits.slice(s![0, .., .., ..]))?
         };
@@ -120,7 +121,7 @@ impl Acoustic {
             "length_scale" => Tensor::from_array(Array2::from_elem((1, length), 1.0 / utterance.speed))?,
             "noise_scale_w" => scalar(utterance.noise_scale_w)?,
         ])?;
-        let frames = prior["y_lengths"].try_extract_tensor::<i64>()?.1[0];
+        let frames = output(&prior, "y_lengths")?.try_extract_tensor::<i64>()?.1[0];
         let frames = usize::try_from(frames)?;
         let regulated = self.length_regulator.run(inputs![
             "m_p" => take(&mut prior, "m_p")?,
@@ -129,8 +130,11 @@ impl Acoustic {
             "attn_mask" => ones([1, 1, frames, length])?,
             "noise_scale" => scalar(utterance.noise_scale)?,
         ])?;
-        let z_p = regulated["z_p"].try_extract_array::<f32>()?;
-        let mask = regulated["y_mask"].try_extract_tensor::<i64>()?.1.to_vec();
+        let z_p = output(&regulated, "z_p")?.try_extract_array::<f32>()?;
+        let mask = output(&regulated, "y_mask")?
+            .try_extract_tensor::<i64>()?
+            .1
+            .to_vec();
         Ok(Latent {
             z_p: z_p.into_dimensionality::<Ix3>()?.to_owned(),
             mask: Array3::from_shape_vec((1, 1, frames), mask)?,
@@ -171,7 +175,7 @@ impl Acoustic {
                 "overlap" => scalar(flow_overlap as i64)?,
                 "speaker_ids" => scalar(speaker)?,
             ])?;
-            let out = outputs["out"].try_extract_array::<f32>()?;
+            let out = output(&outputs, "out")?.try_extract_array::<f32>()?;
             result
                 .slice_mut(s![.., .., begin..begin + step])
                 .assign(&out.into_dimensionality::<Ix3>()?.slice(s![.., .., ..step]));
@@ -204,7 +208,7 @@ impl Acoustic {
                 "overlap" => scalar(decoder_overlap as i64)?,
                 "speaker_ids" => scalar(speaker)?,
             ])?;
-            let wav = outputs["wav"].try_extract_tensor::<f32>()?.1;
+            let wav = output(&outputs, "wav")?.try_extract_tensor::<f32>()?.1;
             let frame_samples = wav.len() / num_frames;
             let ready = step.min(audio_frames - begin);
             audio.extend_from_slice(&wav[..ready * frame_samples]);
@@ -224,10 +228,16 @@ fn scalar<T: ort::value::PrimitiveTensorElementType + Clone + std::fmt::Debug + 
     Tensor::from_array(Array1::from_elem(1, value))
 }
 
-fn take(outputs: &mut ort::session::SessionOutputs, name: &str) -> anyhow::Result<DynValue> {
+fn output<'a>(outputs: &'a SessionOutputs, name: &str) -> anyhow::Result<&'a DynValue> {
+    outputs
+        .get(name)
+        .with_context(|| format!("no output {name}"))
+}
+
+fn take(outputs: &mut SessionOutputs, name: &str) -> anyhow::Result<DynValue> {
     outputs
         .remove(name)
-        .ok_or_else(|| anyhow::anyhow!("the graph has no output {name}"))
+        .with_context(|| format!("no output {name}"))
 }
 
 /// Zeros in the shape of `prev_outputs`, whose batch is dynamic.
@@ -237,7 +247,7 @@ fn initial_state(session: &Session) -> anyhow::Result<DynValue> {
         .iter()
         .find(|input| input.name() == "prev_outputs")
         .and_then(|input| input.dtype().tensor_shape())
-        .ok_or_else(|| anyhow::anyhow!("the graph has no input prev_outputs"))?
+        .context("no input prev_outputs")?
         .iter()
         .map(|&dim| usize::try_from(dim).unwrap_or(1))
         .collect();
