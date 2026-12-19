@@ -50,10 +50,10 @@ pub struct SayArgs {
     /// on stdout. Protocol: `rust/src/say_loop.rs`. Issue #213.
     #[arg(long = "stdin-loop", hide = true)]
     pub stdin_loop: bool,
-    /// Disable acronym auto-expansion on `ru-vosk-*` voices (ФСБ → "эф эс бэ")
-    /// and English on ONNX Kokoro builds (FBI → "ef bee eye"). No effect on
-    /// FluidAudio Kokoro, `macos-*` or non-English voices, which spell
-    /// initialisms in their own G2P; those paths warn on stderr instead (#842).
+    /// Disable acronym auto-expansion for English on ONNX Kokoro builds
+    /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro, `macos-*` or
+    /// non-English voices, which spell initialisms on their own; those paths
+    /// warn on stderr instead (#842).
     /// `<say-as interpret-as="characters">` in SSML remains honored.
     #[arg(long = "no-expand-abbrev", default_value_t = false)]
     pub no_expand_abbrev: bool,
@@ -147,21 +147,12 @@ fn list_kokoro_voices(_cache: &std::path::Path) -> Vec<String> {
     }
 }
 
-fn list_vosk_ru_voices(cache: &std::path::Path) -> Vec<String> {
-    // Vosk-TTS Russian is a single multi-speaker model — once installed, all
-    // five baked-in speakers are available. Same gate as resolve_vosk_ru, so
-    // partial installs don't advertise voices that fail at synthesis time.
-    let dir = models::model_dir_at(models::ModelKind::VoskRu, cache);
-    if !models::is_cached_in(models::ModelKind::VoskRu, &dir) {
+fn list_gigaedge_voices(cache: &std::path::Path) -> Vec<String> {
+    let dir = models::model_dir_at(models::ModelKind::GigaEdgeRu, cache);
+    if !models::is_cached_in(models::ModelKind::GigaEdgeRu, &dir) {
         return Vec::new();
     }
-    vec![
-        "ru-vosk-f01".into(),
-        "ru-vosk-f02".into(),
-        "ru-vosk-f03".into(),
-        "ru-vosk-m01".into(),
-        "ru-vosk-m02".into(),
-    ]
+    vec!["ru-giga-f01".into(), "ru-giga-m01".into()]
 }
 
 /// Map a TTS error to the documented exit code for `kesha say`: 1 = operational,
@@ -308,6 +299,7 @@ fn route_auto_voice_with(
         text,
         std::env::consts::OS,
         std::env::consts::ARCH,
+        models::is_cached(models::ModelKind::GigaEdgeRu),
         avspeech_voices,
     )
     .unwrap_or_else(|| tts::voices::DEFAULT_VOICE_ID.to_string())
@@ -337,13 +329,10 @@ fn engine_choice<'a>(
                 speed: rate,
             }
         }
-        tts::voices::ResolvedVoice::Vosk {
-            model_dir,
-            speaker_id,
-        } => tts::EngineChoice::Vosk {
+        tts::voices::ResolvedVoice::GigaEdge { model_dir, voice } => tts::EngineChoice::GigaEdge {
             voice_id,
             model_dir,
-            speaker_id: *speaker_id,
+            voice: *voice,
             speed: rate,
         },
         #[cfg(system_tts)]
@@ -453,11 +442,11 @@ pub fn run(a: SayArgs) -> i32 {
         };
         let mut voice_ids: Vec<String> = list_kokoro_voices(&cache)
             .into_iter()
-            .chain(list_vosk_ru_voices(&cache))
+            .chain(list_gigaedge_voices(&cache))
             .collect();
         // macos-* voices live in the OS, not the cache — enumerate them via
         // the AVSpeech helper (#141). Best-effort: if the helper is absent or
-        // errors out, we still show Kokoro/Vosk voices.
+        // errors out, we still show Kokoro/GigaEdge voices.
         #[cfg(system_tts)]
         voice_ids.extend(tts::avspeech::list_voices(None));
         voice_ids.sort();
@@ -571,6 +560,7 @@ mod tests {
             "",
             std::env::consts::OS,
             std::env::consts::ARCH,
+            models::is_cached(models::ModelKind::GigaEdgeRu),
             Vec::new,
         )
         .expect("every platform maps ru")

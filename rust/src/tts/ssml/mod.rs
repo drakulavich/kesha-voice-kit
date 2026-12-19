@@ -8,7 +8,7 @@
 //!   text (`text` above) is suppressed. `alphabet` defaults to IPA when
 //!   omitted; other values warn-strip with the inner text preserved.
 //! - `<emphasis level="...">text</emphasis>` — stress hint; `level="none"` sets
-//!   `suppress=true` (strip `+` markers); all other levels preserve them for Vosk
+//!   `suppress=true` (strip `+` markers); all other levels preserve them for GigaEdge
 //! - `<prosody rate="...">text</prosody>` — speed multiplier; only supported when
 //!   the prosody wraps the entire utterance (immediate child of `<speak>` with no
 //!   other meaningful content). Mid-utterance prosody is warned and stripped.

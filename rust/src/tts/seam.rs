@@ -153,6 +153,10 @@ impl SeamBuf {
         self.pieces.push(Piece::Silence(samples));
     }
 
+    pub fn has_speech(&self) -> bool {
+        self.pieces.iter().any(|p| matches!(p, Piece::Synth(_)))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.pieces.iter().all(|p| matches!(p, Piece::Silence(0)))
     }

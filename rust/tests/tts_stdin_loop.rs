@@ -204,6 +204,35 @@ fn loop_synthesises_kokoro_and_caches_session() {
     c.close();
 }
 
+/// A voice loaded twice would read the files this test ruins after the first request.
+#[cfg(unix)]
+#[test]
+fn the_loop_loads_the_russian_voice_once() {
+    let Some(cache) = common::gigaedge_cache_or_skip("the cached Russian voice") else {
+        return;
+    };
+    let mut c = LoopChild::spawn_with_cache(Some(cache.path()));
+    let request = |id: u32, voice: &str| {
+        serde_json::json!({"id": id, "text": "Привет", "voice": voice}).to_string()
+    };
+    c.send(&request(1, "ru-giga-m01"));
+    let first = c.recv();
+    for file in kesha_engine::tts::gigaedge::FILES {
+        let path = common::gigaedge_file(cache.path(), file);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, b"ruined").unwrap();
+    }
+    c.send(&request(2, "ru-giga-f01"));
+    let second = c.recv();
+    for (frame, id) in [(first, 1), (second, 2)] {
+        let message = || String::from_utf8_lossy(&frame.payload[..frame.payload.len().min(300)]);
+        assert_eq!(frame.status, STATUS_OK, "request {id}: {}", message());
+        assert_eq!(frame.id, id);
+        common::assert_kokoro_speech(&frame.payload, "loop_russian");
+    }
+    c.close();
+}
+
 #[test]
 fn a_rate_outside_the_engine_safe_range_returns_an_err_frame() {
     let mut c = LoopChild::spawn();

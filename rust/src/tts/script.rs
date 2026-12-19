@@ -43,11 +43,11 @@ impl Script {
         }
     }
 
-    /// Kokoro/Vosk voices this build ships that phonemize the script.
+    /// Kokoro/GigaEdge voices this build ships that phonemize the script.
     fn builtin_voices(self) -> &'static [&'static str] {
         match self {
             Script::Latin => &["en-am_michael"],
-            Script::Cyrillic => &["ru-vosk-m02"],
+            Script::Cyrillic => &["ru-giga-m01"],
             Script::Han => &["zh-zm_050"],
             _ => &[],
         }
@@ -76,7 +76,7 @@ impl Script {
 }
 
 const LATIN_ONLY: &[Script] = &[Script::Latin];
-const CYRILLIC_ONLY: &[Script] = &[Script::Cyrillic];
+const CYRILLIC_AND_LATIN: &[Script] = &[Script::Cyrillic, Script::Latin];
 const HAN_AND_LATIN: &[Script] = &[Script::Han, Script::Latin];
 
 /// The scripts `voice_id`'s G2P handles, or `None` for a voice this gate does
@@ -86,7 +86,7 @@ pub fn supported_scripts(voice_id: &str) -> Option<&'static [Script]> {
     match prefix {
         // The hi/ja packs ship Latin-only G2P, which is why romanized input works and native script does not (#492).
         "en" | "es" | "fr" | "it" | "pt" | "hi" | "ja" => Some(LATIN_ONLY),
-        "ru" => Some(CYRILLIC_ONLY),
+        "ru" => Some(CYRILLIC_AND_LATIN),
         "zh" => Some(HAN_AND_LATIN),
         _ => None,
     }
@@ -322,11 +322,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_latin_text_on_a_cyrillic_voice_is_told_to_transliterate_into_cyrillic() {
-        let err = ensure_supported("ru-vosk-m02", "Kesha Voice Kit").expect_err("refused");
+    fn a_refused_text_is_told_to_transliterate_into_the_scripts_of_the_voice() {
+        let err = ensure_supported("ru-giga-m01", "北京").expect_err("refused");
         let msg = format!("{err:#}");
         assert!(
-            msg.contains("Transliterate the text into Cyrillic script"),
+            msg.contains("Transliterate the text into Cyrillic or Latin script"),
             "{msg}"
         );
         assert!(!msg.contains("Romanize"), "{msg}");
@@ -339,8 +339,8 @@ mod tests {
     #[test]
     fn every_unsupported_minority_script_is_warned_about_not_only_the_largest() {
         let Verdict::Minority { runs } = verdict(
-            "Позвони Kesha Voice Kit из 北京 завтра утром",
-            "ru-vosk-m02",
+            "Позвони Kesha и Γιώργος из 北京 завтра утром",
+            "ru-giga-m01",
         ) else {
             panic!("expected a minority verdict");
         };
@@ -348,8 +348,8 @@ mod tests {
             runs,
             vec![
                 MinorityRun {
-                    script: Script::Latin,
-                    tokens: vec!["Kesha".into(), "Voice".into(), "Kit".into()]
+                    script: Script::Greek,
+                    tokens: vec!["Γιώργος".into()]
                 },
                 MinorityRun {
                     script: Script::Han,
@@ -358,8 +358,8 @@ mod tests {
             ]
         );
         let err_free = ensure_supported(
-            "ru-vosk-m02",
-            "Позвони Kesha Voice Kit из 北京 завтра утром",
+            "ru-giga-m01",
+            "Позвони Kesha и Γιώργος из 北京 завтра утром",
         );
         assert!(err_free.is_ok());
     }
@@ -422,20 +422,11 @@ mod tests {
     #[test]
     fn punctuation_and_digits_alone_are_never_a_script() {
         assert_eq!(verdict("405 — 10:05!", "en-am_michael"), Verdict::Supported);
-        assert_eq!(verdict("405 — 10:05!", "ru-vosk-m02"), Verdict::Supported);
+        assert_eq!(verdict("405 — 10:05!", "ru-giga-m01"), Verdict::Supported);
     }
 
     #[test]
     fn a_minority_run_warns_and_names_its_tokens() {
-        assert_eq!(
-            verdict("Установи Kesha Voice Kit сегодня", "ru-vosk-m02"),
-            Verdict::Minority {
-                runs: vec![MinorityRun {
-                    script: Script::Latin,
-                    tokens: vec!["Kesha".into(), "Voice".into(), "Kit".into()],
-                }],
-            }
-        );
         assert_eq!(
             verdict("Meet me in 你好 town", "en-am_michael"),
             Verdict::Minority {
@@ -448,10 +439,20 @@ mod tests {
     }
 
     #[test]
+    fn the_russian_voices_take_cyrillic_and_latin() {
+        for text in [
+            "Установи Kesha Voice Kit сегодня",
+            "Install Kesha Voice Kit today",
+        ] {
+            assert_eq!(verdict(text, "ru-giga-f01"), Verdict::Supported, "{text}");
+        }
+    }
+
+    #[test]
     fn a_minority_run_synthesizes_while_a_dominant_one_refuses() {
-        ensure_supported("ru-vosk-m02", "Установи Kesha Voice Kit сегодня").expect("speaks");
-        let err = ensure_supported("ru-vosk-m02", "Install Kesha Voice Kit today")
-            .expect_err("dominant Latin on a Cyrillic voice is refused");
+        ensure_supported("ru-giga-m01", "Завтра летим в 北京").expect("speaks");
+        let err = ensure_supported("ru-giga-m01", "你好世界")
+            .expect_err("dominant Han on a Russian voice is refused");
         assert_eq!(crate::errors::code_of(&err), ErrorCode::ScriptUnsupported);
     }
 
@@ -461,7 +462,7 @@ mod tests {
         let rendered = format!("{err}");
         assert!(rendered.contains("Cyrillic"), "{rendered}");
         assert!(rendered.contains("en-am_michael"), "{rendered}");
-        assert!(rendered.contains("ru-vosk-m02"), "{rendered}");
+        assert!(rendered.contains("ru-giga-m01"), "{rendered}");
     }
 
     #[test]
@@ -497,11 +498,11 @@ mod tests {
     #[test]
     fn the_warning_names_at_most_five_tokens() {
         let long = (0..8)
-            .map(|i| format!("word{i}"))
+            .map(|i| format!("слово{i}"))
             .collect::<Vec<_>>()
             .join(" ");
-        let cyrillic = "Установи и запусти пожалуйста сегодня утром прямо сейчас без промедления";
-        let Verdict::Minority { runs } = verdict(&format!("{cyrillic} {long}"), "ru-vosk-m02")
+        let english = "Install it this morning and run it without any further delay please";
+        let Verdict::Minority { runs } = verdict(&format!("{english} {long}"), "en-am_michael")
         else {
             panic!("expected a minority verdict");
         };

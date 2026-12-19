@@ -1,11 +1,8 @@
-//! Russian-specific text normalization for the Vosk-TTS path.
+//! Russian-specific text normalization.
 //!
-//! Three responsibilities — all pure text-in / text-out:
-//! - `letter_table::expand_chars` — letter-by-letter spelling for `<say-as interpret-as="characters">`.
-//! - `acronym::expand_acronyms` — auto-detect all-uppercase Cyrillic acronyms in plain text.
-//! - `numbers::verbalize` — digits to words, which Vosk's G2P cannot do itself (#891).
-//!
-//! `normalize_segments` routes [`crate::tts::ssml::Segment`] values through the appropriate primitive.
+//! [`normalize_segments`] is what the GigaEdge voices need: `letter_table::expand_chars` spells
+//! `<say-as interpret-as="characters">` letter by letter. [`expand_text`] with `acronym` and
+//! `numbers` served Vosk, which read neither.
 
 pub(super) mod acronym;
 pub(super) mod letter_table;
@@ -32,16 +29,12 @@ pub fn expand_text(text: &str, expand_abbrev: bool) -> String {
     numbers::verbalize(&expanded)
 }
 
-/// Normalize a segment list for the Russian Vosk path.
+/// Turn the SSML segments that need Russian rules into text for the GigaEdge voices, whose own text
+/// preparation reads everything else.
 ///
 /// `ProsodyRate` recurses into its `content` so that `<prosody rate>` does not
-/// silently disable acronym expansion, `<say-as characters>`, or `<emphasis>`
-/// for nested segments.
-///
-/// `<say-as interpret-as="characters">` (`Spell`) always wins regardless of
-/// `auto_expand` — its content is already extracted into a `Spell` segment by
-/// the time we get here.
-pub fn normalize_segments(segs: Vec<Segment>, auto_expand: bool) -> Vec<Segment> {
+/// silently disable `<say-as characters>` or `<emphasis>` for nested segments.
+pub fn normalize_segments(segs: Vec<Segment>) -> Vec<Segment> {
     segs.into_iter()
         .map(|s| match s {
             Segment::Spell(t) => Segment::Text(letter_table::expand_chars(&t)),
@@ -54,32 +47,20 @@ pub fn normalize_segments(segs: Vec<Segment>, auto_expand: bool) -> Vec<Segment>
                         crate::tts::warn::warn_once(
                             "emphasis-no-plus",
                             "<emphasis> content has no `+` marker; \
-                             ru-vosk-* needs `сл+ово` syntax to shift stress \
-                             away from the default first-syllable position",
+                             ru-giga-* voices move the stress only to the vowel after a `+`, \
+                             as in `сл+ово`",
                         );
                     }
                     Segment::Text(content)
                 }
             }
-            Segment::Text(t) if auto_expand => Segment::Text(acronym::expand_acronyms(&t)),
             Segment::ProsodyRate { rate, content } => Segment::ProsodyRate {
                 rate,
-                content: normalize_segments(content, auto_expand),
+                content: normalize_segments(content),
             },
             other => other,
         })
-        .map(verbalize_numbers)
         .collect()
-}
-
-/// Runs after the per-variant arms so no `Text` escapes with digits in it,
-/// whichever arm produced it (#891). `Spell` has already read its digits out
-/// one by one via the letter table, so this only ever sees prose numbers.
-fn verbalize_numbers(seg: Segment) -> Segment {
-    match seg {
-        Segment::Text(t) => Segment::Text(numbers::verbalize(&t)),
-        other => other,
-    }
 }
 
 #[cfg(test)]
@@ -98,22 +79,18 @@ mod tests {
         );
     }
 
+    /// The model's text preparation needs the digits and capitals it would otherwise not see.
     #[test]
-    fn text_segments_verbalize_digits_even_without_auto_expand() {
-        // Number verbalization is not an abbreviation feature: --no-expand-abbrev
-        // suppresses acronym spelling, never digits (#891).
-        let out = normalize_segments(vec![Segment::Text("Кабинет 405.".to_string())], false);
-        assert_eq!(
-            out,
-            vec![Segment::Text("Кабинет четыреста пять.".to_string())]
-        );
+    fn text_reaches_the_model_as_written() {
+        let text = vec![Segment::Text("ФСБ, кабинет 405, гитх+аб".to_string())];
+        assert_eq!(normalize_segments(text.clone()), text);
     }
 
     #[test]
     fn spelled_digits_are_not_re_read_as_a_cardinal() {
         // <say-as characters>405</say-as> asked for digit-by-digit; the
         // number pass must find nothing left to do (#891).
-        let out = normalize_segments(vec![Segment::Spell("405".to_string())], false);
+        let out = normalize_segments(vec![Segment::Spell("405".to_string())]);
         assert_eq!(out, vec![Segment::Text("четыре ноль пять".to_string())]);
     }
 
@@ -128,58 +105,9 @@ mod tests {
     }
 
     #[test]
-    fn emphasis_content_is_verbalized_like_any_other_text() {
-        let out = normalize_segments(
-            vec![Segment::Emphasis {
-                content: "405".to_string(),
-                suppress: true,
-            }],
-            false,
-        );
-        assert_eq!(out, vec![Segment::Text("четыреста пять".to_string())]);
-    }
-
-    #[test]
-    fn prosody_rate_recurses_number_verbalization_inside() {
-        let out = normalize_segments(
-            vec![Segment::ProsodyRate {
-                rate: 0.75,
-                content: vec![Segment::Text("кабинет 405".to_string())],
-            }],
-            false,
-        );
-        assert_eq!(
-            out,
-            vec![Segment::ProsodyRate {
-                rate: 0.75,
-                content: vec![Segment::Text("кабинет четыреста пять".to_string())],
-            }]
-        );
-    }
-
-    #[test]
     fn spell_segment_becomes_text_via_letter_table() {
-        let out = normalize_segments(vec![Segment::Spell("ВОЗ".to_string())], false);
+        let out = normalize_segments(vec![Segment::Spell("ВОЗ".to_string())]);
         assert_eq!(out, vec![Segment::Text("вэ о зэ".to_string())]);
-    }
-
-    #[test]
-    fn text_runs_acronym_expansion_when_auto_expand_is_true() {
-        // ВОЗ no longer auto-expands (alternating CVC → reads as word); use ФСБ instead.
-        let out = normalize_segments(vec![Segment::Text("ФСБ объявила".to_string())], true);
-        assert_eq!(out, vec![Segment::Text("эф эс бэ объявила".to_string())]);
-    }
-
-    #[test]
-    fn text_passes_through_when_auto_expand_is_false() {
-        let out = normalize_segments(vec![Segment::Text("ВОЗ объявила".to_string())], false);
-        assert_eq!(out, vec![Segment::Text("ВОЗ объявила".to_string())]);
-    }
-
-    #[test]
-    fn spell_wins_even_when_auto_expand_is_false() {
-        let out = normalize_segments(vec![Segment::Spell("ОН".to_string())], false);
-        assert_eq!(out, vec![Segment::Text("о эн".to_string())]);
     }
 
     #[test]
@@ -191,30 +119,24 @@ mod tests {
                 text: "ипа".to_string(),
             },
         ];
-        assert_eq!(normalize_segments(segs.clone(), true), segs);
+        assert_eq!(normalize_segments(segs.clone()), segs);
     }
 
     #[test]
     fn emphasis_with_plus_marker_passes_through() {
-        let out = normalize_segments(
-            vec![Segment::Emphasis {
-                content: "д+ома".to_string(),
-                suppress: false,
-            }],
-            false,
-        );
+        let out = normalize_segments(vec![Segment::Emphasis {
+            content: "д+ома".to_string(),
+            suppress: false,
+        }]);
         assert_eq!(out, vec![Segment::Text("д+ома".to_string())]);
     }
 
     #[test]
     fn emphasis_suppress_strips_plus() {
-        let out = normalize_segments(
-            vec![Segment::Emphasis {
-                content: "д+ома".to_string(),
-                suppress: true,
-            }],
-            false,
-        );
+        let out = normalize_segments(vec![Segment::Emphasis {
+            content: "д+ома".to_string(),
+            suppress: true,
+        }]);
         assert_eq!(out, vec![Segment::Text("дома".to_string())]);
     }
 
@@ -222,13 +144,10 @@ mod tests {
     fn emphasis_without_plus_still_yields_text() {
         // Data shape only — the warn_once side-effect is tested by absence of
         // panic and by the helper's own tests in tts::ru::warn.
-        let out = normalize_segments(
-            vec![Segment::Emphasis {
-                content: "обычное слово".to_string(),
-                suppress: false,
-            }],
-            false,
-        );
+        let out = normalize_segments(vec![Segment::Emphasis {
+            content: "обычное слово".to_string(),
+            suppress: false,
+        }]);
         assert_eq!(out, vec![Segment::Text("обычное слово".to_string())]);
     }
 
@@ -236,37 +155,15 @@ mod tests {
     fn prosody_rate_recurses_spell_inside() {
         // Regression: <prosody rate="slow"><say-as characters>ФСБ</say-as></prosody>
         // must still letter-spell the inner content.
-        let out = normalize_segments(
-            vec![Segment::ProsodyRate {
-                rate: 0.75,
-                content: vec![Segment::Spell("ФСБ".to_string())],
-            }],
-            false,
-        );
+        let out = normalize_segments(vec![Segment::ProsodyRate {
+            rate: 0.75,
+            content: vec![Segment::Spell("ФСБ".to_string())],
+        }]);
         assert_eq!(
             out,
             vec![Segment::ProsodyRate {
                 rate: 0.75,
                 content: vec![Segment::Text("эф эс бэ".to_string())],
-            }]
-        );
-    }
-
-    #[test]
-    fn prosody_rate_recurses_acronym_expand_inside() {
-        // Regression: ФСБ inside <prosody rate> must still auto-expand.
-        let out = normalize_segments(
-            vec![Segment::ProsodyRate {
-                rate: 0.75,
-                content: vec![Segment::Text("ФСБ объявила".to_string())],
-            }],
-            true,
-        );
-        assert_eq!(
-            out,
-            vec![Segment::ProsodyRate {
-                rate: 0.75,
-                content: vec![Segment::Text("эф эс бэ объявила".to_string())],
             }]
         );
     }
