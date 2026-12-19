@@ -7,7 +7,7 @@ py=.venv/bin/python
 cat generated.json
 fixture=rust/tests/fixtures/gigaam-reference.json
 if [[ -f "$fixture" ]]; then
-  diff "$fixture" generated.json && echo "the committed fixture equals this run of onnx-asr"
+  diff --strip-trailing-cr "$fixture" generated.json && echo "the committed fixture equals this run of onnx-asr"
 else
   echo "no committed fixture yet: using this run's"
   cp generated.json "$fixture"
