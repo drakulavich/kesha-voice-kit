@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
-import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
+import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, removeUnusedAsrEncoder, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
+import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { log } from "../../src/log";
 import { stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { isDarwinArm64 } from "../../src/engine-targets";
@@ -599,4 +600,80 @@ describe("sidecar failures cannot fail the engine install", () => {
     },
     60_000,
   );
+});
+
+describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
+  /** A bundle fetched before v2.10, with Encoder_v2 beside it unless `upgraded` is false. */
+  function seedBundle(bundle: string, upgraded = true): string {
+    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, ...(upgraded ? ["Encoder_v2.mlmodelc"] : [])]) {
+      mkdirSync(join(bundle, name), { recursive: true });
+      writeFileSync(join(bundle, name, "weight.bin"), name);
+    }
+    return join(bundle, "Encoder.mlmodelc");
+  }
+
+  let cacheBundle = "";
+  let legacyBundle = "";
+  beforeEach(() => {
+    const home = mkdtempSync(join(tmpdir(), "kesha-old-encoder-home-"));
+    tempDirs.push(home);
+    process.env.HOME = home;
+    cacheBundle = join(process.env.KESHA_CACHE_DIR!, "fluidaudio", "parakeet-tdt-0.6b-v3");
+    legacyBundle = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+  });
+
+  posixTest(
+    "an install removes it from the kesha cache and keeps the encoder the engine loads",
+    async () => {
+      stageInstalledEngine("kesha-old-encoder-");
+      stubRelease();
+      const old = seedBundle(cacheBundle);
+
+      await installEngine();
+
+      expect(existsSync(old)).toBe(false);
+      expect(readFileSync(join(cacheBundle, "Encoder_v2.mlmodelc", "weight.bin"), "utf8")).toBe("Encoder_v2.mlmodelc");
+    },
+    30_000,
+  );
+
+  posixTest(
+    "a failed install keeps it",
+    async () => {
+      stageInstalledEngine("kesha-old-encoder-fails-", { installExit: 42 });
+      stubRelease();
+      const old = seedBundle(cacheBundle);
+
+      await expect(installEngine()).rejects.toThrow(/42/);
+
+      expect(existsSync(old)).toBe(true);
+    },
+    30_000,
+  );
+
+  test("an engine before v2.10 still loads it, so it stays", () => {
+    const old = seedBundle(cacheBundle);
+
+    removeUnusedAsrEncoder("2.9.0");
+    expect(existsSync(old)).toBe(true);
+
+    removeUnusedAsrEncoder("2.10.0");
+    expect(existsSync(old)).toBe(false);
+  });
+
+  test("it stays until Encoder_v2 is there", () => {
+    const old = seedBundle(cacheBundle, false);
+
+    removeUnusedAsrEncoder("2.10.0");
+
+    expect(existsSync(old)).toBe(true);
+  });
+
+  test("it stays in FluidAudio's own directory, which other apps may load from", () => {
+    const old = seedBundle(legacyBundle);
+
+    removeUnusedAsrEncoder("2.10.0");
+
+    expect(existsSync(old)).toBe(true);
+  });
 });

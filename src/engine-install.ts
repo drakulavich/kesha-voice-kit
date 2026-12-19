@@ -8,6 +8,8 @@ import { engineTarget, engineTargetEntries, isDarwinArm64, parseSha256Sums, SIDE
 import { validateArgv } from "./engine/describe";
 import { engineFailure, KeshaError, offProtocolLine, SUPPORT_BUNDLE_HINT } from "./engine/events";
 import { engineExitCause, runEngineProcess } from "./engine/spawn";
+import { FLUID_ASR_REQUIRED, fluidAsrCachePath, fluidAsrRequiredFor, legacyFluidAsrCachePath, unusedAsrEncoder } from "./fluid-asr-cache";
+import { humanBytes } from "./format";
 import { acquireInstallLock } from "./install-lock";
 import { log } from "./log";
 import { type AssetPins, engineVersion, injectedEnginePins } from "./package-info";
@@ -252,6 +254,21 @@ export function cleanupRetiredSidecars(engineDir: string): string[] {
   }
 
   return removed;
+}
+
+/** Removes the 6-bit encoder an engine before v2.10 left beside Encoder_v2; best-effort. */
+export function removeUnusedAsrEncoder(version: string): void {
+  if (fluidAsrRequiredFor(version) !== FLUID_ASR_REQUIRED) return;
+  // FluidAudio's own directory is shared with other apps, which may still load the 6-bit encoder.
+  if (fluidAsrCachePath() === legacyFluidAsrCachePath()) return;
+  const unused = unusedAsrEncoder();
+  if (!unused) return;
+  try {
+    rmSync(unused.path, { recursive: true });
+    log.progress(`Removed the unused 6-bit ASR encoder (${humanBytes(unused.sizeBytes)}).`);
+  } catch (e) {
+    log.warn(`Could not remove the unused 6-bit ASR encoder ${unused.path} (${errorMessage(e)}); continuing.`);
+  }
 }
 
 /** Best-effort; `alreadyDoneExit1` marks the exit-1 stderr that means the work was already done. */
@@ -969,6 +986,7 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   }
 
   await assertRequestedVersionLanded(binPath, version);
+  removeUnusedAsrEncoder(version);
   log.success(`Backend installed successfully (engine v${version}).`);
   return binPath;
 }
