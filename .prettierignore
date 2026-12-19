@@ -2,3 +2,5 @@
 raycast/
 # Recorded by .github/scripts/record-capability-pacts.ts with JSON.stringify.
 tests/fixtures/capabilities/
+# Written by rust/tests/fixtures/regen-gigaam-reference.py.
+rust/tests/fixtures/gigaam-reference.json
