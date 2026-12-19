@@ -651,6 +651,30 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
     30_000,
   );
 
+  // Root ignores the directory's mode, so the deletion would succeed there.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "an encoder that cannot be removed costs a warning, not the install",
+    async () => {
+      stageInstalledEngine("kesha-old-encoder-read-only-");
+      stubRelease();
+      const old = seedBundle(cacheBundle);
+      const warnings: string[] = [];
+      const savedWarn = log.warn;
+      log.warn = (msg: string) => void warnings.push(msg);
+      chmodSync(cacheBundle, 0o555);
+      try {
+        await installEngine();
+      } finally {
+        chmodSync(cacheBundle, 0o755);
+        log.warn = savedWarn;
+      }
+
+      expect(existsSync(old)).toBe(true);
+      expect(warnings.filter((w) => w.startsWith(`Could not remove the unused 6-bit ASR encoder ${old}`))).toHaveLength(1);
+    },
+    30_000,
+  );
+
   test("an engine before v2.10 still loads it, so it stays", () => {
     const old = seedBundle(cacheBundle);
 
