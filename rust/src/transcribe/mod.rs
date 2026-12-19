@@ -570,6 +570,9 @@ fn transcribe_gigaam(
     detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
 ) -> Result<TranscriptionOutput> {
+    if samples.is_empty() {
+        backend::ensure_transcribable(samples)?;
+    }
     let seconds = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
     let too_long = seconds > GIGAAM_SINGLE_PASS_MAX_SECONDS;
     if too_long && mode == VadMode::Off {
@@ -2008,6 +2011,18 @@ mod tests {
         let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Some(&speech)).unwrap();
         let seconds: Vec<f32> = passes.iter().map(|p| *p as f32 / 16_000.0).collect();
         assert_eq!(seconds, [17.5, 9.0, 35.0], "two spans, one span, no pause");
+    }
+
+    #[test]
+    fn a_file_that_decodes_to_nothing_is_an_audio_error_on_gigaam() {
+        for mode in [VadMode::Auto, VadMode::On, VadMode::Off] {
+            let error = on_gigaam(0, mode, Some(&[])).unwrap_err();
+            assert_eq!(
+                crate::errors::code_of(&error),
+                ErrorCode::BadAudio,
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]
