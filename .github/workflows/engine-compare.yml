@@ -2,7 +2,7 @@ name: 📏 Engine compare (#1767)
 
 on:
   push:
-    branches: [measure/audiocpp-ultra]
+    branches: [measure/audiocpp-same-quants]
 
 defaults:
   run:
