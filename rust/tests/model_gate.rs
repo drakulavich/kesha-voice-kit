@@ -261,6 +261,25 @@ fn the_vad_gate_fails_loudly_rather_than_skipping_when_required() {
     );
 }
 
+#[test]
+fn the_gigaedge_gate_fails_loudly_rather_than_skipping_when_required() {
+    std::env::remove_var("GIGAEDGE_TEXT_DIR");
+    std::env::remove_var("KESHA_REQUIRE_GIGAEDGE_TESTS");
+    assert!(
+        common::gigaedge_text_dir_or_skip("probe").is_none(),
+        "an unstaged laptop must still skip"
+    );
+
+    std::env::set_var("KESHA_REQUIRE_GIGAEDGE_TESTS", "1");
+    let outcome = std::panic::catch_unwind(|| common::gigaedge_text_dir_or_skip("probe"));
+    std::env::remove_var("KESHA_REQUIRE_GIGAEDGE_TESTS");
+
+    assert!(
+        outcome.is_err(),
+        "a lane that promised the GigaEdge text files must fail loudly without them, not skip"
+    );
+}
+
 // On CoreML `is_cached(Asr)` probes FluidAudio's own cache and ignores `KESHA_CACHE_DIR`, so
 // a staged Mac could not be told to "have no ASR model" here.
 #[cfg(not(feature = "coreml"))]
