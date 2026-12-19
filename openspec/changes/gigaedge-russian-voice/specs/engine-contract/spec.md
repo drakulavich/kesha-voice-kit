@@ -77,7 +77,6 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | `"vad"` | always |
 > | `"detect-text-lang"` | `target_os = "macos"` |
 > | `"tts"` | `feature = "tts"` |
-> | `"tts.ru_acronym_expansion"` | `feature = "tts"` |
 > | `"tts.en_acronym_expansion"` | `feature = "tts"` |
 > | `"tts.ru_emphasis_marker"` | `feature = "tts"` |
 > | `"tts.prosody_rate"` | `feature = "tts"` |

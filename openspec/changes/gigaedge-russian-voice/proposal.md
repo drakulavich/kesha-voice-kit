@@ -11,7 +11,7 @@ The Russian Vosk voice garbles Latin words and refuses a sentence that has more 
 - Latin words, links, numbers, dates, units and abbreviations in Russian text are read by the model's own text preparation. Kesha's Russian number and abbreviation rules go away.
 - On a Mac, Russian speaks with the new voice once it is installed. Milena stays the fallback without it. This settles #1758.
 - **BREAKING**: Vosk is removed. The five `ru-vosk-*` names still speak, with the GigaEdge voice of the same gender and a warning.
-- **BREAKING**: `modelId` in the MCP `list_voices` reply and `engines` in `describe` say `gigaedge` instead of `vosk`.
+- **BREAKING**: `modelId` in the MCP `list_voices` reply and `engines` in `describe` say `gigaedge` instead of `vosk`. The CLI still knows `vosk` for an older engine.
 - **BREAKING**: a phone number is read in groups, as people say it, instead of digit by digit, and `--no-expand-abbrev` no longer affects Russian.
 - `kesha install` deletes the old Vosk files before it downloads anything.
 

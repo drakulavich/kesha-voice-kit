@@ -25,6 +25,13 @@ SHALL also name `kesha install --tts ru`. A failed deletion SHALL warn and let t
 - WHEN Ira runs `kesha install --engine-version 2.10.0`
 - THEN the Vosk files stay, because that Engine speaks Russian with them
 
+#### Scenario: The download fails after the removal
+
+- GIVEN the Vosk files were just deleted
+- WHEN the download of the GigaEdge files fails
+- THEN the install exits nonzero, and `kesha say --voice ru-giga-m01` fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
+- AND on a Mac, Russian with no `--voice` speaks through Milena
+
 > *Technical Note — the same shape as `src/engine-install.ts::removeUnusedAsrEncoder` (#1757), gated on the Engine version.*
 
 ## MODIFIED Requirements
@@ -36,7 +43,7 @@ English only and `--tts <lang>…` the listed languages. Language codes given wi
 `--tts` SHALL fail with `error [E_INVALID_ARG]: …` and exit 2 explaining the required
 flag. Unsupported language codes SHALL fail the same way, listing the supported set,
 before any download, even under `--plan`. ONNX builds support `en`, `es`,
-`fr`, `it`, `pt`, `ru`; darwin-arm64 adds `hi`, `ja`, `zh`. Installs SHALL be additive.
+`fr`, `it`, `pt`, `ru`; darwin-arm64 adds `hi`, `ja`, `zh`. Installs SHALL be additive, the Vosk removal aside.
 
 #### Scenario: Ira installs English TTS
 

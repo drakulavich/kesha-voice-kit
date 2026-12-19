@@ -42,7 +42,7 @@ Evidence so far: on 2026-12-19 the 20 text sources, with audio.cpp's 282-line re
 
 ### D2. Voice names
 
-`ru-giga-m01` and `ru-giga-f01` follow the `ru-vosk-m02` pattern. The five old names keep working because scripts and agent settings carry them. The map is five lines and has no end date.
+`ru-giga-m01` and `ru-giga-f01` follow the `ru-vosk-m02` pattern. The five old names keep working, with or without `vosk-`, because scripts and agent settings carry them. The engine swaps the name first, so the script check, the flags and the `voice` event only ever see the new id. The map is five lines and has no end date.
 
 ### D3. Kesha's Russian rules go away
 

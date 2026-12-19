@@ -23,14 +23,14 @@
 
 - [ ] 4.1 Delete `rust/src/tts/vosk.rs`, `rust/vendor/vosk-tts`, `ru/numbers.rs`, `ru/acronym.rs`, the `tts.ru_acronym_expansion` feature and their tests
 - [ ] 4.2 CI cache, nightly and smoke tests use the new model (`KESHA_REQUIRE_GIGAEDGE_TESTS`)
-- [ ] 4.3 `README.md`, `SKILL.md`, `NOTICES.md`, `SECURITY.md`, `docs/`, a `docs/decision-log.md` entry, and the spec notes that name Vosk outside the changed requirements
+- [ ] 4.3 `README.md`, `SKILL.md`, `NOTICES.md`, `SECURITY.md`, `docs/`, a `docs/decision-log.md` entry, and the spec notes, purposes and non-goals that name Vosk or promise additive installs outside the changed requirements
 
 ## 5. Definition of Done
 
 What each command prints on 2026-12-19 is in brackets.
 
 - [ ] 5.1 `npx openspec validate gigaedge-russian-voice --strict` passes, and the specs are synced and archived
-- [ ] 5.2 `git grep -il vosk -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the old-name map, the cleanup of old files, their tests and specs, and `docs/decision-log.md` (112 files)
+- [ ] 5.2 `git grep -il vosk -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the old-name map, `modelId` for older engines, the cleanup of old files, their tests and specs, and `docs/decision-log.md` (112 files)
 - [ ] 5.3 `ls rust/vendor/vosk-tts` fails (the directory exists)
 - [ ] 5.4 `jq '[.gigaedgeRu[].sizeBytes] | add' model-plan.json` prints the size of the pinned files, at most 280,000,000 (fails, there is no such list)
 - [ ] 5.5 The text, token and duration tests against the SDK pass in CI on all three platforms, and changing one expected value turns them red
@@ -38,5 +38,5 @@ What each command prints on 2026-12-19 is in brackets.
 - [ ] 5.7 With the built engine, both sentences of #1759 exit 0 with no warning (the second one fails with `E_SCRIPT_UNSUPPORTED`)
 - [ ] 5.8 With Vosk files in a temporary `KESHA_CACHE_DIR`, `kesha install --tts ru` leaves no `models/vosk-ru` and `kesha say --list-voices` lists `ru-giga-f01` and `ru-giga-m01`
 - [ ] 5.9 On a Mac, `kesha say "Привет"` reports `ru-giga-m01` with the model installed and Milena without it
-- [ ] 5.10 The maintainer has listened to a recording from the built engine
+- [ ] 5.10 The maintainer approves, by ear, an m4a of the sentences of #1759 spoken by the built engine, sent in the session
 - [ ] 5.11 `just check` and CI green

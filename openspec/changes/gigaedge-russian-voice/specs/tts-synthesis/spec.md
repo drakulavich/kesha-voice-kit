@@ -19,14 +19,27 @@ build.
 
 ### Requirement: The old Vosk voice names still speak
 
-A `ru-vosk-*` Voice id that an earlier release listed SHALL speak with the GigaEdge voice of the same gender
-and one `warn` event naming the new id. `kesha say --list-voices` SHALL NOT list the old ids.
+A Voice id the Vosk release accepted (`f01`–`f03`, `m01`, `m02` after `ru-vosk-` or `ru-`) SHALL be replaced by the
+GigaEdge id of the same gender before any other check, so the run behaves as if the new id was given. Every such
+id but `ru-f01` and `ru-m01` SHALL add one `warn` event naming the new id.
+`kesha say --list-voices` SHALL NOT list the old ids.
 
 #### Scenario: Sona's script still names the old voice
 
 - WHEN Sona runs `kesha say --voice ru-vosk-m02 "Привет"`
 - THEN `ru-giga-m01` speaks and the `voice` event names it
 - AND stderr carries one warning that `ru-vosk-m02` is now `ru-giga-m01`, and the process exits 0
+
+#### Scenario: The short form of an old name
+
+- WHEN Sona runs `kesha say --voice ru-m02 "Привет"`
+- THEN `ru-giga-m01` speaks with the same warning, and the process exits 0
+
+#### Scenario: Latin text and a flag under an old name
+
+- WHEN Sona runs `kesha say --voice ru-vosk-m02 --no-expand-abbrev "Install Kesha Voice Kit today"`
+- THEN the text is spoken and the process exits 0
+- AND stderr carries the rename warning and the warning that the flag does not apply
 
 #### Scenario: A Vosk name that never existed
 
@@ -476,7 +489,7 @@ process SHALL still exit 0.
 
 - GIVEN Maks ran `kesha install --tts en es ru`
 - WHEN Maks runs `kesha say --list-voices`
-- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-giga-m01`, and his
+- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-giga-f01`, `ru-giga-m01`, and his
   installed `macos-*` voices, sorted
 - AND the process exits 0
 
@@ -500,6 +513,33 @@ process SHALL still exit 0.
 > and a sentence there is a Voice id to every consumer of the list: the MCP
 > `list_voices` tool reported it as one voice with an unknown model and no
 > language (#1168).*
+
+### Requirement: Supported SSML tags shape the audio
+
+Under `--ssml` the Engine SHALL honor `<break time>` (silence, default 250 ms,
+capped at 30 s), `<say-as interpret-as="characters">` (letter by letter),
+`<phoneme alphabet="ipa" ph>` (bypasses G2P where the engine accepts IPA;
+`alphabet` defaults to ipa), `<emphasis>` (`level="none"` strips `+`
+markers) and `<prosody rate>` wrapping the whole
+utterance. On a voice with no IPA input (darwin-arm64 FluidAudio Kokoro,
+`ru-giga-*`) `<phoneme>` SHALL be stripped with one stderr warning and its text spoken.
+
+#### Scenario: Sona spells an initialism with say-as
+
+- WHEN Sona runs `kesha say --ssml '<speak><say-as interpret-as="characters">abc</say-as></speak>'`
+- THEN the audio spells "a", "b", "c" letter by letter and the process exits 0
+
+#### Scenario: A phoneme in another alphabet
+
+- WHEN Maks passes `<speak><phoneme alphabet="x-sampa" ph="kES@">Kesha</phoneme></speak>`
+- THEN stderr warns that the alphabet is not supported
+- AND `Kesha` is spoken from its text and the process exits 0
+
+#### Scenario: A phoneme on the Russian voice
+
+- WHEN Maks runs `kesha say --ssml --voice ru-giga-m01 '<speak><phoneme alphabet="ipa" ph="ˈslovə">слово</phoneme></speak>'`
+- THEN `слово` is spoken from its text and the process exits 0
+- AND stderr carries one warning that the voice ignores `<phoneme>`
 
 ## REMOVED Requirements
 
