@@ -21,9 +21,9 @@
 
 ## 4. Remove Vosk
 
-- [ ] 4.1 Delete `rust/src/tts/vosk.rs`, `rust/vendor/vosk-tts`, `ru/numbers.rs`, `ru/acronym.rs`, the `tts.ru_acronym_expansion` feature and their tests
-- [ ] 4.2 CI cache, nightly and smoke tests use the new model (`KESHA_REQUIRE_GIGAEDGE_TESTS`)
-- [ ] 4.3 `README.md`, `SKILL.md`, `NOTICES.md`, `SECURITY.md`, `docs/`, a `docs/decision-log.md` entry, and the spec notes, purposes and non-goals that name Vosk or promise additive installs outside the changed requirements
+- [x] 4.1 Delete `rust/src/tts/vosk.rs`, `rust/vendor/vosk-tts`, `ru/numbers.rs`, `ru/acronym.rs`, the `tts.ru_acronym_expansion` feature and their tests
+- [x] 4.2 CI cache, nightly and smoke tests use the new model (`KESHA_REQUIRE_GIGAEDGE_TESTS`)
+- [x] 4.3 `README.md`, `SKILL.md`, `NOTICES.md`, `SECURITY.md`, `docs/`, a `docs/decision-log.md` entry, and the spec notes, purposes and non-goals that name Vosk or promise additive installs outside the changed requirements
 
 ## 5. Definition of Done
 

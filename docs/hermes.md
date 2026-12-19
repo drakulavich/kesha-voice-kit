@@ -75,7 +75,7 @@ tts:
   providers:
     kesha-ru:
       type: command
-      command: "kesha say --voice ru-vosk-m02 --format ogg-opus --out {output_path} < {input_path}"
+      command: "kesha say --voice ru-giga-m01 --format ogg-opus --out {output_path} < {input_path}"
       output_format: ogg
       timeout: 60
       voice_compatible: true

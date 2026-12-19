@@ -15,8 +15,8 @@ path Maks follows when setting up a new machine.
   (Never-auto-download rule). Missing components fail with a `kesha install` hint.
 - `kesha install` does not manage the Bun/npm CLI package itself — use
   `bun add -g @drakulavich/kesha-voice-kit` for that.
-- No model pruning or cleanup of previously installed optional components; installs
-  are additive.
+- No model pruning or cleanup of previously installed optional components, except the
+  Vosk files that installing the Russian voice replaces.
 
 ## Requirements
 
@@ -140,9 +140,9 @@ failing there with their existing platform errors.
 > `installEngine` only when the cached-version check fails), `src/paths.ts::defaultEngineBinPath`
 > (`.exe` on win32), `src/install-plan.ts::buildEngineComponent`. Built by
 > the `build` job of `.github/workflows/release.yml` from the `portable` profile; issue #216's MSVC link
-> failure was resolved by vendoring the Vosk-TTS runtime under `rust/vendor/vosk-tts/`.
+> failure came from the previous Russian runtime; the current one is C++20 compiled with MSVC.
 > The ONNX capability set is Transcription, Language detection (audio), VAD, and TTS
-> through the Kokoro, Vosk, and CharsiuG2P TTS engines. The plan's wording matters
+> through the Kokoro, GigaEdge, and CharsiuG2P TTS engines. The plan's wording matters
 > because a reader must never be told a platform is blocked while the same output lists
 > its Engine asset and size. The release asset is a PE, so the installed binary keeps its
 > `.exe` suffix rather than the extensionless name used on POSIX platforms.*
@@ -733,7 +733,7 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > session init ~500 ms on ONNX, first-time Sortformer compile ~1–2 minutes. The ASR
 > warm-up instantiates the Backend once. `--no-warmup` is an Engine-level flag the CLI
 > forwards. The Kokoro warm-up calls `kesha-engine say` to prime the FluidAudio CoreML
-> cache; Russian-only installs skip it because Vosk does not need it.
+> cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up, diarize compile via
 > `fa.compile_diarization_model`); `src/engine-install.ts::warmDarwinKokoro`

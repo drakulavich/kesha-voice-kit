@@ -22,7 +22,7 @@
 // Prerequisite: the `kesha` binary must be on PATH. Install it with:
 //   bun add -g @drakulavich/kesha-voice-kit
 //   kesha install            # ASR models
-//   kesha install --tts      # TTS models (Kokoro + Vosk-TTS), only if you use `kesha say`
+//   kesha install --tts      # TTS models (Kokoro + GigaEdge), only if you use `kesha say`
 //
 // Editing note: OpenClaw's `dangerous-exec` scanner is a naive per-file regex
 // that also reads comments. Do not name the forbidden Node runtime module or a
