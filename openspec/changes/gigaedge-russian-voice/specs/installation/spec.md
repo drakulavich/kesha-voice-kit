@@ -1,10 +1,9 @@
 ## ADDED Requirements
 
-### Requirement: An install removes the Vosk voice model
+### Requirement: Installing the Russian voice removes the Vosk model
 
-`kesha install` of an Engine with the GigaEdge voice SHALL delete the `models/vosk-ru` directory from the Model
-cache before it downloads anything, and SHALL print the freed size. When Russian was not requested, the line
-SHALL also name `kesha install --tts ru`. A failed deletion SHALL warn and let the install go on.
+When the GigaEdge voice is requested, the Engine SHALL delete the `models/vosk-ru` directory from the Model cache
+before it downloads anything, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
 
 #### Scenario: Maks upgrades and asks for Russian
 
@@ -13,18 +12,6 @@ SHALL also name `kesha install --tts ru`. A failed deletion SHALL warn and let t
 - THEN the Vosk files are gone before the first byte of the new voice is downloaded
 - AND the process exits 0 with the GigaEdge files in the Model cache
 
-#### Scenario: Maks upgrades without asking for Russian
-
-- GIVEN the Model cache holds the Vosk files
-- WHEN Maks runs `kesha install`
-- THEN the Vosk files are deleted, and stderr names the freed size and `kesha install --tts ru`
-
-#### Scenario: Ira installs an older Engine
-
-- GIVEN the Model cache holds the Vosk files
-- WHEN Ira runs `kesha install --engine-version 2.10.0`
-- THEN the Vosk files stay, because that Engine speaks Russian with them
-
 #### Scenario: The download fails after the removal
 
 - GIVEN the Vosk files were just deleted
@@ -32,7 +19,7 @@ SHALL also name `kesha install --tts ru`. A failed deletion SHALL warn and let t
 - THEN the install exits nonzero, and `kesha say --voice ru-giga-m01` fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
 - AND on a Mac, Russian with no `--voice` speaks through Milena
 
-> *Technical Note — the same shape as `src/engine-install.ts::removeUnusedAsrEncoder` (#1757), gated on the Engine version.*
+> *Technical Note — `rust/src/models/download.rs::download_tts`. An older Engine has no such step, so nothing checks versions.*
 
 ## MODIFIED Requirements
 

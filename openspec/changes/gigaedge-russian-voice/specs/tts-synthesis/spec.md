@@ -3,8 +3,7 @@
 ### Requirement: Russian speaks with a GigaEdge voice
 
 The Engine SHALL offer two Russian voices, `ru-giga-m01` (male) and `ru-giga-f01` (female), on every
-shipped platform, at 24 kHz. The same text, voice and rate SHALL give the same audio on every run of one
-build.
+shipped platform, at 24 kHz.
 
 #### Scenario: Maks speaks a sentence with a link and a command
 
@@ -12,38 +11,14 @@ build.
 - WHEN Maks runs `kesha say --voice ru-giga-m01 "Код лежит на github.com/drakulavich/kesha-voice-kit. Запусти npm install."`
 - THEN the process exits 0 with no warning, and the audio names "гитхаб точка ком" and "эн-пи-эм инстол"
 
-#### Scenario: Ira renders the same line twice
+### Requirement: The Vosk voice names are gone
 
-- WHEN Ira runs `kesha say --voice ru-giga-m01 "Сборка прошла" --out a.wav` and again with `--out b.wav`
-- THEN `a.wav` and `b.wav` are byte-identical
-
-### Requirement: The old Vosk voice names still speak
-
-A Voice id the Vosk release accepted (`f01`–`f03`, `m01`, `m02` after `ru-vosk-` or `ru-`) SHALL be replaced by the
-GigaEdge id of the same gender before any other check, so the run behaves as if the new id was given. Every such
-id but `ru-f01` and `ru-m01` SHALL add one `warn` event naming the new id.
-`kesha say --list-voices` SHALL NOT list the old ids.
+A Voice id of the Vosk release (`ru-vosk-*`, `ru-m02`, `ru-f02`, `ru-f03`) SHALL fail like any other unknown
+Russian voice, with an error that lists `ru-giga-m01` and `ru-giga-f01`.
 
 #### Scenario: Sona's script still names the old voice
 
 - WHEN Sona runs `kesha say --voice ru-vosk-m02 "Привет"`
-- THEN `ru-giga-m01` speaks and the `voice` event names it
-- AND stderr carries one warning that `ru-vosk-m02` is now `ru-giga-m01`, and the process exits 0
-
-#### Scenario: The short form of an old name
-
-- WHEN Sona runs `kesha say --voice ru-m02 "Привет"`
-- THEN `ru-giga-m01` speaks with the same warning, and the process exits 0
-
-#### Scenario: Latin text and a flag under an old name
-
-- WHEN Sona runs `kesha say --voice ru-vosk-m02 --no-expand-abbrev "Install Kesha Voice Kit today"`
-- THEN the text is spoken and the process exits 0
-- AND stderr carries the rename warning and the warning that the flag does not apply
-
-#### Scenario: A Vosk name that never existed
-
-- WHEN Sona runs `kesha say --voice ru-vosk-m09 "Привет"`
 - THEN the run fails with `E_VOICE_UNKNOWN` listing `ru-giga-m01` and `ru-giga-f01`, and exits 1
 
 ### Requirement: The voice model prepares Russian text
@@ -208,8 +183,7 @@ Engine process besides the cached `describe`.
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional; the five `ru-vosk-*` ids map to the voice
-> of the same gender); `macos-*` → AVSpeech (suffix
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional); `macos-*` → AVSpeech (suffix
 > forwarded as identifier or language code; empty suffix rejected). The routing function takes
 > the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
 

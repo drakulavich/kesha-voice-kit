@@ -10,10 +10,10 @@ The Russian Vosk voice garbles Latin words and refuses a sentence that has more 
 - Two Russian voices on every platform, `ru-giga-m01` (male, the default) and `ru-giga-f01` (female), from the `tts/` part of [ai-sage/GigaEdge-Models](https://huggingface.co/ai-sage/GigaEdge-Models).
 - Latin words, links, numbers, dates, units and abbreviations in Russian text are read by the model's own text preparation. Kesha's Russian number and abbreviation rules go away.
 - On a Mac, Russian speaks with the new voice once it is installed. Milena stays the fallback without it. This settles #1758.
-- **BREAKING**: Vosk is removed. The five `ru-vosk-*` names still speak, with the GigaEdge voice of the same gender and a warning.
-- **BREAKING**: `modelId` in the MCP `list_voices` reply and `engines` in `describe` say `gigaedge` instead of `vosk`. The CLI still knows `vosk` for an older engine.
+- **BREAKING**: Vosk is removed, and its voice names with it. `--voice ru-vosk-m02` fails with an error that lists the new names.
+- **BREAKING**: `modelId` in the MCP `list_voices` reply and `engines` in `describe` say `gigaedge` instead of `vosk`. For an older engine, `list_voices` says `unknown` for its Vosk voices and `list_languages` leaves them out.
 - **BREAKING**: a phone number is read in groups, as people say it, instead of digit by digit, and `--no-expand-abbrev` no longer affects Russian.
-- `kesha install` deletes the old Vosk files before it downloads anything.
+- `kesha install --tts ru` deletes the old Vosk files before it downloads the new voice. Without it they stay on disk.
 
 ## Non-goals
 
@@ -33,6 +33,6 @@ The Russian Vosk voice garbles Latin words and refuses a sentence that has more 
 ## Impact
 
 - Engine: `rust/src/tts/{vosk,voices,say,script,sessions,ssml}`, `rust/src/tts/ru/`, `rust/src/models/`, `rust/build.rs`; `rust/vendor/vosk-tts` is replaced by `rust/vendor/gigaedge-text`.
-- CLI: install plan, status, doctor, voice inventory, MCP tools, the old-model cleanup.
+- CLI: install plan, status, doctor, voice inventory, MCP tools.
 - CI: the model cache, the nightly voice tests, a C++20 compiler on every engine build.
 - Docs and notices: `README.md`, `SKILL.md`, `NOTICES.md`, `docs/`.

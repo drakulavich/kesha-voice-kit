@@ -42,7 +42,7 @@ Evidence so far: on 2026-12-19 the 20 text sources, with audio.cpp's 282-line re
 
 ### D2. Voice names
 
-`ru-giga-m01` and `ru-giga-f01` follow the `ru-vosk-m02` pattern. The five old names keep working, with or without `vosk-`, because scripts and agent settings carry them. The engine swaps the name first, so the script check, the flags and the `voice` event only ever see the new id. The map is five lines and has no end date.
+`ru-giga-m01` and `ru-giga-f01` follow the `ru-vosk-m02` pattern. The old names are not mapped to the new ones: a script that names `ru-vosk-m02` fails with an error that lists the new names, and is edited once. That saves a table, its warnings and a special case in the MCP reply.
 
 ### D3. Kesha's Russian rules go away
 
@@ -64,10 +64,10 @@ CC BY-SA asks for attribution, and for the same license on a changed dictionary.
 
 ### D5. Old files
 
-Every install of an engine that has the new voice deletes `models/vosk-ru`, since that engine cannot read it. Deletion comes before the download, so the disk never holds both, as with the 6-bit encoder (#1757). If the download then fails, Russian has no model until the next `kesha install --tts ru`; on a Mac, Milena speaks meanwhile.
+`kesha install --tts ru` deletes `models/vosk-ru`. The engine does it, in the function that downloads the new voice, so an older engine keeps its files with no version check. Someone who never installs Russian again keeps 937 MB on disk until `kesha uninstall` or a deletion by hand. Deletion comes before the download, so the disk never holds both, as with the 6-bit encoder (#1757). If the download then fails, Russian has no model until the next `kesha install --tts ru`; on a Mac, Milena speaks meanwhile.
 
 ## Risks
 
 - **MSVC and static linking.** Task 1 is a spike on all three platforms before anything else.
-- **Vendor updates.** The vendored commit is recorded. An update is a copy, new reference data and a test run.
-- **Different sound from the SDK.** Text, tokens and durations must be equal, waveforms are compared once, with noise set to zero, and the result goes on the pull request.
+- **Vendor updates.** The vendored commit is recorded. An update is a copy, new reference data from a matching audio.cpp, and a test run.
+- **Different sound from the original.** The reference is audio.cpp's program, which prints the prepared text at each stage and speaks with zero noise; its authors report that it matches the SDK. It runs another inference library, so waveforms are compared by length and correlation, not byte by byte.

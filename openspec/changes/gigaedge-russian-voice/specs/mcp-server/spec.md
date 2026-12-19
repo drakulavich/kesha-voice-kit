@@ -3,20 +3,14 @@
 ### Requirement: `synthesize_speech` reports the Voice id that spoke
 
 `structuredContent.voice` from `synthesize_speech` SHALL be the Voice id that
-actually synthesized the audio: the caller's when one was given, or the new id
-when that one was renamed, and the auto-routed one otherwise. It SHALL be valid input to a follow-up call, never a
+actually synthesized the audio: the caller's when one was given, and the
+auto-routed one otherwise. It SHALL be valid input to a follow-up call, never a
 placeholder.
 
 #### Scenario: Sona names the voice
 
 - WHEN Sona calls `synthesize_speech` with `{ text: "Hello", voice: "en-am_michael" }`
 - THEN `structuredContent.voice` is `en-am_michael`
-
-#### Scenario: Sona names a renamed voice
-
-- GIVEN the Russian GigaEdge model is installed
-- WHEN Sona calls `synthesize_speech` with `{ text: "Привет", voice: "ru-vosk-m02" }`
-- THEN `structuredContent.voice` is `ru-giga-m01`
 
 #### Scenario: Sona reuses an auto-routed Russian voice
 
@@ -34,7 +28,7 @@ placeholder.
 
 The `list_voices` tool SHALL invoke the Engine's `say --list-voices` and return
 `structuredContent.voices` — an array of objects each containing `voiceId`,
-`modelId` (`"kokoro"` | `"gigaedge"` | `"vosk"` | `"avspeech"` | `"unknown"`), `modelName`,
+`modelId` (`"kokoro"` | `"gigaedge"` | `"avspeech"` | `"unknown"`), `modelName`,
 `languageCode`, `languageName`, and `gender` (`"male"` | `"female"` | `null`).
 `annotations.readOnlyHint` is `true`.
 
@@ -44,12 +38,6 @@ The `list_voices` tool SHALL invoke the Engine's `say --list-voices` and return
 - WHEN Sona calls `list_voices`
 - THEN `structuredContent.voices` includes an entry with `voiceId: "ru-giga-m01"`,
   `modelId: "gigaedge"`, `languageCode: "ru"`, and `gender: "male"`
-
-#### Scenario: An older Engine still lists Vosk voices
-
-- GIVEN an Engine installed with `--engine-version 2.10.0` and its Vosk model
-- WHEN Sona calls `list_voices`
-- THEN the entry for `ru-vosk-m02` has `modelId: "vosk"`
 
 #### Scenario: Engine fails to list voices
 
