@@ -120,7 +120,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["say", "model", { gate: "tts", requires: ["voice-file"] }],
   ["say", "voice-file", { gate: "tts", requires: ["model"] }],
   ["say", "stdin-loop", { gate: "tts" }],
-  ["say", "no-expand-abbrev", { gate: "tts.en_acronym_expansion", whenUngated: "drop" }],
+  ["say", "no-expand-abbrev", { gate: ["tts.ru_acronym_expansion", "tts.en_acronym_expansion"], whenUngated: "drop" }],
 ];
 const FLAGLESS_COMMANDS = ["describe", "detect-lang", "detect-text-lang"];
 
