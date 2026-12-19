@@ -7,7 +7,9 @@
 
 mod common;
 
-use gigaedge_text::{Sentence, TextPreparer};
+use std::path::Path;
+
+use gigaedge_text::{Input, Logits, Models, Sentence, TextPreparer};
 use kesha_engine::tts::gigaedge::open_text;
 
 /// `supported_characters` of the pinned `voice.json`.
@@ -157,21 +159,47 @@ fn a_sentence_carries_its_bert_text_its_words_and_its_pause() {
     assert_eq!(words, [("до", "дО"), ("связи", "свЯзи")]);
 }
 
+/// The text files without `absent`.
+fn files_without(full: &Path, absent: &str) -> tempfile::TempDir {
+    let partial = tempfile::tempdir().unwrap();
+    for entry in std::fs::read_dir(full).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if name != absent {
+            std::fs::copy(&path, partial.path().join(name)).unwrap();
+        }
+    }
+    partial
+}
+
 #[test]
 fn an_absent_file_is_an_error_with_its_name() {
     let Some(full) = common::gigaedge_text_dir_or_skip("the absent file") else {
         return;
     };
-    let partial = tempfile::tempdir().unwrap();
-    for entry in std::fs::read_dir(full).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap();
-        if name != "yo.dict" {
-            std::fs::copy(&path, partial.path().join(name)).unwrap();
-        }
-    }
+    let partial = files_without(&full, "yo.dict");
     let error = open_text(partial.path(), ALPHABET)
         .err()
         .expect("yo.dict is absent");
     assert_eq!(error.to_string(), "cannot read yo.dict");
+}
+
+struct NoModels;
+
+impl Models for NoModels {
+    fn run(&mut self, model: &str, _: &[Input]) -> Result<Logits, String> {
+        Err(format!("{model} was run"))
+    }
+}
+
+#[test]
+fn an_absent_model_is_an_error_with_its_name() {
+    let Some(full) = common::gigaedge_text_dir_or_skip("the absent model") else {
+        return;
+    };
+    let partial = files_without(&full, "homographs2.onnx");
+    let error = TextPreparer::open(partial.path(), ALPHABET, Box::new(NoModels))
+        .err()
+        .expect("homographs2.onnx is absent");
+    assert_eq!(error, "cannot read homographs2.onnx");
 }
