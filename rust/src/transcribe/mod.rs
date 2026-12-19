@@ -284,7 +284,14 @@ fn plan(
         // A quiet or streamed file can pass 400 s unnoticed: under the probe's size floor, or with no length in its header.
         let known = resolve_segment_duration(audio_path, duration)?;
         duration = Some(known);
-        refuse_no_vad_over_gigaam_ceiling(mode, known)?;
+        if mode == VadMode::Off && known >= GIGAAM_SINGLE_PASS_MAX_SECONDS {
+            coded_bail!(
+                ErrorCode::InvalidArg,
+                "refusing --no-vad: GigaAM takes at most {GIGAAM_SINGLE_PASS_MAX_SECONDS:.0} seconds \
+                 in a single pass and this audio is {known:.0}s. Drop --no-vad, or pass \
+                 --asr parakeet for a single pass."
+            );
+        }
     }
     validate_plain_transcribe_safety(mode, duration, vad_installed)?;
     let decision = match decide(mode, duration, vad_installed) {
@@ -296,18 +303,6 @@ fn plan(
         decision => decision,
     };
     Ok((duration, for_asr(decision, asr)))
-}
-
-fn refuse_no_vad_over_gigaam_ceiling(mode: VadMode, duration_s: f32) -> Result<()> {
-    if mode == VadMode::Off && duration_s >= GIGAAM_SINGLE_PASS_MAX_SECONDS {
-        coded_bail!(
-            ErrorCode::InvalidArg,
-            "refusing --no-vad: GigaAM takes at most {GIGAAM_SINGLE_PASS_MAX_SECONDS:.0} seconds in a \
-             single pass and this audio is {duration_s:.0}s. Drop --no-vad, or pass --asr parakeet \
-             for a single pass."
-        );
-    }
-    Ok(())
 }
 
 fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> Option<VadDecision> {
