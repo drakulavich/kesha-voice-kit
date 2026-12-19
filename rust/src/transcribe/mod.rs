@@ -602,8 +602,6 @@ fn transcribe_via_vad(
     let mut be = backend()?;
 
     if spans.is_empty() {
-        let min_speech_samples =
-            (cfg.min_speech_ms as u64 * VAD_SAMPLE_RATE as u64 / 1000) as usize;
         // #275 D7: surface the input duration + threshold the segmenter
         // saw when it concluded "no speech". With the prior `vad::detect
         // segments=0` line, this gives the user enough to tell "the audio
@@ -623,32 +621,7 @@ fn transcribe_via_vad(
                 text: String::new(),
             });
         }
-        if samples.len() >= min_speech_samples {
-            if total_secs >= FULL_FILE_SINGLE_PASS_MAX_SECONDS {
-                events::warn(
-                    events::W_VAD_NO_SPEECH,
-                    "warning: VAD produced no speech segments for very long audio; using fixed-window ASR chunks instead of unsafe full-file ASR",
-                );
-                return transcribe_chunked_samples(&samples, &mut |slice| {
-                    be.transcribe_samples(slice)
-                });
-            } else {
-                // No flag advice here: --no-vad is refused under --speakers (#768).
-                events::warn(
-                    events::W_VAD_NO_SPEECH,
-                    "warning: VAD produced no speech segments; transcribing full file (the audio may be silent, or its speech quieter than the VAD threshold)",
-                );
-            }
-        }
-        // Not transcribe_samples: CoreML zero-pads sub-1.5 s audio and hears "Thank you." in silence (#1535).
-        let chunk = be.transcribe(Path::new(audio_path))?;
-        let text = chunk.text;
-        // Reuse the duration we already computed for the dtrace above
-        // (Greptile follow-up on #282 — was a redundant float divide).
-        return Ok(TranscriptionOutput {
-            segments: single_segment(0.0, total_secs, &text, chunk.words),
-            text,
-        });
+        return transcribe_without_spans(be.as_mut(), audio_path, &samples, cfg);
     }
 
     let windows = if pack_windows {
@@ -666,6 +639,38 @@ fn transcribe_via_vad(
     Ok(TranscriptionOutput {
         text,
         segments: output_segments,
+    })
+}
+
+/// The whole file again after VAD heard no speech in it.
+fn transcribe_without_spans(
+    be: &mut dyn backend::TranscribeBackend,
+    audio_path: &str,
+    samples: &[f32],
+    cfg: VadConfig,
+) -> Result<TranscriptionOutput> {
+    let min_speech_samples = (cfg.min_speech_ms as u64 * VAD_SAMPLE_RATE as u64 / 1000) as usize;
+    let total_secs = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
+    if samples.len() >= min_speech_samples {
+        if total_secs >= FULL_FILE_SINGLE_PASS_MAX_SECONDS {
+            events::warn(
+                events::W_VAD_NO_SPEECH,
+                "warning: VAD produced no speech segments for very long audio; using fixed-window ASR chunks instead of unsafe full-file ASR",
+            );
+            return transcribe_chunked_samples(samples, &mut |slice| be.transcribe_samples(slice));
+        }
+        // No flag advice here: --no-vad is refused under --speakers (#768).
+        events::warn(
+            events::W_VAD_NO_SPEECH,
+            "warning: VAD produced no speech segments; transcribing full file (the audio may be silent, or its speech quieter than the VAD threshold)",
+        );
+    }
+    // Not transcribe_samples: CoreML zero-pads sub-1.5 s audio and hears "Thank you." in silence (#1535).
+    let chunk = be.transcribe(Path::new(audio_path))?;
+    let text = chunk.text;
+    Ok(TranscriptionOutput {
+        segments: single_segment(0.0, total_secs, &text, chunk.words),
+        text,
     })
 }
 
