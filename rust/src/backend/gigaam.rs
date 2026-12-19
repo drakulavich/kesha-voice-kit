@@ -2,8 +2,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use ndarray::{Array1, Array2, Array3};
-use ort::session::Session;
-use ort::value::Value;
+use ort::session::{Session, SessionOutputs};
+use ort::value::{DynValue, Value};
 
 use crate::audio;
 use crate::errors::{CodedContext, ErrorCode};
@@ -51,6 +51,28 @@ fn language_vector(hint: &str) -> Result<[f32; LANGUAGE_VECTOR_SIZE]> {
         vector[*slot] = 1.0 / codes.len() as f32;
     }
     Ok(vector)
+}
+
+/// D, T and the valid length of an encoder output `[1, D, T]`.
+fn encoder_frames(shape: &[i64], lengths: &[i32]) -> Result<(usize, usize, usize)> {
+    let &[1, dim, frames] = shape else {
+        anyhow::bail!("output encoded has shape {shape:?}, not [1, D, T]");
+    };
+    let length = valid_length(lengths.first().map(|&l| l.into()), frames as usize)?;
+    Ok((dim as usize, frames as usize, length))
+}
+
+fn valid_length(length: Option<i64>, frames: usize) -> Result<usize> {
+    length
+        .and_then(|l| usize::try_from(l).ok())
+        .filter(|l| *l <= frames)
+        .with_context(|| format!("length {length:?} does not fit {frames} frames"))
+}
+
+fn output<'a>(outputs: &'a SessionOutputs, name: &str) -> Result<&'a DynValue> {
+    outputs
+        .get(name)
+        .with_context(|| format!("no output {name}"))
 }
 
 /// The prediction network after a token: its output, then the LSTM state.
@@ -108,21 +130,18 @@ impl GigaAmBackend {
                     self.language_vector.to_vec(),
                 )?)?,
             ])
-            .context("Encoder inference failed")
-            .coded(ErrorCode::TranscribeFailed)?;
-        let (shape, encoded) = outputs["encoded"].try_extract_tensor::<f32>()?;
-        let (_, encoded_len) = outputs["encoded_len"].try_extract_tensor::<i32>()?;
-        Ok((
-            encoded.to_vec(),
-            shape[1] as usize,
-            shape[2] as usize,
-            encoded_len[0] as usize,
-        ))
+            .context("Encoder inference failed")?;
+        let (shape, encoded) = output(&outputs, "encoded")?.try_extract_tensor::<f32>()?;
+        let (_, encoded_len) = output(&outputs, "encoded_len")?.try_extract_tensor::<i32>()?;
+        let (dim, stride, length) = encoder_frames(shape, encoded_len)?;
+        Ok((encoded.to_vec(), dim, stride, length))
     }
 
     fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
         let (features, lengths) = preprocess(&mut self.preprocessor, samples)?;
-        let (encoded, dim, stride, length) = self.encode(features, lengths[0])?;
+        let length = valid_length(lengths.first().map(|&l| l as i64), features.len() / MELS)
+            .context("preprocessor")?;
+        let (encoded, dim, stride, length) = self.encode(features, length)?;
         let Self {
             decoder,
             joint,
@@ -135,7 +154,7 @@ impl GigaAmBackend {
             |token, state| predict(decoder, token, state),
             |t, state| {
                 let frame = extract_encoder_frame(&encoded, dim, stride, t);
-                join(joint, frame, state)
+                join(joint, frame, state, vocab.len())
             },
         )
     }
@@ -155,9 +174,15 @@ fn predict(decoder: &mut Session, token: usize, state: Option<&Prediction>) -> R
             "h.1" => lstm(state.map(|s| &s.h))?,
             "c.1" => lstm(state.map(|s| &s.c))?,
         ])
-        .context("Decoder inference failed")
-        .coded(ErrorCode::TranscribeFailed)?;
-    let tensor = |name: &str| anyhow::Ok(outputs[name].try_extract_tensor::<f32>()?.1.to_vec());
+        .context("Decoder inference failed")?;
+    let tensor = |name: &str| {
+        anyhow::Ok(
+            output(&outputs, name)?
+                .try_extract_tensor::<f32>()?
+                .1
+                .to_vec(),
+        )
+    };
     Ok(Prediction {
         out: tensor("dec")?,
         h: tensor("h")?,
@@ -165,7 +190,12 @@ fn predict(decoder: &mut Session, token: usize, state: Option<&Prediction>) -> R
     })
 }
 
-fn join(joint: &mut Session, frame: Vec<f32>, state: &Prediction) -> Result<usize> {
+fn join(
+    joint: &mut Session,
+    frame: Vec<f32>,
+    state: &Prediction,
+    vocab_size: usize,
+) -> Result<usize> {
     let outputs = joint
         .run(ort::inputs![
             "enc" => Value::from_array(Array3::from_shape_vec((1, frame.len(), 1), frame)?)?,
@@ -174,9 +204,14 @@ fn join(joint: &mut Session, frame: Vec<f32>, state: &Prediction) -> Result<usiz
                 state.out.clone(),
             )?)?,
         ])
-        .context("Joint inference failed")
-        .coded(ErrorCode::TranscribeFailed)?;
-    Ok(argmax(outputs["joint"].try_extract_tensor::<f32>()?.1))
+        .context("Joint inference failed")?;
+    let (_, logits) = output(&outputs, "joint")?.try_extract_tensor::<f32>()?;
+    anyhow::ensure!(
+        logits.len() == vocab_size,
+        "output joint has {} values for {vocab_size} tokens",
+        logits.len()
+    );
+    Ok(argmax(logits))
 }
 
 /// RNN-T greedy search. `predict` advances the prediction network by one token,
@@ -205,7 +240,7 @@ impl TranscribeBackend for GigaAmBackend {
 
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
         super::ensure_transcribable(samples)?;
-        let timings = self.recognize(samples)?;
+        let timings = self.recognize(samples).coded(ErrorCode::TranscribeFailed)?;
         let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
         Ok(TranscriptionChunk {
             text: detokenize(&self.vocab, &ids),
@@ -240,6 +275,38 @@ mod tests {
     fn every_language_routed_to_the_model_has_its_slot() {
         for language in crate::cli::transcribe::GIGAAM {
             assert_eq!(slots(language).len(), 1, "{language}");
+        }
+    }
+
+    #[test]
+    fn an_encoder_output_that_does_not_hold_its_length_is_an_error() {
+        assert_eq!(
+            encoder_frames(&[1, 1024, 25], &[25]).unwrap(),
+            (1024, 25, 25)
+        );
+        assert_eq!(encoder_frames(&[1, 1024, 25], &[0]).unwrap(), (1024, 25, 0));
+        let cases: [(&[i64], &[i32], &str); 5] = [
+            (&[1, 1024], &[25], "output encoded has shape [1, 1024]"),
+            (
+                &[0, 1024, 25],
+                &[25],
+                "output encoded has shape [0, 1024, 25]",
+            ),
+            (&[1, 1024, 25], &[], "length None does not fit 25 frames"),
+            (
+                &[1, 1024, 25],
+                &[-1],
+                "length Some(-1) does not fit 25 frames",
+            ),
+            (
+                &[1, 1024, 25],
+                &[26],
+                "length Some(26) does not fit 25 frames",
+            ),
+        ];
+        for (shape, lengths, message) in cases {
+            let err = encoder_frames(shape, lengths).expect_err(message);
+            assert!(err.to_string().contains(message), "{err:#}");
         }
     }
 
