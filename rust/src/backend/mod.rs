@@ -92,7 +92,7 @@ pub fn create_backend_for(
         ),
         #[cfg(portable)]
         crate::transcribe::AsrChoice::GigaAm { hint } => Ok(Box::new(gigaam::GigaAmBackend::new(
-            &crate::models::gigaam_model_dir()?,
+            &crate::models::model_dir(crate::models::ModelKind::GigaAm)?,
             hint,
         )?)),
         #[cfg(not(portable))]

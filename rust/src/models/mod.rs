@@ -6,6 +6,8 @@ mod staging;
 
 #[cfg(feature = "coreml")]
 pub use download::download_cohere;
+#[cfg(portable)]
+pub use download::download_gigaam;
 #[cfg(feature = "tts")]
 pub use download::download_tts;
 pub use download::{apply_mirror, download_vad, init_mirror_logging, model_mirror};
@@ -26,8 +28,6 @@ pub(crate) use paths::cache_dir_from;
 pub use paths::fluidaudio_bridge;
 #[cfg(feature = "system_diarize")]
 pub use paths::fluidaudio_diarize_location;
-#[cfg(portable)]
-pub use paths::gigaam_model_dir;
 pub use paths::{
     cache_dir, cohere_state, component_states, fluidaudio_location, fluidaudio_models_root,
     gigaam_installed, is_cached, is_cached_in, join_rel, model_dir, model_dir_at,

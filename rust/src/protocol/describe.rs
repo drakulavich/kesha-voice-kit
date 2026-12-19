@@ -171,6 +171,8 @@ pub fn gate_rows() -> Vec<GateRow> {
             Gate::One(crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE),
         ),
         row("install", "cohere", Gate::None),
+        row("install", "gigaam", Gate::None),
+        row("install", "no-base", Gate::None),
         row("say", "voice", Gate::One("tts")),
         row("say", "lang", Gate::One("tts")),
         row("say", "out", Gate::One("tts")),
@@ -206,6 +208,7 @@ pub fn gate_rows() -> Vec<GateRow> {
         ("say", _) | ("install", "tts") => TTS_BUILD,
         ("install", "diarize") => DIARIZE_BUILD,
         ("install", "cohere") => COHERE_BUILD,
+        ("install", "gigaam") => cfg!(portable),
         _ => true,
     });
     rows

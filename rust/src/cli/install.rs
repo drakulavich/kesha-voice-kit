@@ -27,6 +27,14 @@ pub struct InstallArgs {
     #[cfg(feature = "coreml")]
     #[arg(long)]
     pub cohere: bool,
+    /// Also install GigaAM Multilingual v2 (~804MB, Linux and Windows) and the VAD
+    /// model it needs: Russian and eleven more languages.
+    #[cfg(portable)]
+    #[arg(long)]
+    pub gigaam: bool,
+    /// Install only what the other flags name, without Parakeet and language detection.
+    #[arg(long, hide = true)]
+    pub no_base: bool,
     /// Skip the ASR-backend warm-up step at the end of install. On macOS
     /// (CoreML) the warm-up triggers the 1-2 min Apple Neural Engine
     /// model-compile so the first `kesha audio.ogg` invocation is fast.
@@ -49,11 +57,16 @@ pub fn run(args: InstallArgs) -> Result<()> {
         diarize,
         #[cfg(feature = "coreml")]
         cohere,
+        #[cfg(portable)]
+        gigaam,
+        no_base,
         no_warmup,
     } = args;
     // Emit once at the top; push-down to each download_* would hide a stderr write behind Ok(()).
     models::init_mirror_logging();
-    models::install(no_cache)?;
+    if !no_base {
+        models::install(no_cache)?;
+    }
     #[cfg(feature = "tts")]
     if !tts_langs.is_empty() {
         let refs: Vec<&str> = tts_langs.iter().map(String::as_str).collect();
@@ -78,10 +91,15 @@ pub fn run(args: InstallArgs) -> Result<()> {
         models::download_cohere(no_cache)?;
         events::progress(None, "Cohere Transcribe model installed.");
     }
+    #[cfg(portable)]
+    if gigaam {
+        models::download_gigaam(no_cache)?;
+        events::progress(None, "GigaAM and VAD models installed.");
+    }
     // Pre-pay ANE model-compile (1-2 min CoreML) / ORT session init (~500 ms) here so the
     // first real `kesha audio.ogg` is fast. CoreML cache is keyed by (model bytes, signing
     // identity) and survives process exit; survives re-runs until next `kesha install` re-signs (#295).
-    if !no_warmup {
+    if !no_warmup && !no_base {
         let asr_dir = models::model_dir(models::ModelKind::Asr)?;
         let cost_hint = if cfg!(feature = "coreml") {
             "one-time, 1-2 min for the ANE compile on first install"

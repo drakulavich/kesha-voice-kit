@@ -142,6 +142,12 @@ pub fn download_cohere(no_cache: bool) -> Result<()> {
     download_manifest(COHERE_FILES, no_cache)
 }
 
+/// Download GigaAM Multilingual v2 and the VAD model it needs above 30 s (`kesha install --gigaam`).
+#[cfg(portable)]
+pub fn download_gigaam(no_cache: bool) -> Result<()> {
+    download_manifest(&[VAD_FILES, GIGAAM_FILES].concat(), no_cache)
+}
+
 /// Hash-verified parallel download of a static manifest into the cache dir.
 fn download_manifest(files: &[ModelFile], no_cache: bool) -> Result<()> {
     let cache = cache_dir()?;
@@ -1321,6 +1327,64 @@ mod tts_tests {
     #[test]
     fn download_tts_empty_langs_is_noop() {
         assert!(download_tts(&[], false).is_ok());
+    }
+}
+
+#[cfg(all(test, portable))]
+mod gigaam_tests {
+    use super::*;
+    use crate::util::test_env::{self, EnvGuard};
+    use std::io::{BufRead, BufReader, Write};
+
+    /// A mirror that answers 404 and reports every path asked for.
+    fn broken_mirror() -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, requests) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let head: Vec<String> = BufReader::new(&stream)
+                    .lines()
+                    .map_while(std::result::Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                let _ = seen.send(head[0].split(' ').nth(1).unwrap().to_owned());
+                let _ = stream.write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        (base, requests)
+    }
+
+    #[test]
+    fn install_gigaam_asks_for_its_five_files_and_the_vad_model_and_a_failure_leaves_it_missing() {
+        let cache = tempfile::tempdir().unwrap();
+        let lock = test_env::lock();
+        let (base, requests) = broken_mirror();
+        let _mirror = EnvGuard::set(&lock, "KESHA_MODEL_MIRROR", &base);
+        let _cache = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.path().to_str().unwrap());
+
+        let failed = download_gigaam(false).is_err();
+
+        let mut asked: Vec<String> = requests
+            .try_iter()
+            .map(|path| path.rsplit('/').next().unwrap().to_owned())
+            .collect();
+        asked.sort();
+        assert_eq!(
+            asked,
+            [
+                "gigaam_v4.onnx",
+                "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+                "multilingual_v2_rnnt_e2e_joint.int8.onnx",
+                "multilingual_v2_rnnt_e2e_vocab.txt",
+                "multilingual_v2_rnnt_encoder.int8.onnx",
+                "silero_vad.onnx",
+            ]
+        );
+        assert!(failed);
+        assert!(!gigaam_installed());
     }
 }
 

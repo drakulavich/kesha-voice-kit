@@ -354,6 +354,9 @@ pub enum ModelKind {
     /// Cohere Transcribe 2.0 Nano Core ML, run through FluidAudio.
     #[cfg(feature = "coreml")]
     Cohere,
+    /// GigaAM Multilingual v2 int8 ONNX.
+    #[cfg(portable)]
+    GigaAm,
 }
 
 impl ModelKind {
@@ -369,6 +372,8 @@ impl ModelKind {
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
             ModelKind::Cohere => "models/cohere-transcribe-2.0-nano",
+            #[cfg(portable)]
+            ModelKind::GigaAm => "models/gigaam-multilingual-v2",
         }
     }
 }
@@ -419,6 +424,8 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::Diarize => has_diarize_layout(dir),
         #[cfg(feature = "coreml")]
         ModelKind::Cohere => has_manifest_layout(dir, ModelKind::Cohere.subdir(), COHERE_FILES),
+        #[cfg(portable)]
+        ModelKind::GigaAm => has_all_files(dir, GIGAAM_FILES),
     }
 }
 
@@ -462,17 +469,10 @@ pub fn cohere_state() -> CohereState {
     CohereState::Unsupported
 }
 
-#[cfg(portable)]
-pub fn gigaam_model_dir() -> Result<PathBuf> {
-    Ok(join_rel(&cache_dir()?, "models/gigaam-multilingual-v2"))
-}
-
 /// Whether `--asr auto` may pick GigaAM: its five files and the VAD model it needs above 30 s.
 #[cfg(portable)]
 pub fn gigaam_installed() -> bool {
-    use crate::backend::gigaam::FILES;
-    is_cached(ModelKind::Vad)
-        && gigaam_model_dir().is_ok_and(|dir| FILES.iter().all(|f| dir.join(f).exists()))
+    is_cached(ModelKind::Vad) && is_cached(ModelKind::GigaAm)
 }
 
 #[cfg(not(portable))]
@@ -586,6 +586,8 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
     out.insert("cohere".into(), kind(ModelKind::Cohere));
+    #[cfg(portable)]
+    out.insert("gigaam".into(), kind(ModelKind::GigaAm));
     #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
     {
         out.insert(
@@ -841,6 +843,7 @@ mod models_json_tests {
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
             "diarize" => !cfg!(feature = "system_diarize"),
             "cohere" => !cfg!(feature = "coreml"),
+            "gigaam" => !cfg!(portable),
             _ => false,
         };
         plan()
@@ -917,6 +920,8 @@ mod models_json_tests {
         stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]
         stage(&at.cache, COHERE_FILES);
+        #[cfg(portable)]
+        stage(&at.cache, GIGAAM_FILES);
         #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
         {
             stage(&at.cache, G2P_CHARSIU_FILES);
