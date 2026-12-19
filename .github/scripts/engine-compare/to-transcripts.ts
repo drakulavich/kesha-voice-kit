@@ -8,7 +8,7 @@ import { readShards } from "./rows";
 
 const [results = "", data = ""] = process.argv.slice(2);
 const rows = (await readShards(results)).flatMap((s) => s.rows).map((r) => ({ ...r, hyp: r.hyp.replaceAll("<unk>", " ") }));
-const jsonl = (xs: object[]) => `${xs.map((x) => JSON.stringify(x)).join("\n")}\n`;
+const jsonl = (xs: object[]) => xs.map((x) => `${JSON.stringify(x)}\n`).join("");
 const lines = async <T>(path: string): Promise<T[]> => (await Bun.file(join(data, path)).text()).trim().split("\n").map((l) => JSON.parse(l));
 const published = await lines<{ chunk: number; text: string }>("transcripts/podlodka-454.or-parakeet-v3+plain.jsonl");
 const references = { "podlodka-454": await lines<Line>("reference/podlodka-454.ref.jsonl"), "podlodka-454-fair": await lines<Line>("reference/podlodka-454-fair.ref.jsonl") };
