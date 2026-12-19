@@ -39,7 +39,7 @@ jobs:
       - name: 📥 Model files
         run: .github/scripts/gigaedge-acoustic/fetch.sh
       - name: 🧪 Text and voice against the reference
-        run: cargo test --manifest-path rust/Cargo.toml --test gigaedge_text --test gigaedge_voice
+        run: cargo test --manifest-path rust/Cargo.toml --test gigaedge_text --test gigaedge_voice --test model_gate
       - name: 🧪 Question rules
         run: cargo test --manifest-path rust/Cargo.toml --lib gigaedge
       - name: 📏 Waveforms, speed and memory
