@@ -69,7 +69,7 @@ Sleep 300ms
 Enter
 Sleep 5s
 
-# 3. a Russian one as JSON, the shape an agent or a pipe consumes (cut from the v2.7.0 recording: its clip was removed)
+# 3. a Russian one as JSON, the shape an agent or a pipe consumes
 Ctrl+L
 Sleep 500ms
 Type "kesha --json tests/fixtures/benchmark/01-poverkhnost-luny.ogg"

@@ -7,7 +7,7 @@
 //! every OS the exact-comparison test below runs (darwin/linux; Windows x64 f32
 //! divergence risk from #990's own review took it off that platform).
 //!
-//! Exact comparison on purpose. The decision margin measured for #990, before FLEURS clips replaced the Russian half, was
+//! Exact comparison on purpose. The decision margin measured for #990 was
 //! `min |p - 0.5| = 9.16e-4`, so there is no float drift small enough to justify
 //! a tolerance and large enough to be legitimate: anything that moves a span here
 //! moved a frame across the threshold, and that is exactly what must not happen.
