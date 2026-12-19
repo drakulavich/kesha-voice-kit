@@ -567,6 +567,19 @@ fn transcribe_chunked(
     )
 }
 
+fn detect_speech(samples: &[f32], vad_dir: &str, cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
+    let t_vad = Instant::now();
+    let vad_path = Path::new(vad_dir).join("silero_vad.onnx");
+    let mut vad = VadDetector::load(&vad_path).context("load Silero VAD")?;
+    let spans = vad.detect_segments(samples, cfg)?;
+    dtrace!(
+        "vad::detect dt={}ms segments={}",
+        t_vad.elapsed().as_millis(),
+        spans.len()
+    );
+    Ok(spans)
+}
+
 /// VAD-preprocessed transcription: segment the audio with Silero VAD,
 /// transcribe each speech span independently, stitch with spaces.
 ///
@@ -591,15 +604,7 @@ fn transcribe_via_vad(
         samples.len()
     );
 
-    let t_vad = Instant::now();
-    let vad_path = Path::new(vad_dir).join("silero_vad.onnx");
-    let mut vad = VadDetector::load(&vad_path).context("load Silero VAD")?;
-    let spans = vad.detect_segments(&samples, cfg)?;
-    dtrace!(
-        "vad::detect dt={}ms segments={}",
-        t_vad.elapsed().as_millis(),
-        spans.len()
-    );
+    let spans = detect_speech(&samples, vad_dir, cfg)?;
 
     let mut be = backend()?;
 
