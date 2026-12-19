@@ -1,8 +1,8 @@
 ## 1. Spike: does the text code build and run everywhere
 
-- [ ] 1.1 Vendor the text sources at the pinned commit with their license, the C interface and the model callback; compile with `cc` as C++20
-- [ ] 1.2 A Rust test prepares five reference sentences through the C interface, with the stress and homograph models run by `ort`, and gets the exact text audio.cpp's program prints
-- [ ] 1.3 That test passes in CI on macOS arm64, Linux x64 and Windows x64 (MSVC)
+- [x] 1.1 Vendor the text sources at the pinned commit with their license, the C interface and the model callback; compile with `cc` as C++20
+- [x] 1.2 A Rust test prepares five reference sentences through the C interface, with the stress and homograph models run by `ort`, and gets the exact text audio.cpp's program prints
+- [x] 1.3 That test passes in CI on macOS arm64, Linux x64 and Windows x64 (MSVC)
 - [ ] 1.4 Record on the pull request, for the text stage only: engine size before and after, peak memory, time to prepare one sentence. If 1.3 fails on any platform, stop and choose again
 
 ## 2. Voice
