@@ -25,16 +25,28 @@ use kesha_engine::vad::{VadConfig, VadDetector};
 /// Regenerate only with a recorded reason: a diff here is a changed contract.
 #[cfg(not(windows))]
 const GOLDEN: &[(&str, &[(f32, f32)])] = &[
-    ("01-poverkhnost-luny.ogg", &[]),
-    ("02-apia-stolitsa-samoa.ogg", &[]),
-    ("03-klaviatura-i-tekhnologii.ogg", &[]),
-    ("04-strekozy-i-podenki.ogg", &[]),
-    ("05-shengenskaya-zona.ogg", &[]),
-    ("06-ne-stanet-proshchaniem.ogg", &[]),
-    ("07-termin-zhuk.ogg", &[]),
-    ("08-zemlya-dvizhetsya.ogg", &[]),
-    ("09-ptitsy-kak-dinozavry.ogg", &[]),
-    ("10-lyzhnyi-marshrut.ogg", &[]),
+    ("01-poverkhnost-luny.ogg", &[(0.834, 3.646), (3.842, 6.142)]),
+    (
+        "02-apia-stolitsa-samoa.ogg",
+        &[(0.61, 2.398), (2.658, 7.774)],
+    ),
+    ("03-klaviatura-i-tekhnologii.ogg", &[(0.674, 5.182)]),
+    ("04-strekozy-i-podenki.ogg", &[(0.738, 6.462)]),
+    ("05-shengenskaya-zona.ogg", &[(0.802, 4.894)]),
+    (
+        "06-ne-stanet-proshchaniem.ogg",
+        &[(1.122, 2.558), (2.754, 5.726)],
+    ),
+    ("07-termin-zhuk.ogg", &[(0.418, 5.438)]),
+    ("08-zemlya-dvizhetsya.ogg", &[(0.546, 4.99)]),
+    (
+        "09-ptitsy-kak-dinozavry.ogg",
+        &[(0.834, 2.942), (3.202, 5.566)],
+    ),
+    (
+        "10-lyzhnyi-marshrut.ogg",
+        &[(1.474, 2.302), (2.498, 3.678), (3.938, 5.31)],
+    ),
     ("01-check-email.ogg", &[(0.002, 4.154375)]),
     ("02-meeting-rescheduled.ogg", &[(0.0, 4.516625)]),
     ("03-review-pull-request.ogg", &[(0.002, 4.0944376)]),
