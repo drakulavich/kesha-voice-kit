@@ -59,9 +59,10 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                     .clone()
             };
             let routed = match cli::transcribe::route(
-                asr.unwrap_or(cli::args::AsrArg::Auto),
+                asr,
                 lang.as_deref(),
                 cohere,
+                kesha_engine::models::gigaam_installed(),
                 || detect().ok(),
             ) {
                 Ok(routed) => routed,

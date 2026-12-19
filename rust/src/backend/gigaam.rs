@@ -236,6 +236,13 @@ mod tests {
         assert_eq!(slots("ru-en"), [(1, 0.5), (2, 0.5)]);
     }
 
+    #[test]
+    fn every_language_routed_to_the_model_has_its_slot() {
+        for language in crate::cli::transcribe::GIGAAM {
+            assert_eq!(slots(language).len(), 1, "{language}");
+        }
+    }
+
     const BLANK: usize = 9;
 
     /// Runs the search over scripted frames; the fake prediction state is the list of tokens it was fed.

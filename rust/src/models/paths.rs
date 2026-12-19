@@ -465,6 +465,19 @@ pub fn gigaam_model_dir() -> Result<PathBuf> {
     Ok(join_rel(&cache_dir()?, "models/gigaam-multilingual-v2"))
 }
 
+/// Whether `--asr auto` may pick GigaAM: its five files and the VAD model it needs above 30 s.
+#[cfg(portable)]
+pub fn gigaam_installed() -> bool {
+    use crate::backend::gigaam::FILES;
+    is_cached(ModelKind::Vad)
+        && gigaam_model_dir().is_ok_and(|dir| FILES.iter().all(|f| dir.join(f).exists()))
+}
+
+#[cfg(not(portable))]
+pub fn gigaam_installed() -> bool {
+    false
+}
+
 /// Takes the cache-root resolution so a null home stays `E_INTERNAL`, as `lang_id_model_dir` does (#969).
 #[cfg(feature = "coreml")]
 fn cohere_model_dir_in(cache: Result<PathBuf>) -> Result<PathBuf> {
@@ -697,6 +710,40 @@ mod tts_tests {
     }
 
     use crate::util::test_env::EnvGuard;
+}
+
+#[cfg(all(test, portable))]
+mod gigaam_tests {
+    use super::*;
+    use crate::util::test_env::{self, EnvGuard};
+
+    const FILES: [&str; 6] = [
+        "models/gigaam-multilingual-v2/gigaam_v4.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_encoder.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt",
+        "models/silero-vad/silero_vad.onnx",
+    ];
+
+    #[test]
+    fn gigaam_is_installed_only_with_its_five_files_and_the_vad_model() {
+        let cache = tempfile::tempdir().unwrap();
+        let lock = test_env::lock();
+        let _env = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.path().to_str().unwrap());
+        for file in FILES {
+            let path = join_rel(cache.path(), file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        assert!(gigaam_installed());
+        for file in FILES {
+            let path = join_rel(cache.path(), file);
+            fs::remove_file(&path).unwrap();
+            assert!(!gigaam_installed(), "without {file}");
+            fs::write(path, b"x").unwrap();
+        }
+    }
 }
 
 #[cfg(all(test, feature = "coreml"))]
