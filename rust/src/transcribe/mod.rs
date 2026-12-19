@@ -893,59 +893,53 @@ where
     for window in windows {
         let slice = &samples[window.input_start..window.input_end];
         let t = Instant::now();
-        match transcribe_chunk(slice) {
-            Ok(chunk) => {
-                let text = chunk.text;
-                dtrace!(
-                    "chunked::segment dt={}ms range={:.2}-{:.2}s chars={}",
-                    t.elapsed().as_millis(),
-                    window.output_start_s,
-                    window.output_end_s,
-                    text.chars().count()
-                );
-                // Only the previous emitted segment physically overlaps this
-                // window, and it was already trimmed back to the seam — so its
-                // tail is exactly the pre-seam text this chunk re-transcribes.
-                let previous = out.last().map(|s| s.text.as_str()).unwrap_or("");
-                let full = text.trim();
-                let trimmed = trim_repeated_prefix(previous, full, seam_budget);
-                if trimmed.is_empty() {
-                    continue;
-                }
-                // The trim drops whole words off the front; words are one per
-                // whitespace-separated word of the same text, so the same count
-                // comes off the front of the timings or the two disagree (#720).
-                let kept_words = trimmed.split_whitespace().count();
-                let dropped = full.split_whitespace().count().saturating_sub(kept_words);
-                let words = chunk.words.and_then(|w| {
-                    let rest: Vec<WordTiming> = w.into_iter().skip(dropped).collect();
-                    // If that invariant ever breaks, absent beats misaligned (as `--itn`).
-                    (rest.len() == kept_words).then_some(rest)
-                });
-                out.push(TranscriptionSegment {
-                    start: window.output_start_s,
-                    end: window.output_end_s,
-                    text: trimmed.to_string(),
-                    speaker: None,
-                    words: words_onto_segment(
-                        words,
-                        window.input_start as f32 / sr,
-                        window.output_start_s,
-                        window.output_end_s,
-                    ),
-                });
-            }
-            Err(e) => {
-                return Err(e)
-                    .with_context(|| {
-                        format!(
-                            "transcribing {:.2}-{:.2}s of the audio failed",
-                            window.output_start_s, window.output_end_s
-                        )
-                    })
-                    .coded(ErrorCode::TranscribeFailed)
-            }
+        let chunk = transcribe_chunk(slice)
+            .with_context(|| {
+                format!(
+                    "transcribing {:.2}-{:.2}s of the audio failed",
+                    window.output_start_s, window.output_end_s
+                )
+            })
+            .coded(ErrorCode::TranscribeFailed)?;
+        let text = chunk.text;
+        dtrace!(
+            "chunked::segment dt={}ms range={:.2}-{:.2}s chars={}",
+            t.elapsed().as_millis(),
+            window.output_start_s,
+            window.output_end_s,
+            text.chars().count()
+        );
+        // Only the previous emitted segment physically overlaps this
+        // window, and it was already trimmed back to the seam — so its
+        // tail is exactly the pre-seam text this chunk re-transcribes.
+        let previous = out.last().map(|s| s.text.as_str()).unwrap_or("");
+        let full = text.trim();
+        let trimmed = trim_repeated_prefix(previous, full, seam_budget);
+        if trimmed.is_empty() {
+            continue;
         }
+        // The trim drops whole words off the front; words are one per
+        // whitespace-separated word of the same text, so the same count
+        // comes off the front of the timings or the two disagree (#720).
+        let kept_words = trimmed.split_whitespace().count();
+        let dropped = full.split_whitespace().count().saturating_sub(kept_words);
+        let words = chunk.words.and_then(|w| {
+            let rest: Vec<WordTiming> = w.into_iter().skip(dropped).collect();
+            // If that invariant ever breaks, absent beats misaligned (as `--itn`).
+            (rest.len() == kept_words).then_some(rest)
+        });
+        out.push(TranscriptionSegment {
+            start: window.output_start_s,
+            end: window.output_end_s,
+            text: trimmed.to_string(),
+            speaker: None,
+            words: words_onto_segment(
+                words,
+                window.input_start as f32 / sr,
+                window.output_start_s,
+                window.output_end_s,
+            ),
+        });
     }
 
     Ok(out)
