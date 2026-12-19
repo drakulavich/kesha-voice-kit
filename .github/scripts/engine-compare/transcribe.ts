@@ -6,14 +6,12 @@ import { basename, join } from "node:path";
 const env = (name: string) => process.env[name] ?? (() => { throw new Error(`${name} is not set`); })();
 const [SHARD, SHARDS] = [Number(env("SHARD")), Number(env("SHARDS"))];
 const [INPUTS, CLI] = [env("INPUTS_DIR"), env("AUDIOCPP_CLI")];
-const giga = (file: string) => (wav: string) => audiocpp("gigaam_asr", file, wav);
 const audiocpp = (family: string, file: string, wav: string) =>
   [CLI, "--task", "asr", "--family", family, "--model", join(INPUTS, "models", file), "--backend", "cpu", "--threads", "4", "--audio", wav];
 const engines: Record<string, (wav: string) => string[]> = {
   "kesha ultra onnx": (wav) => ["kesha", wav],
-  "audio.cpp parakeet-v3 q8": (wav) => audiocpp("parakeet_tdt", "parakeet-tdt-0.6b-v3-q8_0.gguf", wav),
-  "audio.cpp gigaam-v3-e2e f16": giga("gigaam-v3-e2e-rnnt-f16.gguf"),
-  "audio.cpp gigaam-ml-v2 q8": giga("gigaam-multilingual-v2-rnnt-q8_0.gguf"),
+  "audio.cpp ultra q8": (wav) => audiocpp("parakeet_tdt", "parakeet-ultra-q8_0.gguf", wav),
+  "audio.cpp ultra f16": (wav) => audiocpp("parakeet_tdt", "parakeet-ultra-f16.gguf", wav),
 };
 
 const items: { set: string; id: string; path: string; ref: string }[] = [];
