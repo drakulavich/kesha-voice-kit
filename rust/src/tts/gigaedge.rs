@@ -29,7 +29,7 @@ impl OrtModels {
         let mut tensors: Vec<(&str, SessionInputValue)> = Vec::new();
         for input in inputs {
             let tensor = TensorRef::from_array_view((input.shape, input.data))?;
-            tensors.push((input.name, tensor.into()));
+            tensors.push((&input.name, tensor.into()));
         }
         let outputs = session.run(tensors)?;
         let (shape, data) = outputs["logits"].try_extract_tensor::<f32>()?;
