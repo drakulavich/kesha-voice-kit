@@ -68,3 +68,16 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun run lint
       - run: bun run test:unit
+
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+      - uses: ./.github/actions/setup-bun
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: nextest
+      - run: .github/scripts/gigaedge-acoustic/fetch.sh
+      - run: bun .github/scripts/gigaedge-acoustic/mutations.ts 0
