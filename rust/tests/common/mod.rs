@@ -222,7 +222,7 @@ pub fn kokoro_voice_or_skip(
 /// mini stand-in, and the PR matrix promises `KESHA_REQUIRE_MODEL_TESTS: mini`,
 /// so the tier check would fail the moment a lane actually staged the real 2.3 MB
 /// file. `KESHA_REQUIRE_VAD_TESTS` is the separate promise, following the
-/// `KESHA_REQUIRE_VOSK_TESTS` / `KESHA_REQUIRE_G2P_TESTS` precedent (#990).
+/// `KESHA_REQUIRE_G2P_TESTS` precedent (#990).
 pub fn vad_model_or_skip(test: &str) -> Option<PathBuf> {
     let path = std::env::var_os("VAD_MODEL")
         .map(PathBuf::from)

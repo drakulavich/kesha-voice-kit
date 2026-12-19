@@ -7,7 +7,7 @@ use ort::session::{
 };
 
 /// ONNX Runtime allows one environment per process, ever: a second `ort::init().build()` fails, so it is kept here.
-pub fn environment() -> ort::Result<Environment> {
+fn environment() -> ort::Result<Environment> {
     static ENV: Mutex<Option<Environment>> = Mutex::new(None);
     let mut env = ENV.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(env) = env.as_ref() {
