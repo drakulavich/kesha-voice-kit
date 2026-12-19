@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { join } from "node:path";
+import { align, simple } from "./align";
 import { readShards, type Row } from "./rows";
 
 const dir = process.argv[2] ?? "results";
@@ -12,29 +13,11 @@ const enginesOf = (set: string) => [...new Set(rows.filter((r) => r.set === set)
 
 // ru and en as in #1767. The other languages write one letter with several apostrophes, put marks inside words and need their own lower case.
 const split = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
-const simple = (s: string) => split(s.toLowerCase().replaceAll("ё", "е"));
 function words(text: string, set: string): string[] {
   if (["ru_ru", "en_us"].includes(set)) return simple(text);
   const nfc = text.normalize("NFC");
   const lower = (set === "az_az" ? nfc.toLocaleLowerCase("az") : nfc.toLowerCase()).normalize("NFC");
   return split(lower.replaceAll("ё", "е").replaceAll("և", "եւ").replace(/[\p{M}'’‘`´ʻʼ՚-՟]/gu, ""));
-}
-
-function align(ref: string[], hyp: string[]): { errors: number; hit: boolean[] } {
-  const cost = Array.from({ length: ref.length + 1 }, (_, i) => Array.from({ length: hyp.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= ref.length; i++)
-    for (let j = 1; j <= hyp.length; j++)
-      cost[i]![j] = Math.min(cost[i - 1]![j]! + 1, cost[i]![j - 1]! + 1, cost[i - 1]![j - 1]! + (ref[i - 1] === hyp[j - 1] ? 0 : 1));
-  const hit = ref.map(() => false);
-  for (let [i, j] = [ref.length, hyp.length]; i > 0 && j > 0; ) {
-    const same = ref[i - 1] === hyp[j - 1];
-    if (cost[i]![j] === cost[i - 1]![j - 1]! + (same ? 0 : 1)) {
-      hit[--i] = same;
-      j--;
-    } else if (cost[i]![j] === cost[i - 1]![j]! + 1) i--;
-    else j--;
-  }
-  return { errors: cost[ref.length]![hyp.length]!, hit };
 }
 
 const median = (xs: number[]) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
@@ -70,21 +53,21 @@ for (const stem of ["podlodka-454-fair", "podlodka-454", "devzen-549", "podlodka
 
 console.log("\n### Audio against the reference's start times\n");
 console.log("First four words of a reference line, when they occur once; seconds are the place in our audio minus the line's start.\n");
-console.log("| Set | Chunk | Lines found | Median shift, s | Smallest | Largest |\n| --- | --- | --- | --- | --- | --- |");
+console.log("| Set | Chunk of the cut plan | Lines found | Median shift, s | Smallest | Largest |\n| --- | --- | --- | --- | --- | --- |");
 for (const stem of ["podlodka-454", "devzen-549"]) {
-  const starts = new Map<string, number[]>();
+  const starts = new Map<string, { start: number; chunk: number }[]>();
   for (const line of (await Bun.file(join(dir, "scores", `${stem}.ref.jsonl`)).text()).trim().split("\n")) {
-    const { text, start } = JSON.parse(line);
+    const { text, start, chunk } = JSON.parse(line);
     const w = simple(text);
     const phrase = w.slice(0, 4).join(" ");
-    if (w.length >= 4) starts.set(phrase, [...(starts.get(phrase) ?? []), start]);
+    if (w.length >= 4) starts.set(phrase, [...(starts.get(phrase) ?? []), { start, chunk }]);
   }
   const shifts = new Map<number, number[]>();
   for (const r of of(stem, "gigaam-raw-int8-auto")) {
     const w = simple(r.hyp);
     for (let i = 0; i + 4 <= w.length; i++) {
       const at = starts.get(w.slice(i, i + 4).join(" "));
-      if (at?.length === 1) shifts.set(r.chunk!, [...(shifts.get(r.chunk!) ?? []), r.start! + (i / w.length) * r.audioSeconds! - at[0]!]);
+      if (at?.length === 1) shifts.set(at[0]!.chunk, [...(shifts.get(at[0]!.chunk) ?? []), r.start! + (i / w.length) * r.audioSeconds! - at[0]!.start]);
     }
   }
   for (const [chunk, by] of [...shifts].toSorted((a, b) => a[0] - b[0]))
@@ -111,10 +94,11 @@ for (const engine of enginesOf("cs-fleurs")) {
       const tag = p.match(/^<tag (.*)>$/)?.[1];
       return simple(tag ?? p).map((w) => ({ w, en: tag !== undefined }));
     });
-    align(parts.map((p) => p.w), simple(r.hyp)).hit.forEach((hit, i) => {
+    const hyp = simple(r.hyp);
+    align(parts.map((p) => p.w), hyp).pair.forEach((j, i) => {
       const kind = parts[i]!.en ? "en" : "ru";
       count[kind]++;
-      if (hit) count[`${kind}Hit`]++;
+      if (j >= 0 && hyp[j] === parts[i]!.w) count[`${kind}Hit`]++;
     });
   }
   console.log(`| ${engine} | ${count.en} | ${pct(count.enHit, count.en)} | ${count.ru} | ${pct(count.ruHit, count.ru)} |`);

@@ -9,34 +9,28 @@ defaults:
     shell: bash
 
 permissions:
+  actions: read
   contents: read
 
-env:
-  INPUTS_DIR: /home/runner/asr-inputs
-  SHARDS: "8"
-  CLIPS_PER_SET: "0"
-
 jobs:
-  transcribe:
+  # Scores the transcripts of the full run; the transcribe job is in the commit that run was started from.
+  report:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
-    env:
-      SHARD: ${{ matrix.shard }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun
-      - name: 📥 Engines, models and inputs
-        run: bash .github/scripts/engine-compare/prepare.sh
-      - name: 📝 Transcribe
-        run: bun .github/scripts/engine-compare/transcribe.ts
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: engine-${{ matrix.shard }}
-          path: engine-${{ matrix.shard }}.json
+          run-id: 50478254832
+          github-token: ${{ github.token }}
+          pattern: engine-*
+          path: results
+          merge-multiple: true
+      - name: 📊 Report
+        run: .github/scripts/engine-compare/report.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scores
+          path: results/scores
           retention-days: 1
-

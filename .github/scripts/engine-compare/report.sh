@@ -20,16 +20,21 @@ evaluate() { "$py" -m stt_eval.evaluate "$@"; }
   evaluate podlodka-454-fair --runs-stem podlodka-454 | grep -E '^\| run|^\|---|or-parakeet-v3'
   echo
   evaluate podlodka-454 | grep -E '^\| run|^\|---|or-parakeet-v3'
-  rm -r data/transcripts data/results
-  mkdir data/transcripts
+  rm -r data/results
+  echo
+  echo "### Episode 454 from the feed, matched by text to the reference made from YouTube"
+  echo
   bun "$here/to-transcripts.ts" "$results" data
+  echo
+  echo "### The author's Parakeet v3 again, after the same matching: 15.8% and 13.6% expected"
+  echo
+  evaluate podlodka-454-fair-check
+  evaluate podlodka-454-check
   for stem in podlodka-454-fair podlodka-454 devzen-549 podlodka-clips cs-fleurs; do
     echo
     echo "### $stem, our runs"
     echo
-    runs=$stem
-    if [ "$stem" = podlodka-454-fair ]; then runs=podlodka-454; fi
-    evaluate "$stem" --runs-stem "$runs"
+    evaluate "$stem"
   done
   mkdir -p "$results/scores"
   cp data/results/*.scores.json data/reference/podlodka-454.ref.jsonl data/reference/devzen-549.ref.jsonl "$results/scores/"
