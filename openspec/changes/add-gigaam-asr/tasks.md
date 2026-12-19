@@ -1,7 +1,7 @@
 ## 1. The model in the Engine
 
 - [ ] 1.1 `GigaAmBackend`: preprocessor, encoder with the language vector, decoder, joint, RNN-T greedy search, word timings at 40 ms
-- [ ] 1.2 Reference transcripts and token ids from onnx-asr 0.13.0 for FLEURS clips in Russian, English and Kazakh; the Engine gives the same ids
+- [ ] 1.2 Reference transcripts and token ids from onnx-asr 0.13.0 for FLEURS clips in Russian, English and Kazakh; the Engine gives the same ids. The test needs the real 804 MB, so it runs in the weekly canary and not on pull requests; the greedy search and the language vector have tests without a model
 - [ ] 1.3 The single-pass limit and the fixed window per model
 
 ## 2. Install
@@ -25,8 +25,8 @@ What each command prints on 2026-12-19 is in brackets.
 
 - [ ] 5.1 `npx openspec validate add-gigaam-asr --strict` passes, and the specs are synced and archived
 - [ ] 5.2 `jq '[.gigaam[].sizeBytes] | add' model-plan.json` prints at least 800,000,000 and at most 810,000,000 (fails, there is no such list)
-- [ ] 5.3 In CI on Linux, Windows and macOS the Engine's token ids equal onnx-asr's on the reference clips; changing one expected id turns the test red
-- [ ] 5.4 In CI with the built Engine on the whole FLEURS `ru_ru` test split: word error rate within 0.2 points of onnx-asr's 3.07% with GigaAM forced, and at least 97% of the clips go to GigaAM with no `--lang`
+- [ ] 5.3 In one run on a throwaway branch on Linux, Windows and macOS the Engine's token ids equal onnx-asr's on the reference clips; changing one expected id turns the test red
+- [ ] 5.4 In one run with the built Engine on the whole FLEURS `ru_ru` test split: word error rate within 0.2 points of onnx-asr's 3.07% with GigaAM forced, and at least 97% of the clips go to GigaAM with no `--lang`
 - [ ] 5.5 On the FLEURS `uk_ua` and `en_us` splits at most 1.5% of the clips go to GigaAM
 - [ ] 5.6 A table test of `route` covers every edge of the diagram in design.md, with Cohere and GigaAM installed together and apart
 - [ ] 5.7 A 20-minute Russian file without VAD transcribes whole, with peak memory under 3 GB shown on the pull request
