@@ -58,9 +58,9 @@ Measured in the Engine with the hint `auto` ([run](https://github.com/drakulavic
 - **Pieces of 20 s.** As good as 28 s on podcasts. Where the speaker changes every few seconds, longer pieces drop words: 16 of 1,469 at 10 s, 86 at 20 s, 180 at 28 s. Parakeet keeps its 10 s.
 - **One pass up to 30 s.** On single natural clips a whole pass beat VAD at every length measured, up to 35 s. 30 to 45 s would all fit the data; 30 is the model's own limit.
 
-So GigaAM gets one rule: audio longer than 30 s, or of unknown length, goes through VAD. `kesha install --gigaam` brings the VAD model (2.3 MB), and GigaAM counts as installed only with both, so there is no path without VAD to design for. That leaves two edges:
+So GigaAM gets one rule: audio longer than 30 s goes through VAD. The length is that of the decoded samples, never the header's, so a file whose header gives none follows the same rule, with `--no-vad` too. `kesha install --gigaam` brings the VAD model (2.3 MB), and GigaAM counts as installed only with both, so there is no path without VAD to design for. That leaves two edges:
 
-- **`--no-vad`** above 30 s is refused once the model is chosen. `--asr parakeet --no-vad` still gives a single pass up to 24 min.
+- **`--no-vad`** above 30 s is refused once the model is chosen and the audio is decoded, before the model runs. `--asr parakeet --no-vad` still gives a single pass up to 24 min.
 - **VAD heard no speech:** the transcript is empty, with today's `W_VAD_NO_SPEECH` warning. Parakeet's retry on the whole file stays Parakeet's.
 
 ## Older CLIs and older Engines

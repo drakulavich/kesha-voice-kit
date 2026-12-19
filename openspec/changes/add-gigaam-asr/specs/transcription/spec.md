@@ -124,16 +124,16 @@ on GigaAM.
 #### Scenario: --no-vad on a minute of Russian with GigaAM
 
 - GIVEN GigaAM is installed
-- WHEN Ira runs `kesha --no-vad note.ogg` on 60 seconds of Russian speech
+- WHEN Ira runs `kesha --no-vad note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
 - THEN the run fails with `E_INVALID_ARG`, naming GigaAM and its 30-second limit
 - AND the hint says to drop `--no-vad`, or to pass `--asr parakeet` for a single pass
 
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
-> >200 KB); single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
+> >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
 > for Parakeet, 30 s for GigaAM;
 > fixed-window fallback uses 10-minute windows with 5-second overlap and
-> ≥8-char boundary dedup. `validate_plain_transcribe_safety` runs before
-> `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
+> ≥8-char boundary dedup. `validate_plain_transcribe_safety` (the 24 min
+> ceiling) runs before `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
 > `rust/src/transcribe/mod.rs`, `rust/src/vad.rs`, `src/cli/main.ts` (VAD flag
 > plumbing).*
 

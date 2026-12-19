@@ -2,7 +2,7 @@
 
 - [x] 1.1 `GigaAmBackend`: preprocessor, encoder with the language vector, decoder, joint, RNN-T greedy search, word timings at 40 ms
 - [x] 1.2 Token ids equal to onnx-asr 0.13.0's on FLEURS clips in Russian, English and Kazakh, shown once on Linux and Windows (run 50503612484)
-- [ ] 1.3 GigaAM goes through VAD above 30 s and for an unknown length; `--no-vad` is refused above it; pieces of at most 20 s; no speech gives an empty transcript. The 400 s ceiling, the fixed windows, the language slots nobody can ask for and the id fixture with its download script go
+- [ ] 1.3 GigaAM goes through VAD above 30 s of decoded audio; `--no-vad` is refused above it; pieces of at most 20 s; no speech gives an empty transcript. The 400 s ceiling, the fixed windows, the language slots nobody can ask for and the id fixture with its download script go
 - [ ] 1.4 The weekly canary transcribes one Russian clip of `tests/fixtures/benchmark` on the real model and checks its text
 
 ## 2. Install
@@ -30,7 +30,7 @@ What each command prints on 2026-12-19 is in brackets.
 - [ ] 5.4 In one run with the built Engine on the whole FLEURS `ru_ru` test split: word error rate within 0.2 points of onnx-asr's 3.15% with `--lang ru`, and at least 97% of the clips go to GigaAM with no `--lang`
 - [ ] 5.5 On the FLEURS `uk_ua` and `en_us` splits at most 1.5% of the clips go to GigaAM
 - [ ] 5.6 A table test of `route` covers every edge of the diagram in design.md with both thresholds (`ru` at 0.49 and 0.5, `ja` at 0.79 and 0.8), with Cohere and GigaAM installed together and apart, and without `--asr auto`
-- [ ] 5.7 A podcast of at least 40 minutes transcribes on GigaAM with word errors no worse than Parakeet's in the same run and peak memory under 3 GB; tests without the model cover 1.3 just below and just above 30 s
+- [ ] 5.7 A podcast of at least 40 minutes transcribes on GigaAM with word errors no worse than Parakeet's in the same run and peak memory under 3 GB; tests without the model cover 1.3: 30 s and just above it with and without `--no-vad`, a file whose header gives no length, the 20 s pieces, and no speech
 - [ ] 5.8 `kesha-engine describe | jq '.features | index("transcribe.gigaam")'` prints a number in the portable Profile (`null`) and `null` in the darwin one
 - [ ] 5.9 On FLEURS `ru_ru` the median time of a whole `kesha` run on GigaAM without `--lang` is at most twice Parakeet's in the same run, on Linux and Windows; both platforms' numbers are in the pull request
 - [ ] 5.10 `just check` and CI green
