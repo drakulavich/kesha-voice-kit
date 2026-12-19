@@ -29,15 +29,6 @@ impl Case {
     fn name(&self) -> String {
         format!("{} {} {}", self.id, self.voice, self.speed)
     }
-
-    fn speak(&self, engine: &mut GigaEdge) -> Vec<f32> {
-        let voice = match &*self.voice {
-            "female" => Voice::Female,
-            "male" => Voice::Male,
-            other => panic!("unknown voice {other}"),
-        };
-        engine.synthesize(&self.text, voice, self.speed).unwrap()
-    }
 }
 
 fn cases() -> Vec<Case> {
@@ -85,12 +76,17 @@ fn the_audio_is_as_long_and_as_loud_as_the_reference() {
         return;
     };
     for case in cases() {
-        let audio = case.speak(&mut engine);
+        let voice = match &*case.voice {
+            "female" => Voice::Female,
+            "male" => Voice::Male,
+            other => panic!("unknown voice {other}"),
+        };
+        let audio = engine.synthesize(&case.text, voice, case.speed).unwrap();
         assert_eq!(audio.len(), case.samples, "{}", case.name());
         let levels: Vec<f32> = audio.chunks(2400).map(common::rms).collect();
         for (i, (ours, reference)) in levels.iter().zip(&case.levels).enumerate() {
             assert!(
-                (ours - reference).abs() < 0.01,
+                (ours - reference).abs() < 0.001,
                 "{} at {} ms: level {ours}, reference {reference}",
                 case.name(),
                 i * 100
