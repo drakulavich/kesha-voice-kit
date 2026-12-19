@@ -33,7 +33,7 @@ flowchart LR
 
 Alternatives:
 
-- **Link audio.cpp.** It already speaks with this model, and its output matches the SDK. It brings a second inference runtime next to ONNX Runtime, which `docs/decision-log.md` avoids, from a project six months old with mostly one author.
+- **Link audio.cpp.** It already speaks with this model, and its output matches the SDK. It brings a second inference runtime next to ONNX Runtime, which `docs/decision-log.md` avoids. Replacing ONNX Runtime with it was measured in #1767 and rejected on 2026-12-19: no real speed gain at equal precision, 1.5 to 2.5 times the memory.
 - **Port the text code to Rust.** No C++ in the build, but 10,900 lines to port and to port again at each vendor update.
 - **Ship audio.cpp's program next to the engine.** A 49 MB file with 171 model families to sign and update per platform.
 - **Build the whole SDK with CMake.** It brings its own ONNX Runtime setup and modules for wake words, audio devices and language models.
