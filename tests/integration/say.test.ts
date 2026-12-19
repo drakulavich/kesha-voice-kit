@@ -43,7 +43,7 @@ async function createAbbrevWarningEngine(dir: string): Promise<string> {
     `#!/usr/bin/env bun
 const args = Bun.argv.slice(2);
 if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ features: ["tts", "tts.ru_acronym_expansion", "tts.en_acronym_expansion"] }))});
+  console.log(${JSON.stringify(describeJson({ features: ["tts", "tts.en_acronym_expansion"] }))});
   process.exit(0);
 }
 await new Response(Bun.stdin.stream()).text();
@@ -188,7 +188,7 @@ describe("kesha say (CLI)", () => {
       const outPath = `${dir}/${tc.outputName}`;
       const logDir = `${dir}/logs`;
       await enableDiagnosticLogs(logDir);
-      const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", outPath, "Привет"], {
+      const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", outPath, "Привет"], {
         env: {
           ...process.env,
           KESHA_CACHE_DIR: dir,
@@ -206,7 +206,7 @@ describe("kesha say (CLI)", () => {
       const bytes = new Uint8Array(await Bun.file(outPath).arrayBuffer());
 
       expect(stdout).toBe("");
-      expect(stderr).toContain("Synthesizing ru-vosk-m02 ->");
+      expect(stderr).toContain("Synthesizing ru-giga-m01 ->");
       expect(stderr).toContain(outPath);
       expect(stderr).toContain(`Saved ${outPath}`);
       expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe("RIFF");
@@ -252,7 +252,7 @@ describe("kesha say (CLI)", () => {
     const dir = tempDir("kesha-fake-engine-");
     const enginePath = await createFakeEngine(dir);
     const outPath = `${dir}/reply.wav`;
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", outPath, "--verbose", "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", outPath, "--verbose", "Привет"], {
       env: {
         ...process.env,
         KESHA_CACHE_DIR: dir,
@@ -288,7 +288,7 @@ describe("kesha say (CLI)", () => {
   it("rejects invalid flags before spawning the engine", async () => {
     const dir = tempDir("kesha-fail-engine-");
     const enginePath = await createFailingEngine(dir);
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--rate", "fast", "Hello"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--rate", "fast", "Hello"], {
       env: {
         ...process.env,
         KESHA_CACHE_DIR: dir,
@@ -308,27 +308,27 @@ describe("kesha say (CLI)", () => {
   });
 
   it("speaks every unquoted word, flags before the text (#1379)", async () => {
-    const spoken = await spokenText((dir) => ["--voice", "ru-vosk-m02", "--out", `${dir}/r.wav`, "hello", "world"]);
+    const spoken = await spokenText((dir) => ["--voice", "ru-giga-m01", "--out", `${dir}/r.wav`, "hello", "world"]);
     expect(spoken).toBe("hello world");
   });
 
   it("speaks every unquoted word, flags between and after the text (#1379)", async () => {
-    const spoken = await spokenText((dir) => ["hello", "--voice", "ru-vosk-m02", "world", "--rate", "1.0", "--out", `${dir}/r.wav`]);
+    const spoken = await spokenText((dir) => ["hello", "--voice", "ru-giga-m01", "world", "--rate", "1.0", "--out", `${dir}/r.wav`]);
     expect(spoken).toBe("hello world");
   });
 
   it("speaks a quoted positional exactly as given", async () => {
-    const spoken = await spokenText((dir) => ["--voice", "ru-vosk-m02", "--out", `${dir}/r.wav`, "hello   world"]);
+    const spoken = await spokenText((dir) => ["--voice", "ru-giga-m01", "--out", `${dir}/r.wav`, "hello   world"]);
     expect(spoken).toBe("hello   world");
   });
 
   it("drops emoji before synthesis and keeps © ® ™ (#1388)", async () => {
-    const spoken = await spokenText((dir) => ["--voice", "ru-vosk-m02", "--out", `${dir}/r.wav`, "Придёшь? 😊 👍🏽 🇷🇺 👨‍👩‍👧 ❤️ © Acme™ ® 1️⃣"]);
+    const spoken = await spokenText((dir) => ["--voice", "ru-giga-m01", "--out", `${dir}/r.wav`, "Придёшь? 😊 👍🏽 🇷🇺 👨‍👩‍👧 ❤️ © Acme™ ® 1️⃣"]);
     expect(spoken).toBe("Придёшь?      © Acme™ ® ");
   });
 
   it("keeps © ® ™ in their emoji presentation too", async () => {
-    const spoken = await spokenText((dir) => ["--voice", "ru-vosk-m02", "--out", `${dir}/r.wav`, "©️ Acme™️ ®️"]);
+    const spoken = await spokenText((dir) => ["--voice", "ru-giga-m01", "--out", `${dir}/r.wav`, "©️ Acme™️ ®️"]);
     expect(spoken).toBe("© Acme™ ®");
   });
 
@@ -354,7 +354,7 @@ describe("kesha say (CLI)", () => {
   }
 
   it("reads angle brackets in plain text as text, not tags", async () => {
-    const spoken = await spokenText((dir) => ["--voice", "ru-vosk-m02", "--out", `${dir}/r.wav`, "< 3 > 😊"]);
+    const spoken = await spokenText((dir) => ["--voice", "ru-giga-m01", "--out", `${dir}/r.wav`, "< 3 > 😊"]);
     expect(spoken).toBe("< 3 > ");
   });
 
@@ -383,7 +383,7 @@ describe("kesha say (CLI)", () => {
   it("--out - writes the audio to stdout and creates no file named - (#1473 S2-6)", async () => {
     const dir = tempDir("kesha-fake-engine-");
     const enginePath = await createFakeEngine(dir);
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", "-", "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", "-", "Привет"], {
       cwd: dir,
       env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
       stdout: "pipe",
@@ -401,7 +401,7 @@ describe("kesha say (CLI)", () => {
   it("--out ./- still writes a file named -", async () => {
     const dir = tempDir("kesha-fake-engine-");
     const enginePath = await createFakeEngine(dir);
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", "./-", "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", "./-", "Привет"], {
       cwd: dir,
       env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
       stdout: "pipe",
@@ -421,7 +421,7 @@ describe("kesha say (CLI)", () => {
       const dir = tempDir("kesha-mute-engine-");
       const enginePath = await createMuteEngine(dir);
       const outPath = `${dir}/x.wav`;
-      const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", outPath, "Привет"], {
+      const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", outPath, "Привет"], {
         env: { ...process.env, ...tc.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
         stdout: "pipe",
         stderr: "pipe",
@@ -440,7 +440,7 @@ describe("kesha say (CLI)", () => {
     const enginePath = await createFakeEngine(dir);
     const outPath = `${dir}/reply.wav`;
     writeFileSync(outPath, "oldaudio");
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", outPath, "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", outPath, "Привет"], {
       env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
       stdout: "pipe",
       stderr: "pipe",
@@ -455,7 +455,7 @@ describe("kesha say (CLI)", () => {
     const enginePath = await createMuteEngine(dir);
     const outPath = `${dir}/reply.wav`;
     writeFileSync(outPath, "previous reply");
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "--out", outPath, "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "--out", outPath, "Привет"], {
       env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
       stdout: "pipe",
       stderr: "pipe",
@@ -470,7 +470,7 @@ describe("kesha say (CLI)", () => {
   it("fails when the engine exits 0 without writing to stdout (#1473 S3-10)", async () => {
     const dir = tempDir("kesha-mute-engine-");
     const enginePath = await createMuteEngine(dir);
-    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-vosk-m02", "Привет"], {
+    const proc = spawn(["bun", CLI_PATH, "say", "--voice", "ru-giga-m01", "Привет"], {
       env: { ...process.env, KESHA_CACHE_DIR: dir, KESHA_ENGINE_BIN: enginePath, HOME: dir },
       stdout: "pipe",
       stderr: "pipe",

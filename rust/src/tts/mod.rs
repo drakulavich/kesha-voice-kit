@@ -20,7 +20,6 @@ pub mod ssml;
 mod token;
 pub mod tokenizer;
 pub mod voices;
-pub mod vosk;
 pub mod warn;
 pub mod wav;
 

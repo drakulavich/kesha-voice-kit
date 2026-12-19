@@ -15,7 +15,7 @@ pub use download::{
 };
 pub use manifest::{asr_languages, ModelFile};
 #[cfg(feature = "tts")]
-pub use manifest::{tts_engine_for, tts_languages, validate_tts_langs, VOSK_RU_FILES};
+pub use manifest::{tts_engine_for, tts_languages, validate_tts_langs};
 #[cfg(test)]
 pub(crate) use paths::cache_dir_from;
 #[cfg(any(

@@ -1,31 +1,11 @@
 //! Russian-specific text normalization.
 //!
-//! [`normalize_segments`] is what the GigaEdge voices need: `letter_table::expand_chars` spells
-//! `<say-as interpret-as="characters">` letter by letter. [`expand_text`] with `acronym` and
-//! `numbers` served Vosk, which read neither.
+//! The GigaEdge voices prepare their text themselves, numbers and acronyms included;
+//! [`normalize_segments`] covers the SSML tags they do not know.
 
-pub(super) mod acronym;
 pub(super) mod letter_table;
-pub(super) mod numbers;
-
-use std::borrow::Cow;
 
 use crate::tts::ssml::Segment;
-
-/// Normalize plain text for Vosk: numbers always become words, acronyms are
-/// spelled out only when `expand_abbrev` is set.
-///
-/// Digits are not an abbreviation feature — `--no-expand-abbrev` suppresses
-/// letter-spelling, never number verbalization, because raw digits reach
-/// Vosk's G2P and are dropped in silence (#891).
-pub fn expand_text(text: &str, expand_abbrev: bool) -> String {
-    let expanded: Cow<'_, str> = if expand_abbrev {
-        Cow::Owned(acronym::expand_acronyms(text))
-    } else {
-        Cow::Borrowed(text)
-    };
-    numbers::verbalize(&expanded)
-}
 
 /// Fullwidth Latin, digits and marks as their ASCII twins, which the voice reads. The rest of NFKC
 /// would take `№`, `²` and `½` from the model's own rules.
@@ -80,17 +60,6 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn plain_text_path_verbalizes_digits() {
-        // #891: bare digits reach Vosk's G2P and are silently dropped —
-        // `kesha say "Кабинет 405."` speaks "Кабинет".
-        assert_eq!(expand_text("Кабинет 405.", true), "Кабинет четыреста пять.");
-        assert_eq!(
-            expand_text("Кабинет 405.", false),
-            "Кабинет четыреста пять."
-        );
-    }
-
-    #[test]
     fn fullwidth_forms_become_ascii_and_other_signs_stay() {
         let segments = vec![
             Segment::Text("Ｒｏｏｍ　！～ № ² ½".to_string()),
@@ -123,16 +92,6 @@ mod tests {
         // number pass must find nothing left to do (#891).
         let out = normalize_segments(vec![Segment::Spell("405".to_string())]);
         assert_eq!(out, vec![Segment::Text("четыре ноль пять".to_string())]);
-    }
-
-    #[test]
-    fn acronyms_and_numbers_compose_in_one_pass() {
-        // The two rewrites read disjoint token shapes, so neither can eat the
-        // other's input — but «МФЦ 405» is the case that proves it.
-        assert_eq!(expand_text("МФЦ 405", true), "эм эф цэ четыреста пять");
-        assert_eq!(expand_text("МФЦ 405", false), "МФЦ четыреста пять");
-        // A `+` stress marker is not a digit run and must survive untouched.
-        assert_eq!(expand_text("д+ома 405", false), "д+ома четыреста пять");
     }
 
     #[test]

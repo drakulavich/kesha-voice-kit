@@ -78,7 +78,7 @@ describe("buildSayArgs", () => {
 });
 
 describe("--no-expand-abbrev", () => {
-  const baseOpts = { voice: "ru-vosk-m02", out: "/tmp/x.wav", text: "ВОЗ" };
+  const baseOpts = { voice: "ru-giga-m01", out: "/tmp/x.wav", text: "ВОЗ" };
 
   it("is not present by default", () => {
     expect(buildSayArgs({ ...baseOpts, noExpandAbbrev: false })).not.toContain("--no-expand-abbrev");

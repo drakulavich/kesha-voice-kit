@@ -345,9 +345,6 @@ pub enum ModelKind {
     LangId,
     /// Silero VAD v5 ONNX.
     Vad,
-    /// Vosk-TTS multi-speaker Russian model (model + dictionary + BERT).
-    #[cfg(feature = "tts")]
-    VoskRu,
     /// GigaEdge Russian voice, in the layout of the vendor's `tts/model`.
     #[cfg(feature = "tts")]
     GigaEdgeRu,
@@ -366,8 +363,6 @@ impl ModelKind {
             ModelKind::Asr => "models/parakeet-tdt-v3",
             ModelKind::LangId => "models/lang-id-ecapa",
             ModelKind::Vad => "models/silero-vad",
-            #[cfg(feature = "tts")]
-            ModelKind::VoskRu => "models/vosk-ru",
             #[cfg(feature = "tts")]
             ModelKind::GigaEdgeRu => "models/gigaedge-ru",
             #[cfg(feature = "system_diarize")]
@@ -416,8 +411,6 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::Asr => fluidaudio_asr_ready(),
         ModelKind::LangId => has_all_files(dir, LANG_ID_FILES),
         ModelKind::Vad => has_all_files(dir, VAD_FILES),
-        #[cfg(feature = "tts")]
-        ModelKind::VoskRu => has_vosk_ru_layout(dir),
         #[cfg(feature = "tts")]
         ModelKind::GigaEdgeRu => crate::tts::gigaedge::FILES
             .iter()
@@ -494,26 +487,9 @@ fn has_manifest_layout(dir: &Path, subdir: &str, files: &[ModelFile]) -> bool {
     })
 }
 
-/// Every file in `VOSK_RU_FILES` — the same set `Vosk::load` opens — checked at
-/// its manifest-relative path. `has_all_files` flattens the manifest to basenames,
-/// which would treat the top-level `model.onnx` and `bert/model.onnx` as
-/// duplicates; deriving from the manifest keeps this gate honest when the bundle
-/// grows a sixth file (#1132).
-#[cfg(feature = "tts")]
-fn has_vosk_ru_layout(dir: &Path) -> bool {
-    VOSK_RU_FILES.iter().all(|f| {
-        let rel = f
-            .rel_path
-            .strip_prefix("models/vosk-ru/")
-            .expect("VOSK_RU_FILES rel_paths live under models/vosk-ru/");
-        join_rel(dir, rel).exists()
-    })
-}
-
 /// `.mlpackage` is a directory tree — the runtime-required files live at
-/// nested paths under `Data/com.apple.CoreML/`. Same basename-flattening
-/// problem as the Vosk layout above (two `*-weight.bin` siblings under
-/// different `weights/` subdirs), so we walk each path explicitly. (#199)
+/// nested paths under `Data/com.apple.CoreML/`. `has_all_files` flattens them to
+/// basenames, so we walk each path explicitly. (#199)
 #[cfg(feature = "system_diarize")]
 pub(super) fn has_diarize_layout(dir: &Path) -> bool {
     dir.join("Manifest.json").exists()

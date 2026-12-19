@@ -198,7 +198,7 @@ fn an_auto_voice_names_the_voice_that_spoke_after_synthesis() {
 }
 
 // darwin-arm64 `system_kokoro` builds read the FluidAudio directories, not `KESHA_CACHE_DIR`,
-// so this fresh-cache invariant is ONNX/Vosk-only.
+// so this fresh-cache invariant is ONNX-only.
 #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
 #[test]
 fn list_voices_empty_on_fresh_cache() {
