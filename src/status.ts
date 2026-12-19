@@ -4,7 +4,7 @@ import { KeshaError, replaceEngineHint } from "./engine/events";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, type EngineFunctionalHealth } from "./engine-health";
 import { cacheComponents, cacheTotalBytes } from "./cache-layout";
 import { humanBytes } from "./format";
-import { filesCached } from "./install-plan";
+import { filesCached, OLDER_ENGINE_ASR_FILES } from "./install-plan";
 import { installHint } from "./install-hint";
 import { log } from "./log";
 import { packageVersion } from "./package-info";
@@ -19,7 +19,6 @@ import {
   unusedAsrEncoder,
 } from "./fluid-asr-cache";
 import { readInstalledEngineVersion } from "./engine-version-marker";
-import modelPlan from "../model-plan.json" with { type: "json" };
 import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, staleSortformerHint, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
 import { installedVoiceIds } from "./voice-inventory";
@@ -290,7 +289,7 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
     return;
   }
   const cache = keshaCacheDir();
-  const missing = modelPlan.asr.find((file) => !filesCached(cache, [file]));
+  const missing = OLDER_ENGINE_ASR_FILES.find((file) => !filesCached(cache, [file]));
   if (missing) throw notInstalled(`ASR model not installed: ${join(cache, missing.relPath)}`);
 }
 

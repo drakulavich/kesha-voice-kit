@@ -7,7 +7,7 @@
 //! every OS the exact-comparison test below runs (darwin/linux; Windows x64 f32
 //! divergence risk from #990's own review took it off that platform).
 //!
-//! Exact comparison on purpose. The decision margin measured over this corpus is
+//! Exact comparison on purpose. The decision margin measured for #990 was
 //! `min |p - 0.5| = 9.16e-4`, so there is no float drift small enough to justify
 //! a tolerance and large enough to be legitimate: anything that moves a span here
 //! moved a frame across the threshold, and that is exactly what must not happen.
@@ -25,31 +25,28 @@ use kesha_engine::vad::{VadConfig, VadDetector};
 /// Regenerate only with a recorded reason: a diff here is a changed contract.
 #[cfg(not(windows))]
 const GOLDEN: &[(&str, &[(f32, f32)])] = &[
+    ("01-poverkhnost-luny.ogg", &[(0.834, 3.646), (3.842, 6.142)]),
     (
-        "01-ne-nuzhno-slat-soobshcheniya.ogg",
-        &[(0.226, 4.766), (4.898, 7.2134376)],
+        "02-apia-stolitsa-samoa.ogg",
+        &[(0.61, 2.398), (2.658, 7.774)],
+    ),
+    ("03-klaviatura-i-tekhnologii.ogg", &[(0.674, 5.182)]),
+    ("04-strekozy-i-podenki.ogg", &[(0.738, 6.462)]),
+    ("05-shengenskaya-zona.ogg", &[(0.802, 4.894)]),
+    (
+        "06-ne-stanet-proshchaniem.ogg",
+        &[(1.122, 2.558), (2.754, 5.726)],
+    ),
+    ("07-termin-zhuk.ogg", &[(0.418, 5.438)]),
+    ("08-zemlya-dvizhetsya.ogg", &[(0.546, 4.99)]),
+    (
+        "09-ptitsy-kak-dinozavry.ogg",
+        &[(0.834, 2.942), (3.202, 5.566)],
     ),
     (
-        "02-prover-vse-svoi-konfigi.ogg",
-        &[(0.578, 4.03), (4.482, 7.102)],
+        "10-lyzhnyi-marshrut.ogg",
+        &[(1.474, 2.302), (2.498, 3.678), (3.938, 5.31)],
     ),
-    (
-        "03-ty-dobavil-sebe-v-pamyat.ogg",
-        &[(0.226, 2.206), (3.138, 6.142)],
-    ),
-    (
-        "04-pokazhi-ego-yuzerneim.ogg",
-        &[(0.418, 1.726), (1.794, 4.693375)],
-    ),
-    ("05-vynesi-eshche-sekret-ot-kloda.ogg", &[(0.354, 4.414)]),
-    (
-        "06-kakie-eshche-telegram-yuzery.ogg",
-        &[(0.386, 1.534), (1.634, 4.062)],
-    ),
-    ("07-to-chto-nakhoditsya-v-papke.ogg", &[(0.258, 3.518)]),
-    ("08-uznai-vtorogo-yuzera.ogg", &[(0.226, 2.494)]),
-    ("09-ustanovi-poka-klod-kod.ogg", &[(0.386, 2.302)]),
-    ("10-zakomit-izmeneniya-v-git.ogg", &[(0.418, 2.213375)]),
     ("01-check-email.ogg", &[(0.002, 4.154375)]),
     ("02-meeting-rescheduled.ogg", &[(0.0, 4.516625)]),
     ("03-review-pull-request.ogg", &[(0.002, 4.0944376)]),

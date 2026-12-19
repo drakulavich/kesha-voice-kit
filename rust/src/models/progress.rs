@@ -30,7 +30,7 @@ impl Drop for InFlight {
 /// Reports only while it is the sole download in flight: `parallel_download` runs
 /// 4 rayon workers over one stderr, and the consumer renders one line per event
 /// and cannot tell four downloads apart (Greptile P1 on #681). That still
-/// covers the case this exists for — the 2.4GB encoder outlives every sibling by
+/// covers the case this exists for — the 655 MB encoder outlives every sibling by
 /// minutes, so the long silent stretch is exactly when it is alone.
 pub(super) struct ProgressReader<R> {
     inner: R,

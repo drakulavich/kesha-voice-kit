@@ -110,7 +110,7 @@ holder finishes.
 
 | Model | Task | Size | Source |
 |---|---|---|---|
-| Parakeet TDT 0.6B Ultra (ONNX), NVIDIA Parakeet TDT 0.6B v3 (CoreML) | Speech-to-text | ~2.5 GB ONNX, ~0.6 GB CoreML | [Ultra](https://huggingface.co/moondream/parakeet-ultra), [v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
+| Parakeet TDT 0.6B Ultra (ONNX), NVIDIA Parakeet TDT 0.6B v3 (CoreML) | Speech-to-text | ~0.7 GB ONNX (int8), ~0.6 GB CoreML | [Ultra](https://huggingface.co/moondream/parakeet-ultra), [v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) |
 | SpeechBrain ECAPA-TDNN | Audio language detection | ~86MB | [HuggingFace](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa) |
 | Apple NLLanguageRecognizer | Text language detection (macOS) | built-in | macOS system framework |
 | tinyld | Text language detection (elsewhere) | bundled | [tinyld](https://github.com/komodojp/tinyld), called from `src/language-routing.ts` |
@@ -258,11 +258,14 @@ new layout applies to fresh installs. The legacy directories are found from the 
 directory, so they are read even when `KESHA_CACHE_DIR` or `KESHA_HOME` points elsewhere. Nothing is ever moved or deleted; the two
 layouts simply coexist, and `kesha doctor` prints whichever is in play.
 
-Two leftovers inside the Kesha cache are the exception. Before it
+Three leftovers inside the Kesha cache are the exception. Before it
 downloads `Encoder_v2.mlmodelc`, `kesha install` removes the 6-bit `Encoder.mlmodelc`
 that engines before v2.10 loaded; in the legacy directory it stays, and `kesha status --disk` names it.
 
-The other is the compiled diarizer. fluidaudio-rs names each compilation
+On ONNX builds `kesha install` downloads the int8 encoder, then deletes the fp32 weights
+(`encoder-model.onnx.data`, 2.4 GB) that v2.10 and earlier loaded.
+
+The third is the compiled diarizer. fluidaudio-rs names each compilation
 after a hash of the `.mlpackage` path, size and newest mtime, so every
 re-download or new cache path adds another ~245 MB copy (#1473 S5-6).
 `kesha install --diarize` computes the name of the copy the installed package

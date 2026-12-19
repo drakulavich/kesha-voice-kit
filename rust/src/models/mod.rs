@@ -51,6 +51,8 @@ use anyhow::Result;
 #[cfg(unix)]
 use download::cleanup_orphan_staging;
 use download::parallel_download;
+#[cfg(not(feature = "coreml"))]
+use download::remove_fp32_weights;
 use manifest::*;
 
 pub fn install(no_cache: bool) -> Result<()> {
@@ -68,6 +70,8 @@ pub fn install(no_cache: bool) -> Result<()> {
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
     parallel_download(&cache, &manifest, no_cache)?;
+    #[cfg(not(feature = "coreml"))]
+    remove_fp32_weights(&cache);
 
     #[cfg(unix)]
     cleanup_orphan_staging(&cache);

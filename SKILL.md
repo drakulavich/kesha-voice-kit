@@ -222,7 +222,7 @@ bun add -g @drakulavich/kesha-voice-kit          # global CLI install (always fi
 kesha init
 
 # For agents and CI: explicit, scriptable install commands
-kesha install                                    # engine only — ~0.6 GB on Apple Silicon, ~2.5 GB on Linux/Windows
+kesha install                                    # engine only — ~0.6 GB on Apple Silicon, ~0.8 GB on Linux/Windows
 kesha install --plan                             # preview exact download/disk sizes first — downloads nothing
 kesha install --tts                              # + English Kokoro; add langs additively: --tts en ru es
 kesha install --tts --vad                        # + Silero VAD (long-audio chunking)
