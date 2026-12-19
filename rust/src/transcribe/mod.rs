@@ -79,14 +79,14 @@ const AUTO_VAD_MIN_FILE_SIZE: u64 = 200_000;
 /// minutes as the upstream guidance before local attention or buffered
 /// inference becomes the safe path. Kesha's local backends do not expose local
 /// attention yet, so explicit `--no-vad` fails above this and Auto mode uses
-/// fixed-window chunking when VAD is unavailable.
-const FULL_FILE_SINGLE_PASS_MAX_SECONDS: f32 = 24.0 * 60.0;
+/// fixed-window chunking when VAD is unavailable. The ONNX encoder fails above 400 s (#1773).
+const FULL_FILE_SINGLE_PASS_MAX_SECONDS: f32 = if cfg!(portable) { 5.0 } else { 24.0 } * 60.0;
 
 /// Fixed-window fallback used when long audio has no VAD-backed path. Keep
-/// windows comfortably below the single-pass ceiling; overlap gives the model
+/// windows within the single-pass ceiling; overlap gives the model
 /// a little boundary context, and output timestamps are trimmed back to
 /// non-overlapping ranges.
-const FIXED_CHUNK_SECONDS: f32 = 10.0 * 60.0;
+const FIXED_CHUNK_SECONDS: f32 = if cfg!(portable) { 5.0 } else { 10.0 } * 60.0;
 const FIXED_CHUNK_OVERLAP_SECONDS: f32 = 5.0;
 
 /// GigaAM drops words on longer passes; its own code refuses them too.
@@ -889,8 +889,6 @@ where
     let windows = fixed_chunk_windows(samples.len(), sr, chunk_seconds, overlap_seconds);
     let mut out: Vec<TranscriptionSegment> = Vec::with_capacity(windows.len());
     let seam_budget = seam_word_budget(overlap_seconds);
-    let mut failures = 0usize;
-    let mut first_failure: Option<String> = None;
 
     for window in windows {
         let slice = &samples[window.input_start..window.input_end];
@@ -938,27 +936,16 @@ where
                 });
             }
             Err(e) => {
-                failures += 1;
-                if first_failure.is_none() {
-                    first_failure = Some(e.to_string());
-                }
-                events::warn(
-                    events::W_GENERIC,
-                    format!(
-                        "warning: fixed-window ASR chunk {:.2}-{:.2}s failed: {e}",
-                        window.output_start_s, window.output_end_s
-                    ),
-                );
+                return Err(e)
+                    .with_context(|| {
+                        format!(
+                            "transcribing {:.2}-{:.2}s of the audio failed",
+                            window.output_start_s, window.output_end_s
+                        )
+                    })
+                    .coded(ErrorCode::TranscribeFailed)
             }
         }
-    }
-
-    if out.is_empty() && failures > 0 {
-        let first = first_failure.unwrap_or_else(|| "unknown error".to_string());
-        coded_bail!(
-            ErrorCode::TranscribeFailed,
-            "all fixed-window ASR chunks failed; first failure: {first}"
-        );
     }
 
     Ok(out)
@@ -1515,7 +1502,7 @@ mod tests {
     }
 
     #[test]
-    fn chunked_segments_trim_overlap_and_preserve_successful_chunks() {
+    fn chunked_segments_trim_overlap() {
         let samples = vec![0.0_f32; 30];
         let mut call = 0usize;
         let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
@@ -1523,12 +1510,12 @@ mod tests {
             match call {
                 1 => Ok("hello there over the wire".to_string().into()),
                 2 => Ok("there over the wire world".to_string().into()),
-                3 => anyhow::bail!("synthetic chunk failure"),
+                3 => Ok(String::new().into()),
                 4 => Ok("tail".to_string().into()),
                 _ => unreachable!(),
             }
         })
-        .expect("one failed chunk should not discard successful chunks");
+        .unwrap();
 
         assert_eq!(segs.len(), 3);
         assert_eq!(segs[0].text, "hello there over the wire");
@@ -1543,16 +1530,20 @@ mod tests {
     }
 
     #[test]
-    fn chunked_segments_error_when_every_chunk_fails() {
-        let samples = vec![0.0_f32; 20];
+    fn a_window_that_fails_fails_the_run_and_names_the_lost_part() {
+        let samples = vec![0.0_f32; 30];
+        let mut call = 0usize;
         let err = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
-            anyhow::bail!("backend unavailable")
+            call += 1;
+            if call == 2 {
+                anyhow::bail!("backend unavailable");
+            }
+            Ok(format!("text {call}").into())
         })
-        .expect_err("all failed chunks should still fail the command");
-        assert!(
-            err.to_string()
-                .contains("all fixed-window ASR chunks failed"),
-            "{err}"
+        .unwrap_err();
+        assert_eq!(
+            format!("{err:#}"),
+            "transcribing 1.00-1.80s of the audio failed: backend unavailable"
         );
         assert_eq!(crate::errors::code_of(&err), ErrorCode::TranscribeFailed);
     }
@@ -1920,9 +1911,32 @@ mod tests {
     #[test]
     fn auto_long_audio_without_vad_prints_hint() {
         assert_eq!(
-            decide(VadMode::Auto, Some(300.0), false),
+            decide(VadMode::Auto, Some(299.0), false),
             VadDecision::PlainWithHint
         );
+    }
+
+    /// The Parakeet encoder fails above 400 s (#1773).
+    #[test]
+    #[cfg(portable)]
+    fn onnx_never_gets_more_than_five_minutes_in_one_pass() {
+        assert_eq!(
+            decide(VadMode::Auto, Some(300.0), false),
+            VadDecision::ChunkedWithHint
+        );
+        let no_vad = |seconds| validate_plain_transcribe_safety(VadMode::Off, Some(seconds), true);
+        assert!(no_vad(299.0).is_ok());
+        assert_eq!(
+            crate::errors::code_of(&no_vad(300.0).unwrap_err()),
+            ErrorCode::InvalidArg
+        );
+        let mut longest = 0;
+        transcribe_chunked_samples(&vec![0.0; 900 * 16_000], &mut |slice| {
+            longest = longest.max(slice.len());
+            Ok(String::new().into())
+        })
+        .unwrap();
+        assert_eq!(longest, 300 * 16_000);
     }
 
     #[test]

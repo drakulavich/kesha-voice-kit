@@ -9,11 +9,11 @@ kesha --vad short-clip.ogg            # force VAD on any input
 kesha --no-vad short-clip.ogg         # force full-file ASR for short/medium inputs
 ```
 
-Auto-triggers at 120 s so voice messages (< 30 s of near-pure speech) stay on the fast path. Parakeet full-file ASR is bounded by decoded duration and backend memory, not by compressed file size. The upstream full-attention guidance is about 24 minutes for one pass; Kesha treats longer `--no-vad` runs as unsafe and fails early with a recovery hint.
+Auto-triggers at 120 s so voice messages (< 30 s of near-pure speech) stay on the fast path. Parakeet full-file ASR is bounded by decoded duration and backend memory, not by compressed file size. The upstream full-attention guidance is about 24 minutes for one pass; Kesha treats longer `--no-vad` runs as unsafe and fails early with a recovery hint. On Linux and Windows that limit is 5 minutes: the ONNX encoder fails above 400 s ([#1773](https://github.com/drakulavich/kesha-voice-kit/issues/1773)).
 
 A shorter file can still come back empty from one full pass when a few words sit around a long pause, for example "Wait", 15 seconds of silence, "done" ([#1466](https://github.com/drakulavich/kesha-voice-kit/issues/1466)). In Auto mode Kesha then transcribes the file again through VAD and returns that result. Without VAD installed it keeps the empty transcript and prints a hint to run `kesha install --vad`. `--no-vad` keeps the single-pass result.
 
-If VAD is not installed, Auto-mode audio of 24 minutes or more uses fixed 10-minute ASR windows with 5 seconds of overlap and stitched absolute offsets. That fallback is safer than one full-file pass, but VAD boundaries are still better for meetings and silence-heavy recordings.
+If VAD is not installed, Auto-mode audio of 24 minutes or more uses fixed 10-minute ASR windows with 5 seconds of overlap and stitched absolute offsets; on Linux and Windows, 5-minute windows from 5 minutes on. A window that fails ends the run with an error, so no text goes missing unnoticed. That fallback is safer than one full-file pass, but VAD boundaries are still better for meetings and silence-heavy recordings.
 
 Defaults: threshold 0.5, min-speech 250 ms, min-silence 100 ms, 30 ms edge padding. See issues [#128](https://github.com/drakulavich/kesha-voice-kit/issues/128) (base), [#187](https://github.com/drakulavich/kesha-voice-kit/issues/187) (auto-trigger), and [#404](https://github.com/drakulavich/kesha-voice-kit/issues/404) (long-audio contract).
 
