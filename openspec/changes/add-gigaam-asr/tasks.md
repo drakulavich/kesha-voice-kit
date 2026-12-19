@@ -1,7 +1,7 @@
 ## 1. The model in the Engine
 
-- [ ] 1.1 `GigaAmBackend`: preprocessor, encoder with the language vector, decoder, joint, RNN-T greedy search, word timings at 40 ms
-- [ ] 1.2 Reference transcripts and token ids from onnx-asr 0.13.0 for FLEURS clips in Russian, English and Kazakh; the Engine gives the same ids. The test needs the real 804 MB, so it runs in the weekly canary and not on pull requests; the greedy search and the language vector have tests without a model
+- [x] 1.1 `GigaAmBackend`: preprocessor, encoder with the language vector, decoder, joint, RNN-T greedy search, word timings at 40 ms
+- [x] 1.2 Reference transcripts and token ids from onnx-asr 0.13.0 for FLEURS clips in Russian, English and Kazakh; the Engine gives the same ids. The test needs the real 804 MB, so it runs in the weekly canary and not on pull requests; the greedy search and the language vector have tests without a model
 - [ ] 1.3 The single-pass ceiling and the fixed window per model, in the four places design.md names
 
 ## 2. Install
