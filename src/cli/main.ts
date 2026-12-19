@@ -519,8 +519,7 @@ export const MAIN_VAD_ARGS = {
   },
   "no-vad": {
     type: "boolean",
-    description:
-      "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on Apple Silicon) is refused. Incompatible with --speakers",
+    description: "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers",
     default: false,
   },
 } as const;

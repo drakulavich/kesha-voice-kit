@@ -60,7 +60,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 
 - an option the command does not declare (`unknown option --timestamp`, with the nearest real flag suggested);
 - a directory or another non-regular file (a named pipe, `/dev/stdin` or `/dev/fd/*` whatever stdin holds, `<(...)`) passed where an audio file is expected, or `-` given for stdin;
-- `--no-vad` on audio past the single-pass ceiling, 24 minutes on Apple Silicon and 5 elsewhere (drop the flag; VAD or fixed windows take over);
+- `--no-vad` on audio past the single-pass ceiling, 24 minutes on CoreML and 5 on ONNX (drop the flag; VAD or fixed windows take over);
 - `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);
 - `kesha install --gigaam` with an engine older than v2.11.0, such as one named by `--engine-version`;
 - `kesha init` without a terminal on stdin and stdout and without `--yes` or `--plan`;
@@ -182,7 +182,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on Apple Silicon, 5 elsewhere, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
 
 ### Exit 4
 

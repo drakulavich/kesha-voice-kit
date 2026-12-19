@@ -209,8 +209,8 @@ The CLI SHALL transcribe audio of any length: with VAD installed, audio of
 speech boundaries (auto mode);
 `--vad` forces splitting (and fails if the VAD model is not installed);
 `--no-vad` forces a single pass and SHALL fail with `E_INVALID_ARG` when the file
-reaches the single-pass ceiling of its speech model: 24 minutes on darwin-arm64,
-5 elsewhere, 30 seconds on GigaAM.
+reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
+5 on ONNX, 30 seconds on GigaAM.
 
 #### Scenario: Hour-long recording with VAD installed
 

@@ -333,7 +333,7 @@ OPTIONS
         --asr=<asr>    Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install --cohere)
             --debug    Trace engine subprocess calls on stderr (or KESHA_DEBUG=1) (Default: false)
               --vad    Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s. (Default: false)
-           --no-vad    Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on Apple Silicon) is refused. Incompatible with --speakers (Default: false)
+           --no-vad    Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers (Default: false)
         -q, --quiet    Suppress progress output; print only results and errors (Default: false)
          --no-color    Disable ANSI colors (also via NO_COLOR=1; auto-off when CI=true) (Default: false)`);
   });
