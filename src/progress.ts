@@ -182,8 +182,8 @@ type SinkWrite = ReturnType<Bun.FileSink["write"]>;
  *
  * Bun's FileSink reports a pending write as a Promise and backpressure as the negative
  * sentinel `-(bytes + 1)`; discarding either buffers the whole download in memory instead
- * of throttling to disk speed, which for the engine is ~63 MB and for the Vosk voice ~937 MB
- * (#669). Exported for the test — the sentinel is not reproducible on demand.
+ * of throttling to disk speed, which for the engine is ~63 MB (#669). Exported for the test —
+ * the sentinel is not reproducible on demand.
  */
 export async function applyBackpressure(writer: Pick<Bun.FileSink, "flush">, written: SinkWrite): Promise<void> {
   if (typeof written !== "number") {

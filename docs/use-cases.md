@@ -70,8 +70,8 @@ kesha say --format ogg-opus --out reply.ogg "Hey, I'll be there in 10 minutes"
 **Russian voice reply:**
 
 ```bash
-kesha say --voice ru-vosk-m02 --format ogg-opus --out reply.ogg "Скоро буду"
-# → reply.ogg (ru-vosk-m02 — male Russian voice)
+kesha say --voice ru-giga-m01 --format ogg-opus --out reply.ogg "Скоро буду"
+# → reply.ogg (ru-giga-m01 — male Russian voice)
 ```
 
 **Batch generate multiple voice notes:**
@@ -97,7 +97,7 @@ kesha say --format ogg-opus --bitrate 48000 --sample-rate 48000 --out hq.ogg "Go
 💡 **Tips:**
 
 - `--format ogg-opus` emits directly to messenger-native format — no ffmpeg round-trip, no WAV conversion.
-- Default voice for English is Kokoro-82M (FluidAudio CoreML on Apple Silicon, ONNX elsewhere). Russian Vosk-TTS provides `ru-vosk-f01`, `ru-vosk-f02`, `ru-vosk-f03`, `ru-vosk-m01`, and `ru-vosk-m02`.
+- Default voice for English is Kokoro-82M (FluidAudio CoreML on Apple Silicon, ONNX elsewhere). Russian GigaEdge provides `ru-giga-m01` and `ru-giga-f01`.
 - All TTS models run locally — zero latency from network calls, zero privacy risk from cloud uploads.
 
 ## Language detection pipeline
@@ -123,7 +123,7 @@ kesha --json audio.mp3 | jq -c '.[0].textLanguage'
 ```bash
 lang=$(kesha --json "$FILE" | jq -r '.[0].lang')
 case "$lang" in
-  ru) echo "Russian — process with Vosk-TTS" ;;
+  ru) echo "Russian — process with GigaEdge" ;;
   en) echo "English — process with Kokoro" ;;
   es|fr|it|pt) echo "Romance language — process with Kokoro" ;;
   de) echo "German — use a macOS system voice" ;;
@@ -227,7 +227,7 @@ alert fr "La compilation a échoué"
 
 - macOS system voices need no `kesha install --tts` and no model download: plain `kesha install` places the AVSpeech sidecar they run through. darwin-arm64 only.
 - A voice id is `macos-` plus a full Apple identifier from `--list-voices` or a language code (`macos-de-DE`), which picks a voice for that language; see [macOS system voices](tts.md#macos-system-voices).
-- Quality is OS voice quality, not neural TTS. For neural-quality synthesis, use a Kokoro voice or Vosk-TTS (Russian), which are also offline.
+- Quality is OS voice quality, not neural TTS. For neural-quality synthesis, use a Kokoro voice or a GigaEdge voice (Russian), which are also offline.
 - Great for CI/CD notifications, timer alerts, or accessibility announcements in developer tooling.
 
 ## Offline privacy-first workflows
@@ -374,7 +374,7 @@ kesha say --voice en-am_michael --format ogg-opus --out intro.ogg "Welcome to th
 **Russian narration with emphasis:**
 
 ```bash
-kesha say --ssml --voice ru-vosk-m02 --format ogg-opus --out narration.ogg "<speak><prosody rate='medium'>Добро пожаловать в мир локального <emphasis>с+интеза</emphasis> речи</prosody></speak>"
+kesha say --ssml --voice ru-giga-m01 --format ogg-opus --out narration.ogg "<speak><prosody rate='medium'>Добро пожаловать в мир локального <emphasis>с+интеза</emphasis> речи</prosody></speak>"
 ```
 
 **Slow down for accessibility:**
@@ -399,7 +399,7 @@ done < chapters.txt
 💡 **Tips:**
 
 - Kokoro-82M provides neural-quality English TTS with multiple voice options (`en-am_michael`, `en-af_bella`, etc.). Run `kesha say --list-voices` to list them all.
-- SSML needs `--ssml` and a `<speak>` root ([SSML](tts.md#ssml)). Russian Vosk-TTS supports SSML emphasis: `<emphasis>сл+ово</emphasis>` shifts stress to the vowel after `+`.
+- SSML needs `--ssml` and a `<speak>` root ([SSML](tts.md#ssml)). Russian GigaEdge supports SSML emphasis: `<emphasis>сл+ово</emphasis>` moves the stress to the vowel after `+`.
 - `<prosody rate="…">` controls speed: `x-slow`, `slow`, `medium`, `fast`, `x-fast`, or absolute `120%`. Composes multiplicatively with `--rate`.
 - All synthesis is local — batch-generate 100 voiceover clips without rate limits or API costs.
 

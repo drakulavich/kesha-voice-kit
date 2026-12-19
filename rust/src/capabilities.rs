@@ -68,12 +68,10 @@ pub fn get_capabilities() -> Capabilities {
     #[cfg(feature = "tts")]
     features.push("tts");
     #[cfg(feature = "tts")]
-    features.push("tts.ru_acronym_expansion");
-    #[cfg(feature = "tts")]
     features.push("tts.en_acronym_expansion");
     #[cfg(feature = "tts")]
     features.push("tts.ru_emphasis_marker");
-    // Applies to Vosk + Kokoro (incl. FluidAudio, fixed in #481); AVSpeech rejects SSML upstream so callers get a clear error (#236).
+    // Applies to GigaEdge + Kokoro (incl. FluidAudio, fixed in #481); AVSpeech rejects SSML upstream so callers get a clear error (#236).
     #[cfg(feature = "tts")]
     features.push("tts.prosody_rate");
     #[cfg(feature = "tts")]
@@ -237,7 +235,7 @@ mod tts_caps_tests {
             assert!(!lang.engines.is_empty(), "{} has no engines", lang.code);
         }
         let ru = tts.languages.iter().find(|l| l.code == "ru").unwrap();
-        assert_eq!(ru.engines, vec!["vosk"]);
+        assert_eq!(ru.engines, vec!["gigaedge"]);
         let en = tts.languages.iter().find(|l| l.code == "en").unwrap();
         assert_eq!(en.engines, vec!["kokoro"]);
     }

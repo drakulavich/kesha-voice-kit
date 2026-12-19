@@ -87,12 +87,13 @@ fn a_truncated_charsiu_g2p_model_is_a_model_load_failure_with_a_reinstall_hint()
 }
 
 #[test]
-fn a_truncated_vosk_model_is_a_model_load_failure_with_a_reinstall_hint() {
+fn a_truncated_gigaedge_model_is_a_model_load_failure_with_a_reinstall_hint() {
     let dir = tempfile::tempdir().unwrap();
-    let cache = dir.path().join("cache");
-    stage_truncated_vosk(&cache);
-    let out = say(&["--voice", "ru-vosk-m02", "привет"], &cache);
-    assert_model_load(&out, "Vosk model");
+    for file in kesha_engine::tts::gigaedge::FILES {
+        write_truncated(&common::gigaedge_file(dir.path(), file));
+    }
+    let out = say(&["--voice", "ru-giga-m01", "привет"], dir.path());
+    assert_model_load(&out, "GigaEdge model");
 }
 
 #[test]
@@ -124,19 +125,6 @@ fn stage_truncated_charsiu(cache: &Path) {
     }
 }
 
-fn stage_truncated_vosk(cache: &Path) {
-    let vosk = cache.join("models/vosk-ru");
-    for file in [
-        "model.onnx",
-        "dictionary",
-        "config.json",
-        "bert/model.onnx",
-        "bert/vocab.txt",
-    ] {
-        write_truncated(&vosk.join(file));
-    }
-}
-
 // The SSML walker loads Kokoro before G2P, so this one needs a graph that loads: the committed mini.
 #[test]
 fn a_truncated_charsiu_g2p_model_under_ssml_is_a_model_load_failure() {
@@ -158,16 +146,4 @@ fn a_truncated_charsiu_g2p_model_under_ssml_is_a_model_load_failure() {
         &cache,
     );
     assert_model_load(&out, "CharsiuG2P model");
-}
-
-#[test]
-fn a_truncated_vosk_model_under_ssml_is_a_model_load_failure() {
-    let dir = tempfile::tempdir().unwrap();
-    let cache = dir.path().join("cache");
-    stage_truncated_vosk(&cache);
-    let out = say(
-        &["--voice", "ru-vosk-m02", "--ssml", "<speak>привет</speak>"],
-        &cache,
-    );
-    assert_model_load(&out, "Vosk model");
 }

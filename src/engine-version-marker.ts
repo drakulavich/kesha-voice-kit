@@ -35,3 +35,9 @@ export function readInstalledEngineVersion(binPath: string): string | null {
 export function writeInstalledEngineVersion(binPath: string, version: string): void {
   writeFileSync(getVersionMarkerPath(binPath), `${version}\n`);
 }
+
+/** Engines before v2.11 speak Russian with Vosk and load the fp32 ONNX encoder; an unparsable version is taken as current. */
+export function predatesV211(version: string): boolean {
+  const parsed = tryParseSemver(version);
+  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "v2.11")) < 0;
+}

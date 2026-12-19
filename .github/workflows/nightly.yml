@@ -284,10 +284,9 @@ jobs:
 
   # The counterweight to the stand-ins (#741).
   #
-  # Every per-PR lane now runs Kokoro through a 1 KB stand-in, and the Vosk synth test
-  # is off the PR path entirely. That trade is only honest if something still exercises
+  # Every per-PR lane now runs Kokoro through a 1 KB stand-in. That trade is only honest if something still exercises
   # the real weights, and this is that something: the full nextest suite against real
-  # Kokoro, real Vosk-RU and real CharsiuG2P, weekly.
+  # Kokoro, the Russian voice and real CharsiuG2P, weekly.
   #
   # `KESHA_REQUIRE_MODEL_TESTS: real` is the point. Every gate that a PR lane satisfies
   # with a stand-in must here resolve to genuine weights or fail — this is the only lane
@@ -318,10 +317,9 @@ jobs:
       NEXTEST_PROFILE: ci
       # Real weights or fail: a stand-in satisfying a gate here would defeat the lane.
       KESHA_REQUIRE_MODEL_TESTS: real
-      KESHA_REQUIRE_VOSK_TESTS: "1"
+      GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/.gigaedge-model
+      KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
       KESHA_REQUIRE_G2P_TESTS: "1"
-      # tts::vosk's synth test is CI-only, and this is now the lane that runs it.
-      CI: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -332,7 +330,7 @@ jobs:
         with:
           tool: nextest
 
-      # Deliberately uncached: this runs weekly, and a ~1.4 GB entry to save one
+      # Deliberately uncached: this runs weekly, and a ~430 MB entry to save one
       # download a week is exactly the trade #741 exists to refuse.
       - name: ⬇️ Download the real TTS weights
         id: models
@@ -340,18 +338,27 @@ jobs:
         shell: bash
         env:
           WITH_REAL_KOKORO: "1"
-          WITH_VOSK: "1"
         run: bash rust/ci/download-kokoro.sh "$KOKORO_CACHE"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: ⬇️ Download the Russian voice
+        id: voice
+        continue-on-error: true
+        shell: bash
+        run: bun .github/scripts/fetch-gigaedge-model.ts "$GIGAEDGE_MODEL_DIR"
 
       - name: 🧪 Run the suite against real weights
         id: suite
-        if: steps.models.outcome == 'success'
+        if: steps.models.outcome == 'success' && steps.voice.outcome == 'success'
         continue-on-error: true
         shell: bash
         run: bash rust/ci/run-cargo-test.sh "$KOKORO_CACHE" Linux
 
       - name: 📣 Report a failed canary (scheduled only)
-        if: github.event_name == 'schedule' && (steps.models.outcome == 'failure' || steps.suite.outcome == 'failure')
+        if: github.event_name == 'schedule' && (steps.models.outcome == 'failure' || steps.voice.outcome == 'failure' || steps.suite.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -359,7 +366,7 @@ jobs:
         run: bash .github/scripts/report-real-model-canary.sh
 
       - name: ❌ Fail the canary
-        if: steps.models.outcome == 'failure' || steps.suite.outcome == 'failure'
+        if: steps.models.outcome == 'failure' || steps.voice.outcome == 'failure' || steps.suite.outcome == 'failure'
         shell: bash
         run: exit 1
 

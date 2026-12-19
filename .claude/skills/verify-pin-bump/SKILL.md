@@ -70,7 +70,7 @@ gh api "repos/<owner>/<repo>/commits/<sha>" --jq '.commit.message'
 
 If the commit message says "fix tokenizer" / "re-export with new ONNX opset" / etc — it's a deliberate upstream update. Proceed to Step 5.
 
-**B. Mirror is stale / our HF mirror diverged.** If we maintain the mirror (e.g. `drakulavich/vosk-tts-ru-0.9-multi`), the pin is the source of truth. Re-mirror from upstream and verify SHAs match what we pinned, OR bump the pin if we're moving to a new model version.
+**B. Mirror is stale / our HF mirror diverged.** If we maintain the mirror (e.g. `drakulavich/gigaedge-tts-ru`), the pin is the source of truth. Re-mirror from upstream and verify SHAs match what we pinned, OR bump the pin if we're moving to a new model version.
 
 **C. Compromised mirror / supply-chain attack.** If the new hash doesn't match either the upstream OR our mirror's expected content — **STOP**. Do NOT update the pin. Investigate. This is the threat model the pin protects against.
 

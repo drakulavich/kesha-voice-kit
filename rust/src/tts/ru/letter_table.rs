@@ -1,7 +1,6 @@
 //! Cyrillic letter-name table for spelling-out abbreviations.
 //!
-//! Joined with single spaces (Vosk's BERT prosody behaves better on
-//! space-separated tokens than on dash-joined ones). Ъ and Ь are
+//! Joined with single spaces. Ъ and Ь are
 //! silent; their entries are kept in the table for completeness so the
 //! match is exhaustive.
 //!
@@ -9,10 +8,10 @@
 //! Л = "эл" (not "эль"), Ф = "эф" (not "фэ"), Ш = "шэ" (not "ша").
 //! С is position-dependent: "сэ" at index 0 (start of token), "эс" elsewhere
 //! (e.g. США → "сэ шэ а", ФСБ → "эф эс бэ", ЕС → "е эс").
-//! Some tokens use whole-acronym forms because Vosk pronounces those chunks
-//! more naturally than naive per-character expansion (АЭС, ЦСКА).
+//! Some tokens use whole-acronym forms that sound more natural than naive
+//! per-character expansion (АЭС, ЦСКА).
 //! Digits carry their number names so `<say-as characters>405</say-as>` reads
-//! «четыре ноль пять» rather than reaching Vosk's G2P and vanishing (#891).
+//! «четыре ноль пять» rather than as one number (#891).
 
 const LETTERS: &[(char, &str)] = &[
     ('а', "а"),
@@ -61,7 +60,7 @@ const LETTERS: &[(char, &str)] = &[
 ];
 
 /// Expand `input` to space-separated Russian letter names.
-/// Non-Cyrillic characters pass through unchanged. Silent letters
+/// Other letters stand apart as they are, for the voice to name; the rest passes through. Silent letters
 /// (Ъ, Ь) are dropped without leaving a double space.
 ///
 /// Position-dependent rule: С at index 0 (start of the token) uses "сэ";
@@ -72,8 +71,8 @@ pub(super) fn expand_chars(input: &str) -> String {
     }
 
     let mut out = String::with_capacity(input.len() * 3);
-    // Spaces only between tokens with at least one Cyrillic side ("AБ1" → "A бэ 1", "---" → "---").
-    let mut last_was_cyrillic = false;
+    // Spaces only next to letters and digits ("AБ1" → "A бэ один", "---" → "---").
+    let mut last_was_named = false;
     for (i, c) in input.chars().enumerate() {
         let lc = c.to_lowercase().next().unwrap_or(c);
 
@@ -90,14 +89,14 @@ pub(super) fn expand_chars(input: &str) -> String {
                     out.push(' ');
                 }
                 out.push_str(s);
-                last_was_cyrillic = true;
+                last_was_named = true;
             }
             None => {
-                if last_was_cyrillic {
+                if last_was_named {
                     out.push(' ');
                 }
                 out.push(c);
-                last_was_cyrillic = false;
+                last_was_named = c.is_alphabetic();
             }
         }
     }
@@ -164,6 +163,13 @@ mod tests {
         assert_eq!(expand_chars("AБ1"), "A бэ один");
     }
 
+    /// The voice reads a lone Latin letter by its name, and `abc` as a word.
+    #[test]
+    fn latin_letters_stand_apart() {
+        assert_eq!(expand_chars("abc"), "a b c");
+        assert_eq!(expand_chars("b2b"), "b два b");
+    }
+
     #[test]
     fn pure_non_cyrillic_passes_through_without_leading_space() {
         assert_eq!(expand_chars("---"), "---");
@@ -171,8 +177,6 @@ mod tests {
 
     #[test]
     fn digits_are_read_out_one_by_one() {
-        // Was a passthrough until #891: raw digits reach Vosk's G2P and are
-        // dropped, so <say-as characters>405</say-as> used to fall silent.
         assert_eq!(expand_chars("123"), "один два три");
         assert_eq!(expand_chars("405"), "четыре ноль пять");
     }

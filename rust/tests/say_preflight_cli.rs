@@ -307,17 +307,17 @@ fn an_auto_voice_routes_by_the_stated_language_and_a_failed_run_names_no_voice()
     );
 }
 
-/// Off macOS there is no text detection, so mostly Cyrillic words route to the Vosk Russian voice, silently.
+/// Off macOS there is no text detection, so mostly Cyrillic words route to the Russian voice, silently.
 #[cfg(not(target_os = "macos"))]
 #[test]
-fn an_auto_voice_without_a_language_routes_cyrillic_text_to_vosk_off_macos() {
+fn an_auto_voice_without_a_language_routes_cyrillic_text_to_gigaedge_off_macos() {
     let tmp = tempfile::tempdir().unwrap();
     let out = say(&["Сборка прошла успешно", "--voice", "auto"], tmp.path());
     assert_eq!(out.status.code(), Some(1), "{:?}", out.status);
     let v = common::sole_error_event(&out);
     assert_eq!(v["code"], "E_MODEL_MISSING", "{v}");
     assert!(
-        v["message"].as_str().unwrap().contains("'ru-vosk-m02'"),
+        v["message"].as_str().unwrap().contains("'ru-giga-m01'"),
         "{v}"
     );
 }

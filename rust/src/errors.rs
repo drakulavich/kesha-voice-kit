@@ -350,7 +350,7 @@ mod tests {
             coded_bail!(
                 ErrorCode::ModelMissing,
                 "voice '{}' not installed",
-                "ru-vosk-m02"
+                "ru-giga-m01"
             );
         }
         let err = leaf().unwrap_err().context("while loading voice");

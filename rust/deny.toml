@@ -26,7 +26,7 @@ allow = [
 ]
 confidence-threshold = 0.9
 # Skip license checks on this workspace's own unpublished crates (kesha-engine,
-# vendored vosk_tts) — they have no `license` field and are not distributed via
+# vendored gigaedge_text) — they have no `license` field and are not distributed via
 # crates.io. First-party code, not a third-party dependency to vet.
 private = { ignore = true }
 # Per-crate exceptions for known-good permissive oddballs outside the global
@@ -46,7 +46,7 @@ exceptions = [
 # hygiene noise here, not a release blocker. Revisit if the dep tree bloats.
 multiple-versions = "warn"
 wildcards = "deny"
-# Allow path = "..." dependencies without a version (the vendored vosk_tts
+# Allow path = "..." dependencies without a version (the vendored gigaedge_text
 # crate under rust/vendor/). Wildcard ban still applies to registry crates.
 allow-wildcard-paths = true
 

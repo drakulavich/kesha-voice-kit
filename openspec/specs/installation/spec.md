@@ -15,8 +15,8 @@ path Maks follows when setting up a new machine.
   (Never-auto-download rule). Missing components fail with a `kesha install` hint.
 - `kesha install` does not manage the Bun/npm CLI package itself — use
   `bun add -g @drakulavich/kesha-voice-kit` for that.
-- No model pruning or cleanup of previously installed optional components; installs
-  are additive.
+- No model pruning or cleanup of previously installed optional components, except the
+  Vosk files that installing the Russian voice replaces.
 
 ## Requirements
 
@@ -140,9 +140,9 @@ failing there with their existing platform errors.
 > `installEngine` only when the cached-version check fails), `src/paths.ts::defaultEngineBinPath`
 > (`.exe` on win32), `src/install-plan.ts::buildEngineComponent`. Built by
 > the `build` job of `.github/workflows/release.yml` from the `portable` profile; issue #216's MSVC link
-> failure was resolved by vendoring the Vosk-TTS runtime under `rust/vendor/vosk-tts/`.
+> failure came from the previous Russian runtime; the current one is C++20 compiled with MSVC.
 > The ONNX capability set is Transcription, Language detection (audio), VAD, and TTS
-> through the Kokoro, Vosk, and CharsiuG2P TTS engines. The plan's wording matters
+> through the Kokoro, GigaEdge, and CharsiuG2P TTS engines. The plan's wording matters
 > because a reader must never be told a platform is blocked while the same output lists
 > its Engine asset and size. The release asset is a PE, so the installed binary keeps its
 > `.exe` suffix rather than the extensionless name used on POSIX platforms.*
@@ -234,7 +234,7 @@ before any download, even under `--plan`. ONNX builds support `en`, `es`,
 #### Scenario: Maks installs English and Russian TTS
 
 - WHEN Maks runs `kesha install --tts en ru`
-- THEN Kokoro files for English and Vosk-TTS Russian files (~937 MB total) are
+- THEN Kokoro files for English (~326 MB) and GigaEdge files for Russian (~280 MB) are
   downloaded
 - AND the process exits 0
 
@@ -260,7 +260,7 @@ before any download, even under `--plan`. ONNX builds support `en`, `es`,
 
 - GIVEN English TTS is already installed
 - WHEN Maks runs `kesha install --tts ru`
-- THEN the Vosk-TTS Russian files are downloaded
+- THEN the GigaEdge Russian files are downloaded
 - AND the English Kokoro files are left in place
 - AND the process exits 0
 
@@ -268,7 +268,7 @@ before any download, even under `--plan`. ONNX builds support `en`, `es`,
 > that is the usage class every other argument error shares. "ONNX builds" covers
 > linux-x64 and macOS ONNX. Sources: `src/cli/install.ts::resolveTtsLangs`,
 > `src/install-plan.ts` (KOKORO_GRAPH_FILE ~325 MB, per-language KOKORO_VOICE_FILES
-> ~522 KB each, VOSK_RU_FILES ~937 MB total, G2P_CHARSIU_FILES ~100 MB for es/fr/it/pt
+> ~522 KB each, the GigaEdge list ~280 MB total, G2P_CHARSIU_FILES ~100 MB for es/fr/it/pt
 > on ONNX). Supported language list comes from `getEngineCapabilities()` when the
 > Engine is already installed; when it is not, `src/cli/install.ts::installableTtsLangs`
 > supplies the platform's static set — `["en", "es", "fr", "it", "pt", "ru"]` plus
@@ -282,7 +282,7 @@ would otherwise fetch, verified against the same Pinned hashes as any other
 model, into the directories FluidAudio's CoreML/ANE bundles read from rather than
 the Model cache. Staging SHALL be additive and idempotent: an asset already
 present and matching its Pinned hash is not downloaded again. Russian is
-unaffected; Vosk-TTS installs into the Model cache on every platform.
+unaffected; GigaEdge installs into the Model cache on every platform.
 
 #### Scenario: Maks installs Mandarin TTS on Apple Silicon
 
@@ -317,7 +317,7 @@ unaffected; Vosk-TTS installs into the Model cache on every platform.
 
 - GIVEN the machine is darwin-arm64
 - WHEN Ira runs `kesha install --tts ru`
-- THEN the Vosk-TTS files land in the Model cache
+- THEN the GigaEdge files land in the Model cache
 - AND no FluidAudio Kokoro asset is downloaded or staged
 
 > *Technical Note — sources: `rust/src/models/download.rs::download_tts` calls
@@ -593,7 +593,7 @@ pack SHALL appear as components sized from the pinned manifest.
 #### Scenario: Plan with TTS and VAD
 
 - WHEN Maks runs `kesha install --plan --tts en ru --vad`
-- THEN the plan additionally lists TTS Kokoro, TTS Vosk RU, and VAD Silero components
+- THEN the plan additionally lists TTS Kokoro, TTS GigaEdge RU, and VAD Silero components
 - AND already-cached components are marked `cached`
 
 #### Scenario: Plan for a FluidAudio language that is not staged
@@ -614,7 +614,7 @@ pack SHALL appear as components sized from the pinned manifest.
 > Engine and Sidecar sizes: `src/install-plan.ts::releaseAssetSize`, from the pin
 > `.github/scripts/engine-pin.ts::buildEnginePin` injects (openspec unified-release D1).
 > Key totals: cold-cache ASR + lang-id ~0.8 GB; VAD ~2.3 MB; Diarize ~245 MB;
-> TTS English only ~326 MB; TTS English + Russian ~937 MB. Sizing FluidAudio components
+> TTS English only ~326 MB; TTS English + Russian ~606 MB. Sizing FluidAudio components
 > from the manifest is what makes `--tts <lang>` for an unstaged pack state the bytes it
 > will fetch while a staged one counts as cached.*
 
@@ -733,7 +733,7 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > session init ~500 ms on ONNX, first-time Sortformer compile ~1–2 minutes. The ASR
 > warm-up instantiates the Backend once. `--no-warmup` is an Engine-level flag the CLI
 > forwards. The Kokoro warm-up calls `kesha-engine say` to prime the FluidAudio CoreML
-> cache; Russian-only installs skip it because Vosk does not need it.
+> cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up, diarize compile via
 > `fa.compile_diarization_model`); `src/engine-install.ts::warmDarwinKokoro`
@@ -1282,6 +1282,27 @@ When an entry cannot be removed, `kesha uninstall` SHALL report it with `E_UNINS
 > `download_cohere` in `rust/src/models/download.rs`, `cohere_model_dir` in
 > `rust/src/models/paths.rs`; CLI side `src/cli/install.ts`,
 > `src/install-plan.ts`, `src/engine-install.ts`.*
+
+### Requirement: Installing the Russian voice removes the Vosk model
+
+When the GigaEdge voice is requested, the Engine SHALL delete the `models/vosk-ru` directory from the Model cache
+before it downloads anything, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
+
+#### Scenario: Maks upgrades and asks for Russian
+
+- GIVEN the Model cache holds the Vosk files (~937 MB)
+- WHEN Maks runs `kesha install --tts ru`
+- THEN the Vosk files are gone before the first byte of the new voice is downloaded
+- AND the process exits 0 with the GigaEdge files in the Model cache
+
+#### Scenario: The download fails after the removal
+
+- GIVEN the Vosk files were just deleted
+- WHEN the download of the GigaEdge files fails
+- THEN the install exits nonzero, and `kesha say --voice ru-giga-m01` fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
+- AND on a Mac, Russian with no `--voice` speaks through Milena
+
+> *Technical Note — `rust/src/models/download.rs::download_tts`. An older Engine has no such step, so nothing checks versions.*
 
 ## Open Issues
 

@@ -1,10 +1,10 @@
 //! TTS dispatcher: route a [`SayOptions`] request to the right per-engine
-//! pipeline (Kokoro / Vosk / AVSpeech), thread SSML segmentation through it,
+//! pipeline (Kokoro / GigaEdge / AVSpeech), thread SSML segmentation through it,
 //! and encode the result into the caller's chosen wire format.
 //!
 //! Public entry points:
 //! - [`say`] — one-shot synth-and-encode (re-exported from `tts/mod.rs`)
-//! - [`say_kokoro`] / [`say_vosk`] — the same per-engine dispatch with the
+//! - [`say_kokoro`] / [`say_gigaedge`] — the same per-engine dispatch with the
 //!   caller's cached sessions injected (the `--stdin-loop` path, #213)
 
 use std::path::Path;
@@ -12,8 +12,8 @@ use std::time::Instant;
 
 use super::encode::OutputFormat;
 use super::{
-    en, encode, g2p, kokoro, ru, seam, sessions, ssml, EngineChoice, SayOptions, TtsError,
-    MAX_TEXT_CHARS,
+    en, encode, g2p, gigaedge, kokoro, ru, seam, sessions, ssml, EngineChoice, SayOptions,
+    TtsError, MAX_TEXT_CHARS,
 };
 
 #[cfg(system_tts)]
@@ -36,7 +36,7 @@ fn silence_len(dur: std::time::Duration, sample_rate: u32) -> usize {
     (asked.min(MAX_BREAK_SECS) * sample_rate as f64).round() as usize
 }
 
-/// Engine-safe playback rate: Vosk and Kokoro both honor rate within ~7% of theoretical at these endpoints (#236).
+/// Engine-safe playback rate: Kokoro honors rate within ~7% of theoretical at these endpoints (#236).
 pub const RATE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=2.0;
 
 /// Refuse a `--rate` no engine can honour before one is chosen: FluidAudio's Swift traps on 0 (T4-3).
@@ -54,14 +54,13 @@ pub fn validate_rate(rate: f32) -> Result<(), String> {
 /// Saturating composition of the CLI `--rate` flag with an SSML
 /// `<prosody rate>` multiplier. Both factors are unit-less multipliers
 /// against the engine's default rate; the result is clamped to the
-/// engine-safe range so downstream `Vosk::infer` / `Kokoro::infer` never
+/// engine-safe range so downstream `GigaEdge::synthesize` / `Kokoro::infer` never
 /// see a 0× or 10× rate that would render unintelligible audio.
 ///
-/// Range pinned to `0.5..=2.0` per the #236 spike findings: both Vosk
-/// (`vosk-model-tts-ru-0.9-multi`) and Kokoro (`kokoro-82M`) honor rate
-/// within ~7% of theoretical at these endpoints; past them quality
-/// degrades. Single source of truth for the clamp range — change here
-/// and the shared walker in `walk_segments` picks it up.
+/// Range pinned to `0.5..=2.0` per the #236 spike findings: Kokoro
+/// (`kokoro-82M`) honors rate within ~7% of theoretical at these endpoints;
+/// past them quality degrades. Single source of truth for the clamp range —
+/// change here and the shared walker in `walk_segments` picks it up.
 ///
 /// Emits a `warn_once` to stderr the first time a clamp diverges from
 /// the raw product — without that line, an SSML `rate="300%"` capped to
@@ -91,15 +90,15 @@ fn compose_rate(cli_rate: f32, ssml_rate: f32) -> f32 {
 
 pub(crate) const WARN_EXPAND_ABBREV_IGNORED: &str = "no-expand-abbrev-ignored";
 
-/// `--no-expand-abbrev` is accepted on every voice but only Vosk and the
-/// English Kokoro path can act on it; the rest spell initialisms inside their
+/// `--no-expand-abbrev` is accepted on every voice but only the English
+/// Kokoro path can act on it; the rest spell initialisms inside their
 /// own G2P with no opt-out, so the request is announced rather than dropped (#842).
 fn warn_expand_abbrev_ignored(engine: &str) {
     crate::tts::warn::warn_once(
         WARN_EXPAND_ABBREV_IGNORED,
         &format!(
             "--no-expand-abbrev has no effect with {engine}: acronym expansion is suppressible \
-             only for ru-vosk-* voices and English on ONNX Kokoro builds. Synthesizing with the \
+             only for English on ONNX Kokoro builds. Synthesizing with the \
              engine's own initialism handling instead."
         ),
     );
@@ -142,17 +141,17 @@ pub fn say(opts: SayOptions) -> Result<Vec<u8>, TtsError> {
             }
             say_avspeech(opts.text, voice_id, speed, opts.format, opts.ssml)
         }
-        EngineChoice::Vosk {
+        EngineChoice::GigaEdge {
             voice_id,
             model_dir,
-            speaker_id,
+            voice,
             speed,
-        } => say_vosk(
-            &mut sessions::VoskCache::new(),
+        } => say_gigaedge(
+            &mut sessions::GigaEdgeSlot::default(),
             opts.text,
             voice_id,
             model_dir,
-            speaker_id,
+            voice,
             speed,
             opts.format,
             opts.ssml,
@@ -183,7 +182,7 @@ fn engine_label(engine: &EngineChoice) -> &'static str {
         EngineChoice::Kokoro { .. } => "kokoro",
         #[cfg(all(system_kokoro, target_arch = "aarch64"))]
         EngineChoice::FluidKokoro { .. } => "fluid-kokoro",
-        EngineChoice::Vosk { .. } => "vosk",
+        EngineChoice::GigaEdge { .. } => "gigaedge",
         #[cfg(system_tts)]
         EngineChoice::AVSpeech { .. } => "avspeech",
     }
@@ -265,41 +264,43 @@ fn say_avspeech(
     transcode_to(&wav_bytes, format)
 }
 
-/// Vosk arm: owns its own G2P + text normalisation; bypasses our espeak/misaki path.
+/// GigaEdge arm: the model's own text preparation reads numbers, abbreviations and Latin words.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn say_vosk(
-    vosk: &mut sessions::VoskCache,
+pub(crate) fn say_gigaedge(
+    slot: &mut sessions::GigaEdgeSlot,
     text: &str,
     voice_id: &str,
     model_dir: &Path,
-    speaker_id: u32,
+    voice: gigaedge::Voice,
     speed: f32,
     format: OutputFormat,
     ssml: bool,
     expand_abbrev: bool,
 ) -> Result<Vec<u8>, TtsError> {
-    if ssml {
-        return synth_segments_vosk(
-            vosk,
-            text,
-            voice_id,
-            model_dir,
-            speaker_id,
-            speed,
-            format,
-            expand_abbrev,
-        );
+    if !expand_abbrev {
+        warn_expand_abbrev_ignored("ru-giga-* voices");
     }
-    say_with_vosk(
-        vosk,
-        text,
-        voice_id,
-        model_dir,
-        speaker_id,
-        speed,
-        format,
-        expand_abbrev,
-    )
+    let segments = if ssml {
+        ssml::parse(text).map_err(|e| TtsError::Coded {
+            code: crate::errors::code_of(&e),
+            message: format!("ssml: {e:#}"),
+        })?
+    } else {
+        vec![ssml::Segment::Text(text.to_string())]
+    };
+    if segments.is_empty() {
+        return Err(TtsError::Coded {
+            code: crate::errors::ErrorCode::TextEmpty,
+            message: "SSML had no speakable content".into(),
+        });
+    }
+    ensure_script_supported(voice_id, &speakable_text(&segments, IpaText::Spoken))?;
+    let segments = ru::normalize_segments(segments);
+    let engine = slot
+        .get(model_dir)
+        .map_err(|e| TtsError::from_engine("gigaedge", e))?;
+    let mut sink = GigaEdgeSink { engine, voice };
+    synth_segments(&mut sink, &segments, speed, format)
 }
 
 /// Kokoro arm: SSML, English segment pipeline, and non-English G2P paths.
@@ -354,7 +355,7 @@ pub(crate) fn say_kokoro(
         return say_with_kokoro(sess, &ipa, voice_path, speed, format);
     };
     // en::normalize_segments maps Spell→Text, expands acronyms, strips Emphasis.
-    // Mirror of synth_segments_vosk's ru::normalize_segments call (#244).
+    // Mirror of say_gigaedge's ru::normalize_segments call (#244).
     let segments = if en::is_en(lang) {
         en::normalize_segments(segments, expand_abbrev)
     } else {
@@ -405,7 +406,7 @@ enum Speakable<'a> {
 /// A sink splits its work in two so the walker can merge an adjacent run of
 /// speakable segments into a single utterance (#825): [`SegmentSink::unit`]
 /// turns one segment into the engine's native input string (IPA for ONNX
-/// Kokoro, plain text for Vosk and FluidAudio), and [`SegmentSink::synth`]
+/// Kokoro, plain text for GigaEdge and FluidAudio), and [`SegmentSink::synth`]
 /// turns a merged run of those into samples.
 trait SegmentSink {
     fn sample_rate(&mut self) -> Result<u32, TtsError>;
@@ -424,6 +425,12 @@ fn synth_segments(
     let sample_rate = sink.sample_rate()?;
     let mut out = seam::SeamBuf::new(sample_rate);
     walk_segments(sink, segments, speed, sample_rate, &mut out)?;
+    if !out.has_speech() && !speakable_text(segments, IpaText::Spoken).trim().is_empty() {
+        return Err(TtsError::Coded {
+            code: crate::errors::ErrorCode::ScriptUnsupported,
+            message: "no pronounceable content in the text".into(),
+        });
+    }
     if out.is_empty() {
         return Err(TtsError::Coded {
             code: crate::errors::ErrorCode::TextEmpty,
@@ -516,7 +523,7 @@ fn walk_segments(
             // explicitly opted out of stress markers (#238, #244).
             ssml::Segment::Emphasis { content, suppress } => {
                 if !suppress {
-                    crate::tts::warn::warn_once("emphasis-non-ru-vosk", sink.emphasis_warning());
+                    crate::tts::warn::warn_once("emphasis-ignored", sink.emphasis_warning());
                 }
                 let stripped = super::strip_emphasis_markers(content.clone());
                 push_unit(sink, &mut run, Speakable::Text(&stripped))?;
@@ -562,8 +569,8 @@ impl SegmentSink for KokoroSink<'_> {
             .map_err(|e| TtsError::from_engine("infer", e))
     }
     fn emphasis_warning(&self) -> &'static str {
-        "<emphasis> stress markers are honored only on ru-vosk-* voices; \
-         stripping `+` from content for non-Vosk path"
+        "<emphasis> stress markers are honored only on ru-giga-* voices; \
+         stripping `+` from content for this voice"
     }
 }
 
@@ -670,7 +677,7 @@ impl SegmentSink for FluidKokoroSink<'_> {
         FluidKokoroSink::synth(self, unit, speed)
     }
     fn emphasis_warning(&self) -> &'static str {
-        "<emphasis> stress markers are honored only on ru-vosk-* voices; \
+        "<emphasis> stress markers are honored only on ru-giga-* voices; \
          stripping `+` from content for FluidAudio Kokoro"
     }
 }
@@ -752,94 +759,33 @@ fn say_with_kokoro(
     encode_or_fail(&audio, kokoro::SAMPLE_RATE, format)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn say_with_vosk(
-    vosk: &mut sessions::VoskCache,
-    text: &str,
-    voice_id: &str,
-    model_dir: &Path,
-    speaker_id: u32,
-    speed: f32,
-    format: OutputFormat,
-    expand_abbrev: bool,
-) -> Result<Vec<u8>, TtsError> {
-    ensure_script_supported(voice_id, text)?;
-    let normalized = ru::expand_text(text, expand_abbrev);
-    let (audio, sample_rate) = vosk
-        .infer(model_dir, &normalized, speaker_id, speed)
-        .map_err(|e| TtsError::from_engine("vosk", e))?;
-    encode_or_fail(&audio, sample_rate, format)
+struct GigaEdgeSink<'a> {
+    engine: &'a mut gigaedge::GigaEdge,
+    voice: gigaedge::Voice,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn synth_segments_vosk(
-    vosk: &mut sessions::VoskCache,
-    text: &str,
-    voice_id: &str,
-    model_dir: &Path,
-    speaker_id: u32,
-    speed: f32,
-    format: OutputFormat,
-    expand_abbrev: bool,
-) -> Result<Vec<u8>, TtsError> {
-    let segments = ssml::parse(text).map_err(|e| TtsError::Coded {
-        code: crate::errors::code_of(&e),
-        message: format!("ssml: {e:#}"),
-    })?;
-    if segments.is_empty() {
-        return Err(TtsError::Coded {
-            code: crate::errors::ErrorCode::TextEmpty,
-            message: "SSML had no speakable content".into(),
-        });
-    }
-    ensure_script_supported(voice_id, &speakable_text(&segments, IpaText::Spoken))?;
-    let segments = ru::normalize_segments(segments, expand_abbrev);
-    let mut sink = VoskSink {
-        cache: vosk,
-        model_dir,
-        speaker_id,
-    };
-    synth_segments(&mut sink, &segments, speed, format)
-}
-
-struct VoskSink<'a> {
-    cache: &'a mut sessions::VoskCache,
-    model_dir: &'a Path,
-    speaker_id: u32,
-}
-
-impl VoskSink<'_> {
-    fn infer(&mut self, text: &str, speed: f32) -> Result<Vec<f32>, TtsError> {
-        let (audio, _sr) = self
-            .cache
-            .infer(self.model_dir, text, self.speaker_id, speed)
-            .map_err(|e| TtsError::SynthesisFailed(format!("vosk: {e}")))?;
-        Ok(audio)
-    }
-}
-
-impl SegmentSink for VoskSink<'_> {
+impl SegmentSink for GigaEdgeSink<'_> {
     fn sample_rate(&mut self) -> Result<u32, TtsError> {
-        self.cache
-            .sample_rate(self.model_dir)
-            .map_err(|e| TtsError::from_engine("vosk", e))
+        Ok(gigaedge::SAMPLE_RATE as u32)
     }
     // ru::normalize_segments expands Spell upstream.
     fn unit(&mut self, seg: Speakable<'_>) -> Result<Option<String>, TtsError> {
         if matches!(seg, Speakable::Ipa { .. }) {
             crate::tts::warn::warn_once(
-                "ipa-vosk",
-                "SSML <phoneme alphabet=\"ipa\"> is not supported on ru-vosk-* voices \
+                "ipa-gigaedge",
+                "SSML <phoneme alphabet=\"ipa\"> is not supported on ru-giga-* voices \
                  (internal G2P only); reading the contained text instead",
             );
         }
         Ok(no_ipa_unit(seg).map(str::to_string))
     }
     fn synth(&mut self, unit: &str, speed: f32) -> Result<Vec<f32>, TtsError> {
-        self.infer(unit, speed)
+        self.engine
+            .synthesize(unit, self.voice, speed)
+            .map_err(|e| TtsError::from_engine("gigaedge", e))
     }
     fn emphasis_warning(&self) -> &'static str {
-        "<emphasis> reached the Vosk synth without ru::normalize_segments \
+        "<emphasis> reached the GigaEdge synth without ru::normalize_segments \
          preprocessing; stripping `+` markers as a fallback"
     }
 }
@@ -1010,45 +956,32 @@ mod tests {
         assert!(format!("{err}").contains("en-am_michael"), "{err}");
     }
 
+    /// Tag names are Latin, which the voice reads, and would outvote the Han they wrap.
     #[test]
-    fn vosk_refuses_an_unpronounceable_script_before_it_loads_a_model() {
-        // The Vosk arm had no script gate at all, so Latin on a Russian voice became nonsense words (#492).
-        let err = say(SayOptions {
-            text: "Install Kesha Voice Kit today",
-            lang: "ru",
-            engine: EngineChoice::Vosk {
-                voice_id: "ru-vosk-m02",
-                model_dir: Path::new("/nonexistent/vosk-ru"),
-                speaker_id: 0,
-                speed: 1.0,
-            },
-            ssml: false,
-            format: OutputFormat::Wav,
-            expand_abbrev: true,
-        })
-        .expect_err("dominant Latin on a Cyrillic voice is refused");
-        assert_eq!(err.code(), crate::errors::ErrorCode::ScriptUnsupported);
+    fn gigaedge_refuses_an_unpronounceable_script_before_it_loads_a_model() {
+        for (text, ssml) in [("你好世界", false), ("<speak>你好</speak>", true)] {
+            let err = say(SayOptions {
+                text,
+                lang: "ru",
+                engine: EngineChoice::GigaEdge {
+                    voice_id: "ru-giga-m01",
+                    model_dir: Path::new("/nonexistent/gigaedge-ru"),
+                    voice: gigaedge::Voice::Male,
+                    speed: 1.0,
+                },
+                ssml,
+                format: OutputFormat::Wav,
+                expand_abbrev: true,
+            })
+            .expect_err("dominant Han on a Russian voice is refused");
+            assert_eq!(
+                err.code(),
+                crate::errors::ErrorCode::ScriptUnsupported,
+                "{text}: {err}"
+            );
+        }
     }
 
-    #[test]
-    fn ssml_markup_is_not_counted_as_foreign_text() {
-        // The tag names are Latin and would outvote the Russian they wrap.
-        let err = say(SayOptions {
-            text: "<speak>Привет</speak>",
-            lang: "ru",
-            engine: EngineChoice::Vosk {
-                voice_id: "ru-vosk-m02",
-                model_dir: Path::new("/nonexistent/vosk-ru"),
-                speaker_id: 0,
-                speed: 1.0,
-            },
-            ssml: true,
-            format: OutputFormat::Wav,
-            expand_abbrev: true,
-        })
-        .expect_err("no model is staged, so it cannot succeed");
-        assert_ne!(err.code(), crate::errors::ErrorCode::ScriptUnsupported);
-    }
     #[test]
     fn prosody_rate_multiplies_and_clamps() {
         let cases = [
@@ -1084,7 +1017,7 @@ mod tests {
     }
 
     /// #842: `--no-expand-abbrev` reaches the engine on every voice, but only
-    /// Vosk and the English Kokoro path can act on it. Ignoring it in silence
+    /// the English Kokoro path can act on it. Ignoring it in silence
     /// is what made `--help` unfalsifiable, so the ignored case must warn.
     #[test]
     fn no_expand_abbrev_warns_when_kokoro_cannot_honor_it() {
@@ -1145,27 +1078,6 @@ mod tests {
         );
         assert_eq!(no_ipa_unit(Speakable::Text("hello")), Some("hello"));
         assert_eq!(no_ipa_unit(Speakable::Spell("ВОЗ")), Some("ВОЗ"));
-    }
-
-    #[test]
-    fn vosk_warns_that_it_ignores_phoneme_ipa_and_speaks_the_wrapped_text() {
-        let mut cache = sessions::VoskCache::new();
-        let mut sink = VoskSink {
-            cache: &mut cache,
-            model_dir: Path::new("unused"),
-            speaker_id: 0,
-        };
-        let unit = sink
-            .unit(Speakable::Ipa {
-                ph: "zamok",
-                text: "замок",
-            })
-            .unwrap();
-        assert_eq!(unit.as_deref(), Some("замок"));
-        assert!(
-            crate::tts::warn::was_warned("ipa-vosk"),
-            "ru-vosk-* dropped the ph override without saying so"
-        );
     }
 
     fn walked(

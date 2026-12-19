@@ -1,0 +1,21 @@
+[package]
+name = "gigaedge_text"
+version = "0.1.0-kesha"
+edition = "2021"
+description = "Russian text preparation of the GigaEdge SDK (MIT, C++) behind a C interface. See rust/vendor/gigaedge-text/NOTICE."
+license = "MIT"
+publish = false
+
+[lib]
+name = "gigaedge_text"
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"

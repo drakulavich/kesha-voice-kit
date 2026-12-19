@@ -133,7 +133,7 @@ describe("renderInstallPlan", () => {
     }
   });
 
-  test("plan with --tts en omits Vosk RU", async () => {
+  test("plan with --tts en omits the Russian voice", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-tts-en-test-"));
     try {
       process.env.HOME = dir;
@@ -142,7 +142,7 @@ describe("renderInstallPlan", () => {
 
       const out = await renderInstallPlan({ ttsLangs: ["en"] });
       expect(out).toContain("Kokoro");
-      expect(out).not.toContain("Vosk RU");
+      expect(out).not.toContain("GigaEdge RU");
       expect(out).toContain("--tts en");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -157,7 +157,7 @@ describe("renderInstallPlan", () => {
       process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
 
       const out = await renderInstallPlan({ ttsLangs: ["ru"] });
-      expect(out).toContain("Vosk RU");
+      expect(out).toContain("GigaEdge RU");
       expect(out).not.toContain("Kokoro");
       expect(out).toContain("--tts ru");
     } finally {
@@ -593,6 +593,39 @@ describe("Engine model state", () => {
         beta: "728003112",
         after: "728003112",
       });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a Russian plan for an engine before v2.11 counts the Vosk files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-vosk-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
+    try {
+      const voice = async (engineVersion: string) =>
+        /(TTS (?:Vosk|GigaEdge) RU): [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ ttsLangs: ["ru"], engineVersion }))?.slice(1);
+      expect({ before: await voice("2.10.0"), beta: await voice("2.11.0-beta.1"), after: await voice("2.11.0"), unparsable: await voice("nightly") }).toEqual({
+        before: ["TTS Vosk RU", "936889487"],
+        beta: ["TTS GigaEdge RU", "279639309"],
+        after: ["TTS GigaEdge RU", "279639309"],
+        unparsable: ["TTS GigaEdge RU", "279639309"],
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("the Engine's own answer decides whether the Russian voice is installed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-ru-state-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true, gigaedgeRu: true });
+    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
+    try {
+      expect(status(await renderInstallPlan({ ttsLangs: ["ru"] }), "TTS GigaEdge RU")).toBe("cached");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

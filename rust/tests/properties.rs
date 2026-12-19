@@ -2,7 +2,6 @@
 
 #![cfg(feature = "tts")]
 
-use kesha_engine::tts::ru::normalize_segments;
 use kesha_engine::tts::ssml::{parse, Segment};
 use kesha_engine::tts::tokenizer::chunk_ipa;
 use proptest::prelude::*;
@@ -33,16 +32,6 @@ fn xml_escape(s: &str) -> String {
 
 proptest! {
     #![proptest_config(config())]
-
-    #[test]
-    fn no_digit_ever_reaches_the_synthesizer(input in "[0-9а-яА-Я ,.:;№%+/-]{0,40}") {
-        let out = normalize_segments(vec![Segment::Text(input.clone())], false);
-        for seg in &out {
-            if let Segment::Text(t) = seg {
-                prop_assert!(!t.chars().any(|c| c.is_ascii_digit()), "{input:?} -> {t:?}");
-            }
-        }
-    }
 
     #[test]
     fn chunking_keeps_every_phoneme_under_the_cap(

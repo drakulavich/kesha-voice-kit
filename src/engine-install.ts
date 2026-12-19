@@ -976,7 +976,7 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   await runEngineModelInstall(binPath, installArgs);
 
   // Warm the FluidAudio Kokoro CoreML cache only when a Kokoro language is
-  // requested. Russian (`ru`) routes through Vosk-TTS, not Kokoro, so a
+  // requested. Russian (`ru`) routes through GigaEdge, not Kokoro, so a
   // Russian-only install has nothing to warm.
   const wantsKokoro = (options.ttsLangs ?? []).some((l) => l !== "ru");
   if (wantsKokoro) {
