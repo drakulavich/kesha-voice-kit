@@ -618,12 +618,14 @@ fn transcribe_chunked(
 
     let mut be = create_timed_backend(model_dir, asr)?;
 
-    let mut output =
-        transcribe_chunked_samples(&samples, asr, &mut |slice| be.transcribe_samples(slice))?;
-    if !timestamps_required {
-        output.segments.clear();
-    }
-    Ok(output)
+    transcribe_chunked_samples(&samples, asr, &mut |slice| be.transcribe_samples(slice)).map(
+        |mut output| {
+            if !timestamps_required {
+                output.segments.clear();
+            }
+            output
+        },
+    )
 }
 
 /// VAD-preprocessed transcription: segment the audio with Silero VAD,
