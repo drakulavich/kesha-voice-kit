@@ -342,10 +342,12 @@ jobs:
         run: bash rust/ci/download-kokoro.sh "$KOKORO_CACHE"
 
       # A failure here is reported by the suite: KESHA_REQUIRE_GIGAAM_TESTS refuses a missing model.
-      - name: ⬇️ Download GigaAM
+      - name: ⬇️ Install GigaAM
         continue-on-error: true
         shell: bash
-        run: bash rust/ci/download-gigaam.sh "$KOKORO_CACHE"
+        env:
+          KESHA_CACHE_DIR: ${{ env.KOKORO_CACHE }}
+        run: cargo run --manifest-path rust/Cargo.toml -- install --gigaam --no-base --no-warmup
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

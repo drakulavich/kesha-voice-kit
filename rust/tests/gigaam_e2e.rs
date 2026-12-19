@@ -1,4 +1,4 @@
-//! GigaAM end to end on the real model, which only the weekly canary stages (`ci/download-gigaam.sh`).
+//! GigaAM end to end on the real model, which only the weekly canary installs (`install --gigaam`).
 
 #![cfg(portable)]
 
