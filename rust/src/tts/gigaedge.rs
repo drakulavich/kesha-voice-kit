@@ -17,11 +17,59 @@ mod prosody;
 
 pub const SAMPLE_RATE: usize = 24_000;
 
+/// Every file [`GigaEdge::open`] reads, relative to its directory.
+pub const FILES: [&str; 42] = [
+    "models/bert.onnx",
+    "models/bert.onnx.data",
+    "models/bert_vocab.txt",
+    "models/decoder.onnx",
+    "models/decoder.onnx.data",
+    "models/flow.onnx",
+    "models/flow.onnx.data",
+    "models/full_text.onnx",
+    "models/full_text.onnx.data",
+    "models/length_regulator.onnx",
+    "models/pause_predictor.onnx",
+    "models/pause_predictor.onnx.data",
+    "models/question_rules.json",
+    "models/text_qf0.onnx",
+    "models/text_qf0.onnx.data",
+    "models/voice.json",
+    "text/ru/abbreviations.tsv",
+    "text/ru/e_to_eh.tsv",
+    "text/ru/english.dict",
+    "text/ru/government.tsv",
+    "text/ru/homographs.data",
+    "text/ru/homographs.dict",
+    "text/ru/homographs.onnx",
+    "text/ru/homographs.tsv",
+    "text/ru/homographs2.onnx",
+    "text/ru/homographs2_vocab.txt",
+    "text/ru/homographs_priors.tsv",
+    "text/ru/homographs_variants.tsv",
+    "text/ru/homographs_vocab.txt",
+    "text/ru/hyphen.tsv",
+    "text/ru/morph.dict",
+    "text/ru/no_pause_words.txt",
+    "text/ru/nouns.tsv",
+    "text/ru/readings.tsv",
+    "text/ru/stress.dict",
+    "text/ru/stress.onnx",
+    "text/ru/stress_overrides.tsv",
+    "text/ru/stress_vocab.txt",
+    "text/ru/units.tsv",
+    "text/ru/words.tsv",
+    "text/ru/yo.dict",
+    "text/ru/yo_extra.tsv",
+];
+
 /// The row of the voice in the speaker table of the graphs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voice {
     Female = 0,
-    Male = 1,
+    /// The vendor's male voice, kept for the reference recordings.
+    VendorMale = 1,
+    Male = 2,
 }
 
 struct OrtModels(HashMap<&'static str, Session>);
@@ -70,7 +118,8 @@ impl Models for OrtModels {
 /// `directory` holds the files of `tts/model/text/ru`, `alphabet` is `supported_characters` of `voice.json`.
 pub fn open_text(directory: &Path, alphabet: &str) -> anyhow::Result<TextPreparer> {
     let models = OrtModels::load(directory)?;
-    TextPreparer::open(directory, alphabet, Box::new(models)).map_err(anyhow::Error::msg)
+    TextPreparer::open(directory, alphabet, Box::new(models))
+        .map_err(|e| super::model_load_failed("GigaEdge text", directory, e))
 }
 
 pub struct GigaEdge {
@@ -95,16 +144,21 @@ impl GigaEdge {
     /// `directory` is `tts/model` of ai-sage/GigaEdge-Models: the graphs in `models`, the text files in `text/ru`.
     pub fn open(directory: &Path) -> anyhow::Result<Self> {
         let models = directory.join("models");
+        let broken = |path: &Path, cause: &dyn std::fmt::Display| {
+            super::model_load_failed("GigaEdge", path, cause)
+        };
         let read = |name: &str| {
             let path = models.join(name);
-            std::fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))
+            std::fs::read_to_string(&path).map_err(|e| broken(&path, &e))
         };
-        let config: VoiceConfig = serde_json::from_str(&read("voice.json")?)?;
+        let config: VoiceConfig = serde_json::from_str(&read("voice.json")?)
+            .map_err(|e| broken(&models.join("voice.json"), &e))?;
         Ok(Self {
             text: open_text(&directory.join("text/ru"), &config.supported_characters)?,
-            wordpiece: WordPiece::new(&read("bert_vocab.txt")?).map_err(anyhow::Error::msg)?,
-            rules: QuestionRules::parse(&read("question_rules.json")?)?,
+            wordpiece: WordPiece::new(&read("bert_vocab.txt")?)
+                .map_err(|e| broken(&models.join("bert_vocab.txt"), &e))?,
+            rules: QuestionRules::parse(&read("question_rules.json")?)
+                .map_err(|e| broken(&models.join("question_rules.json"), &e))?,
             acoustic: Acoustic::load(&models, config.cpu_vits_configuration)?,
             noise_scale: config.noise_scale,
             noise_scale_w: config.noise_scale_w,

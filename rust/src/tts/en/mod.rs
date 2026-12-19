@@ -38,9 +38,9 @@ pub fn normalize_segments(segs: Vec<Segment>, auto_expand: bool) -> Vec<Segment>
             Segment::Emphasis { content, suppress } => {
                 if !suppress {
                     crate::tts::warn::warn_once(
-                        "emphasis-non-ru-vosk",
-                        "<emphasis> stress markers are honored only on ru-vosk-* voices; \
-                         stripping `+` from content for non-Vosk path",
+                        "emphasis-ignored",
+                        "<emphasis> stress markers are honored only on ru-giga-* voices; \
+                         stripping `+` from content for this voice",
                     );
                 }
                 let stripped = crate::tts::strip_emphasis_markers(content);

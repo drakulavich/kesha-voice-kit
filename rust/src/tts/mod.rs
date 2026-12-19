@@ -34,7 +34,7 @@ pub mod avspeech;
 /// spend minutes on synthesis with poor quality.
 pub const MAX_TEXT_CHARS: usize = 5000;
 
-/// Only ru-vosk-* voices honor `+`; every other synth path strips it (callers decide whether to warn first).
+/// Only ru-giga-* voices honor `+`; every other synth path strips it (callers decide whether to warn first).
 pub(crate) fn strip_emphasis_markers(content: String) -> String {
     if content.contains('+') {
         content.replace('+', "")
@@ -141,13 +141,12 @@ pub enum EngineChoice<'a> {
     /// `speed` is the user-facing multiplier (0.5–2.0); mapped onto AVSpeech 0.0–1.0 inside the sidecar (#546).
     #[cfg(system_tts)]
     AVSpeech { voice_id: &'a str, speed: f32 },
-    /// Vosk-TTS Russian: G2P happens inside vosk, not in the caller.
-    Vosk {
+    /// GigaEdge Russian: the model's own text preparation does the G2P.
+    GigaEdge {
         /// Public voice id, so the script gate and its diagnostics can name it.
         voice_id: &'a str,
         model_dir: &'a Path,
-        speaker_id: u32,
-        /// Speaking rate (1.0 = model default); passed to vosk's `speech_rate`.
+        voice: gigaedge::Voice,
         speed: f32,
     },
 }
@@ -162,8 +161,8 @@ pub struct SayOptions<'a> {
     pub ssml: bool,
     /// Wire format for returned bytes; defaults to `Wav` for back-compat (#223).
     pub format: OutputFormat,
-    /// Auto-expand all-uppercase acronyms before synth: Cyrillic on `ru-vosk-*` (#232), Latin on `en-*` (#244).
-    /// `<say-as interpret-as="characters">` is always honored regardless of this flag. No effect for `macos-*`.
+    /// Auto-expand all-uppercase acronyms before synth on `en-*` ONNX Kokoro (#244); other voices warn that they ignore it.
+    /// `<say-as interpret-as="characters">` is always honored regardless of this flag.
     pub expand_abbrev: bool,
 }
 

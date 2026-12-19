@@ -78,7 +78,7 @@ fn the_audio_is_as_long_and_as_loud_as_the_reference() {
     for case in cases() {
         let voice = match &*case.voice {
             "female" => Voice::Female,
-            "male" => Voice::Male,
+            "male" => Voice::VendorMale,
             other => panic!("unknown voice {other}"),
         };
         let audio = engine.synthesize(&case.text, voice, case.speed).unwrap();

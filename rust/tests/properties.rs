@@ -2,7 +2,7 @@
 
 #![cfg(feature = "tts")]
 
-use kesha_engine::tts::ru::normalize_segments;
+use kesha_engine::tts::ru::expand_text;
 use kesha_engine::tts::ssml::{parse, Segment};
 use kesha_engine::tts::tokenizer::chunk_ipa;
 use proptest::prelude::*;
@@ -35,13 +35,9 @@ proptest! {
     #![proptest_config(config())]
 
     #[test]
-    fn no_digit_ever_reaches_the_synthesizer(input in "[0-9а-яА-Я ,.:;№%+/-]{0,40}") {
-        let out = normalize_segments(vec![Segment::Text(input.clone())], false);
-        for seg in &out {
-            if let Segment::Text(t) = seg {
-                prop_assert!(!t.chars().any(|c| c.is_ascii_digit()), "{input:?} -> {t:?}");
-            }
-        }
+    fn no_digit_survives_number_verbalization(input in "[0-9а-яА-Я ,.:;№%+/-]{0,40}") {
+        let out = expand_text(&input, false);
+        prop_assert!(!out.chars().any(|c| c.is_ascii_digit()), "{input:?} -> {out:?}");
     }
 
     #[test]

@@ -1,9 +1,8 @@
 //! `kesha-engine say --stdin-loop` — long-lived TTS process.
 //!
 //! Issue #213. Stdin: newline-delimited JSON requests. Stdout: framed binary
-//! responses. Loaded engines (Kokoro session, Vosk cache, voice files) are
-//! reused across requests, amortising the ~21 s/call Vosk RU cold-load and
-//! ~1 s/call Kokoro load.
+//! responses. Loaded engines (Kokoro session, GigaEdge, voice files) are
+//! reused across requests, amortising the load (~1 s/call for Kokoro).
 //!
 //! ## Wire format
 //!
@@ -29,8 +28,8 @@
 //! All fields except `text` and `voice` are optional. `format` /
 //! `bitrate` / `sample_rate` mirror the CLI flags. `expand_abbrev`
 //! defaults to `true`; set to `false` to suppress acronym expansion on
-//! `ru-vosk-*` voices and English ONNX Kokoro (mirrors `--no-expand-abbrev`,
-//! including its per-engine no-ops — see `tts::say`).
+//! English ONNX Kokoro (mirrors `--no-expand-abbrev`, including its per-engine
+//! no-ops — see `tts::say`).
 //!
 //! ## What this is NOT
 //!
@@ -41,7 +40,7 @@
 //!   that academic.
 //! - Not lifecycle-managed — a v1 client should monitor the engine's stdin
 //!   pipe and respawn on broken pipe / unexpected exit. Idle-eviction of the
-//!   ~934 MB Vosk session is a separate follow-up issue.
+//!   Russian session is a separate follow-up issue.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -83,11 +82,10 @@ struct LoopRequest {
     rate: f32,
     #[serde(default)]
     ssml: bool,
-    /// Auto-expand all-uppercase acronyms before synth: Cyrillic on `ru-vosk-*`
-    /// (#232), Latin on `en-*` ONNX Kokoro (#244). Defaults to `true` when
-    /// absent so legacy clients keep current behavior. Mirrors the CLI
-    /// `--no-expand-abbrev` flag (inverted); `false` is a no-op on FluidAudio
-    /// Kokoro, `macos-*` and non-English voices, which warn instead (#842).
+    /// Auto-expand all-uppercase acronyms before synth on `en-*` ONNX Kokoro
+    /// (#244). Defaults to `true` when absent so legacy clients keep current
+    /// behavior. Mirrors the CLI `--no-expand-abbrev` flag (inverted); `false`
+    /// is a no-op on every other voice, which warns instead (#842).
     #[serde(default = "default_expand_abbrev")]
     expand_abbrev: bool,
 }
@@ -101,8 +99,8 @@ fn default_expand_abbrev() -> bool {
 }
 
 struct LoopState {
-    /// Kokoro loads on the first request; CharsiuG2P (three ONNX sessions,
-    /// ~100 MB) is cached per #509; Vosk stays map-shaped per model dir.
+    /// Kokoro and GigaEdge load on the first request that needs them;
+    /// CharsiuG2P (three ONNX sessions, ~100 MB) is cached per #509.
     sessions: tts::sessions::TtsSessions,
 }
 
@@ -219,10 +217,18 @@ fn handle(req: &LoopRequest, state: &mut LoopState) -> Result<Vec<u8>, String> {
             })
             .map_err(|e| e.to_string())
         }
-        tts::voices::ResolvedVoice::Vosk {
-            model_dir,
-            speaker_id,
-        } => handle_vosk(req, state, &model_dir, speaker_id, format),
+        tts::voices::ResolvedVoice::GigaEdge { model_dir, voice } => tts::say::say_gigaedge(
+            &mut state.sessions.gigaedge,
+            &req.text,
+            &req.voice,
+            &model_dir,
+            voice,
+            req.rate,
+            format,
+            req.ssml,
+            req.expand_abbrev,
+        )
+        .map_err(loop_error_text),
         #[cfg(system_tts)]
         tts::voices::ResolvedVoice::AVSpeech { voice_id } => {
             // AVSpeech is a Swift sidecar — no in-process state to cache.
@@ -270,31 +276,9 @@ fn handle_kokoro(
     .map_err(loop_error_text)
 }
 
-/// Vosk arm of [`handle`]: cached-session synth via the shared dispatch.
-fn handle_vosk(
-    req: &LoopRequest,
-    state: &mut LoopState,
-    model_dir: &Path,
-    speaker_id: u32,
-    format: tts::encode::OutputFormat,
-) -> Result<Vec<u8>, String> {
-    tts::say::say_vosk(
-        &mut state.sessions.vosk,
-        &req.text,
-        &req.voice,
-        model_dir,
-        speaker_id,
-        req.rate,
-        format,
-        req.ssml,
-        req.expand_abbrev,
-    )
-    .map_err(loop_error_text)
-}
-
 /// ERR frames carry a bare message; unwrap the `TtsError` display prefixes so
 /// loop clients keep seeing the same strings as before the shared dispatch
-/// ("g2p: ...", "vosk: ...", not "synthesis failed: g2p: ...").
+/// ("g2p: ...", "gigaedge: ...", not "synthesis failed: g2p: ...").
 fn loop_error_text(e: tts::TtsError) -> String {
     match e {
         tts::TtsError::SynthesisFailed(message) => message,
@@ -523,14 +507,14 @@ mod tests {
     fn loop_request_expand_abbrev_defaults_to_true() {
         // When a client omits `expand_abbrev`, legacy behavior (expansion on)
         // must be preserved — the field must deserialize to `true`.
-        let json = r#"{"text":"ФСБ","voice":"ru-vosk-m02"}"#;
+        let json = r#"{"text":"FBI","voice":"en-am_michael"}"#;
         let req: LoopRequest = serde_json::from_str(json).unwrap();
         assert!(req.expand_abbrev, "expand_abbrev must default to true");
     }
 
     #[test]
     fn loop_request_expand_abbrev_false_honored() {
-        let json = r#"{"text":"ФСБ","voice":"ru-vosk-m02","expand_abbrev":false}"#;
+        let json = r#"{"text":"FBI","voice":"en-am_michael","expand_abbrev":false}"#;
         let req: LoopRequest = serde_json::from_str(json).unwrap();
         assert!(!req.expand_abbrev, "expand_abbrev:false must be honored");
     }

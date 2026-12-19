@@ -245,6 +245,7 @@ fn fold_yo(text: &str) -> String {
 mod tests {
     use super::*;
     use gigaedge_text::Word;
+    use ndarray::{arr2, array, Array3};
 
     /// The entries of the pinned `question_rules.json` that the cases below use.
     const RULES: &str = r#"{
@@ -260,7 +261,10 @@ mod tests {
         for (at, ch) in plain.char_indices().filter(|&(_, ch)| is_letter(ch)) {
             let end = at + ch.len_utf8();
             match words.last_mut() {
-                Some(word) if word.plain.end == at => word.plain.end = end,
+                Some(word) if word.plain.end == at => {
+                    word.plain.end = end;
+                    word.marked.end = end;
+                }
                 _ => words.push(Word {
                     plain: at..end,
                     marked: at..end,
@@ -275,6 +279,90 @@ mod tests {
             words,
             pause_after_ms: 0,
         }
+    }
+
+    fn voice() -> VoiceConfig {
+        VoiceConfig {
+            supported_characters: "_^ адАет".into(),
+            gain_db: 20.0,
+            pause_threshold: 0.5,
+            feature_names: vec!["pitch".into(), "energy".into()],
+            embedding_dims: vec![2, 3],
+            force_feature_label_dict: HashMap::new(),
+            question_label_dict: HashMap::new(),
+            noise_scale: 0.0,
+            noise_scale_w: 0.0,
+            cpu_vits_configuration: Windows {
+                num_frames: 1,
+                flow_overlap: 0,
+                decoder_overlap: 0,
+            },
+        }
+    }
+
+    fn token(range: Range<usize>) -> Token {
+        Token {
+            id: 7,
+            range,
+            unknown: false,
+        }
+    }
+
+    #[test]
+    fn every_symbol_stands_between_blanks() {
+        assert_eq!(voice().text_ids("дА").unwrap(), [0, 4, 0, 5, 0]);
+    }
+
+    #[test]
+    fn a_symbol_outside_the_alphabet_is_an_error_that_names_it() {
+        let err = voice().text_ids("дж").unwrap_err().to_string();
+        assert_eq!(err, "'ж' is not in the voice alphabet");
+    }
+
+    #[test]
+    fn a_pause_follows_a_word_over_the_threshold_when_a_letter_comes_next() {
+        let mut sentence = sentence("да, а те ад");
+        let tokens = [token(0..4), token(6..8), token(9..13), token(14..18)];
+        let scores = array![[0.0, 2.0], [0.0, 2.0], [0.0, 0.1], [0.0, 2.0]];
+        add_pauses(&mut sentence, &tokens, scores.view(), 0.7);
+        assert_eq!(sentence.marked, "да, а^ те ад");
+        let marked: Vec<&str> = sentence
+            .words
+            .iter()
+            .map(|word| &sentence.marked[word.marked.clone()])
+            .collect();
+        assert_eq!(marked, ["да", "а", "те", "ад"]);
+    }
+
+    /// Two classes of pitch and three of energy.
+    #[test]
+    fn a_letter_takes_the_best_labels_of_its_token_and_repeats_them_on_the_blank() {
+        let tokens = [token(0..4), token(5..7)];
+        let logits = array![
+            [[0.0, 0.0], [9.0, 1.0], [0.0, 5.0]],
+            [[0.0, 3.0], [1.0, 3.0], [0.0, 0.0]],
+        ];
+        let rules = QuestionRules::parse(RULES).unwrap();
+        let labels = labels(&sentence("да а"), &tokens, logits.view(), &voice(), &rules).unwrap();
+        let none = [2, 3];
+        let (first, second) = ([1, 2], [1, 0]);
+        let expected = [none, first, first, first, first, none, none, second, second];
+        assert_eq!(labels, arr2(&expected));
+    }
+
+    #[test]
+    fn forced_labels_go_on_every_letter_and_question_labels_on_the_question() {
+        let mut voice = voice();
+        voice.force_feature_label_dict = HashMap::from([("pitch".into(), 1)]);
+        voice.question_label_dict = HashMap::from([("energy".into(), 1)]);
+        let tokens = [token(0..4), token(5..9)];
+        let logits = Array3::zeros((2, 3, 2));
+        let rules = QuestionRules::parse(RULES).unwrap();
+        let labels = labels(&sentence("да те?"), &tokens, logits.view(), &voice, &rules).unwrap();
+        let pitch = labels.column(0).to_vec();
+        let energy = labels.column(1).to_vec();
+        assert_eq!(pitch, [2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2, 2]);
+        assert_eq!(energy, [3, 0, 0, 0, 0, 3, 3, 1, 1, 1, 1, 3, 3]);
     }
 
     /// Cases of the vendor's `tests/src/interpreter/vits/acoustic/question_rules.cpp` at 2b6ffad3.

@@ -1,7 +1,7 @@
 //! Grapheme-to-phoneme dispatch.
 //!
 //! Post #211: English uses our G2P (misaki-rs embedded lexicon + POS).
-//! Russian routes through Vosk's internal G2P inside `tts::vosk`.
+//! Russian routes through GigaEdge's own text preparation inside `tts::gigaedge`.
 //! Romance languages (es/fr/it/pt) route through CharsiuG2P (ONNX ByT5-tiny)
 //! after text normalisation (#212).
 
@@ -42,7 +42,7 @@ pub fn text_to_ipa_cached(
         "en-gb" | "en-uk" => misaki_rs::Language::EnglishGB,
         other => anyhow::bail!(
             "G2P for '{other}' is not supported in this build. \
-             Russian: use a 'ru-vosk-*' voice (G2P happens inside vosk-tts). \
+             Russian: use a 'ru-giga-*' voice (its model prepares the text). \
              Other languages: tracked in #212."
         ),
     };
@@ -201,9 +201,9 @@ mod tests {
     }
 
     #[test]
-    fn russian_now_errors_with_vosk_hint() {
+    fn russian_errors_with_a_gigaedge_hint() {
         let err = text_to_ipa("привет", "ru").unwrap_err().to_string();
-        assert!(err.contains("ru-vosk"), "msg: {err}");
+        assert!(err.contains("ru-giga"), "msg: {err}");
     }
 
     #[test]

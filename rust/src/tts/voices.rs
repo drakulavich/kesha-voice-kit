@@ -51,9 +51,9 @@ pub fn select_style(voice: &[f32], token_count: usize) -> &[f32] {
 /// Default voice id used when neither `--voice` nor auto-routing resolves one.
 pub const DEFAULT_VOICE_ID: &str = "en-am_michael";
 
-/// Darwin's `ru` default: AVSpeech Milena, zero install. Female by design, like `fr-ff_siwis`.
+/// Darwin's `ru` default without the Russian model: AVSpeech Milena, zero install. Female by design, like `fr-ff_siwis`.
 const RU_DARWIN_VOICE: &str = "macos-com.apple.voice.compact.ru-RU.Milena";
-const RU_VOSK_VOICE: &str = "ru-vosk-m02";
+const RU_GIGAEDGE_VOICE: &str = "ru-giga-m01";
 
 /// Base language of a BCP 47 tag: lowercased, cut at the first `-` or `_`.
 fn base_lang(code: &str) -> String {
@@ -66,13 +66,18 @@ fn base_lang(code: &str) -> String {
 
 /// One cell of the `tts-synthesis` routing table. `os`/`arch` are `std::env::consts` values;
 /// `hi`, `ja` and `zh` have a voice only on the darwin-arm64 FluidAudio pack.
-fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
+fn voice_for_lang(
+    code: &str,
+    os: &str,
+    arch: &str,
+    russian_installed: bool,
+) -> Option<&'static str> {
     let darwin = os == "macos";
     let ane = darwin && arch == "aarch64";
     match base_lang(code).as_str() {
         "en" => Some(DEFAULT_VOICE_ID),
-        "ru" if darwin => Some(RU_DARWIN_VOICE),
-        "ru" => Some(RU_VOSK_VOICE),
+        "ru" if darwin && !russian_installed => Some(RU_DARWIN_VOICE),
+        "ru" => Some(RU_GIGAEDGE_VOICE),
         "es" => Some("es-em_alex"),
         "fr" => Some("fr-ff_siwis"),
         "it" => Some("it-im_nicola"),
@@ -160,6 +165,7 @@ fn native_script_override(
 
 /// The voice `say --voice auto` speaks with, `None` for the Default voice. `lang` is the
 /// stated or detected language (`""` for none) at `confidence`; a stated one counts as 1.0.
+/// `russian_installed` tells whether the GigaEdge model is in the cache.
 /// `avspeech_voices` is called only for native-script `ja`/`hi` text on macOS, and an
 /// empty list keeps the Kokoro voice.
 pub fn route_voice(
@@ -168,13 +174,14 @@ pub fn route_voice(
     text: &str,
     os: &str,
     arch: &str,
+    russian_installed: bool,
     avspeech_voices: impl FnOnce() -> Vec<String>,
 ) -> Option<String> {
     if confidence < 0.5 {
         return None;
     }
     native_script_override(&base_lang(lang), text, os, avspeech_voices)
-        .or_else(|| voice_for_lang(lang, os, arch).map(str::to_string))
+        .or_else(|| voice_for_lang(lang, os, arch, russian_installed).map(str::to_string))
 }
 
 /// Resolved engine + paths for a given voice id.
@@ -191,10 +198,9 @@ pub enum ResolvedVoice {
         voice_id: String,
         espeak_lang: &'static str,
     },
-    /// Vosk-TTS multi-speaker Russian (replaces Piper-ru per spec/PR for #210).
-    Vosk {
+    GigaEdge {
         model_dir: std::path::PathBuf,
-        speaker_id: u32,
+        voice: super::gigaedge::Voice,
     },
     /// macOS system TTS via AVSpeechSynthesizer (#141). The voice id is
     /// whatever the user passed after the `macos-` prefix — forwarded to the
@@ -210,7 +216,7 @@ impl ResolvedVoice {
             Self::Kokoro { espeak_lang, .. } => espeak_lang,
             #[cfg(all(system_kokoro, target_arch = "aarch64"))]
             Self::FluidKokoro { espeak_lang, .. } => espeak_lang,
-            Self::Vosk { .. } => "",
+            Self::GigaEdge { .. } => "",
             // AVSpeech does its own G2P; the espeak language tag is unused.
             #[cfg(system_tts)]
             Self::AVSpeech { .. } => "",
@@ -231,7 +237,7 @@ fn supported_prefixes() -> String {
     format!("{kokoro}, 'ru-*'{system}")
 }
 
-/// Parse a voice id like `en-am_michael` or `ru-ruslan` into engine + paths.
+/// Parse a voice id like `en-am_michael` or `ru-giga-m01` into engine + paths.
 pub fn resolve_voice(cache_dir: &Path, voice_id: &str) -> anyhow::Result<ResolvedVoice> {
     let Some((lang, name)) = voice_id.split_once('-') else {
         coded_bail!(
@@ -245,10 +251,7 @@ pub fn resolve_voice(cache_dir: &Path, voice_id: &str) -> anyhow::Result<Resolve
         "es" | "fr" | "hi" | "it" | "ja" | "pt" | "zh" => resolve_fluid_kokoro(voice_id),
         #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
         "es" | "fr" | "it" | "pt" => resolve_multilang_kokoro(cache_dir, voice_id, lang, name),
-        "ru" => {
-            let suffix = name.strip_prefix("vosk-").unwrap_or(name);
-            resolve_vosk_ru(cache_dir, voice_id, suffix)
-        }
+        "ru" => resolve_gigaedge(cache_dir, voice_id, name),
         #[cfg(system_tts)]
         "macos" => {
             if name.is_empty() {
@@ -374,39 +377,31 @@ fn resolve_fluid_kokoro(voice_id: &str) -> anyhow::Result<ResolvedVoice> {
     })
 }
 
-fn resolve_vosk_ru(
-    cache_dir: &Path,
-    voice_id: &str,
-    suffix: &str,
-) -> anyhow::Result<ResolvedVoice> {
-    let speaker_id: u32 = match suffix {
-        "f01" => 0,
-        "f02" => 1,
-        "f03" => 2,
-        "m01" => 3,
-        "m02" => 4,
+fn resolve_gigaedge(cache_dir: &Path, voice_id: &str, name: &str) -> anyhow::Result<ResolvedVoice> {
+    use super::gigaedge::Voice;
+    use crate::models::{is_cached_in, model_dir_at, ModelKind};
+    let voice = match name.strip_prefix("giga-").unwrap_or(name) {
+        "" | "m01" => Voice::Male,
+        "f01" => Voice::Female,
         _ => coded_bail!(
             ErrorCode::VoiceUnknown,
-            "unknown Russian voice '{voice_id}'. valid: ru-vosk-f01, ru-vosk-f02, \
-             ru-vosk-f03, ru-vosk-m01, ru-vosk-m02"
+            "unknown Russian voice '{voice_id}'. valid: ru-giga-f01, ru-giga-m01"
         ),
     };
-    let model_dir = crate::models::model_dir_at(crate::models::ModelKind::VoskRu, cache_dir);
-    if !crate::models::is_cached_in(crate::models::ModelKind::VoskRu, &model_dir) {
+    let model_dir = model_dir_at(ModelKind::GigaEdgeRu, cache_dir);
+    if !is_cached_in(ModelKind::GigaEdgeRu, &model_dir) {
         coded_bail!(
             ErrorCode::ModelMissing,
-            "voice '{voice_id}' not installed. run: kesha install --tts"
+            "voice '{voice_id}' not installed. run: kesha install --tts ru"
         );
     }
-    Ok(ResolvedVoice::Vosk {
-        model_dir,
-        speaker_id,
-    })
+    Ok(ResolvedVoice::GigaEdge { model_dir, voice })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tts::gigaedge::Voice;
     use std::io::Write;
     use std::path::PathBuf;
 
@@ -428,13 +423,10 @@ mod tests {
         }
     }
 
-    fn unwrap_vosk(r: ResolvedVoice) -> (PathBuf, u32) {
+    fn unwrap_gigaedge(r: ResolvedVoice) -> (PathBuf, Voice) {
         match r {
-            ResolvedVoice::Vosk {
-                model_dir,
-                speaker_id,
-            } => (model_dir, speaker_id),
-            _ => panic!("expected ResolvedVoice::Vosk"),
+            ResolvedVoice::GigaEdge { model_dir, voice } => (model_dir, voice),
+            _ => panic!("expected ResolvedVoice::GigaEdge"),
         }
     }
 
@@ -585,32 +577,47 @@ mod tests {
         assert_eq!(crate::errors::code_of(&err), ErrorCode::UnsupportedPlatform);
     }
 
-    fn populate_vosk_ru(cache: &Path) {
-        let dir = cache.join("models/vosk-ru");
-        std::fs::create_dir_all(dir.join("bert")).unwrap();
-        std::fs::write(dir.join("model.onnx"), b"dummy").unwrap();
-        std::fs::write(dir.join("dictionary"), b"dummy").unwrap();
-        std::fs::write(dir.join("config.json"), b"{}").unwrap();
-        std::fs::write(dir.join("bert/model.onnx"), b"dummy").unwrap();
-        std::fs::write(dir.join("bert/vocab.txt"), b"v").unwrap();
+    fn populate_gigaedge(cache: &Path) {
+        for file in crate::tts::gigaedge::FILES {
+            let path = cache.join("models/gigaedge-ru").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"dummy").unwrap();
+        }
     }
 
     #[test]
-    fn resolve_vosk_ru_default_voice() {
+    fn a_russian_voice_resolves_with_or_without_the_giga_infix() {
         let tmp = tempfile::tempdir().unwrap();
-        populate_vosk_ru(tmp.path());
-        let r = resolve_voice(tmp.path(), "ru-vosk-m02").unwrap();
-        let (model_dir, speaker_id) = unwrap_vosk(r);
-        assert!(model_dir.ends_with("models/vosk-ru"));
-        assert_eq!(speaker_id, 4);
+        populate_gigaedge(tmp.path());
+        for (id, speaker_row) in [
+            ("ru-giga-m01", 2),
+            ("ru-giga-f01", 0),
+            ("ru-m01", 2),
+            ("ru-f01", 0),
+            ("ru-giga-", 2),
+            ("ru-", 2),
+        ] {
+            let resolved = resolve_voice(tmp.path(), id).unwrap();
+            assert_eq!(resolved.espeak_lang(), "", "{id}");
+            let (model_dir, voice) = unwrap_gigaedge(resolved);
+            assert!(model_dir.ends_with("models/gigaedge-ru"), "{model_dir:?}");
+            assert_eq!(voice as i64, speaker_row, "{id}");
+        }
     }
 
     #[test]
-    fn espeak_lang_vosk_returns_empty() {
-        let tmp = tempfile::tempdir().unwrap();
-        populate_vosk_ru(tmp.path());
-        let r = resolve_voice(tmp.path(), "ru-vosk-m01").unwrap();
-        assert_eq!(r.espeak_lang(), "");
+    fn a_russian_model_without_one_of_its_files_is_not_installed() {
+        for file in crate::tts::gigaedge::FILES {
+            let tmp = tempfile::tempdir().unwrap();
+            populate_gigaedge(tmp.path());
+            std::fs::remove_file(tmp.path().join("models/gigaedge-ru").join(file)).unwrap();
+            let err = resolve_voice(tmp.path(), "ru-giga-f01").unwrap_err();
+            assert_eq!(
+                crate::errors::code_of(&err),
+                ErrorCode::ModelMissing,
+                "{file}"
+            );
+        }
     }
 
     /// Through the accessor rather than the variant field: `say` hands this tag to
@@ -622,42 +629,6 @@ mod tests {
         populate_cache(tmp.path());
         let r = resolve_voice(tmp.path(), "en-am_michael").unwrap();
         assert_eq!(r.espeak_lang(), "en-us");
-    }
-
-    #[test]
-    fn resolve_vosk_ru_all_speaker_ids() {
-        let tmp = tempfile::tempdir().unwrap();
-        populate_vosk_ru(tmp.path());
-        for (id, n) in [
-            ("f01", 0u32),
-            ("f02", 1),
-            ("f03", 2),
-            ("m01", 3),
-            ("m02", 4),
-        ] {
-            let voice = format!("ru-vosk-{id}");
-            let (_, speaker_id) = unwrap_vosk(resolve_voice(tmp.path(), &voice).unwrap());
-            assert_eq!(speaker_id, n, "{voice}");
-        }
-    }
-
-    #[test]
-    fn resolve_vosk_ru_unknown_speaker_errors() {
-        let tmp = tempfile::tempdir().unwrap();
-        populate_vosk_ru(tmp.path());
-        let err = resolve_voice(tmp.path(), "ru-vosk-zzz")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("vosk"), "msg: {err}");
-    }
-
-    #[test]
-    fn resolve_vosk_ru_missing_model_errors_with_install_hint() {
-        let tmp = tempfile::tempdir().unwrap();
-        let err = resolve_voice(tmp.path(), "ru-vosk-m02")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("install --tts"), "msg: {err}");
     }
 
     // ONNX Kokoro install-check path: en voices resolve to a cached model file
@@ -705,7 +676,7 @@ mod tests {
             "ja-jm_kumo",
             "pt-pm_alex",
             "zh-zm_050",
-            "ru-vosk-m02",
+            "ru-giga-m01",
             "macos-en-US",
         ] {
             let lang = id.split_once('-').unwrap().0;
@@ -827,10 +798,22 @@ mod tests {
     }
 
     fn route_stated(lang: &str, (os, arch): (&str, &str)) -> Option<String> {
-        route_voice(lang, 1.0, "text", os, arch, no_voices)
+        route_voice(lang, 1.0, "text", os, arch, false, no_voices)
     }
 
-    /// The `tts-synthesis` routing table, one row per language: darwin-arm64, darwin-x64, Linux, Windows.
+    #[test]
+    fn route_voice_gives_russian_the_gigaedge_voice_wherever_its_model_is_installed() {
+        for (os, arch) in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS] {
+            assert_eq!(
+                route_voice("ru", 1.0, "Привет", os, arch, true, no_voices).as_deref(),
+                Some("ru-giga-m01"),
+                "{os} {arch}"
+            );
+        }
+    }
+
+    /// The `tts-synthesis` routing table without the Russian model, one row per language:
+    /// darwin-arm64, darwin-x64, Linux, Windows.
     #[test]
     fn route_voice_maps_every_row_of_the_routing_table() {
         let rows: &[(&str, [Option<&str>; 4])] = &[
@@ -840,8 +823,8 @@ mod tests {
                 [
                     Some(MILENA),
                     Some(MILENA),
-                    Some("ru-vosk-m02"),
-                    Some("ru-vosk-m02"),
+                    Some("ru-giga-m01"),
+                    Some("ru-giga-m01"),
                 ],
             ),
             ("es", [Some("es-em_alex"); 4]),
@@ -895,9 +878,12 @@ mod tests {
     #[test]
     fn route_voice_ignores_a_detection_below_half_confidence() {
         let (os, arch) = DARWIN_ARM64;
-        assert_eq!(route_voice("es", 0.3, "Hola", os, arch, no_voices), None);
         assert_eq!(
-            route_voice("es", 0.5, "Hola", os, arch, no_voices).as_deref(),
+            route_voice("es", 0.3, "Hola", os, arch, false, no_voices),
+            None
+        );
+        assert_eq!(
+            route_voice("es", 0.5, "Hola", os, arch, false, no_voices).as_deref(),
             Some("es-em_alex")
         );
     }
@@ -924,6 +910,7 @@ mod tests {
                 "Привіт, як справи у вас сьогодні?",
                 os,
                 arch,
+                true,
                 no_voices
             ),
             None
@@ -950,7 +937,7 @@ mod tests {
 
     fn route_on_mac(lang: &str, text: &str, voices: Vec<String>) -> Option<String> {
         let (os, arch) = DARWIN_ARM64;
-        route_voice(lang, 1.0, text, os, arch, || voices)
+        route_voice(lang, 1.0, text, os, arch, false, || voices)
     }
 
     #[test]
@@ -1007,12 +994,12 @@ mod tests {
         let (os, arch) = DARWIN_ARM64;
         let refuse = || -> Vec<String> { panic!("the AVSpeech list must not be read") };
         assert_eq!(
-            route_voice("es", 1.0, "Hola mundo", os, arch, refuse).as_deref(),
+            route_voice("es", 1.0, "Hola mundo", os, arch, false, refuse).as_deref(),
             Some("es-em_alex")
         );
         let (os, arch) = LINUX;
         assert_eq!(
-            route_voice("ja", 1.0, "こんにちは世界", os, arch, refuse),
+            route_voice("ja", 1.0, "こんにちは世界", os, arch, false, refuse),
             None
         );
     }
@@ -1023,7 +1010,7 @@ mod tests {
         let female_by_design = ["fr-ff_siwis", MILENA];
         let male = |id: &str| {
             id.split_once('-').is_some_and(|(_, name)| {
-                name.starts_with("vosk-m") || name.as_bytes().get(1) == Some(&b'm')
+                name.starts_with("giga-m") || name.as_bytes().get(1) == Some(&b'm')
             })
         };
         let mut offenders = Vec::new();

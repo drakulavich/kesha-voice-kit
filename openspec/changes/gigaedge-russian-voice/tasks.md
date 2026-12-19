@@ -10,12 +10,12 @@
 - [x] 2.1 Reference data from audio.cpp's program (release and checksum recorded) with zero noise: the prepared text at each stage (normalized, stressed, with pauses) and the audio, for the sentences of #1759 and the Russian scenarios of this change. The vendor's code is unchanged, so its rules are not tested again line by line
 - [x] 2.2 The acoustic steps in Rust over `ort`; with zero noise, tests compare the text and the audio length with 2.1
 - [x] 2.3 A one-time waveform comparison with the audio of 2.1 and the peak memory of the full voice, results on the pull request
-- [ ] 2.4 Voice ids, routing on macOS by what is installed, scripts Cyrillic and Latin
-- [ ] 2.5 SSML (`break`, `say-as`, `emphasis`, `prosody rate`, the `phoneme` warning), `--rate`, one loaded model per `--stdin-loop` session
+- [x] 2.4 Voice ids, routing on macOS by what is installed, scripts Cyrillic and Latin
+- [x] 2.5 SSML (`break`, `say-as`, `emphasis`, `prosody rate`, the `phoneme` warning), `--rate`, one loaded model per `--stdin-loop` session
 
 ## 3. Install
 
-- [ ] 3.1 Copy the files to `drakulavich/gigaedge-tts-ru` (after the maintainer's word), pin them in the manifest and `model-plan.json`
+- [ ] 3.1 Put the files in `drakulavich/gigaedge-tts-ru` (after the maintainer's word), four graphs with the third speaker row and the rest unchanged; pin them in the manifest and `model-plan.json`
 - [ ] 3.2 `download_tts` deletes `models/vosk-ru` before it downloads the Russian voice
 - [ ] 3.3 Install plan, status, doctor, voice inventory, MCP `modelId`
 

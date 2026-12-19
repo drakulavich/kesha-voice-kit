@@ -1,6 +1,6 @@
 //! Cheap guard for SSML `<prosody rate>` on macOS system voices (#236).
 //!
-//! Vosk/Kokoro rate composition is covered by fast unit/parser tests. This
+//! GigaEdge/Kokoro rate composition is covered by fast unit/parser tests. This
 //! file only keeps the platform-specific user-visible rejection path.
 
 #![cfg(feature = "tts")]
