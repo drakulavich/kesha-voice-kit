@@ -588,10 +588,11 @@ describe("Engine model state", () => {
     try {
       const voice = async (engineVersion: string) =>
         /(TTS (?:Vosk|GigaEdge) RU): [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ ttsLangs: ["ru"], engineVersion }))?.slice(1);
-      expect({ before: await voice("2.10.0"), beta: await voice("2.11.0-beta.1"), after: await voice("2.11.0") }).toEqual({
+      expect({ before: await voice("2.10.0"), beta: await voice("2.11.0-beta.1"), after: await voice("2.11.0"), unparsable: await voice("nightly") }).toEqual({
         before: ["TTS Vosk RU", "936889487"],
         beta: ["TTS GigaEdge RU", "279639309"],
         after: ["TTS GigaEdge RU", "279639309"],
+        unparsable: ["TTS GigaEdge RU", "279639309"],
       });
     } finally {
       rmSync(dir, { recursive: true, force: true });

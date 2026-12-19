@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlin
 import { dirname, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { formatStatusLine, activeModelMirror, assertReady, collectStatus, renderStatus, type StatusDiskUsage, type StatusReport } from "../../src/status";
+import { installedVoiceIds } from "../../src/voice-inventory";
 import { humanBytes } from "../../src/format";
 import { starSeenPath } from "../../src/star";
 import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
@@ -1128,11 +1129,28 @@ describe("collectStatus voice inventory", () => {
     }
   }
 
-  for (const missing of [GIGAEDGE_RU_RELPATHS.at(0), GIGAEDGE_RU_RELPATHS.at(-1)]) {
-    posixEngineTest(`advertises no Russian voices while ${missing} is missing`, async () => {
-      expect(await voicesWithRussianFiles(GIGAEDGE_RU_RELPATHS.filter((p) => p !== missing))).toEqual([]);
-    });
-  }
+  test("advertises no Russian voices while any one of their files is missing", async () => {
+    const cache = mkdtempSync(join(tmpdir(), "kesha-status-ru-missing-"));
+    process.env.KESHA_ENGINE_BIN = join(cache, "no-engine");
+    process.env.KESHA_CACHE_DIR = cache;
+    const write = (relPath: string) => {
+      mkdirSync(dirname(join(cache, relPath)), { recursive: true });
+      writeFileSync(join(cache, relPath), relPath);
+    };
+    try {
+      GIGAEDGE_RU_RELPATHS.forEach(write);
+      const listedWithout: string[] = [];
+      for (const missing of GIGAEDGE_RU_RELPATHS) {
+        rmSync(join(cache, missing));
+        if ((await installedVoiceIds()).length > 0) listedWithout.push(missing);
+        write(missing);
+      }
+      expect(listedWithout).toEqual([]);
+      expect(await installedVoiceIds()).toEqual(["ru-giga-f01", "ru-giga-m01"]);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
 
   posixEngineTest("advertises no Russian voices for the files of an older engine", async () => {
     const vosk = ["model.onnx", "dictionary", "config.json", "bert/model.onnx", "bert/vocab.txt"];
