@@ -67,7 +67,9 @@ pub const FILES: [&str; 42] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Voice {
     Female = 0,
-    Male = 1,
+    /// The vendor's male voice, kept for the reference recordings.
+    VendorMale = 1,
+    Male = 2,
 }
 
 struct OrtModels(HashMap<&'static str, Session>);

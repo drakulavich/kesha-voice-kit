@@ -8,8 +8,8 @@ kesha-engine links ONNX Runtime already and needs it for recognition on Linux an
 
 | | Vosk today | GigaEdge |
 |---|---|---|
-| Files | 5 | 52, in `models/gigaedge-ru/` |
-| Size on disk | 936,889,487 bytes | 279,618,984 bytes |
+| Files | 5 | 53, in `models/gigaedge-ru/` |
+| Size on disk | 936,889,487 bytes | 279,639,309 bytes |
 | Largest part | BERT, 654 MB | BERT (one layer), 127 MB |
 | Dictionaries | 101 MB | about 70 MB |
 | Output | 22.05 kHz | 24 kHz |
@@ -44,13 +44,17 @@ Evidence so far: on 2026-12-19 the 20 text sources, with audio.cpp's 282-line re
 
 `ru-giga-m01` and `ru-giga-f01` follow the `ru-vosk-m02` pattern. The old names are not mapped to the new ones: a script that names `ru-vosk-m02` fails with an error that lists the new names, and is edited once. That saves a table, its warnings and a special case in the MCP reply.
 
+A voice is a row of the speaker table in the graphs. Rows 0 (female) and 1 (male) are the vendor's. `ru-giga-f01` is row 0. `ru-giga-m01` is row 2, which the vendor does not have: `1.3 * row 1 - 0.3 * row 0`, the male voice moved away from the female one. The maintainer chose it by ear on 2026-12-19. Row 1 has no voice id; the tests speak with it to compare with the reference recordings.
+
 ### D3. Kesha's Russian rules go away
 
 `ru/numbers.rs` and `ru/acronym.rs` exist because Vosk could not read digits (#891). The new text code reads both, and needs the digits to choose the case. Checked on 2026-12-19 with the reference program: «МВД» → «эм-вэ-дэ», «ФСБ и ВОЗ» → «эф-эс-бэ и воз», «ДА ЧТО ВЫ» stays words, «кабинет 405» → «четыреста пять», «10-15 минут» → «десять - пятнадцать минут». `ru/letter_table.rs` stays for `<say-as interpret-as="characters">` and learns to separate digits.
 
 ### D4. Model files and licenses
 
-The files are copied unchanged to `drakulavich/gigaedge-tts-ru` on Hugging Face, like every other pinned model, and each has a SHA-256 in the manifest. The source is revision `d73a095e41605a0c943b3058d37b63e62c77fb5f`.
+The files are in `drakulavich/gigaedge-tts-ru` on Hugging Face at revision `0b6d567ae88685474b1cac4e4b25c5706f50d8c4`, like every other pinned model, and each has a SHA-256 in the manifest. The source is `tts/model` of `ai-sage/GigaEdge-Models` at revision `d73a095e41605a0c943b3058d37b63e62c77fb5f`.
+
+Eight files differ from the source: the `.onnx` and `.onnx.data` of `text_qf0`, `full_text`, `flow` and `decoder`, whose speaker table has the third row of D2. With zero noise, rows 0 and 1 give the same samples as the source on three texts. The other 44 files of the source, the dictionaries among them, are copied unchanged. `LICENSE.txt` is added, because the graphs are MIT.
 
 | Part | License |
 |---|---|

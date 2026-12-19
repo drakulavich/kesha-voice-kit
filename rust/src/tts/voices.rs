@@ -589,19 +589,19 @@ mod tests {
     fn a_russian_voice_resolves_with_or_without_the_giga_infix() {
         let tmp = tempfile::tempdir().unwrap();
         populate_gigaedge(tmp.path());
-        for (id, expected) in [
-            ("ru-giga-m01", Voice::Male),
-            ("ru-giga-f01", Voice::Female),
-            ("ru-m01", Voice::Male),
-            ("ru-f01", Voice::Female),
-            ("ru-giga-", Voice::Male),
-            ("ru-", Voice::Male),
+        for (id, speaker_row) in [
+            ("ru-giga-m01", 2),
+            ("ru-giga-f01", 0),
+            ("ru-m01", 2),
+            ("ru-f01", 0),
+            ("ru-giga-", 2),
+            ("ru-", 2),
         ] {
             let resolved = resolve_voice(tmp.path(), id).unwrap();
             assert_eq!(resolved.espeak_lang(), "", "{id}");
             let (model_dir, voice) = unwrap_gigaedge(resolved);
             assert!(model_dir.ends_with("models/gigaedge-ru"), "{model_dir:?}");
-            assert_eq!(voice, expected, "{id}");
+            assert_eq!(voice as i64, speaker_row, "{id}");
         }
     }
 
