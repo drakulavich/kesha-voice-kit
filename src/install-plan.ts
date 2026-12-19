@@ -120,10 +120,14 @@ const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
   { relPath: "models/vosk-ru/bert/vocab.txt", sizeBytes: 1780720 },
 ];
 
-/** The Russian voice the Engine of `version` installs: Vosk before v2.11; an unparsable version is taken as current. */
-function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
+/** Vosk was the Russian voice before v2.11; an unparsable version is taken as current. */
+export function speaksWithVosk(version: string): boolean {
   const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "GigaEdge voice")) < 0
+  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "GigaEdge voice")) < 0;
+}
+
+function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
+  return speaksWithVosk(version)
     ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
     : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
 }
