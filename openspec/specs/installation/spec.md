@@ -613,7 +613,7 @@ pack SHALL appear as components sized from the pinned manifest.
 > rendered entirely client-side from pinned sizes; no network access is required.
 > Engine and Sidecar sizes: `src/install-plan.ts::releaseAssetSize`, from the pin
 > `.github/scripts/engine-pin.ts::buildEnginePin` injects (openspec unified-release D1).
-> Key totals: cold-cache ASR + lang-id ~2.6 GB; VAD ~2.3 MB; Diarize ~245 MB;
+> Key totals: cold-cache ASR + lang-id ~0.8 GB; VAD ~2.3 MB; Diarize ~245 MB;
 > TTS English only ~326 MB; TTS English + Russian ~937 MB. Sizing FluidAudio components
 > from the manifest is what makes `--tts <lang>` for an unstaged pack state the bytes it
 > will fetch while a staged one counts as cached.*
@@ -924,7 +924,7 @@ User-facing install documentation SHALL state the approximate download and disk 
 
 > *Technical Note — sources: `src/install-plan.ts` (the CoreML row and
 > `FLUID_ASR_CACHE_NOTE` from `src/fluid-asr-cache.ts`; the ONNX `ASR_FILES` bundle only
-> on an ONNX Engine) and the README Quick Start, which states ~2.5 GB on Linux and
+> on an ONNX Engine) and the README Quick Start, which states ~0.8 GB on Linux and
 > Windows and ~0.6 GB on Apple Silicon.*
 
 ### Requirement: Documented install entry points match interactive hints

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { readInstalledEngineVersion, speaksWithVosk } from "./engine-version-marker";
+import { predatesV211, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
@@ -120,9 +120,20 @@ const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
 ];
 
 function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
-  return speaksWithVosk(version)
+  return predatesV211(version)
     ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
     : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
+}
+
+/** Engines before v2.11 load the fp32 encoder: a graph and its 2.4 GB of weights. */
+export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
+  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes: 41770866 },
+  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx.data", sizeBytes: 2435420160 },
+  ...ASR_FILES.filter((file) => !file.relPath.endsWith("/encoder-model.onnx")),
+];
+
+function onnxAsrFilesFor(version: string): PlanFile[] {
+  return predatesV211(version) ? OLDER_ENGINE_ASR_FILES : ASR_FILES;
 }
 
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
@@ -177,7 +188,7 @@ function bundleComponent(input: {
 }
 
 /**
- * A CoreML engine cannot read the ONNX weights, so quoting their 2.43 GB would
+ * A CoreML engine cannot read the ONNX weights, so quoting their 0.73 GB would
  * promise a download that never happens. FluidAudio fetches its own bundle during
  * the install warm-up instead — still a cost, so it is named rather than dropped (#684).
  *
@@ -405,7 +416,9 @@ function assembleComponents(input: {
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, input.engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
-    input.coreml ? fluidAsrComponent(states, input.version) : modelBundle("ASR Parakeet TDT Ultra", ASR_FILES, "required for speech-to-text", "asr"),
+    input.coreml
+      ? fluidAsrComponent(states, input.version)
+      : modelBundle("ASR Parakeet TDT Ultra", onnxAsrFilesFor(input.version), "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
       LANG_ID_FILES,

@@ -212,7 +212,7 @@ count, except for a clip below the diarizer floor (next requirement).
 > `below_diarizer_floor`, which runs before it. The floor derives from
 > `SortformerConfig.balancedV2`: `(chunkLen 6 + chunkRightContext 7) *
 > subsamplingFactor 8 * melStride 160 / sampleRate 16 000`. Measured on a cut of
-> `01-ne-nuzhno-slat-soobshcheniya.ogg`, the step is at ~1.023 s — 16 360 samples
+> a Russian voice message, the step is at ~1.023 s — 16 360 samples
 > return 0 spans, 16 380 return 1 — so the derived value sits just above the
 > observed one, and a clip in that 17 ms band degrades where it could still have
 > been labeled. The duration cross-check is `max_asr_end`, the same clock

@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { engineGate } from "../helpers/model-gate";
 
-const FIXTURE_RU = "tests/fixtures/benchmark/01-ne-nuzhno-slat-soobshcheniya.ogg";
+const FIXTURE_RU = "tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg";
 
 // Presence is not usability: the #796 stub existed, ran, and failed every case here (#801).
 const engineGateResult = await engineGate();
@@ -31,7 +31,6 @@ describe.skipIf(!engineInstalled)("mcp e2e", () => {
     const cl = await client();
     const res = await cl.callTool({ name: "transcribe_audio", arguments: { path: FIXTURE_RU } });
     expect(res.isError).toBeUndefined();
-    // Backend-stable word: CoreML and ONNX disagree on "сообщения"/"сообщение" for this clip.
-    expect((res.content as Array<{ text: string }>)[0]?.text).toContain("транскрипцией");
+    expect((res.content as Array<{ text: string }>)[0]?.text).toContain("динозавры");
   }, 60_000);
 });

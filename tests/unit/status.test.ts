@@ -1391,6 +1391,7 @@ describe("kesha status --check", () => {
     chmodSync(binPath, 0o755);
   }
 
+  // What an engine without the `models` feature loads: the fp32 encoder of v2.10 and earlier.
   const ASR_SIZES: Record<string, number> = {
     "encoder-model.onnx": 41770866,
     "encoder-model.onnx.data": 2435420160,

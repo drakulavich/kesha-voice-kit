@@ -196,7 +196,7 @@ pack SHALL appear as components sized from the pinned manifest.
 > rendered entirely client-side from pinned sizes; no network access is required.
 > Engine and Sidecar sizes: `src/install-plan.ts::releaseAssetSize`, from the pin
 > `.github/scripts/engine-pin.ts::buildEnginePin` injects (openspec unified-release D1).
-> Key totals: cold-cache ASR + lang-id ~2.6 GB; VAD ~2.3 MB; Diarize ~245 MB;
+> Key totals: cold-cache ASR + lang-id ~0.8 GB; VAD ~2.3 MB; Diarize ~245 MB;
 > TTS English only ~326 MB; TTS English + Russian ~606 MB. Sizing FluidAudio components
 > from the manifest is what makes `--tts <lang>` for an unstaged pack state the bytes it
 > will fetch while a staged one counts as cached.*
