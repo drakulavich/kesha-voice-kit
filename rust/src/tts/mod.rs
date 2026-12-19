@@ -8,6 +8,7 @@ pub mod encode;
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 pub mod fluid_kokoro;
 pub mod g2p;
+pub mod gigaedge;
 pub mod kokoro;
 pub mod normalize;
 pub mod ru;

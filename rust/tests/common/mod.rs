@@ -258,6 +258,21 @@ pub fn asr_model_or_skip(test: &str) -> bool {
     false
 }
 
+/// `GIGAEDGE_TEXT_DIR`: the files of `tts/model/text/ru` of the pinned ai-sage/GigaEdge-Models revision.
+/// `KESHA_REQUIRE_GIGAEDGE_TESTS` is the promise of a lane that downloads them.
+pub fn gigaedge_text_dir_or_skip(test: &str) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("GIGAEDGE_TEXT_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    assert!(
+        std::env::var_os("KESHA_REQUIRE_GIGAEDGE_TESTS").is_none(),
+        "GIGAEDGE_TEXT_DIR unset while KESHA_REQUIRE_GIGAEDGE_TESTS is set — \
+         this lane downloads the files, so skipping here would be a green run of nothing"
+    );
+    eprintln!("GIGAEDGE_TEXT_DIR unset (the GigaEdge text files) — skipping {test}");
+    None
+}
+
 /// Resolve the cache base used by every cache-based skip gate.
 /// `KESHA_CACHE_DIR` if set, else `$HOME/.cache/kesha`. Falls back to
 /// `/tmp/.cache/kesha` if `HOME` is unset (matches the historical
