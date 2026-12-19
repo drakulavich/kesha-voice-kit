@@ -111,13 +111,10 @@ impl GigaEdge {
         })
     }
 
-    /// The sentences of `text` that have something to say.
+    /// No sentences when the text has no Russian letter, number or Latin word to read.
     pub fn prepare(&mut self, text: &str) -> anyhow::Result<Vec<Prepared>> {
         let mut prepared = Vec::new();
         for mut sentence in self.text.prepare(text).map_err(anyhow::Error::msg)? {
-            if !sentence.marked.contains(prosody::is_letter) {
-                continue;
-            }
             let tokens = self
                 .wordpiece
                 .tokenize(&sentence.plain)

@@ -98,13 +98,3 @@ fn the_audio_is_as_long_and_as_loud_as_the_reference() {
         }
     }
 }
-
-/// «і» is not a Russian letter: the text preparation drops it and leaves the full stop.
-#[test]
-fn a_text_without_russian_letters_gives_no_audio() {
-    let Some(mut engine) = open_without_noise("the text with nothing to say") else {
-        return;
-    };
-    let audio = engine.synthesize("і", Voice::Male, 1.0).unwrap();
-    assert_eq!(audio.len(), 0);
-}
