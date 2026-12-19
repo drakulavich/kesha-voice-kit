@@ -1,7 +1,7 @@
 //! Scoped warn-once helper.
 //!
-//! Engine-agnostic: called from the SSML parser (`tts::ssml`), the Russian-
-//! Vosk normalization, and the Kokoro / Vosk defensive arms in `tts::say`.
+//! Engine-agnostic: called from the SSML parser (`tts::ssml`), the Russian
+//! normalization, and the Kokoro / GigaEdge defensive arms in `tts::say`.
 //! Emits a single stderr line per `key` per **scope**. A scope is bounded by:
 //!
 //! - one-shot CLI process — implicit (the process exits before a second

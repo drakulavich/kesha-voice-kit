@@ -480,7 +480,7 @@ describe("a download that never starts", () => {
 
 describe("Kokoro warmup follows the languages asked for", () => {
   darwinArmTest(
-    "a Russian-only install warms nothing — ru routes through Vosk",
+    "a Russian-only install warms nothing — ru routes through GigaEdge",
     async () => {
       stageInstalledEngine("kesha-warm-ru-");
       stubRelease();

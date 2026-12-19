@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlin
 import { dirname, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { formatStatusLine, activeModelMirror, assertReady, collectStatus, renderStatus, type StatusDiskUsage, type StatusReport } from "../../src/status";
+import { installedVoiceIds } from "../../src/voice-inventory";
 import { humanBytes } from "../../src/format";
 import { starSeenPath } from "../../src/star";
 import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
@@ -584,10 +585,10 @@ describe("renderStatus turns a report into the states a user acts on", () => {
 
   test("the voices section is dropped rather than shown empty", () => {
     expect(render(report({ voices: [] }))).not.toContain("TTS voices");
-    const listed = render(report({ voices: ["en-am_michael", "ru-vosk-m02"] }));
+    const listed = render(report({ voices: ["en-am_michael", "ru-giga-m01"] }));
     expect(listed).toContain("TTS voices:");
     expect(listed).toContain("en-am_michael");
-    expect(listed).toContain("ru-vosk-m02");
+    expect(listed).toContain("ru-giga-m01");
   });
 
   function diskUsage(overrides: Partial<StatusDiskUsage> = {}): StatusDiskUsage {
@@ -712,6 +713,31 @@ describe("collectStatus disk accounting (#647)", () => {
     try {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.components.find((c) => c.label === "TTS (GigaEdge)")?.sizeBytes).toBe(48);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixEngineTest("a left-over Vosk model is called unused only for an engine known not to read it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-vosk-"));
+    const cache = join(dir, ".cache", "kesha");
+    const engine = writeFakeEngine(join(cache, "engine", "bin"));
+    process.env.KESHA_ENGINE_BIN = engine;
+    process.env.KESHA_CACHE_DIR = cache;
+    process.env.HOME = dir;
+    mkdirSync(join(cache, "models", "vosk-ru", "bert"), { recursive: true });
+    writeFileSync(join(cache, "models", "vosk-ru", "bert", "model.onnx"), "x".repeat(48));
+    const voskRows = async (version: string | null) => {
+      rmSync(`${engine}.version`, { force: true });
+      if (version !== null) writeFileSync(`${engine}.version`, `${version}\n`);
+      return (await collectStatus({ disk: true })).disk!.components.filter((c) => c.label.includes("Vosk"));
+    };
+    try {
+      expect({ current: await voskRows("2.11.0"), older: await voskRows("2.10.0"), unknown: await voskRows(null) }).toEqual({
+        current: [{ label: "TTS (Vosk), unused by this engine, safe to delete", sizeBytes: 48 }],
+        older: [],
+        unknown: [],
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1128,11 +1154,28 @@ describe("collectStatus voice inventory", () => {
     }
   }
 
-  for (const missing of [GIGAEDGE_RU_RELPATHS.at(0), GIGAEDGE_RU_RELPATHS.at(-1)]) {
-    posixEngineTest(`advertises no Russian voices while ${missing} is missing`, async () => {
-      expect(await voicesWithRussianFiles(GIGAEDGE_RU_RELPATHS.filter((p) => p !== missing))).toEqual([]);
-    });
-  }
+  test("advertises no Russian voices while any one of their files is missing", async () => {
+    const cache = mkdtempSync(join(tmpdir(), "kesha-status-ru-missing-"));
+    process.env.KESHA_ENGINE_BIN = join(cache, "no-engine");
+    process.env.KESHA_CACHE_DIR = cache;
+    const write = (relPath: string) => {
+      mkdirSync(dirname(join(cache, relPath)), { recursive: true });
+      writeFileSync(join(cache, relPath), relPath);
+    };
+    try {
+      GIGAEDGE_RU_RELPATHS.forEach(write);
+      const listedWithout: string[] = [];
+      for (const missing of GIGAEDGE_RU_RELPATHS) {
+        rmSync(join(cache, missing));
+        if ((await installedVoiceIds()).length > 0) listedWithout.push(missing);
+        write(missing);
+      }
+      expect(listedWithout).toEqual([]);
+      expect(await installedVoiceIds()).toEqual(["ru-giga-f01", "ru-giga-m01"]);
+    } finally {
+      rmSync(cache, { recursive: true, force: true });
+    }
+  });
 
   posixEngineTest("advertises no Russian voices for the files of an older engine", async () => {
     const vosk = ["model.onnx", "dictionary", "config.json", "bert/model.onnx", "bert/vocab.txt"];
@@ -1300,7 +1343,7 @@ describe("collectStatus reports what the engine can speak with", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  const ENGINE_VOICES = ["en-am_michael", "es-em_alex", "macos-com.apple.voice.compact.ru-RU.Milena", "ru-vosk-m02"];
+  const ENGINE_VOICES = ["en-am_michael", "es-em_alex", "macos-com.apple.voice.compact.ru-RU.Milena", "ru-giga-m01"];
 
   posixEngineTest("an installed engine's --list-voices union is the inventory", async () => {
     const home = stageEngineHome("kesha-status-engine-voices-");

@@ -687,7 +687,7 @@ describe("cross-reference targets stay inside the code filter", () => {
     expect(targets).toContain("rust/build.rs");
     expect(targets).toContain("rust/tests/model_gate.rs");
     expect(targets).toContain("rust/tests/common/mod.rs");
-    expect(targets).toContain("rust/vendor/vosk-tts/src/lib.rs");
+    expect(targets).toContain("rust/vendor/gigaedge-text/src/lib.rs");
     expect(targets).toContain("rust/src/text_lang.rs");
     expect(targets.length).toBeGreaterThanOrEqual(20);
   });
@@ -768,7 +768,7 @@ describe("cross-reference targets stay inside the code filter", () => {
     expect(normalise(rustSources)).toContain("rust/src/text_lang.rs");
     expect(normalise(rustSources)).not.toContain("rust/build.rs");
     expect(normalise(referenceTargets)).toContain("rust/build.rs");
-    expect(normalise(referenceTargets)).toContain("rust/vendor/vosk-tts/src/lib.rs");
+    expect(normalise(referenceTargets)).toContain("rust/vendor/gigaedge-text/src/lib.rs");
     expect(normalise(manifestSources)).toContain("rust/src/models/manifest.rs");
     expect(normalise(manifestSources)).not.toContain("rust/build.rs");
   });

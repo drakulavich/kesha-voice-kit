@@ -1321,46 +1321,6 @@ pub(super) const GIGAEDGE_RU_FILES: &[ModelFile] = &[
     ),
 ];
 
-/// Vosk-TTS multi-speaker Russian model, mirrored to HF at
-/// `drakulavich/vosk-tts-ru-0.9-multi` (upstream ships a zip on alphacephei.com;
-/// the mirror is what the pinned hashes below are taken against). Replaced
-/// Piper-ru, which needed espeak-ng as a system dependency.
-/// SHA-256 pins computed from the HF mirror — see CLAUDE.md MODEL HASHES
-/// ARE PINNED rule.
-#[cfg(feature = "tts")]
-pub const VOSK_RU_FILES: &[ModelFile] = &[
-    ModelFile {
-        rel_path: "models/vosk-ru/model.onnx",
-        url: "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/model.onnx",
-        sha256: "0fa5a36b22a8bf7fe7179a3882c6371d2c01e5317019e717516f892d329c24b9",
-    },
-    ModelFile {
-        rel_path: "models/vosk-ru/dictionary",
-        url: "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/dictionary",
-        sha256: "2939e72c170bb41ac8e256828cca1c5fac4db1e36717f9f53fde843b00a220ba",
-    },
-    ModelFile {
-        rel_path: "models/vosk-ru/config.json",
-        url: "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/config.json",
-        sha256: "e155fb266a730e1858a2420442b465acf08a3236dffad7d1a507bf155b213d50",
-    },
-    ModelFile {
-        rel_path: "models/vosk-ru/bert/model.onnx",
-        url:
-            "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/bert/model.onnx",
-        sha256: "2e2f1740eaae5e29c2b4844625cbb01ff644b2b5fb0560bd34374c35d8a092c1",
-    },
-    ModelFile {
-        rel_path: "models/vosk-ru/bert/vocab.txt",
-        url: "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/bert/vocab.txt",
-        sha256: "bbe5063cc3d7a314effd90e9c5099cf493b81f2b9552c155264e16eeab074237",
-    },
-    // removed: README.md (drakulavich/vosk-tts-ru-0.9-multi) — not opened at
-    // runtime; pinning its SHA forced a manifest bump on every upstream
-    // doc copy-edit. CharsiuG2P entries (3 byt5-tiny ONNX) were also
-    // removed in PR #214 — Russian uses vosk-tts internal G2P now.
-];
-
 #[cfg(test)]
 mod manifest_tests {
     use super::*;
@@ -1730,7 +1690,7 @@ mod manifest_tests {
             assert_pins_immutable_revision(f);
         }
         #[cfg(feature = "tts")]
-        for f in GIGAEDGE_RU_FILES.iter().chain(VOSK_RU_FILES) {
+        for f in GIGAEDGE_RU_FILES {
             assert_pins_immutable_revision(f);
         }
         #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
@@ -1793,28 +1753,6 @@ mod tts_tests {
                     .any(|f| f.rel_path == format!("models/gigaedge-ru/{file}")),
                 "{file} is not pinned"
             );
-        }
-    }
-
-    #[test]
-    fn vosk_ru_manifest_has_expected_files() {
-        let m = VOSK_RU_FILES;
-        assert_eq!(m.len(), 5);
-        let names: std::collections::HashSet<&str> = m.iter().map(|f| f.rel_path).collect();
-        for f in [
-            "models/vosk-ru/model.onnx",
-            "models/vosk-ru/dictionary",
-            "models/vosk-ru/config.json",
-            "models/vosk-ru/bert/model.onnx",
-            "models/vosk-ru/bert/vocab.txt",
-        ] {
-            assert!(names.contains(f), "missing {f}");
-        }
-        for f in m {
-            assert!(f.sha256.len() == 64, "sha256 must be 64 hex chars");
-            assert!(f.url.starts_with(
-                "https://huggingface.co/drakulavich/vosk-tts-ru-0.9-multi/resolve/37c7b45a32b3fa62f3a2bbce89677080dcd2107f/"
-            ));
         }
     }
 

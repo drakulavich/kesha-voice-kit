@@ -36,7 +36,7 @@ pub fn stage_ane_kokoro_voices(langs: &[&str], no_cache: bool) -> Result<()> {
 }
 
 /// Languages served by the English KokoroAne variant. `zh` has its own bundle
-/// and `ru` never reaches Kokoro on this build (Vosk / AVSpeech).
+/// and `ru` never reaches Kokoro on this build (GigaEdge / AVSpeech).
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 const ANE_ENGLISH_VARIANT_LANGS: &[&str] = &["en", "es", "fr", "hi", "it", "ja", "pt"];
 
@@ -447,7 +447,7 @@ mod tts_tests {
 
     /// Staging follows the language the user asked for: an English-only install
     /// never pays for the 250 MB Mandarin bundle, and a Russian-only install
-    /// touches neither (Vosk / AVSpeech serve `ru` on this build).
+    /// touches neither (GigaEdge / AVSpeech serve `ru` on this build).
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     #[test]
     fn staging_is_scoped_to_the_requested_languages() {
