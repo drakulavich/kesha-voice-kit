@@ -44,7 +44,8 @@ interface FetchOptions {
 }
 
 /** Fetches the pins into target and returns the files still missing or off their pin. */
-export async function fetchPins(target: string, pins: Pin[], { token, retries, sleep }: FetchOptions): Promise<string[]> {
+export async function fetchPins(dir: string, pins: Pin[], { token, retries, sleep }: FetchOptions): Promise<string[]> {
+  const target = dir.replaceAll("\\", "/");
   // The token reaches curl on stdin, never argv; curl drops a custom Authorization header on a redirect to another host.
   const auth = token ? `header = "Authorization: Bearer ${token}"\n` : "";
   let left = pins.map(({ file }) => file);
@@ -74,7 +75,7 @@ if (import.meta.main) {
   const dir = process.argv[2];
   if (!dir) throw new Error("usage: fetch-gigaedge-model.ts <dir>");
   const pins = gigaedgePins(readFileSync(join(import.meta.dir, "../../rust/src/models/manifest.rs"), "utf8"));
-  const target = resolve(dir).replaceAll("\\", "/");
+  const target = resolve(dir);
   const bad = await fetchPins(target, pins, { token: process.env.HF_TOKEN, retries: 5, sleep: Bun.sleep });
   if (bad.length > 0) {
     console.error(`error: ${bad.length} of ${pins.length} files are missing or do not match their pin: ${bad.join(", ")}`);
