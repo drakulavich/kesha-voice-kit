@@ -18,6 +18,16 @@ pub struct Detection {
     pub probabilities: Vec<(String, f32)>,
 }
 
+impl Detection {
+    pub fn share_of(&self, codes: &[&str]) -> f32 {
+        self.probabilities
+            .iter()
+            .filter(|(code, _)| codes.contains(&code.as_str()))
+            .map(|(_, p)| p)
+            .sum()
+    }
+}
+
 pub const MAX_SECONDS: f32 = 10.0;
 
 /// Lang-id inside `transcribe`, whose stderr must stay events only: onnxruntime's own lines come back as warn events.

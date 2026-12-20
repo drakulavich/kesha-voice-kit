@@ -54,6 +54,7 @@ pub enum Event<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         language: Option<&'a crate::lang_id::LangDetectResult>,
         cohere: &'a str,
+        reason: &'a str,
     },
     /// The voice `say --voice auto` spoke with, written once after a successful synthesis.
     Voice {
@@ -105,11 +106,13 @@ impl<'a> Event<'a> {
         model: &'a str,
         language: Option<&'a crate::lang_id::LangDetectResult>,
         cohere: &'a str,
+        reason: &'a str,
     ) -> Self {
         Event::Asr {
             model,
             language,
             cohere,
+            reason,
         }
     }
 
@@ -211,12 +214,12 @@ mod tests {
             confidence: 0.93,
         };
         assert_eq!(
-            Event::asr("cohere", Some(&ja), "installed").render(),
-            r#"{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}"#
+            Event::asr("cohere", Some(&ja), "installed", "audio").render(),
+            r#"{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed","reason":"audio"}"#
         );
         assert_eq!(
-            Event::asr("parakeet", None, "missing").render(),
-            r#"{"kind":"asr","model":"parakeet","cohere":"missing"}"#
+            Event::asr("parakeet", None, "missing", "default").render(),
+            r#"{"kind":"asr","model":"parakeet","cohere":"missing","reason":"default"}"#
         );
     }
 

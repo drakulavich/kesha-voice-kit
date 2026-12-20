@@ -529,6 +529,22 @@ fn create_timed_backend(
     Ok(be)
 }
 
+/// Parakeet's transcript of the audio language detection heard, read when detection is unsure.
+pub fn opening_text(audio_path: &str) -> Result<String> {
+    opening_text_on(audio_path, || {
+        let model_dir = ensure_asr_installed(models::cache_dir())?;
+        create_timed_backend(&model_dir, &AsrChoice::Parakeet)
+    })
+}
+
+fn opening_text_on(
+    audio_path: &str,
+    load: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
+) -> Result<String> {
+    let samples = audio::load_audio_truncated(audio_path, crate::lang_id::MAX_SECONDS)?;
+    Ok(load()?.transcribe_samples(&samples)?.text)
+}
+
 fn join_segment_texts(segments: &[TranscriptionSegment]) -> String {
     segments
         .iter()
@@ -2032,6 +2048,19 @@ mod tests {
     }
 
     const THIRTY_SECONDS: usize = 30 * 16_000;
+
+    #[test]
+    fn the_second_look_hears_the_first_ten_seconds_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.wav");
+        write_silent_pcm16_wav(&path, 30, 16_000).unwrap();
+        let passes = std::rc::Rc::default();
+        let text = opening_text_on(path.to_str().unwrap(), || {
+            Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes))))
+        });
+        assert_eq!(text.unwrap(), "piece 1");
+        assert_eq!(*passes.borrow(), [160_000]);
+    }
 
     #[test]
     fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {

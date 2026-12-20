@@ -26,7 +26,7 @@ fn one_of_each_kind() -> Vec<Event<'static>> {
             "the ASR model is missing",
             Some("kesha install"),
         ),
-        Event::asr("cohere", Some(detected), "installed"),
+        Event::asr("cohere", Some(detected), "installed", "audio"),
         Event::voice("ja-jm_kumo"),
         Event::Debug {
             t_ms: 7,
