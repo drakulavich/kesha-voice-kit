@@ -510,6 +510,12 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 - THEN the Transcription runs on GigaAM and the transcript is Russian text
 - AND the process exits 0
 
+#### Scenario: Several recordings at once on a Mac
+
+- GIVEN GigaAM is installed on a Mac and macOS has not prepared its Core ML model yet
+- WHEN an agent starts `kesha note.ogg` four times at once on Russian notes
+- THEN each prints its transcript and exits 0
+
 #### Scenario: Maks transcribes a Russian voice note on a Mac
 
 - GIVEN Maks ran `kesha install --gigaam` on an Apple Silicon Mac and `note.ogg` holds Russian speech
