@@ -533,7 +533,7 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 #### Scenario: An unsure detection
 
 - GIVEN GigaAM is installed
-- WHEN Audio language detection gives `ru` 0.45, with the twelve languages at 0.50 together, and the first 10 seconds read as English
+- WHEN Audio language detection gives `ru` 0.45, with the twelve languages at 0.50 together, and the opening reads as English
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Ira names the language
@@ -670,7 +670,7 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 #### Scenario: A note the second look promoted
 
 - GIVEN GigaAM is installed
-- WHEN the text of the first 10 seconds sends a note to GigaAM
+- WHEN the text of the opening sends a note to GigaAM
 - THEN the result holds `"asr": {"model": "gigaam", "reason": "text"}`
 
 #### Scenario: Ira names both the model and the language
