@@ -78,7 +78,7 @@ The alternative, staying on 14.0 and checking the system version when GigaAM loa
 
 A CLI up to 2.10 passes `--asr auto` to a Mac Engine whenever it has Cohere, and takes an `asr` event that names any model but `parakeet` and `cohere` for a broken line (`E_INTERNAL`). The portable Engine tells such a CLI by the absence of `--asr`; on a Mac that test fails.
 
-So the Engine gets a value, `--asr auto-v2`, which means Parakeet, Cohere or GigaAM. `--asr auto` goes back to its 2.10 meaning, Parakeet or Cohere, on every platform. The CLI passes `auto-v2` to an Engine whose `describe` lists `transcribe.gigaam`, and `auto` otherwise. No released Engine lists that feature, so nothing in the field has to accept both.
+So the Engine gets a value, `--asr auto-v2`, which means Parakeet, Cohere or GigaAM. `--asr auto` goes back to its 2.10 meaning, Parakeet or Cohere, on every platform. The CLI passes `auto-v2` to an Engine whose `describe` lists `transcribe.gigaam`, and `auto` otherwise. No released Engine lists that feature, so nothing in the field has to accept both. That holds only while GigaAM is unreleased: this change lands in 2.11.0, the release that first ships GigaAM. If 2.11.0 goes out without it, `auto` has to keep picking GigaAM on the portable Engine.
 
 A fourth model costs one more value. `auto-v2` is never widened to mean it, since a CLI that sends `auto-v2` knows three names.
 

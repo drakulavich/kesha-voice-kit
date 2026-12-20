@@ -17,7 +17,7 @@
 
 ## 4. Routing and install
 
-- [ ] 4.1 `--asr auto-v2`: the Engine picks GigaAM only under it; the CLI passes it to an Engine that lists `transcribe.gigaam`
+- [ ] 4.1 Before 2.11.0 is released: `--asr auto-v2`: the Engine picks GigaAM only under it; the CLI passes it to an Engine that lists `transcribe.gigaam`
 - [ ] 4.2 `--speakers` routes as without GigaAM
 - [ ] 4.3 The darwin Engine lists `transcribe.gigaam`, reports the model's state and installs it; the CLI's platform refusal for a Mac goes; `--plan`, status, doctor, `--disk`
 

@@ -13,13 +13,13 @@
 
 #### Scenario: Maks looks at the size first
 
-- WHEN Maks runs `kesha install --plan --gigaam`
+- WHEN Maks runs `kesha install --plan --gigaam` on Linux
 - THEN the plan lists GigaAM, about 804 MB, and VAD, about 2.3 MB, and downloads nothing
 
 #### Scenario: Maks tries it on a Mac
 
 - WHEN Maks runs `kesha install --gigaam` on an Apple Silicon Mac
-- THEN the Core ML encoder, the preprocessor, the decoder, the joint and the vocabulary are in the Model cache under `models/gigaam-multilingual-v2/`, each with its Pinned hash verified
+- THEN the Core ML encoder, its language table, the preprocessor, the decoder, the joint and the vocabulary are in the Model cache under `models/gigaam-multilingual-v2/`, each with its Pinned hash verified
 - AND the ONNX encoder is not downloaded
 - AND the VAD model is installed and `kesha status` lists GigaAM as installed
 
@@ -27,6 +27,11 @@
 
 - WHEN Maks runs `kesha install --plan --gigaam` on an Apple Silicon Mac
 - THEN the plan lists GigaAM, about 786 MB, and VAD, about 2.3 MB, and downloads nothing
+
+#### Scenario: An Intel Mac
+
+- WHEN Maks runs `kesha install --gigaam` on an Intel Mac
+- THEN the error code is `E_UNSUPPORTED_PLATFORM`, as for every install there, and nothing is downloaded
 
 #### Scenario: An Engine that does not know GigaAM
 
@@ -61,6 +66,7 @@
 - WHEN Maks runs `kesha install`
 - THEN the error code is `E_UNSUPPORTED_PLATFORM` and the message says the Engine needs macOS 15
 - AND nothing is downloaded, the process exits 1, and `kesha note.ogg` still runs on the installed Engine
+- AND `kesha install --plan` still prints its plan, since it downloads nothing
 
 > *Technical Note — `assertPlatformCanInstall` in `src/engine-install.ts`; the build's floor is
 > `MACOSX_DEPLOYMENT_TARGET` in `release.yml`. Why 15: design.md D5 of gigaam-on-coreml.*
