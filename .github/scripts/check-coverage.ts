@@ -50,11 +50,11 @@ const presets: Record<PresetName, CoveragePreset> = {
 function parseArgs(argv: string[]) {
   const args = new Map<string, string>();
   for (const arg of argv) {
-    const match = arg.match(/^--([^=]+)=(.*)$/);
-    if (!match) {
+    const [, key, value] = arg.match(/^--([^=]+)=(.*)$/) ?? [];
+    if (key === undefined || value === undefined) {
       throw new Error(`unknown argument ${arg}; expected --key=value`);
     }
-    args.set(match[1], match[2]);
+    args.set(key, value);
   }
   return args;
 }

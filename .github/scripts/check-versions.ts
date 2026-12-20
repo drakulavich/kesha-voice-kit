@@ -34,14 +34,14 @@ try {
 }
 
 // Anchor to column-zero `version` to avoid matching workspace-member or dependency version fields.
-const cargoVersionMatch = cargoToml.match(/^version\s*=\s*"([^"]+)"$/m);
-if (!cargoVersionMatch) {
+const cargoVersion = cargoToml.match(/^version\s*=\s*"([^"]+)"$/m)?.[1];
+if (!cargoVersion) {
   console.error('rust/Cargo.toml: missing top-level `version = "x.y.z"`');
   process.exit(1);
 }
 
 const cli = parseOrExit(pkgRaw.version, "package.json#version");
-const cargo = parseOrExit(cargoVersionMatch[1], "rust/Cargo.toml#version");
+const cargo = parseOrExit(cargoVersion, "rust/Cargo.toml#version");
 
 let failed = false;
 

@@ -8,6 +8,8 @@
  *
  * Usage: bun .github/scripts/assert-install-warmup.ts <install-log>
  */
+export {};
+
 const logPath = process.argv[2];
 if (!logPath) {
   console.error("usage: assert-install-warmup.ts <install-log>");
