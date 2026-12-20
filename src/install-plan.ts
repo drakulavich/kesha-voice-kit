@@ -606,10 +606,10 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const engineCached = engineIsCached(binPath, version);
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
   const engineStates = probed && engineCached ? await engineModelStates(probed.features) : null;
-  // The Engine's `asr` is its own backend's model; a plan for the other backend cannot reuse it.
+  // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml
-      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr"))
+      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr" && key !== "gigaam"))
       : engineStates;
   const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states, version);
   const components = assembleComponents({

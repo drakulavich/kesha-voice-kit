@@ -592,6 +592,22 @@ describe("Engine model state", () => {
     }
   });
 
+  posixTest("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-gigaam-other-backend-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true, gigaam: true }, "coreml");
+    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
+    try {
+      expect(await renderInstallPlan({ gigaam: true, backend: "onnx" })).toContain(
+        "  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
   posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
     const { dir } = stage("kesha-install-plan-older-engine-", true);
