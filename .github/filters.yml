@@ -247,6 +247,7 @@ coreml:
   - ".github/workflows/main.yml"
   - ".github/filters.yml"
   - ".github/scripts/coreml-regression.sh"
+  - ".github/scripts/fluidaudio-pin.sh"
   - ".github/actions/setup-rust/**"
 # release.yml shares this build and publishes it only from a tag, so a PR touching the shared
 # machinery is the last place a broken step can surface before a release depends on it (#728).

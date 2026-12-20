@@ -200,7 +200,7 @@ jobs:
       - name: Populate models
         if: steps.probe.outputs.cache-hit != 'true'
         working-directory: rust
-        run: cargo run --release -- install --tts en
+        run: cargo run -- install --tts en
 
       - name: Save models
         if: steps.probe.outputs.cache-hit != 'true'
