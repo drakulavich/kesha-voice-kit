@@ -193,6 +193,13 @@ The CLI SHALL populate language fields in transcription output whenever any of
 - THEN the transcript is still printed and the process exits 0
 - AND stderr carries a language-mismatch warning
 
+#### Scenario: Russian detected as Belarusian does not warn
+
+- GIVEN `note.ogg` contains Russian speech that audio lang-id calls `be` at 0.88
+- WHEN Ira runs `kesha --json --lang ru note.ogg`
+- THEN `audioLanguage` still reports `be` at 0.88
+- AND stderr carries no language-mismatch warning from the audio
+
 #### Scenario: A weak tinyld guess does not name the language
 
 - GIVEN Sona runs on Linux and `hi.ogg` transcribes to two words that

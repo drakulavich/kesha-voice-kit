@@ -486,7 +486,7 @@ export function forbidExpressionsInRun(path: string, document: unknown): string[
  * Fails when a restore-only model cache has no writer, or has one that disagrees about the entry.
  *
  * `cache-write: "false"` hands the whole responsibility for an entry to cache-seed.yml (#661). Nothing
- * connected the two halves, so `macOS-kesha-models-tts-v1` was restored by the release-gating darwin
+ * connected the two halves, so one entry was restored by the release-gating darwin
  * smoke for months while no job ever wrote it — a silent cold download, not a failure (#877). The path
  * set and archive mode are compared too: a reader whose path set differs from the writer's misses every
  * time and looks exactly the same from the outside (#860).
