@@ -562,18 +562,12 @@ fn opening_text_on(
 /// Ten seconds from the first speech, or from the start when speech starts early or none is found.
 fn opening(samples: &[f32], detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>) -> &[f32] {
     let at = |seconds: f32| ((seconds * VAD_SAMPLE_RATE as f32) as usize).min(samples.len());
-    let start = match detect(&samples[..at(OPENING_MAX_SECONDS)]) {
-        Ok(spans) => spans.first().map_or(0.0, |span| span.0),
-        Err(err) => {
-            dtrace!("vad::first_speech failed: {err:#}");
-            0.0
-        }
-    };
-    let start = if start < OPENING_MIN_SECONDS {
-        0.0
-    } else {
-        start
-    };
+    let spans = detect(&samples[..at(OPENING_MAX_SECONDS)]).unwrap_or_else(|err| {
+        dtrace!("vad::first_speech failed: {err:#}");
+        vec![]
+    });
+    let first = spans.first().map(|span| span.0);
+    let start = first.filter(|s| *s >= OPENING_MIN_SECONDS).unwrap_or(0.0);
     &samples[at(start)..at(start + crate::lang_id::MAX_SECONDS)]
 }
 
