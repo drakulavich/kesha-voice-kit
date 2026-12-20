@@ -109,29 +109,27 @@ describe("renderInstallPlan", () => {
     }
   });
 
-  const onDarwinArm = process.platform === "darwin" && process.arch === "arm64";
-
-  (onDarwinArm ? test.skip : test)("--gigaam plans GigaAM and the VAD model it needs, with their sizes", async () => {
+  test("--gigaam for an ONNX engine plans the ONNX GigaAM and the VAD model it needs, with their sizes", async () => {
     const dir = tempDir("kesha-install-plan-gigaam-test-");
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
 
-    const output = await renderInstallPlan({ gigaam: true });
+    const output = await renderInstallPlan({ gigaam: true, backend: "onnx" });
 
     expect(output).toContain("  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)");
     expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");
-    expect(output).toContain("Run: kesha install --gigaam");
+    expect(output).toContain("Run: kesha install --onnx --gigaam");
     expect(existsSync(join(dir, "cache"))).toBe(false);
   });
 
-  (onDarwinArm ? test : test.skip)("--gigaam on an Apple Silicon Mac plans the Core ML list without the ONNX encoder", async () => {
+  test("--gigaam for a CoreML engine plans the Core ML list without the ONNX encoder", async () => {
     const dir = tempDir("kesha-install-plan-gigaam-mac-test-");
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
 
-    const output = await renderInstallPlan({ gigaam: true });
+    const output = await renderInstallPlan({ gigaam: true, backend: "coreml" });
 
     expect(output).toContain("  - ASR GigaAM Multilingual v2: 786 MB (786403016 bytes, needed, model cache)");
     expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");

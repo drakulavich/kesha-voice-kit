@@ -473,7 +473,7 @@ function assembleComponents(input: {
     components.push(
       modelBundle(
         "ASR GigaAM Multilingual v2",
-        isDarwinArm64() ? GIGAAM_COREML_FILES : GIGAAM_FILES,
+        input.coreml ? GIGAAM_COREML_FILES : GIGAAM_FILES,
         "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
         "gigaam",
       ),

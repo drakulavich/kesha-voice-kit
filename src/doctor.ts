@@ -317,14 +317,14 @@ async function sidecarComponent(spec: (typeof SIDECAR_COMPONENTS)[number], sidec
   return { ...base, runnable: health.status === "ok" };
 }
 
-async function collectOptionalComponents(redact: boolean, states: ModelStates | null, homeDir?: string): Promise<OptionalComponent[]> {
+async function collectOptionalComponents(redact: boolean, states: ModelStates | null, backend?: string, homeDir?: string): Promise<OptionalComponent[]> {
   const cache = keshaCacheDir();
   const sidecarDir = dirname(getEngineBinPath());
   const fromEngine = (key: string, dir: string, installFlag?: string, fallback?: Pick<OptionalComponent, "missing" | "installFlag">) =>
     engineMissing(states, key, join(cache, dir), installFlag, fallback);
   const gigaamLacksVad = existsSync(join(cache, GIGAAM_DIR)) && modelPlan.vad.some((f) => !existsSync(join(cache, f.relPath)));
   const gigaamMissing = [
-    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, isDarwinArm64() ? modelPlan.gigaamCoreml : modelPlan.gigaam)),
+    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, isCoremlBackend(backend) ? modelPlan.gigaamCoreml : modelPlan.gigaam)),
     fromEngine("vad", GIGAAM_DIR, undefined, gigaamLacksVad ? { missing: [ENGINE_LABELS.vad!] } : {}),
   ].flatMap((found) => found.missing ?? []);
   const components: OptionalComponent[] = [
@@ -467,7 +467,7 @@ export async function collectDoctorReport(options: DoctorOptions = {}): Promise<
     },
     engine,
     cache: collectCache(redact, engine.capabilities?.backend, options.homeDir),
-    optionalComponents: await collectOptionalComponents(redact, states, options.homeDir),
+    optionalComponents: await collectOptionalComponents(redact, states, engine.capabilities?.backend, options.homeDir),
     tts: await collectTts(states, options.homeDir),
     stats: collectStats(redact),
     diagnosticLogs: collectDiagnosticLogs(redact),

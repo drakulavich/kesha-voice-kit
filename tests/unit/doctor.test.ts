@@ -1431,15 +1431,15 @@ describe("doctor's optional components follow the Engine model state", () => {
     };
     const report = async () => formatDoctorReport(await collectDoctorReport({ redact: false, homeDir: home.dir }));
 
-    for (const file of isDarwinArm64() ? modelPlan.gigaamCoreml : modelPlan.gigaam) stage(file.relPath);
+    for (const file of modelPlan.gigaam) stage(file.relPath);
     expect(await report()).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
     stage("models/silero-vad/silero_vad.onnx");
     expect(await report()).toContain("ASR (GigaAM): installed");
   });
 
-  (isDarwinArm64() ? posixTest : test.skip)("on an Apple Silicon Mac the ONNX GigaAM files without the Core ML stages are incomplete", async () => {
+  posixTest("for a CoreML Engine the ONNX GigaAM files without the Core ML stages are incomplete", async () => {
     const home = stageEngineHome("kesha-doctor-engine-gigaam-mac-files-");
-    writeModelStateEngine(home.binDir, "garbage");
+    writeModelStateEngine(home.binDir, "garbage", "coreml");
     for (const relPath of [...modelPlan.gigaam.map((f) => f.relPath), "models/silero-vad/silero_vad.onnx"]) {
       mkdirSync(dirname(join(home.cache, relPath)), { recursive: true });
       writeFileSync(join(home.cache, relPath), "x");
