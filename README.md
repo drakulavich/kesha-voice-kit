@@ -20,7 +20,7 @@
 - **Small Rust engine** — single ~74 MB binary, no ffmpeg, no Python, no native Node addons
 
 <p align="center">
-  <img src="https://github.com/drakulavich/kesha-voice-kit/raw/main/docs/assets/demo.webp" alt="kesha demo: an English voice message transcribed, a Japanese one routed to Cohere Transcribe, then text-to-speech into a wav" width="800">
+  <img src="https://github.com/drakulavich/kesha-voice-kit/raw/main/docs/assets/demo.webp" alt="kesha demo: an English and a Russian voice message turn into text word by word at the timestamps kesha reports, then kesha say turns a sentence into a sound wave" width="800">
 </p>
 
 ## Quick start
