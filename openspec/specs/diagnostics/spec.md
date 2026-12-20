@@ -1019,6 +1019,7 @@ invariants, not options:
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.
 When the install would replace that Engine with another version, the plan SHALL compare the files on disk with the planned ones instead.
+Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it.
 
 #### Scenario: Maks checks status on a working install
 

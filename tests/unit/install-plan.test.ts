@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { renderInstallPlan } from "../../src/install-plan";
@@ -572,6 +572,34 @@ describe("Engine model state", () => {
       seedLangId(cache, (pinned) => pinned);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("an Engine the install replaces does not choose the planned backend (#1777)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-replaced-backend-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
+    const binPath = writeModelStateEngine(
+      join(dir, "engine", "bin"),
+      { asr: true, langId: true, vad: true, gigaam: true },
+      releaseIsCoreml ? "onnx" : "coreml",
+    );
+    process.env.KESHA_ENGINE_BIN = binPath;
+    const asr = async (noCache = false) => /ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ gigaam: true, noCache }))?.[1];
+    try {
+      const replaced = await asr();
+      writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+      const [kept, refetched] = [await asr(), await asr(true)];
+      chmodSync(dirname(binPath), 0o555);
+      expect({ replaced, kept, refetched, readOnly: await asr(true) }).toEqual(
+        releaseIsCoreml
+          ? { replaced: "v3 (CoreML)", kept: "Ultra", refetched: "v3 (CoreML)", readOnly: "Ultra" }
+          : { replaced: "Ultra", kept: "v3 (CoreML)", refetched: "Ultra", readOnly: "v3 (CoreML)" },
+      );
+    } finally {
+      chmodSync(dirname(binPath), 0o755);
       rmSync(dir, { recursive: true, force: true });
     }
   });
