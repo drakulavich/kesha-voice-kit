@@ -1,0 +1,2 @@
+{"kind":"progress","phase":"transcribe","message":"loading the speech model"}
+{"kind":"asr","model":"parakeet","cohere":"missing"}
