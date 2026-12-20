@@ -2158,6 +2158,7 @@ mod tests {
             (THIRTY_SECONDS, VadMode::Auto, "long: false"),
             (THIRTY_SECONDS, VadMode::On, "long: false"),
             (THIRTY_SECONDS + 1, VadMode::Auto, "long: true"),
+            (THIRTY_SECONDS + 1, VadMode::On, "long: true"),
         ] {
             let output = transcribe_gigaam(
                 &vec![0.1; samples],

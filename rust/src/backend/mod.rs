@@ -55,7 +55,7 @@ pub trait TranscribeBackend {
     /// Transcribe a pre-decoded 16 kHz mono f32 waveform without re-reading
     /// from disk. Used by the VAD-segmented path to feed per-segment slices.
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk>;
-    /// Called before the first pass when the audio takes many.
+    /// Called before the first pass on audio over 30 s; GigaAM on a Mac then loads the GPU.
     fn expect_long_audio(&mut self) {}
 }
 
