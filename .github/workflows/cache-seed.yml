@@ -105,9 +105,13 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
-      # Before the probe: the key hashes rust/Cargo.lock, which hashFiles resolves in the workspace.
+      # Before the probe: the key reads the pin from rust/Cargo.lock.
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read the FluidAudio pin
+        id: fluidaudio
+        run: .github/scripts/fluidaudio-pin.sh >> "$GITHUB_OUTPUT"
 
       - name: Probe cache
         id: probe
@@ -117,7 +121,7 @@ jobs:
           # the engine downloads here. Saving the old Application Support path would archive
           # an empty directory and poison every PR that restores it (#688, the #675 shape).
           path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
-          key: parakeet-coreml-models-v2-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: parakeet-coreml-models-v3-${{ runner.os }}-${{ steps.fluidaudio.outputs.rev }}
           lookup-only: true
 
       - name: Select Xcode 16 (Swift 6)
@@ -152,18 +156,19 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
-          key: parakeet-coreml-models-v2-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: parakeet-coreml-models-v3-${{ runner.os }}-${{ steps.fluidaudio.outputs.rev }}
 
   kesha-models:
     name: Kesha models
-    # The smoke lanes read `kesha-models-tts-v3` restore-only, so without this seed they
-    # cold-download ~2.8 GB every run; with it, one main-scoped copy serves every PR.
+    # The smoke lanes read this key restore-only, so without this seed they cold-download
+    # every model each run; with it, one main-scoped copy serves every PR.
+    #
+    # The key hashes the pinned model list, and the Engine built here downloads that list.
+    # A published Engine would store the previous release's files under the new key (#1783).
     #
     # Linux only, and one entry for both platforms (#860). Everything under `models/` is a
     # SHA-256-pinned download whose URL carries no platform axis, so the Linux and Windows
-    # trees were byte-identical and the pair cost 5277 MB to hold the same bytes twice. The
-    # ONLY platform-specific content is `engine/` — dropped below — and `fluidaudio/`, which
-    # exists on coreml builds alone and so never lands here.
+    # trees were byte-identical and the pair cost 5277 MB to hold the same bytes twice.
     #
     # `path:` is workspace-relative and must stay that way. A cross-OS archive stores members
     # relative to GITHUB_WORKSPACE and extracts them the same way, with no remap to the
@@ -183,36 +188,26 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .kesha-ci-cache
-          key: kesha-models-tts-v3
+          key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
           enableCrossOsArchive: true
           lookup-only: true
 
-      - name: 🍞 Setup Bun workspace
+      - uses: ./.github/actions/setup-rust
         if: steps.probe.outputs.cache-hit != 'true'
-        uses: ./.github/actions/setup-bun
+        with:
+          cache: "false"
 
       - name: Populate models
         if: steps.probe.outputs.cache-hit != 'true'
-        uses: ./.github/actions/install-kesha-backend
-        with:
-          install-args: --tts en
-
-      # `kesha install` also lands a Linux engine binary here. No consumer reads it — three purge
-      # the dir outright via the action's `engine-dir`, the rest point `KESHA_ENGINE_BIN` elsewhere —
-      # and shipping it to a Windows runner would be a wrong-arch binary in a shared entry.
-      - name: Drop the platform-specific engine before saving
-        if: steps.probe.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          rm -rf "$KESHA_CACHE_DIR/engine"
-          test ! -e "$KESHA_CACHE_DIR/engine"
+        working-directory: rust
+        run: cargo run --release -- install --tts en
 
       - name: Save models
         if: steps.probe.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .kesha-ci-cache
-          key: kesha-models-tts-v3
+          key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
           enableCrossOsArchive: true
 
   kesha-models-darwin:
@@ -223,7 +218,7 @@ jobs:
     # network errors at exactly the fetch step (#877). The schedule above is what keeps it warm between
     # releases; a release-only lane would otherwise be evicted long before the next tag.
     #
-    # A separate entry from `kesha-models-tts-v3`, not an oversight: a darwin build stages FluidAudio
+    # A separate entry from `kesha-models-tts-v4-*`, not an oversight: a darwin build stages FluidAudio
     # ANE bundles the ONNX lanes never fetch, and Kokoro's G2P assets live under `~/.cache/fluidaudio`,
     # a path upstream pins and `KESHA_CACHE_DIR` cannot move (#688). So this entry is home-relative and
     # same-OS by construction — no `enableCrossOsArchive`, and none of the #860 remap rules apply,

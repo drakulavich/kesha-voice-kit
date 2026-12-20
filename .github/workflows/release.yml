@@ -269,7 +269,8 @@ jobs:
         uses: ./.github/actions/install-kesha-backend
         with:
           cache-path: .kesha-ci-cache
-          cache-key: kesha-models-tts-v3
+          cache-key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
+          cache-restore-keys: kesha-models-tts-v4-
           cache-cross-os: "true"
           install-args: --tts en
           cache-write: "false"
