@@ -27,4 +27,4 @@ With GigaAM installed, a file goes to it only when the one top label of Audio la
 ## Impact
 
 - Engine: `rust/src/lang_id.rs`, `rust/src/cli/transcribe.rs`, `rust/src/main.rs`, `rust/src/protocol/events.rs`.
-- CLI: `src/engine/events.ts`, `src/transcribe.ts`, `src/types.ts`, `src/cli/main.ts`.
+- CLI: `src/engine/events.ts`, `src/transcribe.ts`, `src/types.ts`, `src/format.ts`, `src/lib.ts`, `src/cli/main.ts`.
