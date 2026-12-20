@@ -107,6 +107,9 @@ const SEAM_WORDS_PER_SECOND: f32 = 3.0;
 /// a later phrase recurring — anchoring there deletes the real speech before it.
 const SEAM_MAX_ANCHOR_SKIP_WORDS: usize = 3;
 
+const OPENING_MIN_SECONDS: f32 = 5.0;
+const OPENING_MAX_SECONDS: f32 = 60.0;
+
 const VAD_WINDOW_MAX_SECONDS: f32 = 10.0;
 const GIGAAM_VAD_WINDOW_MAX_SECONDS: f32 = 20.0;
 const VAD_WINDOW_MIN_PAUSE_SECONDS: f32 = 0.3;
@@ -529,20 +532,43 @@ fn create_timed_backend(
     Ok(be)
 }
 
-/// Parakeet's transcript of the audio language detection heard, read when detection is unsure.
+/// Parakeet's transcript of the opening, read when detection is unsure.
 pub fn opening_text(audio_path: &str) -> Result<String> {
-    opening_text_on(audio_path, || {
-        let model_dir = ensure_asr_installed(models::cache_dir())?;
-        create_timed_backend(&model_dir, &AsrChoice::Parakeet)
-    })
+    opening_text_on(
+        audio_path,
+        |samples| {
+            let vad_dir = models::model_dir(models::ModelKind::Vad)?;
+            detect_speech(samples, &vad_dir.to_string_lossy(), VadConfig::default())
+        },
+        || {
+            let model_dir = ensure_asr_installed(models::cache_dir())?;
+            create_timed_backend(&model_dir, &AsrChoice::Parakeet)
+        },
+    )
 }
 
 fn opening_text_on(
     audio_path: &str,
+    detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
     load: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
 ) -> Result<String> {
-    let samples = audio::load_audio_truncated(audio_path, crate::lang_id::MAX_SECONDS)?;
-    Ok(load()?.transcribe_samples(&samples)?.text)
+    let samples = audio::load_audio_truncated(
+        audio_path,
+        OPENING_MAX_SECONDS + crate::lang_id::MAX_SECONDS,
+    )?;
+    Ok(load()?.transcribe_samples(opening(&samples, detect))?.text)
+}
+
+/// Ten seconds from the first speech, or from the start when speech starts early or none is found.
+fn opening(samples: &[f32], detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>) -> &[f32] {
+    let at = |seconds: f32| ((seconds * VAD_SAMPLE_RATE as f32) as usize).min(samples.len());
+    let spans = detect(&samples[..at(OPENING_MAX_SECONDS)]).unwrap_or_else(|err| {
+        dtrace!("vad::first_speech failed: {err:#}");
+        vec![]
+    });
+    let first = spans.first().map(|span| span.0);
+    let start = first.filter(|s| *s >= OPENING_MIN_SECONDS).unwrap_or(0.0);
+    &samples[at(start)..at(start + crate::lang_id::MAX_SECONDS)]
 }
 
 fn join_segment_texts(segments: &[TranscriptionSegment]) -> String {
@@ -2050,16 +2076,44 @@ mod tests {
     const THIRTY_SECONDS: usize = 30 * 16_000;
 
     #[test]
-    fn the_second_look_hears_the_first_ten_seconds_only() {
+    fn the_second_look_hears_ten_seconds_from_the_first_speech() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("long.wav");
-        write_silent_pcm16_wav(&path, 30, 16_000).unwrap();
-        let passes = std::rc::Rc::default();
-        let text = opening_text_on(path.to_str().unwrap(), || {
-            Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes))))
-        });
+        write_silent_pcm16_wav(&path, 80, 16_000).unwrap();
+        let (passes, searched) = (std::rc::Rc::default(), std::cell::Cell::new(0));
+        let text = opening_text_on(
+            path.to_str().unwrap(),
+            |samples| {
+                searched.set(samples.len());
+                Ok(vec![(59.0, 60.0)])
+            },
+            || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
+        );
         assert_eq!(text.unwrap(), "piece 1");
-        assert_eq!(*passes.borrow(), [160_000]);
+        assert_eq!(searched.get(), 60 * 16_000);
+        assert_eq!(*passes.borrow(), [10 * 16_000]);
+    }
+
+    #[test]
+    fn the_opening_starts_at_the_first_speech_from_5_s_on() {
+        let second = |n: usize| n * 16_000;
+        for (length, speech, expected) in [
+            (70, Ok(vec![(4.9, 20.0), (25.0, 30.0)]), (0, 10)),
+            (70, Ok(vec![(5.0, 20.0)]), (5, 15)),
+            (70, Ok(vec![(12.0, 20.0), (30.0, 40.0)]), (12, 22)),
+            (18, Ok(vec![(12.0, 18.0)]), (12, 18)),
+            (70, Ok(vec![]), (0, 10)),
+            (70, Err(anyhow::anyhow!("no session")), (0, 10)),
+        ] {
+            let case = format!("{speech:?}");
+            let samples: Vec<f32> = (0..second(length)).map(|i| i as f32).collect();
+            let got = opening(&samples, |_| speech);
+            assert_eq!(
+                got,
+                &samples[second(expected.0)..second(expected.1)],
+                "{case}"
+            );
+        }
     }
 
     #[test]

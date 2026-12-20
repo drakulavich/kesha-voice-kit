@@ -46,7 +46,7 @@ In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that 
 | `asked` | `--asr` |
 | `lang` | `--lang` |
 | `audio` | audio language detection |
-| `text` | Russian letters in what Parakeet heard in the first 10 s |
+| `text` | Russian letters in the 10 s Parakeet read: the first ones, or from the first speech when it comes 5 to 60 s in |
 | `default` | nothing did, so Parakeet ran |
 
 ## Warnings in JSON and TOON

@@ -34,8 +34,9 @@ can differ from what `kesha --json` reports when the CLI falls back to the audio
 With Cohere installed (`cohere: true`, darwin-arm64), the engine picks the speech model:
 without `expectedLang` it detects the audio language itself and sends Arabic, Chinese,
 Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. With GigaAM
-installed (`gigaam: true`) it does the same for [GigaAM's twelve
-languages](languages.md#russian-and-eleven-more-languages), except with `speakers`. Without either,
+installed (`gigaam: true`) it sends [GigaAM's twelve
+languages](languages.md#russian-and-eleven-more-languages) there, by detection or, when detection is
+unsure, by Russian letters in a short Parakeet transcript; `speakers` turns this off. Without either,
 speech in a language outside the [speech-to-text set](languages.md) gives unreliable
 `lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 

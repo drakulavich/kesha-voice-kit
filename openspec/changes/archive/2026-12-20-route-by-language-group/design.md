@@ -51,7 +51,7 @@ The notes are private and stay on the maintainer's Mac; the rest is FLEURS. The 
 
 **Limits.** The thresholds and the letters were picked on the same data they were measured on. Nobody has labelled the notes. Serbian and Macedonian, which Parakeet does not list, were not measured: unsure clips of them would go to GigaAM. Word error rate was not measured here.
 
-**Time.** 11% of the notes take the second pass, about 0.15 s each inside the Engine on an M5 Max: detection and the second pass together take 0.29 s at the median of 12 notes and 0.45 s at most, detection alone 0.14 s at the median of 12 others. Nothing is added to the other files. That is with Parakeet's Core ML model loaded before: macOS drops it from its cache at times, and then the first load takes 6 to 35 s on a MacBook Air with 16 GB. Today such a note waits for the same load, since it goes to Parakeet; what the change adds then is loading GigaAM.
+**Time.** 11% of the notes take the second pass, about 0.15 s each inside the Engine on an M2: detection and the second pass together take 0.29 s at the median of 12 notes and 0.45 s at most, detection alone 0.14 s at the median of 12 others. Nothing is added to the other files. That is with Parakeet's Core ML model loaded before: macOS drops it from its cache at times, and then the first load takes 6 to 35 s on a MacBook Air with 16 GB. Today such a note waits for the same load, since it goes to Parakeet; what the change adds then is loading GigaAM.
 
 **D6. `asked` means the user.** The CLI passes `--asr auto` to the Engine on its own; that is not a choice of model, so the Engine gives `asked` for `--asr parakeet` and `--asr cohere` only.
 

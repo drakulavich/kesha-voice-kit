@@ -539,7 +539,7 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 #### Scenario: An unsure detection
 
 - GIVEN GigaAM is installed
-- WHEN Audio language detection gives `ru` 0.45, with the twelve languages at 0.50 together, and the first 10 seconds read as English
+- WHEN Audio language detection gives `ru` 0.45, with the twelve languages at 0.50 together, and the opening reads as English
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Ira names the language
@@ -587,7 +587,20 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 
 ### Requirement: Without `--lang`, the group of languages decides for GigaAM
 
-With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless a language outside the twelve has at least 0.8, Parakeet SHALL transcribe the first 10 seconds, and the Transcription SHALL run on GigaAM when that text has Russian letters.
+With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless a language outside the twelve has at least 0.8, Parakeet SHALL transcribe the opening, and the Transcription SHALL run on GigaAM when that text has Russian letters.
+
+#### Scenario: What the opening is
+
+- GIVEN GigaAM is installed and detection is unsure
+- WHEN the VAD model finds the first speech between 5 and 60 seconds
+- THEN the opening is the 10 seconds from there
+- AND in any other case, or when the search fails, it is the first 10 seconds of the file
+
+#### Scenario: A podcast opens with music
+
+- GIVEN GigaAM is installed
+- WHEN Maks transcribes a Russian podcast whose first word is at 17 seconds, detection is unsure, and Parakeet writes Russian text for the 10 seconds from there
+- THEN the Transcription runs on GigaAM
 
 #### Scenario: What counts as Russian letters
 
@@ -605,25 +618,25 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 #### Scenario: A short Russian note labelled Lithuanian
 
 - GIVEN GigaAM is installed
-- WHEN Maks transcribes a Russian note that detection gives `lt` 0.62, and Parakeet writes Russian text for its first 10 seconds
+- WHEN Maks transcribes a Russian note that detection gives `lt` 0.62, and Parakeet writes Russian text for its opening
 - THEN the Transcription runs on GigaAM
 
 #### Scenario: English with a Russian accent
 
 - GIVEN GigaAM is installed
-- WHEN Maks transcribes an English note that detection gives `be` 0.42, with the twelve languages at 0.55 together, and its first 10 seconds read as English
+- WHEN Maks transcribes an English note that detection gives `be` 0.42, with the twelve languages at 0.55 together, and its opening reads as English
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Unsure Ukrainian and Bulgarian
 
 - GIVEN GigaAM is installed, and no language has 0.8 or more
-- WHEN the first 10 seconds read "Привіт, як справи", or detection's top language is `bg` and they read "Здравей, как си"
+- WHEN the opening reads "Привіт, як справи", or detection's top language is `bg` and it reads "Здравей, как си"
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Bulgarian under another label
 
 - GIVEN GigaAM is installed
-- WHEN detection gives a Bulgarian recording `sl` 0.60, and its first 10 seconds read "Той е първи"
+- WHEN detection gives a Bulgarian recording `sl` 0.60, and its opening reads "Той е първи"
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Detection is sure of another language
@@ -636,18 +649,19 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 
 - GIVEN GigaAM is installed and detection is unsure about an hour-long recording
 - WHEN Maks transcribes it
-- THEN Parakeet transcribes at most its first 10 seconds before the model is picked
+- THEN Parakeet transcribes at most 10 seconds of it before the model is picked
 
 #### Scenario: The second look fails
 
 - GIVEN GigaAM is installed and detection is unsure
-- WHEN the first 10 seconds give no text, or transcribing them fails
+- WHEN the opening gives no text, or transcribing it fails
 - THEN the Transcription runs on Parakeet
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and
 > its values: design.md D2, D3 of add-gigaam-asr. The encoder per build, an older CLI on a Mac
 > and `--speakers`: design.md D3, D6, D8 of gigaam-on-coreml. The sum, the second look and
-> its letters: design.md D1 to D4 of route-by-language-group.*
+> its letters: design.md D1 to D4 of route-by-language-group. The opening:
+> design.md of read-the-first-speech.*
 
 ### Requirement: The output names the speech model and why it ran
 
@@ -662,7 +676,7 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 #### Scenario: A note the second look promoted
 
 - GIVEN GigaAM is installed
-- WHEN the text of the first 10 seconds sends a note to GigaAM
+- WHEN the text of the opening sends a note to GigaAM
 - THEN the result holds `"asr": {"model": "gigaam", "reason": "text"}`
 
 #### Scenario: Ira names both the model and the language
