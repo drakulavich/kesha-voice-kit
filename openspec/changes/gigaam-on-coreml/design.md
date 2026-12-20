@@ -76,13 +76,9 @@ The alternative, staying on 14.0 and checking the system version when GigaAM loa
 
 ## D6. A CLI released before GigaAM
 
-A CLI up to 2.10 passes `--asr auto` to a Mac Engine whenever it has Cohere, and takes an `asr` event that names any model but `parakeet` and `cohere` for a broken line (`E_INTERNAL`). The portable Engine tells such a CLI by the absence of `--asr`; on a Mac that test fails.
+A CLI up to 2.10 takes an `asr` event that names any model but `parakeet` and `cohere` for a broken line (`E_INTERNAL`). On Linux and Windows it never passes `--asr`, and the Engine keeps such a caller on Parakeet; that stays. On a Mac it passes `--asr auto` whenever the Engine has Cohere, exactly as a new CLI does, so the Engine cannot tell them apart and picks GigaAM for both.
 
-So the Engine gets a value, `--asr auto-v2`, which means Parakeet, Cohere or GigaAM. `--asr auto` goes back to its 2.10 meaning, Parakeet or Cohere, on every platform. The CLI passes `auto-v2` to an Engine whose `describe` lists `transcribe.gigaam`, and `auto` otherwise. No released Engine lists that feature, so nothing in the field has to accept both. That holds only while GigaAM is unreleased: this change lands in 2.11.0, the release that first ships GigaAM. If 2.11.0 goes out without it, `auto` has to keep picking GigaAM on the portable Engine.
-
-A fourth model costs one more value. `auto-v2` is never widened to mean it, since a CLI that sends `auto-v2` knows three names.
-
-Alternatives: a second flag for "the caller knows GigaAM" (two flags to keep in step); a protocol bump (the older CLI then refuses the whole Engine over one optional model); nothing (Russian fails with `E_INTERNAL` for a 2.10 CLI on a Mac with GigaAM installed).
+Nothing is added for that. A 2.10 CLI cannot install GigaAM (it has no `--gigaam`), so the failure needs a new CLI to install the model and an older one to run on the same Mac afterwards, and updating the CLI ends it. A value such as `--asr auto-v2` for callers that know GigaAM was considered and left out on the maintainer's word (2026-12-20): it can be added when someone meets the failure.
 
 ## D7. Speech with no pause longer than 30 s
 

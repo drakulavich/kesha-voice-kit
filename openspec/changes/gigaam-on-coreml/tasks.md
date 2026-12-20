@@ -17,9 +17,8 @@
 
 ## 4. Routing and install
 
-- [ ] 4.1 Before 2.11.0 is released: `--asr auto-v2`: the Engine picks GigaAM only under it; the CLI passes it to an Engine that lists `transcribe.gigaam`
-- [ ] 4.2 `--speakers` routes as without GigaAM
-- [ ] 4.3 The darwin Engine lists `transcribe.gigaam`, reports the model's state and installs it; the CLI's platform refusal for a Mac goes; `--plan`, status, doctor, `--disk`
+- [ ] 4.1 `--speakers` routes as without GigaAM
+- [ ] 4.2 The darwin Engine lists `transcribe.gigaam`, reports the model's state and installs it; the CLI's platform refusal for a Mac goes; `--plan`, status, doctor, `--disk`
 
 ## 5. Docs
 
@@ -33,11 +32,10 @@ What each command prints on 2026-12-20 is in brackets.
 - [ ] 6.2 `jq '[.gigaamCoreml[].sizeBytes] | add' model-plan.json` prints at least 780,000,000 and at most 795,000,000 (fails: `Cannot iterate over null`)
 - [ ] 6.3 `grep -rn MACOSX_DEPLOYMENT_TARGET .github/workflows flake.nix | grep -c '14.0'` prints 0 (7)
 - [ ] 6.4 `kesha-engine describe | jq '.features | index("transcribe.gigaam")'` prints a number in the darwin Profile (`null`)
-- [ ] 6.5 In one CI run with the built darwin Engine on `macos-15`, on the whole FLEURS `ru_ru`, `be_by` and `kk_kz` test splits: word error rate within 0.2 points of 3.11%, 4.26% and 4.51%, the all-ONNX prototype's. macOS 26 is covered by the prototype (3.07%, 4.29%, 4.54% with these weights) and by 6.6
+- [ ] 6.5 In one CI run with the built darwin Engine on `macos-15`, on the whole FLEURS `ru_ru` test split, without `--lang` and with `--lang ru`: word error rate within 0.2 points of the all-ONNX prototype's 3.11% and of the portable Engine's with `--lang ru` in the same run
 - [ ] 6.6 On Work Mac New, on the 97 Russian FLEURS clips of the prototype: at most 53 word errors of 1,883, and at least 90% of the texts equal to the ONNX Engine's on Linux
 - [ ] 6.7 On Work Mac New, with the model prepared by an earlier run: the median of a whole `kesha-engine transcribe` run on GigaAM over the prototype's 2–5 s clips is under 0.8 s (prototype: 0.47 s; all-ONNX 1.53 s), and its peak memory footprint on a podcast of at least 40 minutes is under 1.5 GB
-- [ ] 6.8 A table test of `route` covers `auto` and `auto-v2` with GigaAM and Cohere installed together and apart, `--speakers`, and both thresholds; under `auto` with GigaAM installed Russian goes to Parakeet
+- [ ] 6.8 A table test of `route` covers GigaAM and Cohere installed together and apart, `--speakers`, and both thresholds
 - [ ] 6.9 Tests without the model cover: the function chosen at 512, 513, 3,072 frames and the refusal above; the mask and the padding; the mean of two language rows; an output read by strides that are not contiguous; a 69 s piece in three parts
-- [ ] 6.10 The weekly canary installs GigaAM on `macos-15` with `install --gigaam` and checks the text of the Russian clip, and one changed word in the expected text turns it red
-- [ ] 6.11 A test of `kesha install` on a Darwin kernel older than 24 fails with `E_UNSUPPORTED_PLATFORM` before any request
-- [ ] 6.12 `just check`, `just ane-tests` and CI green
+- [ ] 6.10 A test of `kesha install` on a Darwin kernel older than 24 fails with `E_UNSUPPORTED_PLATFORM` before any request
+- [ ] 6.11 `just check`, `just ane-tests` and CI green

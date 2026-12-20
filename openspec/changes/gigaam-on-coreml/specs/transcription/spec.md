@@ -159,13 +159,11 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 
 #### Scenario: A CLI released before GigaAM
 
-- GIVEN GigaAM is in the Model cache and an older CLI drives the new Engine, on any platform, with or without Cohere installed
+- GIVEN GigaAM is in the Model cache and an older CLI drives the new Engine on Linux or Windows
 - WHEN Ira runs `kesha --json note.ogg` on Russian speech
 - THEN the Transcription runs on Parakeet
 - AND the process exits 0
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and
-> its values: design.md D2, D3 of add-gigaam-asr. The Engine picks GigaAM only under
-> `--asr auto-v2`, which the CLI passes to an Engine that lists `transcribe.gigaam`
-> (`src/transcribe.ts`); the encoder per build and `--speakers`:
-> design.md D3, D6, D8 of gigaam-on-coreml.*
+> its values: design.md D2, D3 of add-gigaam-asr. The encoder per build, an older CLI on a Mac
+> and `--speakers`: design.md D3, D6, D8 of gigaam-on-coreml.*

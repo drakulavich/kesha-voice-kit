@@ -12,7 +12,7 @@ A prototype on a real Mac (Apple M5 Max, macOS 27.3, 2026-12-20) settled how. Wi
 - `kesha install --gigaam` works on an Apple Silicon Mac: it installs the Core ML encoder, the four small files the other platforms already use, and the VAD model, about 790 MB in all. The ONNX encoder is never downloaded there.
 - With it installed, a Mac sends Russian and the eleven other GigaAM languages to GigaAM, as Linux and Windows do. Cohere keeps its five languages; the two groups do not overlap.
 - **BREAKING** The Mac Engine needs macOS 15. `kesha install` on macOS 14 refuses before any download and names macOS 15; an Engine already installed there keeps working.
-- A CLI released before GigaAM keeps working with the new Mac Engine: the Engine picks GigaAM only for a caller that says it knows the model.
+- A CLI older than 2.11 that drives the new Mac Engine with GigaAM installed fails on those languages with `E_INTERNAL`; updating the CLI ends it. On Linux and Windows an older CLI stays on Parakeet, as today.
 - A stretch of speech with no pause longer than 30 s is cut into equal parts of at most 30 s, on every platform. Today it goes to the model whole, which the Core ML encoder cannot take and where the ONNX one loses words.
 - With `--speakers`, a file stays on the model it would get without GigaAM.
 
