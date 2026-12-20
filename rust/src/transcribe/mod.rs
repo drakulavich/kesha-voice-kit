@@ -2136,7 +2136,7 @@ mod tests {
         }
     }
 
-    struct HearsLength(std::rc::Rc<std::cell::Cell<bool>>);
+    struct HearsLength(bool);
 
     impl backend::TranscribeBackend for HearsLength {
         fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
@@ -2144,11 +2144,11 @@ mod tests {
         }
 
         fn transcribe_samples(&mut self, _: &[f32]) -> Result<TranscriptionChunk> {
-            Ok(format!("long: {}", self.0.get()).into())
+            Ok(format!("long: {}", self.0).into())
         }
 
         fn expect_long_audio(&mut self) {
-            self.0.set(true);
+            self.0 = true;
         }
     }
 
@@ -2164,7 +2164,7 @@ mod tests {
                 mode,
                 |_| Ok(vec![(1.0, 12.0)]),
                 || {
-                    let heard = Box::new(HearsLength(Default::default()));
+                    let heard = Box::new(HearsLength(false));
                     Ok(Box::new(backend::SilenceGuard(heard)))
                 },
             );
