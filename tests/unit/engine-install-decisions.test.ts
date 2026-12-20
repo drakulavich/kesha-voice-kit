@@ -7,7 +7,7 @@ import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { log } from "../../src/log";
 import { stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { isDarwinArm64 } from "../../src/engine-targets";
-import { exitCodeFor, KeshaError } from "../../src/engine/events";
+import { KeshaError } from "../../src/engine/events";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
 import { readRepoFile } from "../helpers/repo";
@@ -70,7 +70,7 @@ let envLog = "";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
 /** The host the diarize cases describe; the fake engines they stage are CoreML builds whatever the runner is. */
-const DARWIN_ARM64 = ["darwin", "arm64"] as const;
+const DARWIN_ARM64 = ["darwin", "arm64", "24.0.0"] as const;
 /** The Kokoro warmup and the sidecars only ever run on darwin-arm64. */
 const darwinArmTest = isDarwinArm64() ? test : test.skip;
 
@@ -331,18 +331,14 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
   );
 
   posixTest(
-    "--gigaam on a Mac is refused before the lock, the download or any engine",
+    "--gigaam on an Apple Silicon Mac reaches an engine that has GigaAM",
     async () => {
-      stageEmptyEngineDir("kesha-gigaam-precheck-");
-      const urls = stubRelease();
+      stageInstalledEngine("kesha-gigaam-darwin-argv-", { caps: describeJson({ backend: "coreml", features: ["tts", "transcribe.gigaam"] }) });
+      stubRelease();
 
-      const err = await failure(() => installEngine({ gigaam: true }, ...DARWIN_ARM64));
-      expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
-      expect(err.message).toBe("--gigaam: GigaAM is for Linux and Windows; this host is darwin arm64");
-      expect(exitCodeFor(err)).toBe(1);
+      await installEngine({ gigaam: true }, ...DARWIN_ARM64);
 
-      expect(urls).toHaveLength(0);
-      expect(engineInvocations()).toHaveLength(0);
+      expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
     },
     30_000,
   );
@@ -355,7 +351,7 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
 
       const err = await failure(() => installEngine({ gigaam: true }, "linux", "x64"));
       expect(err.code).toBe("E_INVALID_ARG");
-      expect(err.message).toBe("The installed engine has no GigaAM: engines for Linux and Windows carry it from v2.11.0 on.");
+      expect(err.message).toBe("The installed engine has no GigaAM: engines carry it from v2.11.0 on.");
       expect(err.hint).toBe("run `kesha install --gigaam` without --engine-version");
 
       expect(engineInvocations().filter((a) => a.startsWith("install"))).toEqual([]);

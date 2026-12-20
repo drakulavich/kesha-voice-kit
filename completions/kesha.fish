@@ -57,7 +57,7 @@ complete -c kesha -n '__fish_seen_subcommand_from install' -l tts -d 'Also insta
 complete -c kesha -n '__fish_seen_subcommand_from install' -l vad -d 'Also install Silero VAD (~2.3MB) for long-audio preprocessing'
 complete -c kesha -n '__fish_seen_subcommand_from install' -l diarize -d 'Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199)'
 complete -c kesha -n '__fish_seen_subcommand_from install' -l cohere -d 'Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech'
-complete -c kesha -n '__fish_seen_subcommand_from install' -l gigaam -d 'Also install GigaAM Multilingual v2 (~804MB, Linux and Windows only) and VAD: Russian and 11 more languages'
+complete -c kesha -n '__fish_seen_subcommand_from install' -l gigaam -d 'Also install GigaAM Multilingual v2 (~804MB, ~786MB on a Mac) and VAD: Russian and 11 more languages'
 complete -c kesha -n '__fish_seen_subcommand_from install' -l engine-version -r -d 'Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)'
 complete -c kesha -n '__fish_seen_subcommand_from logs' -l help -d 'Show help'
 complete -c kesha -n '__fish_seen_subcommand_from logs' -s h -d 'Show help'

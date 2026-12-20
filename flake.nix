@@ -102,7 +102,7 @@
         ]);
 
         # Environment variables for build - passed directly to mkDerivation.
-        # MACOSX_DEPLOYMENT_TARGET=14.0 mirrors release.yml so the
+        # MACOSX_DEPLOYMENT_TARGET=15.0 mirrors release.yml so the
         # `-Wl,-rpath,/usr/lib/swift` rpath fix-up in rust/build.rs lines up
         # with the runner SDK; harmless on Linux (ignored by ld).
         buildEnv = {
@@ -112,7 +112,7 @@
           OPENSSL_INCLUDE_DIR = "${pkgs.openssl.dev}/include";
           SYS_OPUS = "1";
           CMAKE_POLICY_VERSION_MINIMUM = "3.5";
-          MACOSX_DEPLOYMENT_TARGET = "14.0";
+          MACOSX_DEPLOYMENT_TARGET = "15.0";
         };
 
         # ort 2.0.0-rc.12 sandboxed-build escape hatch.
@@ -331,7 +331,7 @@
               export RUSTFLAGS="${linuxEnv.RUSTFLAGS}"
             ''}
             ${lib.optionalString isDarwin ''
-              export MACOSX_DEPLOYMENT_TARGET="14.0"
+              export MACOSX_DEPLOYMENT_TARGET="15.0"
               export RUSTFLAGS="${darwinEnv.RUSTFLAGS}"
             ''}
           '';

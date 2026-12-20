@@ -46,7 +46,7 @@ pub enum Commands {
         /// Speech model: auto (the default when absent) picks Cohere for ar, ja, ko, vi
         /// and zh when it is installed (`kesha install --cohere`, darwin-arm64) and
         /// Parakeet otherwise; parakeet or cohere force one. An explicit auto also picks
-        /// an installed GigaAM for Russian and eleven more languages (Linux, Windows).
+        /// an installed GigaAM for Russian and eleven more languages.
         /// Given, the engine reports its pick as an `asr` event.
         #[arg(long, value_enum)]
         asr: Option<AsrArg>,

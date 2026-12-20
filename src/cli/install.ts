@@ -287,7 +287,7 @@ export const installCommand = defineCommand({
     },
     gigaam: {
       type: "boolean",
-      description: "Also install GigaAM Multilingual v2 (~804MB, Linux and Windows only) and VAD: Russian and 11 more languages",
+      description: "Also install GigaAM Multilingual v2 (~804MB, ~786MB on a Mac) and VAD: Russian and 11 more languages",
       default: false,
     },
     "engine-version": {

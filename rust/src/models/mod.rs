@@ -6,7 +6,7 @@ mod staging;
 
 #[cfg(feature = "coreml")]
 pub use download::download_cohere;
-#[cfg(portable)]
+#[cfg(any(portable, darwin_native))]
 pub use download::download_gigaam;
 #[cfg(feature = "tts")]
 pub use download::download_tts;

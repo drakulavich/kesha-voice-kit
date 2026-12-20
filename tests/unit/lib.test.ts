@@ -560,17 +560,10 @@ exit 0
     expect(readFileSync(argvFile, "utf8").trim()).toBe("install");
   });
 
-  (["win32", "darwin"].includes(process.platform) ? it.skip : it)("gigaam: true asks the engine for GigaAM", async () => {
+  posixIt("gigaam: true asks the engine for GigaAM", async () => {
     const { argvFile } = stageInstalledEngine();
     await install({ gigaam: true });
     expect(readFileSync(argvFile, "utf8").trim()).toBe("install --gigaam");
-  });
-
-  (process.platform === "darwin" ? it : it.skip)("refuses gigaam on a Mac with E_UNSUPPORTED_PLATFORM before downloading", async () => {
-    stageAbsentEngine();
-    const err = await rejectionOf(install({ gigaam: true }));
-    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
-    expect(requested).toEqual([]);
   });
 
   posixIt("an install failure nothing coded still rejects as E_INTERNAL", async () => {

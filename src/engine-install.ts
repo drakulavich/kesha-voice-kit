@@ -1,6 +1,6 @@
 import { dirname, join, resolve, sep } from "node:path";
 import { errorMessage } from "./error-utils";
-import { homedir, tmpdir } from "node:os";
+import { homedir, release as osRelease, tmpdir } from "node:os";
 import { existsSync, mkdirSync, chmodSync, accessSync, constants, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirSizeBytes } from "./diagnostic-paths";
 import { getDescribe, getEngineBinPath } from "./engine";
@@ -209,12 +209,21 @@ export function getEngineBinaryName(platform: string = process.platform, arch: s
   return target.assetName;
 }
 
+/** macOS 15 is Darwin 24. */
+const MIN_DARWIN_KERNEL_MAJOR = 24;
+
 /** The platform pre-check: a request this host can never serve fails before the lock, the download or any Engine exists. */
 export function assertPlatformCanInstall(
   request: Pick<EngineInstallRequest, "diarize" | "cohere" | "gigaam">,
   platform: string = process.platform,
   arch: string = process.arch,
+  kernelRelease: string = osRelease(),
 ): void {
+  if (platform === "darwin" && Number.parseInt(kernelRelease, 10) < MIN_DARWIN_KERNEL_MAJOR) {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `the Engine needs macOS 15 or newer; this Mac runs Darwin ${kernelRelease}`, {
+      hint: "an Engine that is already installed keeps working; upgrade macOS to install a new one",
+    });
+  }
   if (request.diarize && !isDarwinArm64(platform, arch)) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`, {
       hint: "speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)",
@@ -223,10 +232,8 @@ export function assertPlatformCanInstall(
   if (request.cohere && !isDarwinArm64(platform, arch)) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`);
   }
-  if (request.gigaam && platform === "darwin") {
-    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--gigaam: GigaAM is for Linux and Windows; this host is ${platform} ${arch}`, {
-      hint: "GigaAM on a Mac is tracked in https://github.com/drakulavich/kesha-voice-kit/issues/1772",
-    });
+  if (request.gigaam && platform === "darwin" && !isDarwinArm64(platform, arch)) {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--gigaam on a Mac needs Apple Silicon; this host is ${platform} ${arch}`);
   }
 }
 
@@ -446,7 +453,7 @@ interface InstallOptions {
   diarize?: boolean;
   /** Also install Cohere Transcribe 2.0 Nano (darwin-arm64 only). */
   cohere?: boolean;
-  /** Also install GigaAM Multilingual v2 (Linux and Windows only); the engine adds the VAD model it needs. */
+  /** Also install GigaAM Multilingual v2 (Linux, Windows, darwin-arm64); the engine adds the VAD model it needs. */
   gigaam?: boolean;
 }
 
@@ -704,7 +711,7 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
       );
     }
     if (err instanceof KeshaError && err.message.includes("--gigaam")) {
-      throw new KeshaError("E_INVALID_ARG", "The installed engine has no GigaAM: engines for Linux and Windows carry it from v2.11.0 on.", {
+      throw new KeshaError("E_INVALID_ARG", "The installed engine has no GigaAM: engines carry it from v2.11.0 on.", {
         hint: "run `kesha install --gigaam` without --engine-version",
       });
     }
@@ -930,8 +937,13 @@ export interface EngineInstallRequest extends InstallOptions {
  */
 const IDLE_STAGING_MS = 10 * 60 * 1000;
 
-export async function installEngine(request: EngineInstallRequest = {}, platform: string = process.platform, arch: string = process.arch): Promise<string> {
-  assertPlatformCanInstall(request, platform, arch);
+export async function installEngine(
+  request: EngineInstallRequest = {},
+  platform: string = process.platform,
+  arch: string = process.arch,
+  kernelRelease: string = osRelease(),
+): Promise<string> {
+  assertPlatformCanInstall(request, platform, arch, kernelRelease);
   const binPath = getEngineBinPath();
   assertNotRealCacheUnderTest(binPath);
   ensureEngineDirCreatable(binPath);

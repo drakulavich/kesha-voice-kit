@@ -46,6 +46,7 @@ interface ModelPlan {
   diarize: PlanFile[];
   cohere: PlanFile[];
   gigaam: PlanFile[];
+  gigaamCoreml: PlanFile[];
 }
 
 interface PlanComponent {
@@ -79,6 +80,7 @@ const {
   diarize: DIARIZE_FILES,
   cohere: COHERE_FILES,
   gigaam: GIGAAM_FILES,
+  gigaamCoreml: GIGAAM_COREML_FILES,
   aneEn: ANE_EN_FILES,
   kokoroG2p: KOKORO_G2P_FILES,
   aneVoices: ANE_VOICE_FILES,
@@ -471,10 +473,8 @@ function assembleComponents(input: {
     components.push(
       modelBundle(
         "ASR GigaAM Multilingual v2",
-        GIGAAM_FILES,
-        process.platform === "darwin"
-          ? "Linux and Windows only; install will reject this flag on the current platform"
-          : "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
+        input.coreml ? GIGAAM_COREML_FILES : GIGAAM_FILES,
+        "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
         "gigaam",
       ),
     );
@@ -606,10 +606,10 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const engineCached = engineIsCached(binPath, version);
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
   const engineStates = probed && engineCached ? await engineModelStates(probed.features) : null;
-  // The Engine's `asr` is its own backend's model; a plan for the other backend cannot reuse it.
+  // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml
-      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr"))
+      ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr" && key !== "gigaam"))
       : engineStates;
   const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states, version);
   const components = assembleComponents({

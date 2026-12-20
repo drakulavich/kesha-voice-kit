@@ -83,7 +83,7 @@ pub fn get_capabilities() -> Capabilities {
     #[cfg(feature = "coreml")]
     features.push(crate::transcribe::TRANSCRIBE_COHERE_FEATURE);
 
-    #[cfg(portable)]
+    #[cfg(any(portable, darwin_native))]
     features.push(crate::transcribe::TRANSCRIBE_GIGAAM_FEATURE);
 
     // Mirrors `create_backend`: both decoders keep the emission frame of every
@@ -125,7 +125,7 @@ fn asr_capabilities() -> AsrCapabilities {
         languages: crate::cli::transcribe::cohere_languages(),
         state: Some(crate::models::cohere_state().as_str()),
     });
-    #[cfg(portable)]
+    #[cfg(any(portable, darwin_native))]
     models.push(AsrModel {
         name: "gigaam",
         languages: crate::cli::transcribe::GIGAAM.to_vec(),

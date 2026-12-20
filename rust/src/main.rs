@@ -63,6 +63,7 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 lang.as_deref(),
                 cohere,
                 kesha_engine::models::gigaam_installed(),
+                speakers,
                 || detect().ok(),
             ) {
                 Ok(routed) => routed,

@@ -67,6 +67,7 @@ pub fn route(
     lang: Option<&str>,
     cohere: CohereState,
     gigaam_installed: bool,
+    speakers: bool,
     detect: impl FnOnce() -> Option<LangDetectResult>,
 ) -> Result<Route> {
     let given = lang.map(primary_subtag).filter(|code| !code.is_empty());
@@ -102,7 +103,8 @@ pub fn route(
         AsrArg::Auto => {
             let cohere = cohere == CohereState::Installed;
             // No --asr means a CLI older than GigaAM, which rejects an `asr` event that names it.
-            let gigaam = gigaam_installed && asr.is_some();
+            // Diarization runs on Parakeet or Cohere, so `--speakers` routes as without GigaAM.
+            let gigaam = gigaam_installed && !speakers && asr.is_some();
             if !cohere && !gigaam {
                 return Ok(route(AsrChoice::Parakeet));
             }
@@ -234,10 +236,18 @@ mod tests {
     #[test]
     fn auto_without_an_installed_cohere_stays_on_parakeet_without_detecting() {
         for state in [CohereState::Missing, CohereState::Unsupported] {
-            let got = route(Some(AsrArg::Auto), None, state, false, no_detect).unwrap();
+            let got = route(Some(AsrArg::Auto), None, state, false, false, no_detect).unwrap();
             assert_eq!(got.choice, AsrChoice::Parakeet, "{state:?}");
             assert_eq!(got.language, None, "{state:?}");
-            let got = route(Some(AsrArg::Auto), Some("ja"), state, false, no_detect).unwrap();
+            let got = route(
+                Some(AsrArg::Auto),
+                Some("ja"),
+                state,
+                false,
+                false,
+                no_detect,
+            )
+            .unwrap();
             assert_eq!(got.choice, AsrChoice::Parakeet, "{state:?} with --lang ja");
         }
     }
@@ -258,6 +268,7 @@ mod tests {
                 Some(AsrArg::Auto),
                 Some(lang),
                 CohereState::Installed,
+                false,
                 false,
                 no_detect,
             )
@@ -296,11 +307,75 @@ mod tests {
             let installed = [(Missing, true), (Installed, false), (Installed, true)];
             for ((cohere, gigaam), want) in installed.into_iter().zip(wants) {
                 let auto = Some(AsrArg::Auto);
-                let got = route(auto, None, cohere, gigaam, || detected.clone()).unwrap();
+                let got = route(auto, None, cohere, gigaam, false, || detected.clone()).unwrap();
                 let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
                 assert_eq!(got.choice, want, "{name}");
                 assert_eq!(got.language, detected, "{name}");
             }
+        }
+    }
+
+    #[test]
+    fn speakers_route_as_if_gigaam_were_not_installed() {
+        use AsrChoice::Parakeet;
+        use CohereState::{Installed, Missing};
+        // Detected, then the choice with `--speakers` on GigaAM alone, on Cohere alone and on both.
+        let cases = [
+            (det("ru", 0.49), [Parakeet, Parakeet, Parakeet]),
+            (det("ru", 0.5), [Parakeet, Parakeet, Parakeet]),
+            (det("ru", 0.97), [Parakeet, Parakeet, Parakeet]),
+            (det("be", 0.62), [Parakeet, Parakeet, Parakeet]),
+            (det("ja", 0.79), [Parakeet, Parakeet, Parakeet]),
+            (det("ja", 0.8), [Parakeet, cohere("ja"), cohere("ja")]),
+            (None, [Parakeet, Parakeet, Parakeet]),
+        ];
+        for (detected, wants) in cases {
+            let installed = [(Missing, true), (Installed, false), (Installed, true)];
+            for ((cohere, gigaam), want) in installed.into_iter().zip(wants) {
+                let auto = Some(AsrArg::Auto);
+                let got = route(auto, None, cohere, gigaam, true, || detected.clone()).unwrap();
+                let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
+                assert_eq!(got.choice, want, "{name}");
+                let language = if cohere == Installed {
+                    detected.clone()
+                } else {
+                    None
+                };
+                assert_eq!(got.language, language, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn speakers_with_gigaam_alone_skips_detection() {
+        let got = route(
+            Some(AsrArg::Auto),
+            None,
+            CohereState::Missing,
+            true,
+            true,
+            no_detect,
+        );
+        assert_eq!(got.unwrap().choice, AsrChoice::Parakeet);
+    }
+
+    #[test]
+    fn speakers_with_lang_follow_the_route_without_gigaam() {
+        let cases = [
+            (CohereState::Installed, "ru", true, AsrChoice::Parakeet),
+            (CohereState::Installed, "ru", false, gigaam("ru-en")),
+            (CohereState::Installed, "ja", true, cohere("ja")),
+            (CohereState::Installed, "ja", false, cohere("ja")),
+            (CohereState::Missing, "be", true, AsrChoice::Parakeet),
+            (CohereState::Missing, "be", false, gigaam("be")),
+        ];
+        for (state, lang, speakers, want) in cases {
+            let auto = Some(AsrArg::Auto);
+            let got = route(auto, Some(lang), state, true, speakers, no_detect).unwrap();
+            assert_eq!(
+                got.choice, want,
+                "{state:?}, --lang {lang}, --speakers {speakers}"
+            );
         }
     }
 
@@ -315,7 +390,15 @@ mod tests {
         ];
         for (lang, want) in cases {
             let auto = Some(AsrArg::Auto);
-            let got = route(auto, Some(lang), CohereState::Installed, true, no_detect).unwrap();
+            let got = route(
+                auto,
+                Some(lang),
+                CohereState::Installed,
+                true,
+                false,
+                no_detect,
+            )
+            .unwrap();
             assert_eq!(got.choice, want, "--lang {lang}");
         }
     }
@@ -325,12 +408,12 @@ mod tests {
         let unsupported = CohereState::Unsupported;
         for lang in [None, Some("ru")] {
             for asr in [None, Some(AsrArg::Parakeet)] {
-                let got = route(asr, lang, unsupported, true, no_detect).unwrap();
+                let got = route(asr, lang, unsupported, true, false, no_detect).unwrap();
                 assert_eq!(got.choice, AsrChoice::Parakeet, "{asr:?}, --lang {lang:?}");
             }
         }
         let ja = || det("ja", 0.93);
-        let got = route(None, None, CohereState::Installed, true, ja).unwrap();
+        let got = route(None, None, CohereState::Installed, true, false, ja).unwrap();
         assert_eq!(got.choice, cohere("ja"), "Cohere still needs no flag");
     }
 
@@ -359,6 +442,7 @@ mod tests {
             Some("ja"),
             CohereState::Installed,
             false,
+            false,
             no_detect,
         )
         .unwrap();
@@ -372,6 +456,7 @@ mod tests {
             Some("en-US"),
             CohereState::Installed,
             false,
+            false,
             no_detect,
         )
         .unwrap();
@@ -380,6 +465,7 @@ mod tests {
             Some(AsrArg::Cohere),
             None,
             CohereState::Installed,
+            false,
             false,
             no_detect,
         )
@@ -390,6 +476,7 @@ mod tests {
             Some(AsrArg::Cohere),
             Some("ru"),
             CohereState::Installed,
+            false,
             false,
             no_detect,
         )
@@ -407,6 +494,7 @@ mod tests {
             Some("ja"),
             CohereState::Missing,
             false,
+            false,
             no_detect,
         )
         .unwrap_err();
@@ -417,6 +505,7 @@ mod tests {
             Some(AsrArg::Cohere),
             None,
             CohereState::Unsupported,
+            false,
             false,
             no_detect,
         )

@@ -608,8 +608,9 @@ fn transcribe_gigaam(
         GIGAAM_VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
     );
+    let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS);
     let mut be = backend()?;
-    let segments = build_vad_output_segments(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
+    let segments = build_vad_output_segments(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
         be.transcribe_samples(slice)
     });
     Ok(TranscriptionOutput {
@@ -812,6 +813,24 @@ where
         }
     }
     out
+}
+
+fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
+    windows
+        .iter()
+        .flat_map(|&(start, end)| {
+            let count = ((end - start) / max_part_s).ceil().max(1.0) as usize;
+            let part = (end - start) / count as f32;
+            let edge = move |k: usize| {
+                if k == count {
+                    end
+                } else {
+                    start + part * k as f32
+                }
+            };
+            (0..count).map(move |k| (edge(k), edge(k + 1)))
+        })
+        .collect()
 }
 
 fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -> Vec<(f32, f32)> {
@@ -1973,7 +1992,16 @@ mod tests {
 
         fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
             self.0.borrow_mut().push(samples.len());
-            Ok(format!("piece {}", self.0.borrow().len()).into())
+            let text = format!("piece {}", self.0.borrow().len());
+            let word = WordTiming {
+                word: text.clone(),
+                start: 0.0,
+                end: 1.0,
+            };
+            Ok(TranscriptionChunk {
+                text,
+                words: Some(vec![word]),
+            })
         }
     }
 
@@ -1983,6 +2011,15 @@ mod tests {
         mode: VadMode,
         speech: Option<&[(f32, f32)]>,
     ) -> Result<(String, Vec<usize>)> {
+        let (output, passes) = gigaam_output(samples, mode, speech)?;
+        Ok((output.text, passes))
+    }
+
+    fn gigaam_output(
+        samples: usize,
+        mode: VadMode,
+        speech: Option<&[(f32, f32)]>,
+    ) -> Result<(TranscriptionOutput, Vec<usize>)> {
         let passes = std::rc::Rc::default();
         let output = transcribe_gigaam(
             &vec![0.1; samples],
@@ -1991,7 +2028,7 @@ mod tests {
             || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
         )?;
         let passes = passes.borrow().clone();
-        Ok((output.text, passes))
+        Ok((output, passes))
     }
 
     const THIRTY_SECONDS: usize = 30 * 16_000;
@@ -2018,7 +2055,49 @@ mod tests {
         let speech = [(1.0, 9.0), (10.0, 18.0), (19.0, 27.0), (28.0, 63.0)];
         let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Some(&speech)).unwrap();
         let seconds: Vec<f32> = passes.iter().map(|p| *p as f32 / 16_000.0).collect();
-        assert_eq!(seconds, [17.5, 9.0, 35.0], "two spans, one span, no pause");
+        assert_eq!(
+            seconds,
+            [17.5, 9.0, 17.5, 17.5],
+            "two spans, one span, no pause"
+        );
+    }
+
+    #[test]
+    fn a_piece_of_speech_over_30_s_goes_to_gigaam_in_equal_parts() {
+        let cases: [(f32, &[usize]); 3] = [
+            (69.0, &[368_000, 368_000, 368_000]),
+            (30.0, &[480_000]),
+            (30.5, &[244_000, 244_000]),
+        ];
+        for (seconds, expected) in cases {
+            let samples = (seconds * 16_000.0) as usize + 16_000;
+            let (output, passes) =
+                gigaam_output(samples, VadMode::Auto, Some(&[(0.0, seconds)])).unwrap();
+            assert_eq!(passes, expected, "{seconds} s");
+            let texts: Vec<_> = (1..=expected.len()).map(|n| format!("piece {n}")).collect();
+            assert_eq!(output.text, texts.join(" "), "{seconds} s");
+        }
+    }
+
+    #[test]
+    fn the_parts_of_a_split_piece_tile_it_with_no_sample_lost() {
+        let span = (0.0, 960_320_f32 / 16_000.0);
+        let (_, passes) = gigaam_output(960_320, VadMode::Auto, Some(&[span])).unwrap();
+        assert_eq!((passes.len(), passes.iter().sum::<usize>()), (3, 960_320));
+    }
+
+    #[test]
+    fn the_words_of_each_part_are_on_the_file_clock_inside_their_segment() {
+        let (output, _) = gigaam_output(70 * 16_000, VadMode::Auto, Some(&[(0.0, 69.0)])).unwrap();
+        let spans: Vec<_> = output
+            .segments
+            .iter()
+            .map(|s| (s.start, s.end, s.words.as_ref().unwrap()[0].start))
+            .collect();
+        assert_eq!(
+            spans,
+            [(0.0, 23.0, 0.0), (23.0, 46.0, 23.0), (46.0, 69.0, 46.0)]
+        );
     }
 
     #[test]

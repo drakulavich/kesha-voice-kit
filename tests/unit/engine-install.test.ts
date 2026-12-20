@@ -173,22 +173,55 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     const err = rejection(() => assertPlatformCanInstall({ cohere: true }, "linux", "x64"));
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
     expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
-    expect(() => assertPlatformCanInstall({ cohere: true }, "darwin", "arm64")).not.toThrow();
+    expect(() => assertPlatformCanInstall({ cohere: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
   });
 
-  test("--gigaam is for Linux and Windows, not for any Mac", () => {
-    expect(rejection(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "x64")).code).toBe("E_UNSUPPORTED_PLATFORM");
+  test("--gigaam is for Linux, Windows and Apple Silicon, not for an Intel Mac", () => {
+    const err = rejection(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "x64", "24.0.0"));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(err.message).toBe("--gigaam on a Mac needs Apple Silicon; this host is darwin x64");
+    expect(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
     for (const platform of ["linux", "win32"]) expect(() => assertPlatformCanInstall({ gigaam: true }, platform, "x64")).not.toThrow();
   });
 
   test("the same request on darwin-arm64, and a plain request anywhere, pass", () => {
-    expect(() => assertPlatformCanInstall({ diarize: true }, "darwin", "arm64")).not.toThrow();
+    expect(() => assertPlatformCanInstall({ diarize: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
     expect(() => assertPlatformCanInstall({}, "linux", "x64")).not.toThrow();
   });
 
   // A Nix or self-built engine on an unpublished host installs models through the same path (docs/distribution.md#nix).
   test("a host with no published engine is not the pre-check's business", () => {
     expect(() => assertPlatformCanInstall({}, "linux", "arm64")).not.toThrow();
+  });
+
+  test("a Mac on macOS 14 (Darwin 23.6.0) is E_UNSUPPORTED_PLATFORM and the message names macOS 15", () => {
+    const err = rejection(() => assertPlatformCanInstall({}, "darwin", "arm64", "23.6.0"));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(err.message).toContain("macOS 15");
+  });
+
+  test("a Mac on macOS 15 (Darwin 24.0.0) and later (27.3.0) passes", () => {
+    for (const release of ["24.0.0", "27.3.0"]) expect(() => assertPlatformCanInstall({}, "darwin", "arm64", release)).not.toThrow();
+  });
+
+  test("Linux and Windows kernels are not read as a Darwin release", () => {
+    expect(() => assertPlatformCanInstall({}, "linux", "x64", "6.8.0")).not.toThrow();
+    expect(() => assertPlatformCanInstall({}, "win32", "x64", "10.0.22631")).not.toThrow();
+  });
+
+  test("installEngine on macOS 14 rejects with E_UNSUPPORTED_PLATFORM before any request", async () => {
+    const savedFetch = globalThis.fetch;
+    const requests: string[] = [];
+    globalThis.fetch = (async (input: unknown) => {
+      requests.push(String(input));
+      return new Response("unexpected", { status: 500 });
+    }) as unknown as typeof fetch;
+    try {
+      await expect(installEngine({}, "darwin", "arm64", "23.6.0")).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+      expect(requests).toEqual([]);
+    } finally {
+      globalThis.fetch = savedFetch;
+    }
   });
 });
 

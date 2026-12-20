@@ -4,11 +4,10 @@
 ///
 /// Only the ONNX ASR backends (`backend::onnx`, `backend::gigaam`) use this today;
 /// the ByT5 G2P consumer was removed in #214. The gate mirrors those modules'
-/// own `#[cfg(portable)]` in
-/// `backend/mod.rs` exactly: with both `onnx` and `coreml` enabled the ONNX
-/// backend is cfg'd out, so gating on `onnx` alone would compile `argmax` with
-/// no caller and trip clippy's `dead_code` lint under `-D warnings`.
-#[cfg(portable)]
+/// own `#[cfg(any(portable, darwin_native))]` in `backend/mod.rs` exactly: a
+/// build with neither would compile `argmax` with no caller and trip clippy's
+/// `dead_code` lint under `-D warnings`.
+#[cfg(any(portable, darwin_native))]
 pub fn argmax(xs: &[f32]) -> usize {
     let mut best = 0;
     let mut best_v = f32::NEG_INFINITY;

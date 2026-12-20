@@ -740,13 +740,14 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3"]) {
+    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3", "gigaam-multilingual-v2"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }
     try {
       const rendered = formatDoctorReport(await collectDoctorReport());
       expect(rendered).toContain("  Diarization (Sortformer): 2.0 KB");
+      expect(rendered).toContain("  ASR (GigaAM): 2.0 KB");
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
     } finally {
@@ -1434,6 +1435,19 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(await report()).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
     stage("models/silero-vad/silero_vad.onnx");
     expect(await report()).toContain("ASR (GigaAM): installed");
+  });
+
+  posixTest("for a CoreML Engine the ONNX GigaAM files without the Core ML stages are incomplete", async () => {
+    const home = stageEngineHome("kesha-doctor-engine-gigaam-mac-files-");
+    writeModelStateEngine(home.binDir, "garbage", "coreml");
+    for (const relPath of [...modelPlan.gigaam.map((f) => f.relPath), "models/silero-vad/silero_vad.onnx"]) {
+      mkdirSync(dirname(join(home.cache, relPath)), { recursive: true });
+      writeFileSync(join(home.cache, relPath), "x");
+    }
+
+    const text = formatDoctorReport(await collectDoctorReport({ redact: false, homeDir: home.dir }));
+
+    expect(text).toContain("ASR (GigaAM): incomplete - missing languages.f32, stage-00.mlmodelc/analytics/coremldata.bin,");
   });
 
   posixTest("--redact keeps the home directory out of a failed models command's message", async () => {

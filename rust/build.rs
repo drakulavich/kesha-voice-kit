@@ -6,7 +6,7 @@ fn main() {
     // (libswift_Concurrency.dylib and friends). Without an explicit rpath the
     // dynamic linker fails at startup with
     // `Library not loaded: @rpath/libswift_Concurrency.dylib`. /usr/lib/swift is
-    // the standard location on macOS 13+. CI also sets MACOSX_DEPLOYMENT_TARGET=14.0
+    // the standard location on macOS 13+. CI also sets MACOSX_DEPLOYMENT_TARGET=15.0
     // to elide the dep, but this rpath keeps local `system_kokoro`/`system_diarize`
     // builds runnable without that env var.
     #[cfg(any(

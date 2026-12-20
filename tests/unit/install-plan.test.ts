@@ -109,17 +109,31 @@ describe("renderInstallPlan", () => {
     }
   });
 
-  test("--gigaam plans GigaAM and the VAD model it needs, with their sizes", async () => {
+  test("--gigaam for an ONNX engine plans the ONNX GigaAM and the VAD model it needs, with their sizes", async () => {
     const dir = tempDir("kesha-install-plan-gigaam-test-");
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
 
-    const output = await renderInstallPlan({ gigaam: true });
+    const output = await renderInstallPlan({ gigaam: true, backend: "onnx" });
 
     expect(output).toContain("  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)");
     expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");
-    expect(output).toContain("Run: kesha install --gigaam");
+    expect(output).toContain("Run: kesha install --onnx --gigaam");
+    expect(existsSync(join(dir, "cache"))).toBe(false);
+  });
+
+  test("--gigaam for a CoreML engine plans the Core ML list without the ONNX encoder", async () => {
+    const dir = tempDir("kesha-install-plan-gigaam-mac-test-");
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
+
+    const output = await renderInstallPlan({ gigaam: true, backend: "coreml" });
+
+    expect(output).toContain("  - ASR GigaAM Multilingual v2: 786 MB (786403016 bytes, needed, model cache)");
+    expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");
+    expect(output).not.toContain("install will reject");
     expect(existsSync(join(dir, "cache"))).toBe(false);
   });
 
@@ -573,6 +587,22 @@ describe("Engine model state", () => {
       }
       const plan = await renderInstallPlan({ backend: "coreml" });
       expect(/ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(plan)?.[1]).toBe("cached");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-gigaam-other-backend-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true, gigaam: true }, "coreml");
+    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
+    try {
+      expect(await renderInstallPlan({ gigaam: true, backend: "onnx" })).toContain(
+        "  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)",
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

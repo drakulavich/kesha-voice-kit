@@ -143,7 +143,7 @@ pub fn download_cohere(no_cache: bool) -> Result<()> {
 }
 
 /// Download GigaAM Multilingual v2 and the VAD model it needs above 30 s (`kesha install --gigaam`).
-#[cfg(portable)]
+#[cfg(any(portable, darwin_native))]
 pub fn download_gigaam(no_cache: bool) -> Result<()> {
     download_manifest(&[VAD_FILES, GIGAAM_FILES].concat(), no_cache)
 }
@@ -1330,7 +1330,7 @@ mod tts_tests {
     }
 }
 
-#[cfg(all(test, portable))]
+#[cfg(all(test, any(portable, darwin_native)))]
 mod gigaam_tests {
     use super::*;
     use crate::util::test_env::{self, EnvGuard};
@@ -1357,8 +1357,48 @@ mod gigaam_tests {
         (base, requests)
     }
 
+    #[cfg(portable)]
+    const ASKED: &[&str] = &[
+        "gigaam_v4.onnx",
+        "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        "multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        "multilingual_v2_rnnt_e2e_vocab.txt",
+        "multilingual_v2_rnnt_encoder.int8.onnx",
+        "silero_vad.onnx",
+    ];
+
+    #[cfg(darwin_native)]
+    const ASKED: &[&str] = &[
+        "gigaam_v4.onnx",
+        "languages.f32",
+        "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        "multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        "multilingual_v2_rnnt_e2e_vocab.txt",
+        "silero_vad.onnx",
+        "stage-00.mlmodelc/analytics/coremldata.bin",
+        "stage-00.mlmodelc/coremldata.bin",
+        "stage-00.mlmodelc/model.mil",
+        "stage-00.mlmodelc/weights/weight.bin",
+        "stage-01.mlmodelc/analytics/coremldata.bin",
+        "stage-01.mlmodelc/coremldata.bin",
+        "stage-01.mlmodelc/model.mil",
+        "stage-01.mlmodelc/weights/weight.bin",
+        "stage-02.mlmodelc/analytics/coremldata.bin",
+        "stage-02.mlmodelc/coremldata.bin",
+        "stage-02.mlmodelc/model.mil",
+        "stage-02.mlmodelc/weights/weight.bin",
+        "stage-03.mlmodelc/analytics/coremldata.bin",
+        "stage-03.mlmodelc/coremldata.bin",
+        "stage-03.mlmodelc/model.mil",
+        "stage-03.mlmodelc/weights/weight.bin",
+        "stage-04.mlmodelc/analytics/coremldata.bin",
+        "stage-04.mlmodelc/coremldata.bin",
+        "stage-04.mlmodelc/model.mil",
+        "stage-04.mlmodelc/weights/weight.bin",
+    ];
+
     #[test]
-    fn install_gigaam_asks_for_its_five_files_and_the_vad_model_and_a_failure_leaves_it_missing() {
+    fn install_gigaam_asks_for_its_files_and_the_vad_model_and_a_failure_leaves_it_missing() {
         let cache = tempfile::tempdir().unwrap();
         let lock = test_env::lock();
         let (base, requests) = broken_mirror();
@@ -1369,20 +1409,13 @@ mod gigaam_tests {
 
         let mut asked: Vec<String> = requests
             .try_iter()
-            .map(|path| path.rsplit('/').next().unwrap().to_owned())
+            .map(|path| {
+                let (_, rev_and_file) = path.split_once("/resolve/").unwrap();
+                rev_and_file.split_once('/').unwrap().1.to_owned()
+            })
             .collect();
         asked.sort();
-        assert_eq!(
-            asked,
-            [
-                "gigaam_v4.onnx",
-                "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
-                "multilingual_v2_rnnt_e2e_joint.int8.onnx",
-                "multilingual_v2_rnnt_e2e_vocab.txt",
-                "multilingual_v2_rnnt_encoder.int8.onnx",
-                "silero_vad.onnx",
-            ]
-        );
+        assert_eq!(asked, ASKED);
         assert!(failed);
         assert!(!gigaam_installed());
     }
