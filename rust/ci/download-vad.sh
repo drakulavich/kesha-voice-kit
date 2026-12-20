@@ -59,8 +59,8 @@ main() {
   # A restored truncated/stale file is indistinguishable from missing only after hashing, hence the verify-then-delete order rather than trusting what's there.
   rm -f "$target"
 
-  # One budget for the whole run: three 300 s waits would outlast the job's timeout.
-  local budget=300
+  # 120 s for the whole run: both downloads share one 15-minute job.
+  local budget=120
   # The host fails in multi-second bursts a sub-second retry cannot span, so back off in whole seconds.
   for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "Downloading Silero VAD (attempt $attempt)..."
@@ -76,8 +76,7 @@ main() {
     rm -f "$target.part"
     [[ "$attempt" -lt "$ATTEMPTS" ]] || break
     wait="$(rate_limit_wait "$reply")"
-    if [[ -n "$wait" && "$budget" -gt 0 ]]; then
-      wait=$((wait < budget ? wait : budget))
+    if [[ -n "$wait" && "$wait" -le "$budget" ]]; then
       budget=$((budget - wait))
     else
       wait=$((attempt * RETRY_SECONDS))

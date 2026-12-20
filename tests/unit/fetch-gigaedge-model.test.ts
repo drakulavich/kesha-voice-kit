@@ -108,11 +108,18 @@ describe("fetch-gigaedge-model.ts", () => {
       expect({ bad, waits }).toEqual({ bad: [], waits: [7000] });
     });
 
-    test("a RateLimit reset past five minutes waits five minutes", async () => {
-      using h = hub({ "voice.bin": [limited(900), ok] });
+    test("a RateLimit reset of 120 s is waited out", async () => {
+      using h = hub({ "voice.bin": [limited(120), ok] });
       const { waits, sleep } = recordWaits();
-      const bad = await fetchPins(tempDir("kesha-gigaedge-cap-"), h.pins, { token: "", retries: 0, sleep });
-      expect({ bad, waits }).toEqual({ bad: [], waits: [300_000] });
+      const bad = await fetchPins(tempDir("kesha-gigaedge-120-"), h.pins, { token: "", retries: 0, sleep });
+      expect({ bad, waits }).toEqual({ bad: [], waits: [120_000] });
+    });
+
+    test("a RateLimit reset past the 120 s budget ends the attempts", async () => {
+      using h = hub({ "voice.bin": [limited(121), ok] });
+      const { waits, sleep } = recordWaits();
+      const bad = await fetchPins(tempDir("kesha-gigaedge-121-"), h.pins, { token: "", retries: 0, sleep });
+      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [], requests: 1 });
     });
 
     test("a 429 without a RateLimit header is left to curl's own retries and fails", async () => {
@@ -148,18 +155,11 @@ describe("fetch-gigaedge-model.ts", () => {
       expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [], requests: 1 });
     });
 
-    test("a second 429 after 300 s of waiting ends the attempts", async () => {
-      using h = hub({ "voice.bin": [limited(300), limited(300), ok] });
+    test("a second 100 s reset that no longer fits the budget ends the attempts", async () => {
+      using h = hub({ "voice.bin": [limited(100), limited(100), ok] });
       const { waits, sleep } = recordWaits();
       const bad = await fetchPins(tempDir("kesha-gigaedge-budget-spent-"), h.pins, { token: "", retries: 0, sleep });
-      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [300_000], requests: 2 });
-    });
-
-    test("a wait is cut to what is left of the 300 s budget", async () => {
-      using h = hub({ "voice.bin": [limited(200), limited(200), ok] });
-      const { waits, sleep } = recordWaits();
-      const bad = await fetchPins(tempDir("kesha-gigaedge-budget-left-"), h.pins, { token: "", retries: 0, sleep });
-      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: [], waits: [200_000, 100_000], requests: 3 });
+      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [100_000], requests: 2 });
     });
 
     // Windows hands the script a backslashed path, and curl's config reads \t in "C:\...\Temp" as an escape.
