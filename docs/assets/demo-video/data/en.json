@@ -1,0 +1,106 @@
+[
+  {
+    "file": "tests/fixtures/benchmark-en/01-check-email.ogg",
+    "text": "Please check your email and get back to me as soon as possible about the deployment.",
+    "lang": "en",
+    "audioLanguage": {
+      "code": "en",
+      "confidence": 0.99929285
+    },
+    "textLanguage": {
+      "code": "en",
+      "confidence": 0.9990168213844299,
+      "source": "engine"
+    },
+    "sttTimeMs": 337,
+    "segments": [
+      {
+        "start": 0,
+        "end": 4.1609583,
+        "text": "Please check your email and get back to me as soon as possible about the deployment.",
+        "words": [
+          {
+            "word": "Please",
+            "start": 0,
+            "end": 0.32
+          },
+          {
+            "word": "check",
+            "start": 0.32,
+            "end": 0.48
+          },
+          {
+            "word": "your",
+            "start": 0.48,
+            "end": 0.64
+          },
+          {
+            "word": "email",
+            "start": 0.64,
+            "end": 1.04
+          },
+          {
+            "word": "and",
+            "start": 1.04,
+            "end": 1.28
+          },
+          {
+            "word": "get",
+            "start": 1.28,
+            "end": 1.44
+          },
+          {
+            "word": "back",
+            "start": 1.44,
+            "end": 1.6
+          },
+          {
+            "word": "to",
+            "start": 1.6,
+            "end": 1.76
+          },
+          {
+            "word": "me",
+            "start": 1.76,
+            "end": 1.92
+          },
+          {
+            "word": "as",
+            "start": 1.92,
+            "end": 2.08
+          },
+          {
+            "word": "soon",
+            "start": 2.08,
+            "end": 2.32
+          },
+          {
+            "word": "as",
+            "start": 2.32,
+            "end": 2.56
+          },
+          {
+            "word": "possible",
+            "start": 2.56,
+            "end": 3.04
+          },
+          {
+            "word": "about",
+            "start": 3.04,
+            "end": 3.2
+          },
+          {
+            "word": "the",
+            "start": 3.2,
+            "end": 3.36
+          },
+          {
+            "word": "deployment.",
+            "start": 3.36,
+            "end": 4
+          }
+        ]
+      }
+    ]
+  }
+]
