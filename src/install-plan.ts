@@ -46,6 +46,7 @@ interface ModelPlan {
   diarize: PlanFile[];
   cohere: PlanFile[];
   gigaam: PlanFile[];
+  gigaamCoreml: PlanFile[];
 }
 
 interface PlanComponent {
@@ -79,6 +80,7 @@ const {
   diarize: DIARIZE_FILES,
   cohere: COHERE_FILES,
   gigaam: GIGAAM_FILES,
+  gigaamCoreml: GIGAAM_COREML_FILES,
   aneEn: ANE_EN_FILES,
   kokoroG2p: KOKORO_G2P_FILES,
   aneVoices: ANE_VOICE_FILES,
@@ -471,10 +473,8 @@ function assembleComponents(input: {
     components.push(
       modelBundle(
         "ASR GigaAM Multilingual v2",
-        GIGAAM_FILES,
-        process.platform === "darwin"
-          ? "Linux and Windows only; install will reject this flag on the current platform"
-          : "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
+        isDarwinArm64() ? GIGAAM_COREML_FILES : GIGAAM_FILES,
+        "Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen speech",
         "gigaam",
       ),
     );

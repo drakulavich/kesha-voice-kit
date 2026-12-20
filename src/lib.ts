@@ -32,7 +32,7 @@ export interface InstallOptions {
   diarize?: boolean;
   /** `--cohere`: Cohere Transcribe 2.0 Nano for Arabic, Chinese, Japanese, Korean and Vietnamese speech; darwin-arm64 only. */
   cohere?: boolean;
-  /** `--gigaam`: GigaAM Multilingual v2 for Russian and eleven more languages, with the VAD model it needs; Linux and Windows only. */
+  /** `--gigaam`: GigaAM Multilingual v2 for Russian and eleven more languages, with the VAD model it needs; Linux, Windows and darwin-arm64. */
   gigaam?: boolean;
   /** `--no-cache`: re-download even what is cached. */
   noCache?: boolean;

@@ -176,8 +176,11 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     expect(() => assertPlatformCanInstall({ cohere: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
   });
 
-  test("--gigaam is for Linux and Windows, not for any Mac", () => {
-    expect(rejection(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "x64")).code).toBe("E_UNSUPPORTED_PLATFORM");
+  test("--gigaam is for Linux, Windows and Apple Silicon, not for an Intel Mac", () => {
+    const err = rejection(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "x64", "24.0.0"));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(err.message).toBe("--gigaam on a Mac needs Apple Silicon; this host is darwin x64");
+    expect(() => assertPlatformCanInstall({ gigaam: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
     for (const platform of ["linux", "win32"]) expect(() => assertPlatformCanInstall({ gigaam: true }, platform, "x64")).not.toThrow();
   });
 

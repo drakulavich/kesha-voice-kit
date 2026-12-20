@@ -324,7 +324,7 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
     engineMissing(states, key, join(cache, dir), installFlag, fallback);
   const gigaamLacksVad = existsSync(join(cache, GIGAAM_DIR)) && modelPlan.vad.some((f) => !existsSync(join(cache, f.relPath)));
   const gigaamMissing = [
-    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, modelPlan.gigaam)),
+    fromEngine("gigaam", GIGAAM_DIR, "--gigaam", missingPlanFiles(cache, GIGAAM_DIR, isDarwinArm64() ? modelPlan.gigaamCoreml : modelPlan.gigaam)),
     fromEngine("vad", GIGAAM_DIR, undefined, gigaamLacksVad ? { missing: [ENGINE_LABELS.vad!] } : {}),
   ].flatMap((found) => found.missing ?? []);
   const components: OptionalComponent[] = [
@@ -374,7 +374,7 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
     },
     {
       name: "ASR (GigaAM)",
-      note: "enabled with `kesha install --gigaam` (Linux, Windows); runs in-engine",
+      note: "enabled with `kesha install --gigaam` (Linux, Windows, darwin-arm64); runs in-engine",
       ...pathSummary(join(cache, GIGAAM_DIR)),
       installFlag: "--gigaam",
       ...(gigaamMissing.length > 0 ? { missing: gigaamMissing } : {}),
