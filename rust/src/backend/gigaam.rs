@@ -236,8 +236,8 @@ mod staged {
             length: usize,
         ) -> Result<(Vec<f32>, usize, usize, usize)> {
             let input = staged_input(&features, length)?;
-            let lock = std::env::temp_dir().join("kesha-gigaam-coreml.lock");
-            with_retries(&lock, || {
+            let model_dir = self.model_dir.clone();
+            with_retries(&model_dir, || {
                 let encoded = self.run_stages(&input);
                 if encoded.is_err() {
                     self.stages.remove(input.function);
@@ -299,22 +299,22 @@ mod staged {
     }
 
     /// Processes that prepare the model together break its Core ML cache, so repeats take turns (#1801).
-    fn with_retries<T>(lock: &Path, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    fn with_retries<T>(model_dir: &Path, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
         let mut turn = None;
         for _ in 1..ATTEMPTS {
             match attempt() {
                 Ok(value) => return Ok(value),
                 Err(err) => crate::dtrace!("gigaam::encode failed, trying again: {err:#}"),
             }
-            turn = turn.or_else(|| wait_for_turn(lock));
+            turn = turn.or_else(|| wait_for_turn(model_dir));
         }
         attempt()
     }
 
-    fn wait_for_turn(lock: &Path) -> Option<File> {
-        let file = File::create(lock).ok()?;
-        file.lock().ok()?;
-        Some(file)
+    fn wait_for_turn(model_dir: &Path) -> Option<File> {
+        let dir = File::open(model_dir).ok()?;
+        dir.lock().ok()?;
+        Some(dir)
     }
 
     /// The inputs of the staged encoder for a clip of n mel frames.
@@ -409,11 +409,10 @@ mod staged {
         #[test]
         fn a_failed_encode_is_tried_three_times_and_the_repeats_hold_the_lock() {
             let dir = tempfile::tempdir().unwrap();
-            let lock = dir.path().join("lock");
             let run = |failures: usize| {
                 let mut held = Vec::new();
-                let result = with_retries(&lock, || {
-                    held.push(File::create(&lock).unwrap().try_lock().is_err());
+                let result = with_retries(dir.path(), || {
+                    held.push(File::open(dir.path()).unwrap().try_lock().is_err());
                     anyhow::ensure!(held.len() > failures, "failure {}", held.len());
                     Ok("encoded")
                 });
@@ -425,6 +424,18 @@ mod staged {
                 run(3),
                 (Err("failure 3".to_owned()), vec![false, true, true])
             );
+        }
+
+        #[test]
+        fn a_lock_that_cannot_be_taken_does_not_stop_the_repeat() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut calls = 0;
+            let result = with_retries(&dir.path().join("missing"), || {
+                calls += 1;
+                anyhow::ensure!(calls > 1, "failure {calls}");
+                Ok("encoded")
+            });
+            assert_eq!(result.unwrap(), "encoded");
         }
 
         #[test]
