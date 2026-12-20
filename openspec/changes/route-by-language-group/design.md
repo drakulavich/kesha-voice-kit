@@ -21,13 +21,15 @@ flowchart TD
 
 **D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, no `ъ` but before `е ё ю я`, and, when the top label is Bulgarian, at least one of `ы э ё`, capitals included. The `ъ` condition came after the first full run: 9 of 658 Bulgarian clips went to GigaAM, all under other labels such as `sl`, and Bulgarian writes `ъ` as a vowel, which Russian never does. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
 
-| Sent to GigaAM by the second pass | Files | macOS detector | Cyrillic, no `і ї є ґ` | **with the Bulgarian condition** |
+| Sent to GigaAM by the second pass | Files | macOS detector | Cyrillic, no `і ї є ґ` | with the Bulgarian label |
 |---|---|---|---|---|
-| Voice notes | 89 | 70 | 72 | **71** |
-| Russian | 4 | 4 | 4 | **4** |
-| Ukrainian (wrong) | 27 | 0 | 1 | **1** |
-| Bulgarian (wrong) | 13 | 1 | 13 | **1** |
-| English (wrong) | 11 | 0 | 0 | **0** |
+| Voice notes | 89 | 70 | 72 | 71 |
+| Russian | 4 | 4 | 4 | 4 |
+| Ukrainian (wrong) | 27 | 0 | 1 | 1 |
+| Bulgarian (wrong) | 13 | 1 | 13 | 1 |
+| English (wrong) | 11 | 0 | 0 | 0 |
+
+The `ъ` condition keeps all 71 notes.
 
 **D4. Ten seconds, not the file.** The whole file would double the time of an hour-long recording. On the same files the first 10 seconds give the same counts as the whole.
 
@@ -38,12 +40,14 @@ flowchart TD
 | Speech | Files | Today | **This change** |
 |---|---|---|---|
 | Voice notes, without the 12 that are English by their transcripts | 772 | 642 (83.2%) | **758 (98.2%)** |
-| Russian, Kazakh, Georgian | 300 each | 294, 299, 300 | **300, 300, 300** |
+| Russian | 775 | 762 (98.3%) | **775 (100%)** |
+| Kazakh, Georgian | 300 each | 299, 300 | **300, 300** |
 | Ukrainian (wrong model) | 750 | 6 (0.80%) | **4 (0.53%)** |
-| Bulgarian (wrong model) | 200 | 0 | **1 (0.5%)** |
+| Bulgarian (wrong model), FLEURS test | 658 | 0 | **3 (0.46%)** |
+| Bulgarian (wrong model), FLEURS dev, not used to pick the rule | 395 | not measured | **0** |
 | English (wrong model) | 647 | 0 | **0** |
 
-The notes are private and stay on the maintainer's Mac; the rest is FLEURS test. Detection is the Engine's model and audio path, checked against `detect-lang` on 40 files.
+The notes are private and stay on the maintainer's Mac; the rest is FLEURS. The Russian, Ukrainian and Bulgarian rows come from the built Engine on Linux ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50648225974)). In the other rows detection is the Engine's model and audio path, checked against `detect-lang` on 40 files.
 
 **Limits.** The thresholds and the letters were picked on the same data they were measured on. Nobody has labelled the notes. Serbian and Macedonian, which Parakeet does not list, were not measured: unsure clips of them would go to GigaAM. Word error rate was not measured here.
 
