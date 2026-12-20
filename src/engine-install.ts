@@ -653,7 +653,7 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
  * A false result indicates a read-only install (e.g. Nix store) — callers
  * should skip download/sidecar steps rather than emitting confusing errors.
  */
-function checkEngineWritable(engineDir: string): boolean {
+export function checkEngineWritable(engineDir: string): boolean {
   if (!existsSync(engineDir)) return true; // dir will be created on cold install
   try {
     accessSync(engineDir, constants.W_OK);

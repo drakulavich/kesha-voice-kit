@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
-import { SIDECARS } from "./engine-install";
+import { checkEngineWritable, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { predatesV211, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
@@ -205,9 +205,9 @@ function bundleComponent(input: {
 const FLUID_ASR_BUNDLE_BYTES = 614 * 1024 * 1024;
 
 /**
- * An explicit `--coreml` / `--onnx` wins. Otherwise ask the installed engine, so a custom
+ * An explicit `--coreml` / `--onnx` wins. Otherwise ask the engine the install keeps, so a custom
  * `KESHA_ENGINE_BIN` is planned for what it actually is rather than what the host usually
- * ships (#684). The probe is optional: `--plan` must still work before any engine exists,
+ * ships (#684); one the install replaces has no say (#1777). The probe is optional: `--plan` must still work before any engine exists,
  * and `isCoremlBackend` falls back to the platform when it yields nothing.
  */
 function planBackendIsCoreml(options: InstallPlanOptions, probed: EngineCapabilities | null): boolean {
@@ -602,10 +602,11 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const version = options.engineVersion ?? engineVersion;
 
   const probed = await getEngineCapabilities().catch(() => null);
-  const coreml = planBackendIsCoreml(options, probed);
   const engineCached = engineIsCached(binPath, version);
+  const engineKept = engineCached && !(noCache && checkEngineWritable(engineDir));
+  const coreml = planBackendIsCoreml(options, engineKept ? probed : null);
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
-  const engineStates = probed && engineCached ? await engineModelStates(probed.features) : null;
+  const engineStates = probed && engineKept ? await engineModelStates(probed.features) : null;
   // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml
