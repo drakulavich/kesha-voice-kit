@@ -1,6 +1,6 @@
 import { dirname, join, resolve, sep } from "node:path";
 import { errorMessage } from "./error-utils";
-import { homedir, tmpdir } from "node:os";
+import { homedir, release as osRelease, tmpdir } from "node:os";
 import { existsSync, mkdirSync, chmodSync, accessSync, constants, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirSizeBytes } from "./diagnostic-paths";
 import { getDescribe, getEngineBinPath } from "./engine";
@@ -209,12 +209,21 @@ export function getEngineBinaryName(platform: string = process.platform, arch: s
   return target.assetName;
 }
 
+/** macOS 15 is Darwin 24. */
+const MIN_DARWIN_KERNEL_MAJOR = 24;
+
 /** The platform pre-check: a request this host can never serve fails before the lock, the download or any Engine exists. */
 export function assertPlatformCanInstall(
   request: Pick<EngineInstallRequest, "diarize" | "cohere" | "gigaam">,
   platform: string = process.platform,
   arch: string = process.arch,
+  kernelRelease: string = osRelease(),
 ): void {
+  if (platform === "darwin" && Number.parseInt(kernelRelease, 10) < MIN_DARWIN_KERNEL_MAJOR) {
+    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `the Engine needs macOS 15 or newer; this Mac runs Darwin ${kernelRelease}`, {
+      hint: "an Engine that is already installed keeps working; upgrade macOS to install a new one",
+    });
+  }
   if (request.diarize && !isDarwinArm64(platform, arch)) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`, {
       hint: "speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)",
@@ -930,8 +939,13 @@ export interface EngineInstallRequest extends InstallOptions {
  */
 const IDLE_STAGING_MS = 10 * 60 * 1000;
 
-export async function installEngine(request: EngineInstallRequest = {}, platform: string = process.platform, arch: string = process.arch): Promise<string> {
-  assertPlatformCanInstall(request, platform, arch);
+export async function installEngine(
+  request: EngineInstallRequest = {},
+  platform: string = process.platform,
+  arch: string = process.arch,
+  kernelRelease: string = osRelease(),
+): Promise<string> {
+  assertPlatformCanInstall(request, platform, arch, kernelRelease);
   const binPath = getEngineBinPath();
   assertNotRealCacheUnderTest(binPath);
   ensureEngineDirCreatable(binPath);
