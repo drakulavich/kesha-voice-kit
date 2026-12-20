@@ -326,3 +326,10 @@ fn download_vad_stops_after_its_attempts_on_a_hub_that_keeps_answering_429() {
         (3, "7\n7\n7\n")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn download_vad_reads_a_ratelimit_reset_with_a_leading_zero_as_decimal() {
+    let run = run_against_a_failing_hub("429-octal", "429 \"resolvers\";r=0;t=08", None, "1");
+    assert_eq!(run.sleeps, "8\n");
+}

@@ -42,7 +42,7 @@ auth_config() {
 # Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait, at most 300; nothing without one. $1 is curl's -w line.
 rate_limit_wait() {
   [[ "$1" =~ ^429\ .*\;[[:space:]]*t=([0-9]+) ]] || return 0
-  local t="${BASH_REMATCH[1]}"
+  local t=$((10#${BASH_REMATCH[1]}))
   echo $((t > 300 ? 300 : t))
 }
 
