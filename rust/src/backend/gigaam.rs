@@ -298,8 +298,7 @@ mod staged {
         }
     }
 
-    /// Processes that prepare the model at the same time break each other's Core ML cache, so a
-    /// failed attempt is repeated in turn (#1801).
+    /// Processes that prepare the model together break its Core ML cache, so repeats take turns (#1801).
     fn with_retries<T>(lock: &Path, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
         let mut turn = None;
         for _ in 1..ATTEMPTS {
