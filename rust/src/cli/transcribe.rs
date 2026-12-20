@@ -450,12 +450,7 @@ mod tests {
                 &p,
                 "default",
             ),
-            (
-                split("uk", 0.55, 0.40),
-                reads("Де моє місто"),
-                &p,
-                "default",
-            ),
+            (split("uk", 0.55, 0.40), reads("Де моє море"), &p, "default"),
             (split("uk", 0.55, 0.40), reads("Новий ґанок"), &p, "default"),
             (
                 split("bg", 0.60, 0.30),
