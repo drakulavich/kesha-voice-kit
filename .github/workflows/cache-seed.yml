@@ -26,6 +26,7 @@ on:
       - "rust/ci/download-kokoro.sh"
       - "rust/src/models/**"
       - "rust/Cargo.lock"
+      - ".github/scripts/fluidaudio-pin.sh"
       - ".github/workflows/cache-seed.yml"
   # Eviction does not wait for pushes. Without this, a bundle evicted under budget
   # pressure stays gone until someone happens to touch the download script, and
