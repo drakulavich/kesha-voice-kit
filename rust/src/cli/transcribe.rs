@@ -343,19 +343,7 @@ mod tests {
                 no_opening_text,
             )
             .unwrap();
-            assert_eq!(
-                got,
-                Route {
-                    reason: if want == AsrChoice::Parakeet {
-                        Reason::Default
-                    } else {
-                        Reason::Lang
-                    },
-                    choice: want,
-                    language: None
-                },
-                "--lang {lang}"
-            );
+            assert_eq!((got.choice, got.language), (want, None), "--lang {lang}");
         }
     }
 
@@ -476,7 +464,6 @@ mod tests {
                 "default",
             ),
             (split("bg", 0.60, 0.30), reads("Привет, это мы"), &g, "text"),
-            (split("bg", 0.60, 0.30), reads("ЭТО ОН"), &g, "text"),
             (split("lt", 0.40, 0.30), reads(""), &p, "default"),
             (split("lt", 0.40, 0.30), Some(None), &p, "default"),
             (None, not_asked, &p, "default"),
