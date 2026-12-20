@@ -3245,6 +3245,26 @@ exit 0
       expect(parsed.lang).toBe("ru");
       expect(parsed.textLanguage).toEqual({ code: "ru", confidence: 0.2, source: "tinyld" });
     });
+
+    for (const [expected, detected, warns] of [
+      ["ru", "be", false],
+      ["ru-RU", "be", false],
+      ["ru", "uk", true],
+      ["en", "be", true],
+    ] as const) {
+      test(`--lang ${expected} ${warns ? "warns" : "does not warn"} when the audio is detected as ${detected}`, async () => {
+        const dir = makeTempDir("kesha-cli-contract-ru-be-");
+        const enginePath = createFakeEngine(dir);
+        const mediaPath = join(dir, "workshop.mp4");
+        writeFileSync(mediaPath, "fake media");
+        const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_DETECT_LANG_CODE: detected };
+
+        const run = await runCli(["--json", "--lang", expected, mediaPath], { env });
+        expectContract(run, { exitCode: 0 });
+        expect(run.stderr.includes(`warning: expected language "${expected}" but detected "${detected}" (from audio)`)).toBe(warns);
+        expect(JSON.parse(run.stdout)[0].audioLanguage.code).toBe(detected);
+      });
+    }
   });
 
   describe("--verbose", () => {

@@ -256,7 +256,9 @@ async function detectLanguages(
     audioLanguage = audioResult;
   }
 
-  if (audioLanguage && expectedLang && audioLanguage.confidence > 0.8) {
+  // Detection calls one clear Russian clip in eight Belarusian above this confidence (#1769).
+  const russianHeardAsBelarusian = audioLanguage?.code === "be" && primaryLanguageSubtag(expectedLang ?? "") === "ru";
+  if (audioLanguage && expectedLang && audioLanguage.confidence > 0.8 && !russianHeardAsBelarusian) {
     const mismatch = checkLanguageMismatch(expectedLang, audioLanguage.code);
     if (mismatch) {
       warn(`${file}: ${mismatch} (from audio)`);
