@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let media = KeshaDemoMedia::prepare().expect("media");
-    let video = KeshaDemoVideo::new(&media);
+    let video = KeshaDemoVideo::new();
     let gpu = SkiaMetalCtx::new(WIDTH, HEIGHT).expect("GPU context");
 
     cli::new(
@@ -23,13 +23,12 @@ fn main() -> ExitCode {
             media: Some(&media),
             video_encoder_options: EncoderOptions {
                 preferred_encoder: Some("libx264"),
-                codec_params: Some(&[("crf", "20"), ("preset", "slow"), ("tune", "animation")]),
+                codec_params: Some(&[("crf", "23"), ("preset", "slow"), ("tune", "animation")]),
                 // One keyframe: each keyframe repaints the frame, which the WebP stores whole.
                 gop_size: 999,
                 segment_frames: Some(999),
                 ..Default::default()
             },
-            audio_encoder_options: EncoderOptions { codec_params: Some(&[("b", "64k")]), ..Default::default() },
             ..Default::default()
         },
     )

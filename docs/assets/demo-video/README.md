@@ -14,29 +14,37 @@ cargo run --release -- render -o ../demo.mp4
 ```
 
 The same binary checks the video without encoding it: `cargo run --release -- timeline`,
-`strip all -n 32 -o strip.png`, `frame Russian@3s`, `inspect --pops`.
+`cargo run --release -- strip all -n 32 -o strip.png`,
+`cargo run --release -- frame LanguagesScene@3s` and `cargo run --release -- inspect --pops`.
 
 Then build the WebP the README shows. This ffmpeg has no libwebp encoder, so the frames go
-through the libwebp tools; `-d 83` is the frame delay in ms at 12 fps, and img2webp reads
-frame options only before the frames they apply to:
+through the libwebp tools, scaled to 1280 px wide (the README shows it 800 wide); `-d 83` is
+the frame delay in ms at 12 fps, and img2webp reads frame options only before the frames they
+apply to:
 
 ```bash
 FRAMES=$(mktemp -d)
-ffmpeg -i ../demo.mp4 -vf "fps=12" "$FRAMES/f%04d.png"
+ffmpeg -i ../demo.mp4 -vf "fps=12,scale=1280:-1:flags=lanczos" "$FRAMES/f%04d.png"
 img2webp -loop 0 -lossy -q 70 -d 83 "$FRAMES"/f*.png -o ../demo.webp
 ```
 
 Budgets: both files stay under the 1 MiB that `bun run check:file-sizes` allows, the video
-under 30 seconds. At `-q 70` the WebP is about 1 030 000 bytes, so an edit that adds motion
-can push it over: check the size after each render. The encoder settings in `src/main.rs`
-keep the mp4 to one keyframe, because each keyframe repaints the whole picture and the WebP
-then stores that frame whole.
+under 30 seconds. The WebP is about 980 000 bytes; at 1600 px it was 1 250 000, so an edit
+that adds motion can push it over: check the size after each render. The encoder settings in
+`src/main.rs` keep the mp4 to one keyframe, and the scenes leave on a cut, because a keyframe
+or a fade repaints the whole picture and the WebP then stores that frame whole.
 
 ## Data
 
-Every word, timestamp and model name on screen is read from `data/` at build time, and the
-sound waves are drawn from the audio files themselves. Nothing on screen is typed by hand
-except the commands, the file name `hello.flac` and the end card.
+Every transcript and timestamp on screen is read from `data/` at build time, and the sound
+waves are drawn from the audio files themselves. The voice scenes play kesha's timestamps
+twice as fast as the recordings (`SPEED` in `src/lib.rs`), so the words keep their order and
+spacing at half the duration. The Japanese result carries no word timestamps (Cohere
+Transcribe reports one segment), so each of its sentences appears with the whole segment.
+
+The rest is quoted: "25 languages", its fine print and "9 languages" from the repository
+README, and the agent snippets from `docs/openclaw.md` and `docs/hermes.md`, shortened with
+`…` where a line was cut but otherwise as written there.
 
 The data was made on 2026-12-20 on an Apple M5 Max with the CLI from this repository at
 `f0a5eedb` (`kesha --version`: `2.11.0`) and the CoreML engine 2.10.0
@@ -45,18 +53,32 @@ The data was made on 2026-12-20 on an Apple M5 Max with the CLI from this reposi
 ```bash
 kesha --json --timestamps tests/fixtures/benchmark-en/01-check-email.ogg > en.json
 kesha --json --timestamps tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg > ru.json
-kesha-engine transcribe --json --asr auto -- tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg 2> ru.engine-events.jsonl
-kesha say "Hi, I am Kesha. Nice to meet you." --out hello.flac
+kesha --json --timestamps rust/tests/fixtures/cohere-ja-kyoko.wav > ja.json
+kesha say "On it, checking the deployment now." --out reply.flac
 ```
 
-`kesha` was `bun run bin/kesha.js`; `kesha-engine` is the binary `kesha install` placed in
-`~/.cache/kesha/engine/bin/`. The JSON the CLI prints does not name the speech model, so the
-model badge comes from the `asr` event the engine writes on stderr for the same file.
+`kesha` was `bun run bin/kesha.js`. The Japanese file needs Cohere Transcribe, installed with
+`kesha install --cohere --engine-version 2.10.0`.
 
 ## Media
 
-`media/` holds what the binary embeds. The two voice messages and `logo.png` are symbolic
-links to `tests/fixtures/` and `docs/assets/logo.png`, so the audio is not committed twice.
-`hello.flac` is the `kesha say` output above. The fonts are IBM Plex Sans and IBM Plex Mono
-(Plex Sans has the Cyrillic the Russian transcript needs), under the SIL Open Font License
-in `OFL.txt`.
+`media/` holds what the binary embeds. The three voice messages and `logo.png` are symbolic
+links to `tests/fixtures/`, `rust/tests/fixtures/` and `docs/assets/logo.png`, so the audio
+is not committed twice. `reply.flac` is the `kesha say` output above.
+
+The fonts are under the SIL Open Font License: IBM Plex Sans (with the Cyrillic the Russian
+transcript needs) and IBM Plex Mono in `OFL.txt`, and two subsets, so each file stays small:
+`IBMPlexSansJP-SemiBold-subset.ttf` holds only the glyphs of the Japanese transcript, and
+`NotoEmoji-parrot-subset.ttf` only 🦜 for the OpenClaw echo (licence in
+`OFL-NotoEmoji.txt`). They were made with fonttools 4.60.1:
+
+```bash
+pyftsubset IBMPlexSansJP-SemiBold.ttf --text="今日は良い天気ですね。午後から会議があります。" \
+  --layout-features='*' --output-file=IBMPlexSansJP-SemiBold-subset.ttf
+fonttools varLib.instancer 'NotoEmoji[wght].ttf' wght=500 -o NotoEmoji-Medium.ttf
+pyftsubset NotoEmoji-Medium.ttf --unicodes=U+1F99C --output-file=NotoEmoji-parrot-subset.ttf
+```
+
+The sources are `IBMPlexSansJP-SemiBold.ttf` from the `@ibm/plex-sans-jp@3.0.0` release of
+IBM/plex and `ofl/notoemoji/NotoEmoji[wght].ttf` from google/fonts. A new Japanese line needs
+a new subset.

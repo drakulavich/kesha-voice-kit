@@ -1,0 +1,24 @@
+[
+  {
+    "file": "rust/tests/fixtures/cohere-ja-kyoko.wav",
+    "text": "今日は良い天気ですね。午後から会議があります。",
+    "lang": "ja",
+    "audioLanguage": {
+      "code": "ja",
+      "confidence": 1
+    },
+    "textLanguage": {
+      "code": "ja",
+      "confidence": 1,
+      "source": "engine"
+    },
+    "sttTimeMs": 13543,
+    "segments": [
+      {
+        "start": 0,
+        "end": 4.162625,
+        "text": "今日は良い天気ですね。午後から会議があります。"
+      }
+    ]
+  }
+]
