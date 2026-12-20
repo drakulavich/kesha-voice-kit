@@ -591,13 +591,26 @@ describe("Engine model state", () => {
     try {
       const replaced = await asr();
       writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
-      const [kept, refetched] = [await asr(), await asr(true)];
-      chmodSync(dirname(binPath), 0o555);
-      expect({ replaced, kept, refetched, readOnly: await asr(true) }).toEqual(
-        releaseIsCoreml
-          ? { replaced: "v3 (CoreML)", kept: "Ultra", refetched: "v3 (CoreML)", readOnly: "Ultra" }
-          : { replaced: "Ultra", kept: "v3 (CoreML)", refetched: "Ultra", readOnly: "v3 (CoreML)" },
+      expect({ replaced, kept: await asr(), refetched: await asr(true) }).toEqual(
+        releaseIsCoreml ? { replaced: "v3 (CoreML)", kept: "Ultra", refetched: "v3 (CoreML)" } : { replaced: "Ultra", kept: "v3 (CoreML)", refetched: "Ultra" },
       );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Root can write to a 0555 directory, so under it the Engine is not read-only.
+  (process.getuid?.() === 0 ? test.skip : posixTest)("--no-cache keeps a read-only Engine, so it still chooses the planned backend", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-read-only-backend-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
+    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, releaseIsCoreml ? "onnx" : "coreml");
+    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
+    try {
+      chmodSync(dirname(binPath), 0o555);
+      expect(/ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache: true }))?.[1]).toBe(releaseIsCoreml ? "Ultra" : "v3 (CoreML)");
     } finally {
       chmodSync(dirname(binPath), 0o755);
       rmSync(dir, { recursive: true, force: true });
