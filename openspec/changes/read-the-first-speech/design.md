@@ -11,7 +11,7 @@ Moving it for every unsure file would change 13 of the 97 private notes that det
 
 **D3. To 60 s.** The podcast needs 17.3 s. No data says how long openings get, so the limit is a choice that bounds the time: Silero takes 0.2 s over 60 s of noise on an M5 Max. Time on Linux and Windows is not measured.
 
-**D4. Failure changes nothing.** With no VAD model, no speech in 60 s or a failed search, the second look reads the first 10 seconds. `kesha install --gigaam` installs the VAD model.
+**D4. Failure changes nothing.** With no speech in 60 s or a failed search, the second look reads the first 10 seconds. The VAD model is always there: without it Kesha does not count GigaAM as installed.
 
 ## Result
 
@@ -30,7 +30,7 @@ Emulated with today's Engine: the file is cut at the first speech its VAD finds,
 
 ## Examples
 
-Detection is unsure, GigaAM and the VAD model are installed.
+Detection is unsure and GigaAM is installed.
 
 | First speech | The second look reads |
 |---|---|
@@ -38,4 +38,4 @@ Detection is unsure, GigaAM and the VAD model are installed.
 | 5 s | 5 to 15 s |
 | 12 s | 12 to 22 s, or to the end of a shorter file |
 | none in 60 s | 0 to 10 s |
-| 12 s, no VAD model | 0 to 10 s |
+| the search fails | 0 to 10 s |

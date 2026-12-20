@@ -69,7 +69,7 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 #### Scenario: The second look fails
 
 - GIVEN GigaAM is installed and detection is unsure
-- WHEN the opening gives no text, or transcribing them fails
+- WHEN the opening gives no text, or transcribing it fails
 - THEN the Transcription runs on Parakeet
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and

@@ -1,10 +1,10 @@
 ## 1. The Engine
 
-- [ ] 1.1 `opening_text` reads the 10 seconds D1 to D4 name
+- [x] 1.1 `opening_text` reads the 10 seconds D1 to D4 name
 
 ## 2. Docs
 
-- [ ] 2.1 `docs/languages.md` (the advice to name the language when a recording opens with music), `docs/api.md` (how a file reaches GigaAM), CHANGELOG
+- [x] 2.1 `docs/languages.md` (the advice to name the language when a recording opens with music), `docs/api.md` (how a file reaches GigaAM), CHANGELOG
 
 ## 3. Definition of Done
 
