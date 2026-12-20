@@ -91,8 +91,8 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "no-vad", { gate: null, conflicts: ["vad"] }],
   ["transcribe", "speakers", { gate: "transcribe.diarize", requires: ["json"], conflicts: ["no-vad"] }],
   ["transcribe", "itn", { gate: "transcribe.itn" }],
-  ["transcribe", "asr", { gate: "transcribe.cohere" }],
-  ["transcribe", "lang", { gate: "transcribe.cohere" }],
+  ["transcribe", "asr", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
+  ["transcribe", "lang", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
   ["transcribe", "lang-id", { gate: "transcribe.lang_id" }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
@@ -121,7 +121,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["say", "model", { gate: "tts", requires: ["voice-file"] }],
   ["say", "voice-file", { gate: "tts", requires: ["model"] }],
   ["say", "stdin-loop", { gate: "tts" }],
-  ["say", "no-expand-abbrev", { gate: ["tts.ru_acronym_expansion", "tts.en_acronym_expansion"], whenUngated: "drop" }],
+  ["say", "no-expand-abbrev", { gate: "tts.en_acronym_expansion", whenUngated: "drop" }],
 ];
 const FLAGLESS_COMMANDS = ["describe", "detect-lang", "detect-text-lang"];
 
@@ -149,9 +149,7 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if (command === "transcribe" && flag === "lang-id" && !features.includes("transcribe.lang_id")) continue;
     if (command === "models" && !features.includes("models")) continue;
     commands[command] ??= { flags: {} };
-    // The recorded pacts predate GigaAM, whose Engines open both flags to either optional model.
-    const eitherModel = command === "transcribe" && (flag === "asr" || flag === "lang") && features.includes("transcribe.gigaam");
-    commands[command].flags[flag] = eitherModel ? { gate: ["transcribe.cohere", "transcribe.gigaam"] } : schema;
+    commands[command].flags[flag] = schema;
   }
   const sorted = Object.fromEntries(
     Object.keys(commands)

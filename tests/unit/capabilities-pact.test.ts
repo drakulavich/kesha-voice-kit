@@ -229,7 +229,7 @@ for (const t of TARGETS)
 
     it("takes every say flag, dropping only --no-expand-abbrev where the build cannot expand", () => {
       const { argv, warnings } = validateArgv(buildSayArgs(EVERY_SAY_OPTION), doc);
-      const expands = t.pact.features.some((f) => f === "tts.ru_acronym_expansion" || f === "tts.en_acronym_expansion");
+      const expands = t.pact.features.includes("tts.en_acronym_expansion");
       expect(argv.includes("--no-expand-abbrev")).toBe(expands);
       expect(warnings).toHaveLength(expands ? 0 : 1);
     });
