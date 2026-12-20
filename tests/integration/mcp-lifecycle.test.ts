@@ -21,7 +21,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe" || (args[0] === "say" && args[1] === "--list-voices")) {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -97,7 +97,7 @@ describe("MCP server stdin EOF", () => {
       },
     });
     trackPid(server.pid);
-    const send = (message: unknown) => server.stdin.write(`${JSON.stringify(message)}\n`);
+    const send = (message: unknown) => void server.stdin.write(`${JSON.stringify(message)}\n`);
     send({
       jsonrpc: "2.0",
       id: 1,
@@ -111,10 +111,10 @@ describe("MCP server stdin EOF", () => {
       method: "tools/call",
       params: { name: "transcribe_audio", arguments: { path: join(dir, "audio.wav") } },
     });
-    server.stdin.flush();
+    void server.stdin.flush();
     const enginePid = await waitForPidFile(enginePidPath);
 
-    server.stdin.end();
+    void server.stdin.end();
 
     expect(await waitForPidExit(enginePid)).toBe(true);
     expect(await waitForPidExit(server.pid)).toBe(true);

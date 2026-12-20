@@ -252,22 +252,18 @@ export function resetStats(): StatsResetResult {
   return withExistingStatsDb(
     () => ({ runs: 0, artifacts: 0, stageTimings: 0, errors: 0 }),
     (db) => {
-      let artifacts = 0;
-      let stageTimings = 0;
-      let errors = 0;
-      let runs = 0;
       db.exec("begin");
       try {
-        artifacts = runChanges(db, "delete from artifacts");
-        stageTimings = runChanges(db, "delete from stage_timings");
-        errors = runChanges(db, "delete from errors");
-        runs = runChanges(db, "delete from runs");
+        const artifacts = runChanges(db, "delete from artifacts");
+        const stageTimings = runChanges(db, "delete from stage_timings");
+        const errors = runChanges(db, "delete from errors");
+        const runs = runChanges(db, "delete from runs");
         db.exec("commit");
+        return { runs, artifacts, stageTimings, errors };
       } catch (err) {
         db.exec("rollback");
         throw err;
       }
-      return { runs, artifacts, stageTimings, errors };
     },
   );
 }

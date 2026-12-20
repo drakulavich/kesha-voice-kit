@@ -36,7 +36,7 @@ export function createTempDirRegistry(): TempDirRegistry {
         } catch (err) {
           // Kept for the exit pass to retry: a refusal is often a handle closing a moment later (#1175).
           trackedDirs.add(dir);
-          console.error(`leak guard could not remove ${dir}: ${err}`);
+          console.error(`leak guard could not remove ${dir}: ${String(err)}`);
         }
       }
       return removed;

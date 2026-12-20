@@ -11,7 +11,7 @@ import { applyCliContext, resolveCliContext } from "./context";
 import { rejectExtraPositionals, rejectUnknownOptions, renderInvalidArg } from "./options";
 
 // Lazy loaders so a cold CLI spawn transpiles only the invoked command, not the whole graph (#568).
-// biome-ignore lint/suspicious/noExplicitAny: citty's CommandDef is invariant in the arg shape and each command has its own schema.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- citty's CommandDef is invariant in the arg shape and each command has its own schema.
 type CommandLoader = () => Promise<CommandDef<any>>;
 const SUBCOMMANDS: Record<string, CommandLoader> = {
   doctor: async () => (await import("./doctor")).doctorCommand,
@@ -107,7 +107,7 @@ function reportThrows<T extends ArgsDef>(command: CommandDef<T>): CommandDef<T> 
     ...command,
     async run(context) {
       try {
-        return await run(context);
+        return (await run(context)) as unknown;
       } catch (err) {
         const coded = err instanceof KeshaError ? err : new KeshaError("E_INTERNAL", errorMessage(err), { hint: SUPPORT_BUNDLE_HINT });
         log.error(coded.render());

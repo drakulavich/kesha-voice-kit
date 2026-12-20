@@ -158,7 +158,7 @@ export function readDiagnosticLogTail(maxBytes = DEFAULT_TAIL_BYTES): Diagnostic
   const offset = sizeBytes - bytesToRead;
   const buffer = new Uint8Array(bytesToRead);
   const fd = openSync(path, "r");
-  let bytesRead = 0;
+  let bytesRead: number;
   try {
     bytesRead = readSync(fd, buffer, 0, bytesToRead, offset);
   } finally {

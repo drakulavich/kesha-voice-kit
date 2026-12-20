@@ -190,8 +190,8 @@ describe("init cancelled at a prompt (Exploratory S4-F1)", () => {
       stderr: "pipe",
       env: { ...process.env, KESHA_HOME: dir, KESHA_ENGINE_BIN: join(dir, "no-engine") },
     });
-    proc.stdin.write("\x03");
-    proc.stdin.flush();
+    void proc.stdin.write("\x03");
+    void proc.stdin.flush();
     const [exitCode, stdout, stderr] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
     return { exitCode, output: stdout + stderr };
   }
@@ -223,16 +223,16 @@ describe("init with a terminal on stdin but stdout piped (#1373)", () => {
     let exitCode: number | string | undefined;
     Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
     Object.defineProperty(process.stdout, "isTTY", { value: false, configurable: true });
-    process.stderr.write = ((chunk: unknown) => {
+    process.stderr.write = (chunk: unknown) => {
       stderr += String(chunk);
       return true;
-    }) as typeof process.stderr.write;
+    };
     console.log = (...parts: unknown[]) => {
       stdout += `${parts.join(" ")}\n`;
     };
-    process.exit = ((code?: number) => {
+    process.exit = (code?: number) => {
       throw new Error(`process.exit(${code})`);
-    }) as typeof process.exit;
+    };
     process.env.KESHA_CACHE_DIR = cacheDir;
     process.exitCode = 0;
     try {

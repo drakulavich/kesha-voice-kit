@@ -42,7 +42,7 @@ function spawnEngineProcess(binPath: string, args: string[], stdio: SpawnStdio, 
 async function writeEngineStdin(proc: EngineProcess, text: string): Promise<void> {
   const sink = proc.stdin as Bun.FileSink;
   try {
-    sink.write(text);
+    void sink.write(text);
     await sink.end();
   } catch (err) {
     log.debug(`stdin write failed: ${errorMessage(err)}`);

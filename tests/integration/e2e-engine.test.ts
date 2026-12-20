@@ -73,7 +73,7 @@ async function runEngine(
   const proc = Bun.spawn([binPath, ...args], {
     stdout: "pipe",
     stderr: "pipe",
-    env: env as Record<string, string>,
+    env: env,
   });
   let timedOut = false;
   const timeout =

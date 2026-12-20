@@ -73,7 +73,7 @@ export async function runCommandSession(
 function engineDebugFields(fields: unknown): DiagnosticLogFields {
   const out: DiagnosticLogFields = {};
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) return out;
-  for (const [key, value] of Object.entries(fields)) {
+  for (const [key, value] of Object.entries(fields as Record<string, unknown>)) {
     if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
       out[key] = value;
     }

@@ -28,7 +28,7 @@ export async function parseJunit(path: string): Promise<TestResult[]> {
 
     const results: TestResult[] = [];
 
-    // biome-ignore lint/suspicious/noExplicitAny: fast-xml-parser returns untyped nodes.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- fast-xml-parser returns untyped nodes.
     function collect(node: any): void {
       if (!node) return;
       const items = Array.isArray(node) ? node : [node];
@@ -39,7 +39,7 @@ export async function parseJunit(path: string): Promise<TestResult[]> {
           for (const tc of cases) {
             const name = tc["@_name"] ?? "unknown";
             const suiteName = tc["@_classname"] ?? item["@_name"] ?? "";
-            const timeS = parseFloat(tc["@_time"] ?? "0") || 0;
+            const timeS = Number.parseFloat(tc["@_time"] ?? "0") || 0;
             const file = tc["@_file"] ?? item["@_file"] ?? "";
             const line = tc["@_line"] ?? "";
 
@@ -68,7 +68,7 @@ export async function parseJunit(path: string): Promise<TestResult[]> {
 
     return results;
   } catch (e) {
-    console.error(`Warning: Could not parse ${path}: ${e}`);
+    console.error(`Warning: Could not parse ${path}: ${String(e)}`);
     return [];
   }
 }

@@ -94,7 +94,7 @@ export interface CliScenarioOptions {
   artifacts?: Array<string | CliScenarioArtifactRequest>;
   maxArtifactBytes?: number;
   /** Bytes are written and the pipe closed; `"open"` leaves a pipe open for the whole run, the way a slow producer does, and `{ openAfter }` writes those bytes first. A `BunFile` is redirected as a regular file, as `< file` does. */
-  stdin?: Uint8Array | string | "open" | { openAfter: string } | Bun.BunFile;
+  stdin?: Uint8Array | string | { openAfter: string } | Bun.BunFile;
 }
 
 export function installFakeDiarizeModel(cacheDir: string): void {
@@ -150,7 +150,7 @@ export async function runCliScenario(args: string[], opts: CliScenarioOptions = 
 
   if (typeof opts.stdin === "object" && "openAfter" in opts.stdin) {
     const sink = proc.stdin as Bun.FileSink;
-    sink.write(opts.stdin.openAfter);
+    void sink.write(opts.stdin.openAfter);
     await sink.flush();
   }
   const stdoutPromise = new Response(proc.stdout).text();
