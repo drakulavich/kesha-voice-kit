@@ -3,3 +3,4 @@ tests/fixtures/benchmark/*.ogg binary
 tests/fixtures/benchmark-en/*.ogg binary
 docs/assets/*.svg binary
 docs/assets/*.png binary
+rust/src/models/manifest.rs text eol=lf

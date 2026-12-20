@@ -112,6 +112,10 @@ jobs:
         with:
           tool: nextest
 
+      - name: Read the FluidAudio pin
+        id: fluidaudio
+        run: .github/scripts/fluidaudio-pin.sh >> "$GITHUB_OUTPUT"
+
       # Restore-only: cache-seed.yml writes this key (#675).
       # On a miss the bundle is still fetched during the test's `init_asr()`;
       # the run is slower, not wrong.
@@ -122,12 +126,12 @@ jobs:
           # the engine roots it under the Kesha cache; caching the old Application Support
           # path would restore where nothing reads and save where nothing wrote (#688).
           path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
-          # Keyed on the fluidaudio-rs pin (Cargo.lock): a bump changes the model
+          # Keyed on the fluidaudio-rs pin: a bump changes the model
           # set. The prefix restore-key warm-starts from the prior bundle so a
           # bump tops up the delta instead of re-fetching everything.
-          key: parakeet-coreml-models-v2-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: parakeet-coreml-models-v3-${{ runner.os }}-${{ steps.fluidaudio.outputs.rev }}
           restore-keys: |
-            parakeet-coreml-models-v2-${{ runner.os }}-
+            parakeet-coreml-models-v3-${{ runner.os }}-
 
       - name: 🧪 CoreML-only tests
         run: bash .github/scripts/coreml-regression.sh
@@ -161,7 +165,8 @@ jobs:
         uses: ./.github/actions/install-kesha-backend
         with:
           cache-path: .kesha-ci-cache
-          cache-key: kesha-models-tts-v3
+          cache-key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
+          cache-restore-keys: kesha-models-tts-v4-
           cache-cross-os: "true"
           install-args: --tts en
           engine-dir: .kesha-ci-cache/engine

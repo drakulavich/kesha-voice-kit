@@ -140,7 +140,7 @@ kesha --lang en voice.ogg
 
 💡 **Tips:**
 
-- Audio-language detection (`audioLanguage`) analyzes acoustic features — works even on short clips. Text-language detection (`textLanguage`) kicks in after transcription and is more reliable for long audio.
+- Audio-language detection (`audioLanguage`) analyzes acoustic features — works even on short clips. Text-language detection (`textLanguage`) kicks in after transcription and is more reliable for long audio. Audio detection calls clear Russian speech Belarusian on 37% of FLEURS clips, so read the top-level `lang`, which prefers the text.
 - `textLanguage.source` names the detector: `"engine"` (macOS `NLLanguageRecognizer`) or `"tinyld"` (the CLI fallback used everywhere else). The two score on different scales, so branch on `source` before you compare a `confidence` against a threshold.
 - 25 European languages supported for STT. Use `--lang` to sanity-check expectations in CI/testing pipelines.
 
