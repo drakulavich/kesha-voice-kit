@@ -86,7 +86,7 @@ if (args[0] === "transcribe") {
     stderr: "ignore",
   });
   await Bun.write(${JSON.stringify(helperPidFile)}, String(child.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected args: " + JSON.stringify(args));
 process.exit(2);
