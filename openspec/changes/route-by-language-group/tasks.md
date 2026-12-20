@@ -22,6 +22,6 @@ What each command prints today is in brackets.
 - [ ] 4.3 `kesha --json tests/fixtures/benchmark/02-apia-stolitsa-samoa.ogg | jq -c '.[0].asr'` prints `{"model":"gigaam","reason":"audio"}` with GigaAM installed (`null`)
 - [ ] 4.4 In one CI run with the built Engine on Linux, the FLEURS `uk_ua` and `bg_bg` test splits send at most 1% of their clips to GigaAM each, and `ru_ru` at least 99%
 - [ ] 4.5 On the maintainer's 784 voice notes, the built Engine sends at least 98% of the 772 that are not English to GigaAM; only the count is reported
-- [ ] 4.6 On the maintainer's Mac the second look adds under 1 s to a note that takes it
+- [ ] 4.6 On the maintainer's Mac, with both models in macOS's cache, the second look adds under 1 s to a note that takes it
 - [ ] 4.7 A CLI of 2.11.0 transcribes through the new Engine, and the new CLI through Engine 2.11.0
 - [ ] 4.8 `bunx openspec validate route-by-language-group --strict` passes, and the specs are synced and archived

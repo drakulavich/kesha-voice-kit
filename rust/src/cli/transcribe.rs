@@ -377,7 +377,10 @@ mod tests {
                     gigaam,
                     false,
                     || detected.clone(),
-                    || None,
+                    || {
+                        assert!(gigaam, "a second look without GigaAM");
+                        None
+                    },
                 )
                 .unwrap();
                 let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
@@ -459,6 +462,9 @@ mod tests {
                 "default",
             ),
             (split("bg", 0.60, 0.30), reads("Привет, это мы"), &g, "text"),
+            (split("bg", 0.60, 0.30), reads("Ты дома"), &g, "text"),
+            (split("bg", 0.60, 0.30), reads("ЭТО ОН"), &g, "text"),
+            (split("bg", 0.60, 0.30), reads("Ещё нет"), &g, "text"),
             (split("lt", 0.40, 0.30), reads(""), &p, "default"),
             (split("lt", 0.40, 0.30), Some(None), &p, "default"),
             (None, not_asked, &p, "default"),
