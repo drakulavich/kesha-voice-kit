@@ -6,6 +6,8 @@ use crate::transcribe::WordTiming;
 
 #[cfg(feature = "coreml")]
 pub mod cohere;
+#[cfg(darwin_native)]
+pub mod coreml;
 #[cfg(feature = "coreml")]
 pub mod fluidaudio;
 #[cfg(any(portable, darwin_native))]

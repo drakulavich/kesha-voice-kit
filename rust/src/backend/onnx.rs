@@ -15,7 +15,7 @@ use crate::util::argmax;
 #[cfg(portable)]
 use super::{TranscribeBackend, TranscriptionChunk};
 
-fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
+pub(super) fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
     anyhow::Error::new(crate::errors::CodedError {
         code: ErrorCode::ModelLoad,
         message: format!(
