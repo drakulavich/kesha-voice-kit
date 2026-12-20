@@ -34,6 +34,7 @@ on:
       - .github/scripts/smoke-engine-binary.sh
       - .github/scripts/smoke-synthesis.ts
       - .github/scripts/stage-darwin-sidecar.sh
+      - .github/scripts/kokoro-to-legacy-layout.sh
       - .github/scripts/mark-engine-version.ts
       - .github/scripts/set-cargo-version.mjs
       - .github/scripts/release-manifest.mjs
@@ -353,6 +354,8 @@ jobs:
         uses: ./.github/actions/install-kesha-backend
         with:
           install-args: --tts en
+      - name: 🔎 Kokoro was not downloaded again
+        run: test ! -e ~/.cache/kesha/fluidaudio/kokoro-82m-coreml
       - name: 🗣️ Synthesis smoke — Kokoro, legacy layout
         run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." legacy-synthesis-smoke
 
