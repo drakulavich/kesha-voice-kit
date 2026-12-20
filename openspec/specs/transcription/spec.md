@@ -209,8 +209,8 @@ The CLI SHALL transcribe audio of any length: with VAD installed, audio of
 speech boundaries (auto mode);
 `--vad` forces splitting (and fails if the VAD model is not installed);
 `--no-vad` forces a single pass and SHALL fail with `E_INVALID_ARG` when the file
-exceeds the single-pass ceiling of its speech model: 24 minutes, or 30 seconds
-on GigaAM.
+reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
+5 on ONNX, 30 seconds on GigaAM.
 
 #### Scenario: Hour-long recording with VAD installed
 
@@ -226,6 +226,12 @@ on GigaAM.
 - THEN the full lecture is transcribed in fixed overlapping windows
 - AND text repeated across a window boundary appears once
 - AND the process exits 0
+
+#### Scenario: A fixed window fails
+
+- GIVEN the Silero VAD model is not installed
+- WHEN the speech model fails on one window of Maks's 60-minute file
+- THEN the run fails with `E_TRANSCRIBE_FAILED`, naming the part that was lost
 
 #### Scenario: A minute of Russian with GigaAM installed
 
@@ -266,9 +272,9 @@ on GigaAM.
 
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
 > >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
-> for Parakeet, 30 s for GigaAM;
-> fixed-window fallback uses 10-minute windows with 5-second overlap and
-> ≥8-char boundary dedup. `validate_plain_transcribe_safety` (the 24 min
+> on CoreML, 5 min on ONNX, whose encoder fails above 400 s, 30 s for GigaAM;
+> fixed-window fallback uses windows of 10 minutes (CoreML) or 5 (ONNX) with 5-second overlap and
+> ≥8-char boundary dedup. `validate_plain_transcribe_safety` (Parakeet's
 > ceiling) runs before `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
 > `rust/src/transcribe/mod.rs`, `rust/src/vad.rs`, `src/cli/main.ts` (VAD flag
 > plumbing).*

@@ -30,7 +30,7 @@ code never needs sanitizing.
 | `E_SSML_INVALID` | tts | no | SSML was malformed (missing `<speak>` root, a second root or text after `</speak>`, an unclosed tag, DOCTYPE, or unsupported relative rate). | Fix the SSML; see [docs/tts.md](tts.md). |
 | `E_SSML_UNSUPPORTED` | tts | no | SSML isn't supported for this engine/voice. | Use a plain-text request or a supported voice. |
 | `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic or Latin for `ru-giga-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
-| `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, every fixed window of a long file failed, or `--speakers` labeled too little of the transcript. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so); for incomplete speaker labels, re-run without `--speakers` for a plain transcript. |
+| `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, a fixed window of a long file failed, or `--speakers` labeled too little of the transcript. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so); for incomplete speaker labels, re-run without `--speakers` for a plain transcript. |
 | `E_DIARIZE_TIMEOUT` | transcribe | yes | A diarization phase exceeded its budget, or `KESHA_DIARIZE_TIMEOUT_SECS` cut the run short. The message names the phase: model load, reading the audio, or processing chunks. | Model load: re-run once warm (`kesha install --diarize`), or `KESHA_DIARIZE_COMPUTE_UNITS=cpu-and-gpu`, or raise `KESHA_DIARIZE_LOAD_TIMEOUT_SECS` (default 300). Own cap: raise or unset `KESHA_DIARIZE_TIMEOUT_SECS`. Otherwise file a bug. |
 | `E_ENGINE_SPAWN` | platform | no | The Engine binary is missing or failed to start (CLI-side). The message names the path the CLI looked at, and the hint names `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR` or `KESHA_HOME` when one of them chose that path. | `kesha install`; or set `KESHA_ENGINE_BIN`; or fix or unset the variable the hint names. |
 | `E_ENGINE_PROTOCOL` | platform | no | The installed Engine speaks a protocol version this CLI does not (CLI-side). | `kesha install` for a stale Engine; `bun add -g @drakulavich/kesha-voice-kit@latest` for a stale CLI. |
@@ -60,7 +60,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 
 - an option the command does not declare (`unknown option --timestamp`, with the nearest real flag suggested);
 - a directory or another non-regular file (a named pipe, `/dev/stdin` or `/dev/fd/*` whatever stdin holds, `<(...)`) passed where an audio file is expected, or `-` given for stdin;
-- `--no-vad` on audio past the 24-minute single-pass ceiling (drop the flag; VAD or fixed windows take over);
+- `--no-vad` on audio past the single-pass ceiling, 24 minutes on CoreML and 5 on ONNX (drop the flag; VAD or fixed windows take over);
 - `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);
 - `kesha install --gigaam` with an engine older than v2.11.0, such as one named by `--engine-version`;
 - `kesha init` without a terminal on stdin and stdout and without `--yes` or `--plan`;
@@ -182,7 +182,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the 24-minute ceiling (30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
 
 ### Exit 4
 
