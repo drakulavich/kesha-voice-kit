@@ -79,6 +79,11 @@ describe("formatVerboseDiagnostics", () => {
     expect(out).toBe("Audio language: en (confidence: 0.50)\n" + "Text language: en (confidence: 0.75)\n" + "STT time: 120ms\n");
   });
 
+  test("names the speech model, with the reason when the Engine gave one (#1784)", () => {
+    expect(formatVerboseDiagnostics([result({ lang: "", asr: { model: "gigaam", reason: "text" } })])).toBe("Speech model: gigaam (text)\n");
+    expect(formatVerboseDiagnostics([result({ lang: "", asr: { model: "parakeet" } })])).toBe("Speech model: parakeet\n");
+  });
+
   test("falls back to the legacy lang field without confidence", () => {
     const out = formatVerboseDiagnostics([result({ lang: "fr" })]);
     expect(out).toBe("Text language: fr\n");

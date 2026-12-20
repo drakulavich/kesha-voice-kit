@@ -2111,11 +2111,12 @@ process.exit(99);
 
     test("the language the Engine detected is reused, and Japanese transcribed by Cohere draws no warning", async () => {
       const { mediaPath, marker, env } = cohereRun("cohere", {
-        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.95},"cohere":"installed"}',
+        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.95},"cohere":"installed","reason":"audio"}',
       });
-      const run = await runCli(["--json", mediaPath], { env });
-      expectContract(run, { exitCode: 0, stderrNotContains: ["is not one kesha can transcribe"] });
+      const run = await runCli(["--json", "--verbose", mediaPath], { env });
+      expectContract(run, { exitCode: 0, stderrContains: ["Speech model: cohere (audio)"], stderrNotContains: ["is not one kesha can transcribe"] });
       expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "ja", confidence: 0.95 });
+      expect(JSON.parse(run.stdout)[0].asr).toEqual({ model: "cohere", reason: "audio" });
       expect(existsSync(marker)).toBe(false);
     });
 

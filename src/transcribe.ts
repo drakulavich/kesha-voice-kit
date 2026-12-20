@@ -1,4 +1,4 @@
-import type { AsrModel, CohereState, RanAsrModel } from "./asr-routing";
+import type { AsrModel, CohereState, RanAsr } from "./asr-routing";
 import {
   assertSpeakerModelsInstalled,
   buildTranscribeArgs,
@@ -114,7 +114,7 @@ export interface TranscribeOptions {
 
 /** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere or GigaAM transcribed. */
 export interface RoutedTranscription extends TranscriptionOutput {
-  asrModel: RanAsrModel;
+  asr: RanAsr;
   /** The language the Engine detected to pick the model; absent when it did not run lang-id. */
   audioLanguage?: LangDetectResult;
   cohere?: CohereState;
@@ -183,7 +183,7 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
   const asr = picked as AsrEvent | undefined;
   return {
     ...output,
-    asrModel: asr?.model ?? "parakeet",
+    asr: { model: asr?.model ?? "parakeet", ...(asr?.reason ? { reason: asr.reason } : {}) },
     langIdRan: langId,
     ...(asr?.language ? { audioLanguage: asr.language } : {}),
     ...(asr ? { cohere: asr.cohere } : {}),

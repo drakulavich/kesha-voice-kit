@@ -37,6 +37,18 @@ The key is simply absent where a segment has none — any segment `--itn` rewrot
 
 JSON and TOON results include `textLanguage` with a language code, confidence, and its `source`. On macOS Kesha uses Apple `NLLanguageRecognizer`; elsewhere it uses the bundled `tinyld` fallback, whose confidence scale is different. This is separate from `audioLanguage`, which identifies the spoken audio when available.
 
+## The speech model in JSON and TOON
+
+In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that ran (`parakeet`, `gigaam` or `cohere`) and the `reason`, such as `"asr": {"model": "gigaam", "reason": "audio"}`. `--verbose` prints the same pair. An engine older than 2.12.0 gives no `reason`.
+
+| `reason` | What picked the model |
+|---|---|
+| `asked` | `--asr` |
+| `lang` | `--lang` |
+| `audio` | audio language detection |
+| `text` | Russian letters in what Parakeet heard in the first 10 s |
+| `default` | nothing did, so Parakeet ran |
+
 ## Warnings in JSON and TOON
 
 In `--json` and `--toon` output, a file's entry carries `warnings`: the warnings Kesha printed to stderr for that file, verbatim, such as a truncated WAV or a `--lang` mismatch. The field is absent when there were none ([#1581](https://github.com/drakulavich/kesha-voice-kit/issues/1581)).
