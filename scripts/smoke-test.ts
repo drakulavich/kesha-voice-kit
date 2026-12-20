@@ -11,8 +11,9 @@ import { resolve } from "node:path";
 
 const fixturesDir = resolve(import.meta.dir, "../tests/fixtures/benchmark");
 const files = [...new Glob("*.ogg").scanSync(fixturesDir)].sort();
+const [firstFile] = files;
 
-if (files.length === 0) {
+if (!firstFile) {
   console.error(`ERROR: No .ogg files found in ${fixturesDir}`);
   process.exit(1);
 }
@@ -41,7 +42,7 @@ const installProc = Bun.spawnSync(["kesha", "install"], { stdout: "pipe", stderr
 const installOut = installProc.stdout.toString() + installProc.stderr.toString();
 check("kesha install completes", installOut.includes("installed") || installOut.includes("already") || installOut.includes("models"));
 
-const testFile = resolve(fixturesDir, files[0]);
+const testFile = resolve(fixturesDir, firstFile);
 const transcribeProc = Bun.spawnSync(["kesha", testFile], { stdout: "pipe", stderr: "pipe" });
 const transcript = transcribeProc.stdout.toString().trim();
 check("transcription produces output", transcribeProc.exitCode === 0 && transcript.length > 10, transcript.slice(0, 60));
