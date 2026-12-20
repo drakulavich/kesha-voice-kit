@@ -237,8 +237,15 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 
 - GIVEN GigaAM is installed
 - WHEN Maks runs `kesha note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
-- THEN the note is split on speech boundaries into pieces of at most 20 seconds, a longer one only where the speech has no pause
+- THEN the note is split on speech boundaries into pieces of at most 20 seconds, a longer one only where the speech has no pause, and none longer than 30 seconds
 - AND the whole note is in the transcript
+
+#### Scenario: Speech with no pause for over 30 seconds
+
+- GIVEN GigaAM is installed and VAD finds one piece of speech 69 seconds long
+- WHEN Maks transcribes the recording
+- THEN the piece is transcribed in three parts of 23 seconds, and the text of all three is in the transcript
+- AND the process exits 0
 
 #### Scenario: GigaAM and a recording where VAD hears nothing
 
@@ -272,7 +279,7 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
 > >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
-> on CoreML, 5 min on ONNX, whose encoder fails above 400 s, 30 s for GigaAM;
+> on CoreML, 5 min on ONNX, whose encoder fails above 400 s, 30 s for GigaAM, where a piece of speech longer than that goes in equal parts (design.md D7 of gigaam-on-coreml);
 > fixed-window fallback uses windows of 10 minutes (CoreML) or 5 (ONNX) with 5-second overlap and
 > ≥8-char boundary dedup. `validate_plain_transcribe_safety` (Parakeet's
 > ceiling) runs before `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
@@ -494,12 +501,19 @@ The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL
 
 ### Requirement: Russian and eleven more languages run on GigaAM when it is installed
 
-With GigaAM installed, on Linux and Windows, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. The language is `--lang`'s primary subtag when given, otherwise the Audio language detection result when its confidence is at least 0.5. Every other language, and an unknown one, is routed as if GigaAM were not installed.
+With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. The language is `--lang`'s primary subtag when given, otherwise the Audio language detection result when its confidence is at least 0.5. Every other language, an unknown one, and a run with `--speakers` are routed as if GigaAM were not installed.
 
 #### Scenario: Maks transcribes a Russian voice note
 
 - GIVEN Maks ran `kesha install --gigaam` and `note.ogg` holds Russian speech
 - WHEN Maks runs `kesha note.ogg` and Audio language detection finds `be` at 0.62
+- THEN the Transcription runs on GigaAM and the transcript is Russian text
+- AND the process exits 0
+
+#### Scenario: Maks transcribes a Russian voice note on a Mac
+
+- GIVEN Maks ran `kesha install --gigaam` on an Apple Silicon Mac and `note.ogg` holds Russian speech
+- WHEN Maks runs `kesha note.ogg`
 - THEN the Transcription runs on GigaAM and the transcript is Russian text
 - AND the process exits 0
 
@@ -541,6 +555,18 @@ With GigaAM installed, on Linux and Windows, a Transcription SHALL run on GigaAM
 - WHEN Maks transcribes Russian speech
 - THEN the Transcription runs on Parakeet as before
 
+#### Scenario: GigaAM and Cohere on one Mac
+
+- GIVEN Maks installed both GigaAM and Cohere on an Apple Silicon Mac
+- WHEN Maks transcribes a Russian note and then a Japanese one
+- THEN the Russian note runs on GigaAM and the Japanese one on Cohere
+
+#### Scenario: Speaker labels
+
+- GIVEN GigaAM is installed on an Apple Silicon Mac
+- WHEN Maks runs `kesha --speakers meeting.m4a` on Russian speech
+- THEN the Transcription runs on Parakeet and every Segment carries its Speaker
+
 #### Scenario: Word timings
 
 - WHEN Sona runs `kesha --json --timestamps note.ogg` on GigaAM
@@ -548,13 +574,14 @@ With GigaAM installed, on Linux and Windows, a Transcription SHALL run on GigaAM
 
 #### Scenario: A CLI released before GigaAM
 
-- GIVEN GigaAM is in the Model cache and an older CLI drives the new Engine
+- GIVEN GigaAM is in the Model cache and an older CLI drives the new Engine on Linux or Windows
 - WHEN Ira runs `kesha --json note.ogg` on Russian speech
 - THEN the Transcription runs on Parakeet
 - AND the process exits 0
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and
-> its values: design.md D2, D3 of add-gigaam-asr.*
+> its values: design.md D2, D3 of add-gigaam-asr. The encoder per build, an older CLI on a Mac
+> and `--speakers`: design.md D3, D6, D8 of gigaam-on-coreml.*
 
 ## Open Issues
 

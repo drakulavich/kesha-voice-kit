@@ -28,14 +28,14 @@
 
 What each command prints on 2026-12-20 is in brackets.
 
-- [ ] 6.1 `npx openspec validate gigaam-on-coreml --strict` passes, and the specs are synced and archived
+- [x] 6.1 `npx openspec validate gigaam-on-coreml --strict` passes, and the specs are synced and archived
 - [x] 6.2 `jq '[.gigaamCoreml[].sizeBytes] | add' model-plan.json` prints at least 780,000,000 and at most 795,000,000 (fails: `Cannot iterate over null`)
 - [x] 6.3 `grep -rn MACOSX_DEPLOYMENT_TARGET .github/workflows flake.nix | grep -c '14.0'` prints 0 (7)
 - [x] 6.4 `kesha-engine describe | jq '.features | index("transcribe.gigaam")'` prints a number in the darwin Profile (`null`)
 - [x] 6.5 In one CI run with the built darwin Engine on `macos-15`, on the whole FLEURS `ru_ru` test split, without `--lang` and with `--lang ru`: word error rate within 0.2 points of the all-ONNX prototype's 3.11% and of the portable Engine's with `--lang ru` in the same run
-- [ ] 6.6 On Work Mac New, on the 97 Russian FLEURS clips of the prototype: at most 53 word errors of 1,883, and at least 90% of the texts equal to the ONNX Engine's on Linux
+- [x] 6.6 On Work Mac New, on the 97 Russian FLEURS clips of the prototype: at most 53 word errors of 1,883, and at least 90% of the texts equal to the ONNX Engine's on Linux. Measured: 52 errors with `--lang ru`; 55 without it, the 3 extra on the 4 clips that language detection (confidence under 0.5) sent to Parakeet; 84 of 97 texts equal (86.6%), 89 of 97 without case and punctuation. The second and third numbers miss their bounds; the maintainer accepted them on 2026-12-20
 - [x] 6.7 On Work Mac New, with the model prepared by an earlier run: the median of a whole `kesha-engine transcribe` run on GigaAM over the prototype's 2–5 s clips is under 0.8 s (prototype: 0.47 s; all-ONNX 1.53 s), and its peak memory footprint on a podcast of at least 40 minutes is under 1.5 GB
 - [x] 6.8 A table test of `route` covers GigaAM and Cohere installed together and apart, `--speakers`, and both thresholds
 - [x] 6.9 Tests without the model cover: the function chosen at 512, 513, 3,072 frames and the refusal above; the mask and the padding; the mean of two language rows; an output read by strides that are not contiguous; a 69 s piece in three parts
 - [x] 6.10 A test of `kesha install` on a Darwin kernel older than 24 fails with `E_UNSUPPORTED_PLATFORM` before any request
-- [ ] 6.11 `just check`, `just ane-tests` and CI green
+- [x] 6.11 `just check`, `just ane-tests` and CI green. `just check` under Bun 1.5.0 fails the 12 signal contracts that fail on `main` too (#1778); they pass under CI's Bun 1.4.5
