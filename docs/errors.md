@@ -20,7 +20,7 @@ code never needs sanitizing.
 | `E_MODEL_DOWNLOAD` | model | yes | A model download failed (network or mirror error), or `kesha install` could not download the engine binary or its release's `SHA256SUMS`: a network error, an HTTP error status, an empty response, or a body that broke off mid-read. | Retry; check connectivity and `KESHA_MODEL_MIRROR`. For the engine binary, check that the release exists (`--engine-version`). |
 | `E_CACHE_CORRUPT` | model | no | A cached model file, a freshly downloaded engine binary, or a cached engine file in a read-only engine directory failed its SHA-256 check. [Details](#e_cache_corrupt). | `kesha install --no-cache` to re-fetch; the other cases are under [details](#e_cache_corrupt). |
 | `E_MODEL_LOAD` | model | no | A model file exists but failed to load, including a truncated Kokoro voice file and an ASR decoder whose output does not match its vocabulary; the message names the file. | Reinstall the model the message names: `kesha install --no-cache` for the speech-recognition model, `kesha install --tts` for a TTS model or voice file; check disk space. |
-| `E_UNSUPPORTED_PLATFORM` | platform | no | The feature isn't supported on this OS/arch (e.g. microphone recording off macOS), or `kesha install` found no published engine for it. | Use a supported platform (see the [platform matrix](product-positioning.md#platform-matrix)). |
+| `E_UNSUPPORTED_PLATFORM` | platform | no | The feature isn't supported on this OS/arch (e.g. microphone recording off macOS), or `kesha install` found no published engine for it or runs on macOS older than 15, before any download; an engine already installed there keeps working. | Use a supported platform (see the [platform matrix](product-positioning.md#platform-matrix)). |
 | `E_SIDECAR_MISSING` | platform | no | A helper sidecar is missing or exited nonzero (e.g. `say-avspeech`). | Reinstall; ensure the sidecar sits beside the engine (macOS). |
 | `E_NO_BACKEND` | platform | no | The binary was built without an ASR backend. | Use an official release build. |
 | `E_MIC_UNAVAILABLE` | platform | no | `kesha record` could not use a microphone: macOS reports no default input device, or the default input device failed to open or start. Exits `1`. | Connect a microphone and select it in System Settings > Sound > Input; allow your terminal in System Settings > Privacy & Security > Microphone. |
@@ -125,7 +125,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
   `--model` / `--voice-file`, or a malformed `--format`).
 - **`E_UNSUPPORTED_PLATFORM`** is likewise emitted by both: the engine when a
   build lacks what a request needs, and the CLI from the `kesha install`
-  pre-check, which refuses `--diarize` and `--cohere` off darwin-arm64 and `--gigaam` on a Mac
+  pre-check, which refuses macOS older than 15, `--diarize` and `--cohere` off darwin-arm64 and `--gigaam` on an Intel Mac
   before any engine exists.
 
 ## Stability
@@ -202,7 +202,7 @@ the CLI raised before the spawn — a flag the installed build lacks, a missing
 engine, a protocol mismatch, a backend this platform's release does not ship, an
 engine directory the CLI cannot write — maps its code through the table above.
 Two edges of that rule are worth knowing. A CLI-raised `E_UNSUPPORTED_PLATFORM`
-(no engine is published for this host, `--diarize` off darwin-arm64, or `--gigaam` on a Mac) is the
+(no engine is published for this host, macOS older than 15, `--diarize` off darwin-arm64, or `--gigaam` on an Intel Mac) is the
 operational `1`: the remedy is another machine, not another command line. And
 an engine that exits non-zero without reporting anything has no code of its own:
 all three report it as `E_INTERNAL`, naming the signal when one killed the engine;

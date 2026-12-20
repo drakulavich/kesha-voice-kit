@@ -58,9 +58,11 @@ kesha meeting-ja.m4a              # detected as Japanese, transcribed by Cohere
 kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 ```
 
-### Russian and eleven more languages (Linux and Windows)
+### Russian and eleven more languages
 
-`kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet. On Russian FLEURS it makes 3.12% word errors against Parakeet's 4.74%; the other eleven languages are missing from Parakeet.
+`kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB on Linux and Windows, 786 MB on an Apple Silicon Mac) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet; with Cohere installed too, a Mac keeps Cohere's five languages on Cohere. On Russian FLEURS it makes 3.12% word errors against Parakeet's 4.74%; the other eleven languages are missing from Parakeet.
+
+On a Mac the encoder runs on Core ML, on the CPU and GPU; the rest of the model is the ONNX one the other platforms use. On an Apple M5 Max with macOS 27.3 that is 2.4 to 2.8 times faster than all-ONNX, with the same 51 word errors in 1,883 words of Russian FLEURS. The first run after an install is slower (4.3 s against 0.47 s for a short clip there) while macOS prepares the model. Intel Macs have no engine.
 
 | # | Language | Code | |
 |---:|----------|------|---|
@@ -77,12 +79,10 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 | 11 | Turkmen | `tk` | 🇹🇲 |
 | 12 | Uzbek | `uz` | 🇺🇿 |
 
-The language comes from `--lang`, or from audio language detection when it is at least 0.5 sure. Detection hears only the first 10 s, so name the language when a recording opens with music or a pause. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause. `--asr parakeet` keeps a file on Parakeet whatever its language. Accuracy on Bashkir, Tatar and Turkmen is not measured.
-
-A Mac does not have GigaAM yet: [#1772](https://github.com/drakulavich/kesha-voice-kit/issues/1772).
+The language comes from `--lang`, or from audio language detection when it is at least 0.5 sure. Detection hears only the first 10 s, so name the language when a recording opens with music or a pause. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause, and one over 30 s goes in equal parts of at most 30 s. `--asr parakeet` keeps a file on Parakeet whatever its language; with `--speakers` a file goes to the model it would get without GigaAM. Accuracy on Bashkir, Tatar and Turkmen is not measured.
 
 ```bash
-kesha install --gigaam            # Linux and Windows only
+kesha install --gigaam
 kesha note.ogg                    # detected as Russian, transcribed by GigaAM
 kesha --lang kk call.wav          # Kazakh, without language detection
 kesha --asr parakeet note.ogg     # Russian through Parakeet

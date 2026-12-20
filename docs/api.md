@@ -34,8 +34,8 @@ can differ from what `kesha --json` reports when the CLI falls back to the audio
 With Cohere installed (`cohere: true`, darwin-arm64), the engine picks the speech model:
 without `expectedLang` it detects the audio language itself and sends Arabic, Chinese,
 Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. With GigaAM
-installed (`gigaam: true`, Linux and Windows) it does the same for [GigaAM's twelve
-languages](languages.md#russian-and-eleven-more-languages-linux-and-windows). Without either,
+installed (`gigaam: true`) it does the same for [GigaAM's twelve
+languages](languages.md#russian-and-eleven-more-languages), except with `speakers`. Without either,
 speech in a language outside the [speech-to-text set](languages.md) gives unreliable
 `lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 
@@ -52,7 +52,7 @@ The result carries no field for it.
 | `vad: true` | `--vad` |
 | `diarize: true` | `--diarize` (darwin-arm64 only) |
 | `cohere: true` | `--cohere` (darwin-arm64 only) |
-| `gigaam: true` | `--gigaam` (Linux and Windows only; installs VAD too) |
+| `gigaam: true` | `--gigaam` (not on an Intel Mac; installs VAD too) |
 | `noCache: true` | `--no-cache` |
 | `backend: "coreml" \| "onnx"` | `--coreml` / `--onnx` |
 | `engineVersion: "1.26.0"` | `--engine-version 1.26.0` |
@@ -60,7 +60,7 @@ The result carries no field for it.
 `install()` makes the refusals `kesha install` makes before anything downloads, with
 the same codes: a malformed `engineVersion`, a TTS language the platform cannot serve
 or a backend it does not ship is `E_INVALID_ARG`; `diarize` or `cohere` off
-darwin-arm64, or `gigaam` on a Mac, is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
+darwin-arm64, `gigaam` on an Intel Mac, or any install on macOS older than 15, is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
 `say` and `capabilities` never install anything, and reject with `E_ENGINE_SPAWN` when
 the engine is missing.
 

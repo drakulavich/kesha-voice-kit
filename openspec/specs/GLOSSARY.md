@@ -7,7 +7,7 @@ verbatim; if you need a new term, add it here first.
 |---|---|
 | **CLI** | The `kesha` command — a Bun/TypeScript program installed from npm as `@drakulavich/kesha-voice-kit`. |
 | **Engine** | The `kesha-engine` Rust binary, downloaded from GitHub Releases by `kesha install` and invoked by the CLI as a subprocess. Never linked in-process. |
-| **Backend** | The compile-time ASR implementation inside the Engine: **CoreML** (Apple Silicon, FluidAudio/ANE) or **ONNX** (Linux/Windows/fallback, `ort`). Exactly one per Engine binary; no runtime fallback. Each can hold an optional second speech model: Cohere on CoreML, GigaAM on ONNX. |
+| **Backend** | The compile-time ASR implementation inside the Engine: **CoreML** (Apple Silicon, FluidAudio/ANE) or **ONNX** (Linux/Windows/fallback, `ort`). Exactly one per Engine binary; no runtime fallback. Each can hold optional extra speech models: Cohere and GigaAM on CoreML, GigaAM on ONNX; GigaAM on CoreML runs its encoder through Core ML and the rest of the model through ONNX Runtime. |
 | **Profile** | The cargo feature bundle an Engine binary was built from: **portable** (`onnx`, `tts`; builds anywhere) or **darwin** (CoreML plus the macOS system features). Every released binary is built from exactly one, and the describe document reports which as `profile`. |
 | **Model cache** | Where the Engine binary and all models live: `KESHA_CACHE_DIR` when set, otherwise `<KESHA_HOME>/cache` when `KESHA_HOME` is set, otherwise `~/.cache/kesha/` (state-directories). |
 | **Pinned hash** | The SHA-256 recorded for every model file in `rust/src/models/manifest.rs`; downloads that don't match are rejected, never cached. |
