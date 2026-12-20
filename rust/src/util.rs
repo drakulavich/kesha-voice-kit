@@ -20,6 +20,19 @@ pub fn argmax(xs: &[f32]) -> usize {
     best
 }
 
+fn is_cyrillic(c: char) -> bool {
+    matches!(c, '\u{0400}'..='\u{052F}' | '\u{1C80}'..='\u{1C8F}' | '\u{2DE0}'..='\u{2DFF}' | '\u{A640}'..='\u{A69F}')
+}
+
+/// More than half of the words that hold a letter hold a Cyrillic one (#1387).
+pub fn mostly_cyrillic_words(text: &str) -> bool {
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .collect();
+    words.iter().filter(|w| w.chars().any(is_cyrillic)).count() * 2 > words.len()
+}
+
 /// Test-only env mutation helpers. Env-mutating tests across the crate must
 /// serialize on [`test_env::lock`] — previously three modules kept private
 /// mutexes, so their tests could still race each other in one process.
@@ -101,5 +114,22 @@ pub mod test_env {
         let lock = lock();
         drop(set(&lock));
         drop(unset(&lock));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mostly_cyrillic_words_counts_words_not_letters() {
+        assert!(mostly_cyrillic_words("Привет"));
+        assert!(mostly_cyrillic_words(
+            "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."
+        ));
+        assert!(!mostly_cyrillic_words(
+            "Say привет to the new release notes"
+        ));
+        assert!(!mostly_cyrillic_words("Привет Hello"));
     }
 }

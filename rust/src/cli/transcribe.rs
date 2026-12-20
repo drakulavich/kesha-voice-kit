@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use crate::cli::args::AsrArg;
-use crate::lang_id::LangDetectResult;
+use crate::lang_id::{Detection, LangDetectResult};
 use crate::models::CohereState;
 use crate::transcribe::{self, AsrChoice, TranscribeOptionsBuilder, VadMode};
 
@@ -35,11 +35,11 @@ fn primary_subtag(lang: &str) -> String {
 
 /// The `asr` event's language for `--lang-id`: a failed detection is a warning with the remedy `detect-lang` gave, never a failed Transcription.
 pub fn lang_id_language(
-    detected: std::result::Result<LangDetectResult, String>,
+    detected: std::result::Result<Detection, String>,
     warn: impl FnOnce(String),
 ) -> Option<LangDetectResult> {
     match detected {
-        Ok(language) => Some(language),
+        Ok(detection) => Some(detection.top),
         Err(cause) => {
             warn(format!(
                 "Audio language detection failed: {cause}\n  Fix: run `kesha install` to reinstall the engine and its language-ID model."
@@ -68,7 +68,7 @@ pub fn route(
     cohere: CohereState,
     gigaam_installed: bool,
     speakers: bool,
-    detect: impl FnOnce() -> Option<LangDetectResult>,
+    detect: impl FnOnce() -> Option<Detection>,
 ) -> Result<Route> {
     let given = lang.map(primary_subtag).filter(|code| !code.is_empty());
     let route = |choice| Route {
@@ -111,7 +111,7 @@ pub fn route(
             let detected = if given.is_none() { detect() } else { None };
             let (code, confidence) = match (&given, &detected) {
                 (Some(code), _) => (code.as_str(), 1.0),
-                (None, Some(d)) => (d.code.as_str(), d.confidence),
+                (None, Some(d)) => (d.top.code.as_str(), d.top.confidence),
                 (None, None) => return Ok(route(AsrChoice::Parakeet)),
             };
             let choice = if gigaam && confidence >= GIGAAM_CONFIDENCE && GIGAAM.contains(&code) {
@@ -130,7 +130,7 @@ pub fn route(
             };
             Ok(Route {
                 choice,
-                language: detected,
+                language: detected.map(|d| d.top),
             })
         }
     }
@@ -192,11 +192,18 @@ mod tests {
     use super::*;
     use crate::errors::{code_of, ErrorCode};
 
-    fn det(code: &str, confidence: f32) -> Option<LangDetectResult> {
-        Some(LangDetectResult {
-            code: code.into(),
-            confidence,
+    fn det(code: &str, confidence: f32) -> Option<Detection> {
+        Some(Detection {
+            top: LangDetectResult {
+                code: code.into(),
+                confidence,
+            },
+            probabilities: vec![(code.into(), confidence)],
         })
+    }
+
+    fn top(detected: &Option<Detection>) -> Option<LangDetectResult> {
+        detected.as_ref().map(|d| d.top.clone())
     }
 
     fn documented_codes(section: &str) -> Vec<&str> {
@@ -229,7 +236,7 @@ mod tests {
         }
     }
 
-    fn no_detect() -> Option<LangDetectResult> {
+    fn no_detect() -> Option<Detection> {
         panic!("route must not run detection here")
     }
 
@@ -310,7 +317,7 @@ mod tests {
                 let got = route(auto, None, cohere, gigaam, false, || detected.clone()).unwrap();
                 let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
                 assert_eq!(got.choice, want, "{name}");
-                assert_eq!(got.language, detected, "{name}");
+                assert_eq!(got.language, top(&detected), "{name}");
             }
         }
     }
@@ -337,7 +344,7 @@ mod tests {
                 let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
                 assert_eq!(got.choice, want, "{name}");
                 let language = if cohere == Installed {
-                    detected.clone()
+                    top(&detected)
                 } else {
                     None
                 };
@@ -432,7 +439,7 @@ mod tests {
         let got = lang_id_language(Ok(det("ru", 0.97).unwrap()), |m| {
             panic!("warned on success: {m}")
         });
-        assert_eq!(got, det("ru", 0.97));
+        assert_eq!(got, top(&det("ru", 0.97)));
     }
 
     #[test]

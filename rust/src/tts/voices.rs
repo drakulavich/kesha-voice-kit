@@ -89,25 +89,12 @@ fn voice_for_lang(
     }
 }
 
-fn is_cyrillic(c: char) -> bool {
-    matches!(c, '\u{0400}'..='\u{052F}' | '\u{1C80}'..='\u{1C8F}' | '\u{2DE0}'..='\u{2DFF}' | '\u{A640}'..='\u{A69F}')
-}
-
 fn is_devanagari(c: char) -> bool {
     matches!(c, '\u{0900}'..='\u{097F}')
 }
 
 fn is_japanese(c: char) -> bool {
     matches!(c, '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}')
-}
-
-/// More than half of the words that hold a letter hold a Cyrillic one (#1387).
-pub fn mostly_cyrillic_words(text: &str) -> bool {
-    let words: Vec<&str> = text
-        .split_whitespace()
-        .filter(|w| w.chars().any(char::is_alphabetic))
-        .collect();
-    words.iter().filter(|w| w.chars().any(is_cyrillic)).count() * 2 > words.len()
 }
 
 /// The Kokoro packs for `ja` and `hi` read Latin input only, so native-script text goes to
@@ -886,18 +873,6 @@ mod tests {
             route_voice("es", 0.5, "Hola", os, arch, false, no_voices).as_deref(),
             Some("es-em_alex")
         );
-    }
-
-    #[test]
-    fn mostly_cyrillic_words_counts_words_not_letters() {
-        assert!(mostly_cyrillic_words("Привет"));
-        assert!(mostly_cyrillic_words(
-            "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."
-        ));
-        assert!(!mostly_cyrillic_words(
-            "Say привет to the new release notes"
-        ));
-        assert!(!mostly_cyrillic_words("Привет Hello"));
     }
 
     #[test]
