@@ -39,7 +39,7 @@ The `ъ` condition keeps all 71 notes.
 
 | Speech | Files | Today | **This change** |
 |---|---|---|---|
-| Voice notes, without the 12 that are English by their transcripts | 772 | 642 (83.2%) | **758 (98.2%)** |
+| Voice notes, without the 12 that are English by their transcripts, built Engine on a Mac | 772 | 642 (83.2%) | **758 (98.2%)** |
 | Russian | 775 | 762 (98.3%) | **775 (100%)** |
 | Kazakh, Georgian | 300 each | 299, 300 | **300, 300** |
 | Ukrainian (wrong model) | 750 | 6 (0.80%) | **4 (0.53%)** |
@@ -51,7 +51,7 @@ The notes are private and stay on the maintainer's Mac; the rest is FLEURS. The 
 
 **Limits.** The thresholds and the letters were picked on the same data they were measured on. Nobody has labelled the notes. Serbian and Macedonian, which Parakeet does not list, were not measured: unsure clips of them would go to GigaAM. Word error rate was not measured here.
 
-**Time.** 11% of the notes take the second pass, about 0.3 s each on an Apple Silicon Mac as a separate run, 0.03 s a note on average. Nothing is added to the other files. That is with Parakeet's Core ML model loaded before: macOS drops it from its cache at times, and then the first load takes 6 to 35 s on a MacBook Air with 16 GB. Today such a note waits for the same load, since it goes to Parakeet; what the change adds then is loading GigaAM.
+**Time.** 11% of the notes take the second pass, about 0.15 s each inside the Engine on an M5 Max: detection and the second pass together take 0.29 s at the median of 12 notes and 0.45 s at most, detection alone 0.14 s at the median of 12 others. Nothing is added to the other files. That is with Parakeet's Core ML model loaded before: macOS drops it from its cache at times, and then the first load takes 6 to 35 s on a MacBook Air with 16 GB. Today such a note waits for the same load, since it goes to Parakeet; what the change adds then is loading GigaAM.
 
 **D6. `asked` means the user.** The CLI passes `--asr auto` to the Engine on its own; that is not a choice of model, so the Engine gives `asked` for `--asr parakeet` and `--asr cohere` only.
 
