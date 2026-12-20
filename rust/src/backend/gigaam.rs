@@ -82,66 +82,40 @@ struct Prediction {
     c: Vec<f32>,
 }
 
+const PREPROCESSOR: &str = "gigaam_v4.onnx";
+const ENCODER: &str = "multilingual_v2_rnnt_encoder.int8.onnx";
+const DECODER: &str = "multilingual_v2_rnnt_e2e_decoder.int8.onnx";
+const JOINT: &str = "multilingual_v2_rnnt_e2e_joint.int8.onnx";
+const VOCAB: &str = "multilingual_v2_rnnt_e2e_vocab.txt";
+
 /// What `GigaAmBackend::new` loads: preprocessor, encoder, decoder, joint, vocabulary.
-pub const FILES: [&str; 5] = [
-    "gigaam_v4.onnx",
-    "multilingual_v2_rnnt_encoder.int8.onnx",
-    "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
-    "multilingual_v2_rnnt_e2e_joint.int8.onnx",
-    "multilingual_v2_rnnt_e2e_vocab.txt",
-];
+pub const FILES: [&str; 5] = [PREPROCESSOR, ENCODER, DECODER, JOINT, VOCAB];
 
 pub struct GigaAmBackend {
     preprocessor: Session,
-    encoder: Session,
+    encoder: Encoder,
     decoder: Session,
     joint: Session,
     vocab: Vec<String>,
-    language_vector: [f32; LANGUAGE_VECTOR_SIZE],
 }
 
 impl GigaAmBackend {
     pub fn new(model_dir: &Path, hint: &str) -> Result<Self> {
-        let [preprocessor, encoder, decoder, joint, vocab] = FILES.map(|f| model_dir.join(f));
+        let language_vector = language_vector(hint)?;
         Ok(Self {
-            language_vector: language_vector(hint)?,
-            preprocessor: load_session(&preprocessor, "preprocessor")?,
-            encoder: load_session(&encoder, "encoder")?,
-            decoder: load_session(&decoder, "decoder")?,
-            joint: load_session(&joint, "joint")?,
-            vocab: load_vocab(&vocab)?,
+            preprocessor: load_session(&model_dir.join(PREPROCESSOR), "preprocessor")?,
+            encoder: Encoder::open(model_dir, language_vector)?,
+            decoder: load_session(&model_dir.join(DECODER), "decoder")?,
+            joint: load_session(&model_dir.join(JOINT), "joint")?,
+            vocab: load_vocab(&model_dir.join(VOCAB))?,
         })
-    }
-
-    /// Encoder output, row-major `[1, D, T]`, with D, T and the valid length.
-    fn encode(
-        &mut self,
-        features: Vec<f32>,
-        length: usize,
-    ) -> Result<(Vec<f32>, usize, usize, usize)> {
-        let frames = features.len() / MELS;
-        let outputs = self
-            .encoder
-            .run(ort::inputs![
-                "audio_signal" => Value::from_array(Array3::from_shape_vec((1, MELS, frames), features)?)?,
-                "length" => Value::from_array(Array1::from_vec(vec![length as i64]))?,
-                "language_vector" => Value::from_array(Array2::from_shape_vec(
-                    (1, LANGUAGE_VECTOR_SIZE),
-                    self.language_vector.to_vec(),
-                )?)?,
-            ])
-            .context("Encoder inference failed")?;
-        let (shape, encoded) = output(&outputs, "encoded")?.try_extract_tensor::<f32>()?;
-        let (_, encoded_len) = output(&outputs, "encoded_len")?.try_extract_tensor::<i32>()?;
-        let (dim, stride, length) = encoder_frames(shape, encoded_len)?;
-        Ok((encoded.to_vec(), dim, stride, length))
     }
 
     fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
         let (features, lengths) = preprocess(&mut self.preprocessor, samples)?;
         let length = valid_length(lengths.first().map(|&l| l as i64), features.len() / MELS)
             .context("preprocessor")?;
-        let (encoded, dim, stride, length) = self.encode(features, length)?;
+        let (encoded, dim, stride, length) = self.encoder.encode(features, length)?;
         let Self {
             decoder,
             joint,
@@ -157,6 +131,45 @@ impl GigaAmBackend {
                 join(joint, frame, state, vocab.len())
             },
         )
+    }
+}
+
+/// The ONNX encoder and the language vector it is given.
+struct Encoder {
+    session: Session,
+    language_vector: [f32; LANGUAGE_VECTOR_SIZE],
+}
+
+impl Encoder {
+    fn open(model_dir: &Path, language_vector: [f32; LANGUAGE_VECTOR_SIZE]) -> Result<Self> {
+        Ok(Self {
+            session: load_session(&model_dir.join(ENCODER), "encoder")?,
+            language_vector,
+        })
+    }
+
+    /// Encoder output, row-major `[1, D, T]`, with D, T and the valid length.
+    fn encode(
+        &mut self,
+        features: Vec<f32>,
+        length: usize,
+    ) -> Result<(Vec<f32>, usize, usize, usize)> {
+        let frames = features.len() / MELS;
+        let outputs = self
+            .session
+            .run(ort::inputs![
+                "audio_signal" => Value::from_array(Array3::from_shape_vec((1, MELS, frames), features)?)?,
+                "length" => Value::from_array(Array1::from_vec(vec![length as i64]))?,
+                "language_vector" => Value::from_array(Array2::from_shape_vec(
+                    (1, LANGUAGE_VECTOR_SIZE),
+                    self.language_vector.to_vec(),
+                )?)?,
+            ])
+            .context("Encoder inference failed")?;
+        let (shape, encoded) = output(&outputs, "encoded")?.try_extract_tensor::<f32>()?;
+        let (_, encoded_len) = output(&outputs, "encoded_len")?.try_extract_tensor::<i32>()?;
+        let (dim, stride, length) = encoder_frames(shape, encoded_len)?;
+        Ok((encoded.to_vec(), dim, stride, length))
     }
 }
 
