@@ -9,7 +9,7 @@
 
 Moving it for every unsure file would change 13 of the 97 private notes that detection leaves unsure, 4 of them from GigaAM to Parakeet. With 5 s none changes.
 
-**D3. To 60 s.** The podcast needs 17.3 s. No data says how long openings get, so the limit is a choice that bounds the time: Silero takes 0.2 s over 60 s of noise on an M5 Max. Time on Linux and Windows is not measured.
+**D3. To 60 s.** The podcast needs 17.3 s. No data says how long openings get, so the limit is a choice that bounds the time: Silero takes 0.2 s over 60 s of noise on an M2. Time on Linux and Windows is not measured.
 
 **D4. Failure changes nothing.** With no speech in 60 s or a failed search, the second look reads the first 10 seconds. The VAD model is always there: without it Kesha does not count GigaAM as installed.
 
