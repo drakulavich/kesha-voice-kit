@@ -32,6 +32,19 @@ verify() {
 ATTEMPTS="${DOWNLOAD_VAD_ATTEMPTS:-3}"
 RETRY_SECONDS="${DOWNLOAD_VAD_RETRY_SECONDS:-3}"
 
+# HF_TOKEN reaches curl on stdin, never argv; curl drops a custom Authorization header on a redirect to another host.
+auth_config() {
+  if [[ -n "${HF_TOKEN:-}" ]]; then
+    printf 'header = "Authorization: Bearer %s"\n' "$HF_TOKEN"
+  fi
+}
+
+# Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait; nothing without one. $1 is curl's -w line.
+rate_limit_wait() {
+  [[ "$1" =~ ^429\ .*\;[[:space:]]*t=([0-9]+) ]] || return 0
+  echo $((10#${BASH_REMATCH[1]}))
+}
+
 main() {
   local dest="${1:?usage: download-vad.sh <cache_dir>}"
   local vad_dir="$dest/models/silero-vad"
@@ -46,10 +59,13 @@ main() {
   # A restored truncated/stale file is indistinguishable from missing only after hashing, hence the verify-then-delete order rather than trusting what's there.
   rm -f "$target"
 
+  # 120 s for the whole run: both downloads share one 15-minute job.
+  local budget=120
   # The host fails in multi-second bursts a sub-second retry cannot span, so back off in whole seconds.
   for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "Downloading Silero VAD (attempt $attempt)..."
-    if curl -fL --retry 2 --retry-delay 2 -o "$target.part" "$URL"; then
+    local reply wait
+    if reply="$(auth_config | curl -fL --retry 2 --retry-delay 2 -K - -w '%{http_code} %header{ratelimit}' -o "$target.part" "$URL")"; then
       if verify "$target.part"; then
         mv "$target.part" "$target"
         echo "Silero VAD staged at $target"
@@ -58,7 +74,14 @@ main() {
       echo "sha256 mismatch: expected $SHA256, got $(sha_of "$target.part")" >&2
     fi
     rm -f "$target.part"
-    sleep $((attempt * RETRY_SECONDS))
+    [[ "$attempt" -lt "$ATTEMPTS" ]] || break
+    wait="$(rate_limit_wait "$reply")"
+    if [[ -n "$wait" && "$wait" -le "$budget" ]]; then
+      budget=$((budget - wait))
+    else
+      wait=$((attempt * RETRY_SECONDS))
+    fi
+    sleep "$wait"
   done
 
   echo "error: could not stage a verified Silero VAD from $URL" >&2

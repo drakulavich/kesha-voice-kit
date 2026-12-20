@@ -712,6 +712,8 @@ jobs:
       # Not actions/cache: 2.3 MB does not repay a PR-scoped entry that only serves re-runs and adds LRU pressure (#741).
       - name: 🔊 Stage Silero VAD
         shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: bash rust/ci/download-vad.sh "$VAD_CACHE"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -720,6 +722,8 @@ jobs:
 
       # Uncached: the repository is at its 10 GB cache budget, and 280 MB downloads in seconds.
       - name: 🎚️ Download the Russian voice
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: bun .github/scripts/fetch-gigaedge-model.ts "$GIGAEDGE_MODEL_DIR"
 
       - name: Run tests
@@ -811,10 +815,14 @@ jobs:
       # Not actions/cache: 2.3 MB does not repay a PR-scoped entry that only serves re-runs and adds LRU pressure (#741).
       - name: 🔊 Stage Silero VAD
         shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: bash rust/ci/download-vad.sh "$VAD_CACHE"
 
       # Uncached: the repository is at its 10 GB cache budget, and 280 MB downloads in seconds.
       - name: 🎚️ Download the Russian voice
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: bun .github/scripts/fetch-gigaedge-model.ts "$GIGAEDGE_MODEL_DIR"
 
       - name: 📈 Rust coverage
