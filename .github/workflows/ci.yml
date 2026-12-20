@@ -644,7 +644,7 @@ jobs:
     timeout-minutes: 15
     env:
       KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
       # This lane stages models, so a gate that can't find them is a broken
       # layout, not a laptop — fail instead of skipping to a green run of
       # nothing (#741). `mini` also fails if real weights reappear here, which is

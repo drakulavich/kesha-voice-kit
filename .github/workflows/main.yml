@@ -93,7 +93,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
       NEXTEST_PROFILE: ci
       # The Swift bridge collapses every transcribe throw to "Transcription
       # failed" and prints the real error with `print`, i.e. onto the stdout the

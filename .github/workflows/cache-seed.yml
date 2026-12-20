@@ -103,7 +103,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     env:
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
       # Before the probe: the key hashes rust/Cargo.lock, which hashFiles resolves in the workspace.
       - name: 📥 Checkout

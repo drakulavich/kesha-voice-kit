@@ -196,7 +196,7 @@ jobs:
     timeout-minutes: 20
     env:
       # macOS 14 keeps Swift concurrency OS-provided: no @rpath libswift_Concurrency.dylib, which macOS 26+ no longer ships.
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
       KESHA_ENGINE_BIN: ${{ github.workspace }}/${{ matrix.binary }}
       KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
     steps:
