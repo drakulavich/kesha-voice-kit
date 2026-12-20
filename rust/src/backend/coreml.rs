@@ -139,6 +139,7 @@ impl Array {
             }
         })?
         .map_err(|error| anyhow!("fp16 array of shape {shape:?}: {error}"))?;
+        let written = RefCell::new(Ok(()));
         let write = StackBlock::new(
             |bytes: NonNull<c_void>, size: NSInteger, strides: NonNull<NSArray<NSNumber>>| {
                 // SAFETY: Core ML passes the array's strides, valid for the block's duration.
@@ -147,13 +148,12 @@ impl Array {
                 let raw = unsafe {
                     std::slice::from_raw_parts_mut(bytes.as_ptr().cast::<u16>(), size as usize / 2)
                 };
-                for (offset, &value) in offsets(shape, &strides).into_iter().zip(values) {
-                    raw[offset] = f32_to_f16(value);
-                }
+                *written.borrow_mut() = write_row_major(shape, &strides, raw, values);
             },
         );
         // SAFETY: the block only writes inside the buffer it is given.
-        unsafe { array.getMutableBytesWithHandler(&write) };
+        catch(|| unsafe { array.getMutableBytesWithHandler(&write) })?;
+        written.into_inner()?;
         Ok(Self(array))
     }
 
@@ -175,7 +175,7 @@ impl Array {
         {
             bail!("array of data type {data_type:?}, not fp16 or fp32");
         }
-        let values = RefCell::new(Vec::new());
+        let values = RefCell::new(Ok(Vec::new()));
         let read = StackBlock::new(|bytes: NonNull<c_void>, size: NSInteger| {
             let size = size as usize;
             *values.borrow_mut() = if data_type == MLMultiArrayDataType::Float16 {
@@ -183,9 +183,7 @@ impl Array {
                 let raw =
                     unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u16>(), size / 2) };
                 row_major(&shape, &strides, raw)
-                    .into_iter()
-                    .map(f16_to_f32)
-                    .collect()
+                    .map(|bits| bits.into_iter().map(f16_to_f32).collect())
             } else {
                 // SAFETY: `bytes` holds `size` bytes of fp32 scalars, valid for the block's duration.
                 let raw =
@@ -194,8 +192,8 @@ impl Array {
             };
         });
         // SAFETY: the block only reads inside the buffer it is given.
-        unsafe { self.0.getBytesWithHandler(&read) };
-        Ok(values.into_inner())
+        catch(|| unsafe { self.0.getBytesWithHandler(&read) })?;
+        values.into_inner()
     }
 }
 
@@ -210,24 +208,39 @@ fn usizes(numbers: &NSArray<NSNumber>) -> Vec<usize> {
     numbers.iter().map(|number| number.as_usize()).collect()
 }
 
-/// The offset of each element of `shape`, in row-major order.
-fn offsets(shape: &[usize], strides: &[usize]) -> Vec<usize> {
-    shape
-        .iter()
-        .zip(strides)
-        .fold(vec![0], |bases, (&count, &stride)| {
-            bases
-                .iter()
-                .flat_map(|&base| (0..count).map(move |i| base + i * stride))
-                .collect()
-        })
+/// The offset of each element of `shape` in a buffer of `len` scalars, in row-major order.
+fn offsets(shape: &[usize], strides: &[usize], len: usize) -> Result<Vec<usize>> {
+    let offsets: Vec<usize> =
+        shape
+            .iter()
+            .zip(strides)
+            .fold(vec![0], |bases, (&count, &stride)| {
+                bases
+                    .iter()
+                    .flat_map(|&base| (0..count).map(move |i| base + i * stride))
+                    .collect()
+            });
+    if let Some(&outside) = offsets.iter().find(|&&offset| offset >= len) {
+        bail!("strides {strides:?} of shape {shape:?} reach offset {outside} of a buffer of {len}");
+    }
+    Ok(offsets)
 }
 
-fn row_major<T: Copy>(shape: &[usize], strides: &[usize], raw: &[T]) -> Vec<T> {
-    offsets(shape, strides)
-        .into_iter()
-        .map(|offset| raw[offset])
-        .collect()
+fn write_row_major(
+    shape: &[usize],
+    strides: &[usize],
+    raw: &mut [u16],
+    values: &[f32],
+) -> Result<()> {
+    for (offset, &value) in offsets(shape, strides, raw.len())?.into_iter().zip(values) {
+        raw[offset] = f32_to_f16(value);
+    }
+    Ok(())
+}
+
+fn row_major<T: Copy>(shape: &[usize], strides: &[usize], raw: &[T]) -> Result<Vec<T>> {
+    let offsets = offsets(shape, strides, raw.len())?;
+    Ok(offsets.into_iter().map(|offset| raw[offset]).collect())
 }
 
 /// Rounds to nearest, ties to even.
@@ -279,7 +292,7 @@ mod tests {
     fn an_output_with_padded_rows_reads_without_the_padding() {
         let raw = [1.0, 2.0, 3.0, -7.0, 4.0, 5.0, 6.0, -7.0];
         assert_eq!(
-            row_major(&[1, 2, 3], &[8, 4, 1], &raw),
+            row_major(&[1, 2, 3], &[8, 4, 1], &raw).unwrap(),
             [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
         );
     }
@@ -288,7 +301,7 @@ mod tests {
     fn an_output_stored_channel_first_reads_in_row_major_order() {
         let raw = [1.0, 4.0, 2.0, 5.0, 3.0, 6.0];
         assert_eq!(
-            row_major(&[1, 2, 3], &[6, 1, 2], &raw),
+            row_major(&[1, 2, 3], &[6, 1, 2], &raw).unwrap(),
             [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
         );
     }
@@ -296,7 +309,30 @@ mod tests {
     #[test]
     fn contiguous_strides_give_the_values_unchanged() {
         let raw = [0.5, -1.0, 2.0, -3.5, 4.0, 8.25];
-        assert_eq!(row_major(&[2, 3], &[3, 1], &raw), raw);
+        assert_eq!(row_major(&[2, 3], &[3, 1], &raw).unwrap(), raw);
+    }
+
+    #[test]
+    fn strides_that_point_past_the_values_are_an_error() {
+        let raw = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let error = row_major(&[1, 2, 3], &[8, 4, 1], &raw).err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            "strides [8, 4, 1] of shape [1, 2, 3] reach offset 6 of a buffer of 6"
+        );
+    }
+
+    #[test]
+    fn an_input_whose_strides_leave_the_buffer_is_an_error() {
+        let mut raw = [0u16; 6];
+        let error = write_row_major(&[1, 2, 3], &[8, 4, 1], &mut raw, &[1.0; 6])
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "strides [8, 4, 1] of shape [1, 2, 3] reach offset 6 of a buffer of 6"
+        );
+        assert_eq!(raw, [0; 6]);
     }
 
     #[test]
