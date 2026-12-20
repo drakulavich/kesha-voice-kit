@@ -70,7 +70,7 @@ let envLog = "";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
 /** The host the diarize cases describe; the fake engines they stage are CoreML builds whatever the runner is. */
-const DARWIN_ARM64 = ["darwin", "arm64"] as const;
+const DARWIN_ARM64 = ["darwin", "arm64", "24.0.0"] as const;
 /** The Kokoro warmup and the sidecars only ever run on darwin-arm64. */
 const darwinArmTest = isDarwinArm64() ? test : test.skip;
 
