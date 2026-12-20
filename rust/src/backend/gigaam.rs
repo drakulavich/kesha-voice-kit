@@ -214,6 +214,7 @@ mod staged {
         model_dir: PathBuf,
         lang: Vec<f32>,
         stages: HashMap<&'static str, Vec<Model>>,
+        pub(super) long_audio: bool,
     }
 
     impl Encoder {
@@ -226,6 +227,7 @@ mod staged {
                 model_dir: model_dir.to_owned(),
                 lang: language_row(&table, &language_vector),
                 stages: HashMap::new(),
+                long_audio: false,
             })
         }
 
@@ -252,11 +254,7 @@ mod staged {
                 Entry::Vacant(slot) => slot.insert(
                     (0..STAGES)
                         .map(|stage| {
-                            let units = if stage == 1 {
-                                Units::Cpu
-                            } else {
-                                Units::CpuAndGpu
-                            };
+                            let units = stage_units(stage, self.long_audio);
                             let path = self.model_dir.join(format!("stage-{stage:02}.mlmodelc"));
                             Model::open(&path, input.function, units)
                         })
@@ -295,6 +293,15 @@ mod staged {
             let shape: Vec<i64> = encoded.shape().iter().map(|&n| n as i64).collect();
             let (dim, frames, length) = encoder_frames(&shape, &[input.valid as i32])?;
             Ok((encoded.to_f32()?, dim, frames, length))
+        }
+    }
+
+    /// The GPU takes longer to load than it saves on up to 30 s of audio. Stage 1 is for the CPU alone.
+    fn stage_units(stage: usize, long_audio: bool) -> Units {
+        if long_audio && stage != 1 {
+            Units::CpuAndGpu
+        } else {
+            Units::Cpu
         }
     }
 
@@ -404,6 +411,17 @@ mod staged {
             assert_eq!(chosen(2048), ("medium", 2048));
             assert_eq!(chosen(2049), ("long", 3072));
             assert_eq!(chosen(3072), ("long", 3072));
+        }
+
+        #[test]
+        fn only_long_audio_takes_the_gpu_and_never_for_stage_1() {
+            use Units::{Cpu, CpuAndGpu};
+            let units = |long_audio| [0, 1, 2, 3, 4].map(|stage| stage_units(stage, long_audio));
+            assert_eq!(units(false), [Cpu; 5]);
+            assert_eq!(
+                units(true),
+                [CpuAndGpu, Cpu, CpuAndGpu, CpuAndGpu, CpuAndGpu]
+            );
         }
 
         #[test]
@@ -607,6 +625,11 @@ impl TranscribeBackend for GigaAmBackend {
                 &timings,
             )),
         })
+    }
+
+    #[cfg(darwin_native)]
+    fn expect_long_audio(&mut self) {
+        self.encoder.long_audio = true;
     }
 }
 

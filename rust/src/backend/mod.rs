@@ -55,6 +55,8 @@ pub trait TranscribeBackend {
     /// Transcribe a pre-decoded 16 kHz mono f32 waveform without re-reading
     /// from disk. Used by the VAD-segmented path to feed per-segment slices.
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk>;
+    /// Called before the first pass when the audio takes many.
+    fn expect_long_audio(&mut self) {}
 }
 
 /// The model invents "Thank you." in some lengths of pure zeros (#1578).
@@ -73,6 +75,10 @@ impl TranscribeBackend for SilenceGuard {
             return Ok(String::new().into());
         }
         self.0.transcribe_samples(samples)
+    }
+
+    fn expect_long_audio(&mut self) {
+        self.0.expect_long_audio();
     }
 }
 

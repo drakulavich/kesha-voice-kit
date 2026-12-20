@@ -19,7 +19,7 @@ use objc2_foundation::{NSArray, NSDictionary, NSInteger, NSNumber, NSString, NSU
 
 use super::onnx::load_failed;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Units {
     Cpu,
     CpuAndGpu,

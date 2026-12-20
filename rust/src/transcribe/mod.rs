@@ -652,6 +652,9 @@ fn transcribe_gigaam(
     );
     let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS);
     let mut be = backend()?;
+    if too_long {
+        be.expect_long_audio();
+    }
     let segments = build_vad_output_segments(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
         be.transcribe_samples(slice)
     });
@@ -2130,6 +2133,42 @@ mod tests {
             let (text, passes) = on_gigaam(samples, mode, Some(speech)).unwrap();
             assert_eq!(text, "piece 1 piece 2", "{mode:?}");
             assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
+        }
+    }
+
+    struct HearsLength(std::rc::Rc<std::cell::Cell<bool>>);
+
+    impl backend::TranscribeBackend for HearsLength {
+        fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
+            panic!("the audio is already decoded")
+        }
+
+        fn transcribe_samples(&mut self, _: &[f32]) -> Result<TranscriptionChunk> {
+            Ok(format!("long: {}", self.0.get()).into())
+        }
+
+        fn expect_long_audio(&mut self) {
+            self.0.set(true);
+        }
+    }
+
+    #[test]
+    fn gigaam_is_told_before_the_first_pass_that_audio_is_over_30_s() {
+        for (samples, mode, expected) in [
+            (THIRTY_SECONDS, VadMode::Auto, "long: false"),
+            (THIRTY_SECONDS, VadMode::On, "long: false"),
+            (THIRTY_SECONDS + 1, VadMode::Auto, "long: true"),
+        ] {
+            let output = transcribe_gigaam(
+                &vec![0.1; samples],
+                mode,
+                |_| Ok(vec![(1.0, 12.0)]),
+                || {
+                    let heard = Box::new(HearsLength(Default::default()));
+                    Ok(Box::new(backend::SilenceGuard(heard)))
+                },
+            );
+            assert_eq!(output.unwrap().text, expected, "{samples}, {mode:?}");
         }
     }
 

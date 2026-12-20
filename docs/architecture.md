@@ -214,7 +214,7 @@ per-platform variants selected by cargo features: every `build` row of
   module level (`backend/mod.rs` trait, `onnx.rs`'s `OnnxBackend`, `fluidaudio.rs`). A `coreml`
   build also holds the opt-in Cohere model (`cohere.rs`, `--asr parakeet|cohere`), and
   both builds the opt-in GigaAM (`gigaam.rs`, picked by language): its encoder
-  runs on Core ML (`coreml.rs`, CPU and GPU) in a `coreml` build and on ONNX Runtime
+  runs on Core ML (`coreml.rs`; the GPU only for audio over 30 s) in a `coreml` build and on ONNX Runtime
   in an `onnx` one; the rest of GigaAM is ONNX in both.
 - `lang_id.rs` always uses ONNX regardless of ASR backend.
 - TTS (`tts` feature): with no `--voice`, `tts/voices.rs::route_voice` picks the

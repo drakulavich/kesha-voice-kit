@@ -62,7 +62,7 @@ kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 
 `kesha install --gigaam` adds [GigaAM Multilingual v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) (about 804 MB on Linux and Windows, 786 MB on an Apple Silicon Mac) and the VAD model it needs. Kesha then sends speech in these twelve languages to GigaAM and keeps everything else on Parakeet; with Cohere installed too, a Mac keeps Cohere's five languages on Cohere. On Russian FLEURS it makes 3.12% word errors against Parakeet's 4.74%; the other eleven languages are missing from Parakeet.
 
-On a Mac the encoder runs on Core ML, on the CPU and GPU; the rest of the model is the ONNX one the other platforms use. On an Apple M5 Max with macOS 27.3 that is 2.4 to 2.8 times faster than all-ONNX, with the same 51 word errors in 1,883 words of Russian FLEURS. The first run after an install is slower (4.3 s against 0.47 s for a short clip there) while macOS prepares the model. Intel Macs have no engine.
+On a Mac the encoder runs on Core ML: on the CPU for a file up to 30 s, on the CPU and GPU for a longer one, where loading the GPU pays off. The rest of the model is the ONNX one the other platforms use. On an Apple M5 Max with macOS 27.3 that is 2.4 to 2.8 times faster than all-ONNX, with the same 51 word errors in 1,883 words of Russian FLEURS. The first run after an install is slower (MEASURE) while macOS prepares the model. Intel Macs have no engine.
 
 | # | Language | Code | |
 |---:|----------|------|---|
