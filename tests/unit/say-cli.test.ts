@@ -97,17 +97,17 @@ async function runSay(args: Record<string, unknown>, rawArgs: string[] = []): Pr
   const savedStdoutWrite = process.stdout.write;
   let stderr = "";
   let stdout = "";
-  process.stderr.write = ((chunk: unknown) => {
+  process.stderr.write = (chunk: unknown) => {
     stderr += String(chunk);
     return true;
-  }) as typeof process.stderr.write;
-  process.stdout.write = ((chunk: unknown) => {
+  };
+  process.stdout.write = (chunk: unknown) => {
     stdout += chunk instanceof Uint8Array ? new TextDecoder().decode(chunk) : String(chunk);
     return true;
-  }) as typeof process.stdout.write;
-  process.exit = ((code?: number) => {
+  };
+  process.exit = (code?: number) => {
     throw new ExitCalled(code ?? 0);
-  }) as typeof process.exit;
+  };
   try {
     await sayCommand.run?.({ args, rawArgs } as never);
     return { exitCode: 0, stderr, stdout };

@@ -18,14 +18,14 @@ describe("emitActionResult", () => {
     const stderr: string[] = [];
     const raw: string[] = [];
     console.log = (msg: string) => stdout.push(msg);
-    process.stdout.write = ((chunk: string) => {
+    process.stdout.write = (chunk: string) => {
       raw.push(String(chunk));
       return true;
-    }) as typeof process.stdout.write;
-    process.stderr.write = ((chunk: string) => {
+    };
+    process.stderr.write = (chunk: string) => {
       stderr.push(String(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     return { stdout, stderr, raw };
   }
 

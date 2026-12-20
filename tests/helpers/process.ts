@@ -8,7 +8,7 @@ const REAP_GRACE_MS = 500;
 
 export async function waitForPidFile(path: string, attempts: number = PID_FILE_POLL_ATTEMPTS): Promise<number> {
   for (let i = 0; i < attempts; i++) {
-    const pid = existsSync(path) ? Number.parseInt(readFileSync(path, "utf8"), 10) : NaN;
+    const pid = existsSync(path) ? Number.parseInt(readFileSync(path, "utf8"), 10) : Number.NaN;
     if (pid > 0) return trackPid(pid);
     await Bun.sleep(PID_FILE_POLL_INTERVAL_MS);
   }

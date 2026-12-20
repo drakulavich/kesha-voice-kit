@@ -185,8 +185,8 @@ export async function createStableTag(options: Options, notes: string, runner: C
 async function run(argv: string[], input?: string): Promise<CommandResult> {
   const proc = Bun.spawn(argv, { stdin: input ? "pipe" : "ignore", stdout: "pipe", stderr: "pipe" });
   if (input && proc.stdin) {
-    proc.stdin.write(input);
-    proc.stdin.end();
+    void proc.stdin.write(input);
+    void proc.stdin.end();
   }
   const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   return { code, stdout, stderr };

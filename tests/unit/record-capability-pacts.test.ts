@@ -29,9 +29,9 @@ describe("record-capability-pacts verify()", () => {
         recordedFrom: "kesha-engine-linux-x64 from release v1.2.3",
       }),
     );
-    spyOn(process, "exit").mockImplementation(((code?: number) => {
+    spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as typeof process.exit);
+    });
     spyOn(console, "log").mockImplementation(() => {});
     spyOn(console, "error").mockImplementation(() => {});
   });

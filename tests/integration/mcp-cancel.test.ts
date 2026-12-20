@@ -21,7 +21,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe" || args[0] === "say") {
   await Bun.write(${JSON.stringify(pidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);

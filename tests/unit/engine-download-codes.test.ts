@@ -16,7 +16,7 @@ let restore: () => void = () => {};
 
 const BROKEN_MID_STREAM = `(() => { let sent = false; return new ReadableStream({ pull(c) { if (sent) { c.error(new TypeError("The socket connection was closed unexpectedly")); return; } sent = true; c.enqueue(new TextEncoder().encode(${JSON.stringify(ENGINE.slice(0, 5))})); } }); })()`;
 const ZERO_BYTES = `new ReadableStream({ start(c) { c.close(); } })`;
-// biome-ignore lint/security/noGlobalEval: the same source string also runs in the spawned CLI, so the in-process stub is built from it.
+// eslint-disable-next-line no-eval -- the same source string also runs in the spawned CLI, so the in-process stub is built from it.
 const indirectEval = eval;
 const streamed = (body: string) => indirectEval(`(async () => new Response(${body}, { status: 200 }))`) as typeof fetch;
 

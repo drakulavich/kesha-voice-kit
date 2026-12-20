@@ -135,6 +135,7 @@ kesha say --voice ru-giga-m01 '+7 999 123-45-67'
 - A phone number is read in groups. For digit by digit, use `--ssml` with `<say-as interpret-as="characters">79991234567</say-as>`.
 - A `+` before a vowel sets the stress of that word, in plain text too: `гитх+аб`.
 - `--no-expand-abbrev` has no effect here and warns.
+- Of a link only the host is read: `github.com/drakulavich/kesha-voice-kit` sounds as "гитхаб точка ком". What follows `/`, `:`, `?` or `#` right after a name with a dot is dropped, so `say.ts:42` loses the line number. To have a path read, write it in words: `github.com слэш drakulavich` ([#1787](https://github.com/drakulavich/kesha-voice-kit/issues/1787)).
 - Letters that Russian does not have, such as Ukrainian «і» and «ї», are dropped.
 
 ## SSML

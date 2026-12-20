@@ -42,7 +42,7 @@ export function failStagingWrites(destPath: string, code: keyof typeof ERRNO_TEX
           const sink = target.writer();
           return {
             write(chunk: Uint8Array) {
-              sink.write(chunk);
+              void sink.write(chunk);
               throw failure(path, "write");
             },
             flush: () => sink.flush(),

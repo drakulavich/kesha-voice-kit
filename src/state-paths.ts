@@ -56,7 +56,7 @@ export function resolveStatePaths(
   };
 }
 
-function platformDefaults(p: typeof posix | typeof win32, platform: string, env: Env, homeDir: string, tmpDir: string) {
+function platformDefaults(p: typeof posix, platform: string, env: Env, homeDir: string, tmpDir: string) {
   const cache = p.join(homeDir, ".cache", "kesha");
   const mcp = p.join(tmpDir, "kesha-mcp");
   if (platform === "darwin") {

@@ -97,7 +97,7 @@ The CLI package SHALL declare Bun >= 1.4.4 as its required runtime, and every wr
 > *Technical Note — `package.json#engines.bun` is `>=1.4.4`.
 > `packaging/homebrew/Formula/kesha-voice-kit.rb` declares
 > `depends_on "bun"` (homebrew/core, which Tap-Trust never refuses). The `Dockerfile` pins
-> `oven/bun:1.4.5-slim`. The Linux binary is compiled for `bun-linux-x64`
+> `oven/bun:1.5.0-slim`. The Linux binary is compiled for `bun-linux-x64`
 > (glibc); `docs/distribution.md` states the musl limitation and points at the
 > container image.*
 

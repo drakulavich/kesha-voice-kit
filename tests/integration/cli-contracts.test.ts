@@ -227,11 +227,11 @@ if (args[0] === "transcribe") {
     stderr: "ignore",
   });
   await Bun.write(${JSON.stringify(helperPidPath)}, String(child.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 if (args[0] === "detect-lang") {
   await Bun.write(${JSON.stringify(helperPidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -253,7 +253,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "detect-lang") {
   await Bun.write(${JSON.stringify(langPidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 if (args[0] === "transcribe") {
   await Bun.sleep(100);
@@ -284,7 +284,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -308,7 +308,7 @@ if (args[0] === "transcribe") {
   process.on("SIGINT", () => {});
   process.on("SIGTERM", () => {});
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -332,7 +332,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe") {
   appendFileSync(${JSON.stringify(enginePidsPath)}, process.pid + "\\n");
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -361,7 +361,7 @@ if (args[0] === "transcribe") {
     process.exit(0);
   });
 }
-await new Promise(() => {});
+await Bun.sleep(2 ** 31 - 1);
 `,
   );
   chmodSync(enginePath, 0o755);
@@ -380,7 +380,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "record") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -397,7 +397,7 @@ function createLifecycleEngine(dir: string, enginePidPath: string, hangsDuring: 
     hangsDuring === "probe" ? "" : `console.log(${JSON.stringify(describeJson({ backend: "fake", features: hangsDuring === "warmup" ? ["tts"] : [] }))});`;
   const hang = `
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 `;
   writeFileSync(
     enginePath,
@@ -466,7 +466,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "say" && args[1] === "--list-voices") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);

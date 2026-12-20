@@ -1015,6 +1015,17 @@ invariants, not options:
 > some machines carry is not what it reads. Covered by `tests/unit/doctor.test.ts` and
 > `tests/unit/status.test.ts`.*
 
+### Requirement: The install plan follows the Engine the install leaves behind
+
+Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it.
+
+#### Scenario: The plan for a custom Engine the install replaces
+
+- GIVEN an Apple Silicon Mac whose `KESHA_ENGINE_BIN` is a writable ONNX Engine without the version marker of this release
+- WHEN Maks runs `kesha install --plan --gigaam`
+- THEN the plan lists the Core ML models of Parakeet and GigaAM
+- AND no ONNX speech model
+
 ### Requirement: Model install state comes from the Engine's own checks
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.

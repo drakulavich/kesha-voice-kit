@@ -86,7 +86,7 @@ if (args[0] === "transcribe") {
     stderr: "ignore",
   });
   await Bun.write(${JSON.stringify(helperPidFile)}, String(child.pid));
-  await new Promise(() => {});
+  await Bun.sleep(2 ** 31 - 1);
 }
 console.error("unexpected args: " + JSON.stringify(args));
 process.exit(2);
@@ -490,10 +490,10 @@ exit 2
     let out = "";
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: isTTY, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         out += chunk;
         return true;
-      }) as typeof process.stderr.write;
+      };
       await run();
     } finally {
       Object.defineProperty(process.stderr, "isTTY", { value: originalIsTTY, configurable: true });
@@ -515,7 +515,7 @@ exit 2
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
       process.stderr.write = append;
-      process.stdout.write = append as typeof process.stdout.write;
+      process.stdout.write = append;
       await run();
     } finally {
       Object.defineProperty(process.stderr, "isTTY", { value: originalIsTTY, configurable: true });
@@ -907,10 +907,10 @@ exit 2
     );
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     try {
       await withEngineEnv(engine, async () => {
         await failure(() => transcribeEngine("audio.wav"));
@@ -937,10 +937,10 @@ exit 2
     const engine = langDetectEngine("kesha-engine-detect-lang-crash-", "detect-lang", "  kill -SEGV $$");
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     try {
       await withEngineEnv(engine, async () => {
         expect(await detectAudioLanguageEngine("audio.wav")).toBeNull();
@@ -1031,10 +1031,10 @@ describe("text language detection degrades loudly (#770)", () => {
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
     process.env.KESHA_ENGINE_BIN = fakeEngine([]);
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
 
     try {
       expect(await detectTextLanguageEngine("Привет, как дела?")).toBeNull();
@@ -1057,10 +1057,10 @@ describe("text language detection degrades loudly (#770)", () => {
     );
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     try {
       await withEngineEnv(engine, async () => {
         expect(await detectTextLanguageEngine("hello")).toBeNull();

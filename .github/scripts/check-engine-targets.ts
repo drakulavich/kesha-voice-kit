@@ -36,7 +36,7 @@ try {
     if (batch.length < 100) break;
   }
 } catch (e) {
-  console.log(`skip: could not reach the release API (${e instanceof Error ? e.message : e})`);
+  console.log(`skip: could not reach the release API (${e instanceof Error ? e.message : String(e)})`);
   process.exit(0);
 }
 

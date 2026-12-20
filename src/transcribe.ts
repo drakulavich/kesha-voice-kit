@@ -180,7 +180,7 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
     opts.timestamps || opts.speakers
       ? await transcribeEngineWithSegments(audioPath, { ...engineOpts, speakers: opts.speakers })
       : { text: await transcribeEngine(audioPath, engineOpts), segments: [] };
-  const asr = picked as AsrEvent | undefined;
+  const asr = picked;
   return {
     ...output,
     asr: { model: asr?.model ?? "parakeet", ...(asr?.reason ? { reason: asr.reason } : {}) },

@@ -9,7 +9,7 @@ import { tempDir } from "../helpers/temp-dir";
 
 function loopbackBinds(): boolean {
   try {
-    Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }).stop(true);
+    void Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }).stop(true);
     return true;
   } catch {
     return false;

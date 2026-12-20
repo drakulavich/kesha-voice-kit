@@ -6,10 +6,10 @@ import { log, setColorEnabled } from "../../src/log";
 function captureStderr(fn: () => void): string {
   const chunks: string[] = [];
   const original = process.stderr.write;
-  process.stderr.write = ((chunk: string) => {
+  process.stderr.write = (chunk: string) => {
     chunks.push(String(chunk));
     return true;
-  }) as typeof process.stderr.write;
+  };
   try {
     fn();
   } finally {

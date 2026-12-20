@@ -450,10 +450,10 @@ exit 0
     const savedWrite = process.stderr.write;
     Object.defineProperty(process.stderr, "isTTY", { value: isTTY, configurable: true });
     const chunks: string[] = [];
-    process.stderr.write = ((chunk: string | Uint8Array) => {
+    process.stderr.write = (chunk: string | Uint8Array) => {
       chunks.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     try {
       await run();
     } finally {

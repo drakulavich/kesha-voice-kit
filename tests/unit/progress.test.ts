@@ -80,10 +80,10 @@ describe("createPercentProgress", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: false, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const progress = createPercentProgress("Transcribing file.wav");
       progress.finish("Transcribed file.wav");
@@ -103,10 +103,10 @@ describe("createPercentProgress", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const progress = createPercentProgress("Transcribing file.wav", { intervalMs: 10_000 });
       progress.finish("Transcribed file.wav");
@@ -129,10 +129,10 @@ describe("createPercentProgress", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const progress = createPercentProgress("Transcribing file.wav", { intervalMs: 10_000 });
       progress.interrupt(() => process.stderr.write("warning: language mismatch\n"));
@@ -157,10 +157,10 @@ describe("createPercentProgress", () => {
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
       Object.defineProperty(process.stderr, "columns", { value: columns, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
       body();
     } finally {
       Object.defineProperty(process.stderr, "isTTY", { value: originalIsTTY, configurable: true });
@@ -227,10 +227,10 @@ describe("createPercentProgress", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: false, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const progress = createPercentProgress("Transcribing file.wav");
       progress.status("transcribe: transcribing segment 1 of 2");
@@ -252,10 +252,10 @@ describe("createPercentProgress", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const progress = createPercentProgress("Transcribing file.wav", { intervalMs: 10_000 });
       progress.stop();
@@ -279,10 +279,10 @@ describe("createProgressBar", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const bar = createProgressBar("model.onnx", Number("not-a-number"));
       bar.update(100);
@@ -308,10 +308,10 @@ describe("createProgressBar", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const bar = createProgressBar("model.onnx", 200);
       bar.update(100);
@@ -335,10 +335,10 @@ describe("createProgressBar", () => {
 
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: true, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         writes.push(chunk);
         return true;
-      }) as typeof process.stderr.write;
+      };
 
       const bar = createProgressBar("Text-lang sidecar", 100_000);
       bar.update(50_000);
@@ -391,10 +391,10 @@ function withCapturedStderr(isTTY: boolean, fn: () => void): string {
     Object.defineProperty(process.stderr, "isTTY", { value: isTTY, configurable: true });
     // Wide enough that no row is cut, whatever terminal runs the suite.
     Object.defineProperty(process.stderr, "columns", { value: 200, configurable: true });
-    process.stderr.write = ((chunk: string) => {
+    process.stderr.write = (chunk: string) => {
       writes.push(chunk);
       return true;
-    }) as typeof process.stderr.write;
+    };
     fn();
   } finally {
     process.stderr.write = originalWrite;
@@ -437,10 +437,10 @@ function withCapturedLog(fn: () => void): string {
   const lines: string[] = [];
   try {
     Object.defineProperty(process.stderr, "isTTY", { value: false, configurable: true });
-    process.stderr.write = ((chunk: string) => {
+    process.stderr.write = (chunk: string) => {
       lines.push(String(chunk));
       return true;
-    }) as typeof process.stderr.write;
+    };
     fn();
   } finally {
     process.stderr.write = saved.write;
@@ -477,10 +477,10 @@ describe("createLiveStatus", () => {
     let out = "";
     try {
       Object.defineProperty(process.stderr, "isTTY", { value: isTTY, configurable: true });
-      process.stderr.write = ((chunk: string) => {
+      process.stderr.write = (chunk: string) => {
         out += chunk;
         return true;
-      }) as typeof process.stderr.write;
+      };
       run(createLiveStatus());
     } finally {
       Object.defineProperty(process.stderr, "isTTY", { value: originalIsTTY, configurable: true });
