@@ -2,7 +2,7 @@
 
 ### Requirement: Russian and eleven more languages run on GigaAM when it is installed
 
-With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. `--lang`'s primary subtag decides when given; without it, Audio language detection does. Every other language, an unknown one, and a run with `--speakers` are routed as if GigaAM were not installed.
+With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. `--lang`'s primary subtag names the language when given; without it, the next requirement decides. Every other file, and a run with `--speakers`, is routed as if GigaAM were not installed.
 
 #### Scenario: Maks transcribes a Russian voice note
 
@@ -84,7 +84,14 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 
 ### Requirement: Without `--lang`, the group of languages decides for GigaAM
 
-With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless another language has at least 0.8, Parakeet SHALL transcribe the first 10 seconds, and the Transcription SHALL run on GigaAM when that text is mostly Cyrillic and neither Ukrainian nor Bulgarian by its letters.
+With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless a language outside the twelve has at least 0.8, Parakeet SHALL transcribe the first 10 seconds, and the Transcription SHALL run on GigaAM when that text has Russian letters.
+
+#### Scenario: What counts as Russian letters
+
+- GIVEN GigaAM is installed and detection is unsure
+- WHEN more than half of the words that hold a letter hold a Cyrillic one, none of `і ї є ґ` occurs in either case, and, if detection's top language is `bg`, at least one of `ы э ё` does in either case
+- THEN the text has Russian letters and the Transcription runs on GigaAM
+- AND any other text, such as "Привет hello", leaves it on Parakeet
 
 #### Scenario: The votes split between Russian and Belarusian
 
@@ -101,7 +108,7 @@ With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when 
 #### Scenario: English with a Russian accent
 
 - GIVEN GigaAM is installed
-- WHEN Maks transcribes an English note that detection gives `be` 0.42, with the twelve languages at 0.55 together
+- WHEN Maks transcribes an English note that detection gives `be` 0.42, with the twelve languages at 0.55 together, and its first 10 seconds read as English
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Unsure Ukrainian and Bulgarian
@@ -114,7 +121,7 @@ With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when 
 
 - GIVEN GigaAM is installed
 - WHEN detection gives a language outside GigaAM's twelve 0.8 or more
-- THEN the Transcription runs on Parakeet, or on Cohere when that is installed and the language is one of its own, and nothing is transcribed twice
+- THEN the Transcription runs on the model it would run on without GigaAM, and nothing is transcribed twice
 
 #### Scenario: A long unsure recording
 
@@ -130,7 +137,7 @@ With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when 
 
 ### Requirement: The output names the speech model and why it ran
 
-`kesha --json` and the Core API SHALL give each result `asr` with the `model` that ran and the `reason`: `asked` for `--asr`, `lang` for `--lang`, `audio` for Audio language detection, `text` for the second look, `default` for Parakeet when none of them picked a model. `--verbose` SHALL print the same pair. An Engine that reports no reason gives `model` alone.
+`--json`, `--toon` and the Core API SHALL give each result `asr` with the `model` that ran and the `reason`, the first that holds: `asked` when the user named the model, `lang` when `--lang` picked an optional model, `audio` when Audio language detection did, `text` when the second look did, else `default`. `--verbose` SHALL print the same pair. An Engine that reports no reason gives `model` alone.
 
 #### Scenario: Ira checks which model ran
 
@@ -144,6 +151,17 @@ With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when 
 - WHEN the text of the first 10 seconds sends a note to GigaAM
 - THEN the result holds `"asr": {"model": "gigaam", "reason": "text"}`
 
+#### Scenario: Ira names both the model and the language
+
+- WHEN Ira runs `kesha --json --asr parakeet --lang ru note.ogg`
+- THEN the result holds `"asr": {"model": "parakeet", "reason": "asked"}`
+
+#### Scenario: `--lang` names a language of Parakeet
+
+- GIVEN GigaAM is installed
+- WHEN Ira runs `kesha --json --lang en note.ogg`
+- THEN the result holds `"asr": {"model": "parakeet", "reason": "default"}`
+
 #### Scenario: Neither optional model is installed
 
 - WHEN Maks runs `kesha --json note.ogg`
@@ -151,6 +169,7 @@ With GigaAM installed and no `--lang`, a Transcription SHALL run on GigaAM when 
 
 #### Scenario: An Engine released before the reason
 
-- WHEN Ira runs `kesha --json note.ogg` with Engine 2.11.0
-- THEN the result holds `"asr": {"model": "parakeet"}`
+- GIVEN Engine 2.11.0 with GigaAM installed
+- WHEN Ira runs `kesha --json note.ogg` on Russian speech whose top label is `ru` at 0.9
+- THEN the result holds `"asr": {"model": "gigaam"}`
 - AND the process exits 0

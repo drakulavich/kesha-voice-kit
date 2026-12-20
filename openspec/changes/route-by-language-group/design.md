@@ -19,7 +19,7 @@ flowchart TD
 
 **D2. The second pass only promotes.** It never takes a file from GigaAM, so a language Parakeet does not know, such as Kazakh, is not judged by text Parakeet made up for it.
 
-**D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, and, when the top label is Bulgarian, at least one of `ы э ё`. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
+**D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, and, when the top label is Bulgarian, at least one of `ы э ё`, capitals included. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
 
 | Sent to GigaAM by the second pass | Files | macOS detector | Cyrillic, no `і ї є ґ` | **with the Bulgarian condition** |
 |---|---|---|---|---|
@@ -48,6 +48,8 @@ The notes are private and stay on the maintainer's Mac; the rest is FLEURS test.
 **Limits.** The thresholds and the letters were picked on the same data they were measured on. Nobody has labelled the notes. Serbian and Macedonian, which Parakeet does not list, were not measured: unsure clips of them would go to GigaAM. Word error rate was not measured here.
 
 **Time.** 11% of the notes take the second pass, about 0.95 s each on an Apple Silicon Mac as a separate run, 0.03 s a note on average. Nothing is added to the other files.
+
+**D6. `asked` means the user.** The CLI passes `--asr auto` to the Engine on its own; that is not a choice of model, so the Engine gives `asked` for `--asr parakeet` and `--asr cohere` only.
 
 **Data added.** One `reason` string in the Engine's `asr` event and one `asr` object per result in `--json`. Nothing is stored. A CLI released earlier ignores the new field of the event.
 
