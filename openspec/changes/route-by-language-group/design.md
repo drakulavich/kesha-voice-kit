@@ -1,0 +1,70 @@
+## Routing
+
+Only a file without `--lang` and `--asr`, with GigaAM installed and without `--speakers`, takes this path.
+
+```mermaid
+flowchart TD
+  D[language detection, first 10 s] --> S{GigaAM's 12 languages add up to 0.6?}
+  S -- yes --> G[GigaAM]
+  S -- no --> O{another language at 0.8 or more?}
+  O -- "yes, one of Cohere's 5, installed" --> C[Cohere]
+  O -- yes --> P[Parakeet]
+  O -- no --> T[Parakeet transcribes the same 10 s]
+  T --> L{Russian letters?}
+  L -- yes --> G
+  L -- no --> P
+```
+
+**D1. The sum of the group, at 0.6.** Detection already computes a probability for 107 labels and the code keeps one. Belarusian 0.44 and Russian 0.30 are 0.74 for the group. At 0.5 the sum lets in 8 of 750 Ukrainian clips, at 0.6 three; today it is 6.
+
+**D2. The second pass only promotes.** It never takes a file from GigaAM, so a language Parakeet does not know, such as Kazakh, is not judged by text Parakeet made up for it.
+
+**D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, and, when the top label is Bulgarian, at least one of `ы э ё`. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
+
+| Sent to GigaAM by the second pass | Files | macOS detector | Cyrillic, no `і ї є ґ` | **with the Bulgarian condition** |
+|---|---|---|---|---|
+| Voice notes | 89 | 70 | 72 | **71** |
+| Russian | 4 | 4 | 4 | **4** |
+| Ukrainian (wrong) | 27 | 0 | 1 | **1** |
+| Bulgarian (wrong) | 13 | 1 | 13 | **1** |
+| English (wrong) | 11 | 0 | 0 | **0** |
+
+**D4. Ten seconds, not the file.** The whole file would double the time of an hour-long recording. On the same files the first 10 seconds give the same counts as the whole.
+
+**D5. Cohere keeps the top label at 0.8.** A label that sure never reaches the second pass, so the two rules do not meet.
+
+## Result
+
+| Speech | Files | Today | **This change** |
+|---|---|---|---|
+| Voice notes, without the 12 that are English by their transcripts | 772 | 642 (83.2%) | **758 (98.2%)** |
+| Russian, Kazakh, Georgian | 300 each | 294, 299, 300 | **300, 300, 300** |
+| Ukrainian (wrong model) | 750 | 6 (0.80%) | **4 (0.53%)** |
+| Bulgarian (wrong model) | 200 | 0 | **1 (0.5%)** |
+| English (wrong model) | 647 | 0 | **0** |
+
+The notes are private and stay on the maintainer's Mac; the rest is FLEURS test. Detection is the Engine's model and audio path, checked against `detect-lang` on 40 files.
+
+**Limits.** The thresholds and the letters were picked on the same data they were measured on. Nobody has labelled the notes. Serbian and Macedonian, which Parakeet does not list, were not measured: unsure clips of them would go to GigaAM. Word error rate was not measured here.
+
+**Time.** 11% of the notes take the second pass, about 0.95 s each on an Apple Silicon Mac as a separate run, 0.03 s a note on average. Nothing is added to the other files.
+
+**Data added.** One `reason` string in the Engine's `asr` event and one `asr` object per result in `--json`. Nothing is stored. A CLI released earlier ignores the new field of the event.
+
+## Examples
+
+Top label and its probability, sum of the group, text of the second pass, then the model and the reason. GigaAM is installed; Cohere is not.
+
+| Top label | Sum | Text of the first 10 s | Model | Reason |
+|---|---|---|---|---|
+| `be` 0.44 | 0.74 | not asked | GigaAM | `audio` |
+| `ru` 0.60 | 0.60 | not asked | GigaAM | `audio` |
+| `ru` 0.55 | 0.59 | "Привет, как дела" | GigaAM | `text` |
+| `lt` 0.79 | 0.10 | "Привет, как дела" | GigaAM | `text` |
+| `lt` 0.80 | 0.10 | not asked | Parakeet | `default` |
+| `be` 0.42 | 0.55 | "Please check my calendar" | Parakeet | `default` |
+| `uk` 0.55 | 0.40 | "Привіт, як справи" | Parakeet | `default` |
+| `bg` 0.60 | 0.30 | "Здравей, как си" | Parakeet | `default` |
+| `bg` 0.60 | 0.30 | "Привет, это мы" | GigaAM | `text` |
+| `lt` 0.40 | 0.30 | empty, or the pass failed | Parakeet | `default` |
+| none, detection failed | | not asked | Parakeet | `default` |
