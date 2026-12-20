@@ -188,6 +188,7 @@ use staged::Encoder;
 #[cfg(darwin_native)]
 mod staged {
     use std::collections::{hash_map::Entry, HashMap};
+    use std::fs::File;
     use std::path::{Path, PathBuf};
 
     use anyhow::{Context, Result};
@@ -235,7 +236,8 @@ mod staged {
             length: usize,
         ) -> Result<(Vec<f32>, usize, usize, usize)> {
             let input = staged_input(&features, length)?;
-            with_retries(|| {
+            let lock = std::env::temp_dir().join("kesha-gigaam-coreml.lock");
+            with_retries(&lock, || {
                 let encoded = self.run_stages(&input);
                 if encoded.is_err() {
                     self.stages.remove(input.function);
@@ -296,15 +298,24 @@ mod staged {
         }
     }
 
-    /// Core ML fails to open or run an intact model at random while other processes use it.
-    fn with_retries<T>(mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    /// Processes that prepare the model at the same time break each other's Core ML cache, so a
+    /// failed attempt is repeated in turn (#1801).
+    fn with_retries<T>(lock: &Path, mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+        let mut turn = None;
         for _ in 1..ATTEMPTS {
             match attempt() {
                 Ok(value) => return Ok(value),
                 Err(err) => crate::dtrace!("gigaam::encode failed, trying again: {err:#}"),
             }
+            turn = turn.or_else(|| wait_for_turn(lock));
         }
         attempt()
+    }
+
+    fn wait_for_turn(lock: &Path) -> Option<File> {
+        let file = File::create(lock).ok()?;
+        file.lock().ok()?;
+        Some(file)
     }
 
     /// The inputs of the staged encoder for a clip of n mel frames.
@@ -397,19 +408,24 @@ mod staged {
         }
 
         #[test]
-        fn a_failed_encode_is_tried_three_times_in_all() {
+        fn a_failed_encode_is_tried_three_times_and_the_repeats_hold_the_lock() {
+            let dir = tempfile::tempdir().unwrap();
+            let lock = dir.path().join("lock");
             let run = |failures: usize| {
-                let mut calls = 0;
-                let result = with_retries(|| {
-                    calls += 1;
-                    anyhow::ensure!(calls > failures, "failure {calls}");
+                let mut held = Vec::new();
+                let result = with_retries(&lock, || {
+                    held.push(File::create(&lock).unwrap().try_lock().is_err());
+                    anyhow::ensure!(held.len() > failures, "failure {}", held.len());
                     Ok("encoded")
                 });
-                (result.map_err(|err| err.to_string()), calls)
+                (result.map_err(|err| err.to_string()), held)
             };
-            assert_eq!(run(0), (Ok("encoded"), 1));
-            assert_eq!(run(2), (Ok("encoded"), 3));
-            assert_eq!(run(3), (Err("failure 3".to_owned()), 3));
+            assert_eq!(run(0), (Ok("encoded"), vec![false]));
+            assert_eq!(run(2), (Ok("encoded"), vec![false, true, true]));
+            assert_eq!(
+                run(3),
+                (Err("failure 3".to_owned()), vec![false, true, true])
+            );
         }
 
         #[test]

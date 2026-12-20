@@ -579,6 +579,12 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 - THEN the Transcription runs on Parakeet
 - AND the process exits 0
 
+#### Scenario: Several recordings at once on a Mac
+
+- GIVEN GigaAM is installed on a Mac and macOS has not prepared its Core ML model yet
+- WHEN an agent starts `kesha note.ogg` four times at once on Russian notes
+- THEN each prints its transcript and exits 0
+
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and
 > its values: design.md D2, D3 of add-gigaam-asr. The encoder per build, an older CLI on a Mac
 > and `--speakers`: design.md D3, D6, D8 of gigaam-on-coreml.*
