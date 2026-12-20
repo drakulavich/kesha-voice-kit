@@ -206,6 +206,7 @@ mod staged {
         ("long", 3072),
     ];
     const STAGES: usize = 5;
+    const ATTEMPTS: usize = 3;
 
     /// The staged Core ML encoder: the stages of each function opened when a clip first needs it.
     pub(super) struct Encoder {
@@ -234,6 +235,16 @@ mod staged {
             length: usize,
         ) -> Result<(Vec<f32>, usize, usize, usize)> {
             let input = staged_input(&features, length)?;
+            with_retries(|| {
+                let encoded = self.run_stages(&input);
+                if encoded.is_err() {
+                    self.stages.remove(input.function);
+                }
+                encoded
+            })
+        }
+
+        fn run_stages(&mut self, input: &StagedInput) -> Result<(Vec<f32>, usize, usize, usize)> {
             let stages = match self.stages.entry(input.function) {
                 Entry::Occupied(opened) => opened.into_mut(),
                 Entry::Vacant(slot) => slot.insert(
@@ -283,6 +294,17 @@ mod staged {
             let (dim, frames, length) = encoder_frames(&shape, &[input.valid as i32])?;
             Ok((encoded.to_f32()?, dim, frames, length))
         }
+    }
+
+    /// Core ML fails to open or run an intact model at random while other processes use it.
+    fn with_retries<T>(mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+        for _ in 1..ATTEMPTS {
+            match attempt() {
+                Ok(value) => return Ok(value),
+                Err(err) => crate::dtrace!("gigaam::encode failed, trying again: {err:#}"),
+            }
+        }
+        attempt()
     }
 
     /// The inputs of the staged encoder for a clip of n mel frames.
@@ -372,6 +394,22 @@ mod staged {
             assert_eq!(chosen(2048), ("medium", 2048));
             assert_eq!(chosen(2049), ("long", 3072));
             assert_eq!(chosen(3072), ("long", 3072));
+        }
+
+        #[test]
+        fn a_failed_encode_is_tried_three_times_in_all() {
+            let run = |failures: usize| {
+                let mut calls = 0;
+                let result = with_retries(|| {
+                    calls += 1;
+                    anyhow::ensure!(calls > failures, "failure {calls}");
+                    Ok("encoded")
+                });
+                (result.map_err(|err| err.to_string()), calls)
+            };
+            assert_eq!(run(0), (Ok("encoded"), 1));
+            assert_eq!(run(2), (Ok("encoded"), 3));
+            assert_eq!(run(3), (Err("failure 3".to_owned()), 3));
         }
 
         #[test]
