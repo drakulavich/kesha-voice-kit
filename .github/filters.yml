@@ -18,7 +18,6 @@ code:
   - "bun.lock"
   - ".bun-version"
   - "tsconfig.json"
-  - "biome.json"
   # `bun run lint` runs `bun fmt --check`, which reads both.
   - "bunfig.toml"
   - ".prettierignore"

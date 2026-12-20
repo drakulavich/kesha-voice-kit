@@ -6,3 +6,91 @@ preload = ["./tests/helpers/leak-guard.ts"]
 
 [fmt]
 printWidth = 160
+
+[lint]
+typeAware = true
+maxWarnings = 0
+ignorePatterns = ["raycast/"]
+
+[lint.rules]
+"import/no-cycle" = "error"
+"no-empty" = ["error", { allowEmptyCatch = true }]
+"array-callback-return" = "error"
+"default-case-last" = "error"
+"dot-notation" = "error"
+"eqeqeq" = ["error", "always", { null = "ignore" }]
+"no-cond-assign" = ["error", "always"]
+"no-constructor-return" = "error"
+"no-eval" = "error"
+"no-extra-label" = "error"
+"no-label-var" = "error"
+"no-labels" = ["error", { allowLoop = true }]
+"no-lone-blocks" = "error"
+"no-octal-escape" = "error"
+"no-proto" = "error"
+"no-return-assign" = "error"
+"no-script-url" = "error"
+"no-self-compare" = "error"
+"no-sequences" = ["error", { allowInParentheses = false }]
+"no-undef-init" = "error"
+"no-unneeded-ternary" = "error"
+"no-useless-rename" = "error"
+"prefer-arrow-callback" = "error"
+"prefer-exponentiation-operator" = "error"
+"prefer-numeric-literals" = "error"
+"prefer-regex-literals" = "error"
+"radix" = "error"
+"@typescript-eslint/adjacent-overload-signatures" = "error"
+"@typescript-eslint/consistent-type-exports" = "error"
+"@typescript-eslint/consistent-type-imports" = "error"
+"@typescript-eslint/no-invalid-void-type" = "error"
+"@typescript-eslint/no-unused-vars" = ["error", { args = "all" }]
+"@typescript-eslint/no-useless-constructor" = "error"
+"@typescript-eslint/no-useless-empty-export" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-literal-enum-member" = "error"
+"oxc/approx-constant" = "error"
+"oxc/bad-min-max-func" = "error"
+"oxc/misrefactored-assign-op" = "error"
+"oxc/no-accumulating-spread" = "error"
+"oxc/no-const-enum" = "error"
+"unicorn/new-for-builtins" = "error"
+"unicorn/no-instanceof-array" = "error"
+"unicorn/no-static-only-class" = "error"
+"unicorn/no-thenable" = "error"
+"unicorn/no-useless-switch-case" = "error"
+"unicorn/prefer-array-flat" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-array-index-of" = "error"
+"unicorn/prefer-date-now" = "error"
+"unicorn/prefer-math-min-max" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"unicorn/prefer-number-properties" = "error"
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+"@typescript-eslint/prefer-promise-reject-errors" = "off"
+"@typescript-eslint/restrict-template-expressions" = "off"
+"@typescript-eslint/no-base-to-string" = "off"
+"@typescript-eslint/require-await" = "off"
+
+[[lint.overrides]]
+files = ["tests/**", "scripts/**", ".github/scripts/**"]
+
+[lint.overrides.rules]
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-call" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+
+[[lint.overrides]]
+files = ["tests/**"]
+
+[lint.overrides.rules]
+"no-control-regex" = "off"
+# bun-types gives expect().rejects matchers no Promise type, yet they need the await.
+"@typescript-eslint/await-thenable" = "off"
+"@typescript-eslint/unbound-method" = "off"
