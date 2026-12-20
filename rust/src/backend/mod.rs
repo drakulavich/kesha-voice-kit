@@ -76,7 +76,7 @@ impl TranscribeBackend for SilenceGuard {
     }
 }
 
-/// The backend for `asr`: Parakeet through [`create_backend`], Cohere on CoreML builds, GigaAM on portable ones.
+/// The backend for `asr`: Parakeet through [`create_backend`], Cohere on CoreML builds, GigaAM on portable and darwin ones.
 pub fn create_backend_for(
     model_dir: &Path,
     asr: &crate::transcribe::AsrChoice,
@@ -92,15 +92,15 @@ pub fn create_backend_for(
             crate::errors::ErrorCode::UnsupportedPlatform,
             "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only"
         ),
-        #[cfg(portable)]
+        #[cfg(any(portable, darwin_native))]
         crate::transcribe::AsrChoice::GigaAm { hint } => Ok(Box::new(gigaam::GigaAmBackend::new(
             &crate::models::model_dir(crate::models::ModelKind::GigaAm)?,
             hint,
         )?)),
-        #[cfg(not(portable))]
+        #[cfg(not(any(portable, darwin_native)))]
         crate::transcribe::AsrChoice::GigaAm { .. } => crate::coded_bail!(
             crate::errors::ErrorCode::UnsupportedPlatform,
-            "GigaAM is for Linux and Windows"
+            "GigaAM is for Linux, Windows and darwin-arm64"
         ),
     }
 }

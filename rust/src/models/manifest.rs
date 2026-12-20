@@ -159,7 +159,7 @@ pub(super) const COHERE_FILES: &[ModelFile] = &[
 
 /// GigaAM Multilingual v2 (int8 ONNX), opt-in via `kesha install --gigaam`.
 #[cfg(any(portable, test))]
-pub(super) const GIGAAM_FILES: &[ModelFile] = &[
+pub(super) const GIGAAM_ONNX_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/gigaam-multilingual-v2/gigaam_v4.onnx",
         url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/gigaam_v4.onnx",
@@ -186,6 +186,135 @@ pub(super) const GIGAAM_FILES: &[ModelFile] = &[
         sha256: "0d6873073f5ba056dcd2ecd57654f27ff84c2474c7b399b6d39a9dfecdf533f1",
     },
 ];
+
+#[cfg(any(darwin_native, test))]
+macro_rules! gigaam_coreml_file {
+    ($rel:literal, $sha:literal) => {
+        ModelFile {
+            rel_path: concat!("models/gigaam-multilingual-v2/", $rel),
+            url: concat!(
+                "https://huggingface.co/drakulavich/gigaam-multilingual-v2-coreml/resolve/e4384996d59ec84d1d786d9dc5c82de3a6bacc1e/",
+                $rel
+            ),
+            sha256: $sha,
+        }
+    };
+}
+
+/// GigaAM on darwin: the ONNX list without its encoder, and the staged Core ML encoder with
+/// its language table, compiled once on macOS 15 (design.md D4 of gigaam-on-coreml).
+#[cfg(any(darwin_native, test))]
+pub(super) const GIGAAM_COREML_FILES: &[ModelFile] = &[
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/gigaam_v4.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/gigaam_v4.onnx",
+        sha256: "0196a5ba14af53db9ed37b8647d2c8f10ecdedaf643c758e30fbd9f1fa84b56f",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+        sha256: "bab697d6896760c718170934b1ab1ff607457041e52730691042b89270b8e122",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_joint.int8.onnx",
+        sha256: "67cbbafbd22625012f25bce351add925f62cff7bfb7b73238676a5a57374cd92",
+    },
+    ModelFile {
+        rel_path: "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt",
+        url: "https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx/resolve/788cdd586e55a3f3dfb5883af90c42549d77b83f/multilingual_v2_rnnt_e2e_vocab.txt",
+        sha256: "0d6873073f5ba056dcd2ecd57654f27ff84c2474c7b399b6d39a9dfecdf533f1",
+    },
+    gigaam_coreml_file!(
+        "languages.f32",
+        "c3832a5da4f39814562ac910b5802f86a4b2e29754594543c43b22158dd86a1d"
+    ),
+    gigaam_coreml_file!(
+        "stage-00.mlmodelc/analytics/coremldata.bin",
+        "d11a8e027b9da0622ddc361f284ee2eff4a70c8265f2e535e4a2acb4a7c8292a"
+    ),
+    gigaam_coreml_file!(
+        "stage-00.mlmodelc/coremldata.bin",
+        "29f171182ea475b4c6fa46f5881202865db506a290a94540e4cfb228b5f4d594"
+    ),
+    gigaam_coreml_file!(
+        "stage-00.mlmodelc/model.mil",
+        "11648ce9c190faed285af28249a444784ffa4630c124547115fb86f915fce29a"
+    ),
+    gigaam_coreml_file!(
+        "stage-00.mlmodelc/weights/weight.bin",
+        "95d056fcd6a7da55c8bb6fa00c1175b8d22159093531c9ca92879007e21a5ce2"
+    ),
+    gigaam_coreml_file!(
+        "stage-01.mlmodelc/analytics/coremldata.bin",
+        "1928d305b38920635ab79dbd784b1a0624cd7b4677a97e5df52f2a6d2cb29467"
+    ),
+    gigaam_coreml_file!(
+        "stage-01.mlmodelc/coremldata.bin",
+        "bb7775d4aa32077699f793cbaf845aa90ee5e9c0ad56e4fcef9a75e59b889b1b"
+    ),
+    gigaam_coreml_file!(
+        "stage-01.mlmodelc/model.mil",
+        "6567e3302314b08993e7f7eaa71d2f1632f8c30ddf672011b5583fdd815a638f"
+    ),
+    gigaam_coreml_file!(
+        "stage-01.mlmodelc/weights/weight.bin",
+        "99f60b8a0dbf1b9a91643e9f5eddc2571f755dc1a96171cbe974587c4623dd45"
+    ),
+    gigaam_coreml_file!(
+        "stage-02.mlmodelc/analytics/coremldata.bin",
+        "b51a04a744aa48147d8a7366bbe1b00ef70585946388417a88069b0127b28a84"
+    ),
+    gigaam_coreml_file!(
+        "stage-02.mlmodelc/coremldata.bin",
+        "209de1485dd6a61095ee1b7aa2049f566ab297055d518b81804a7594bbde94e4"
+    ),
+    gigaam_coreml_file!(
+        "stage-02.mlmodelc/model.mil",
+        "b1ece0b2ef9b9013a365a0f92131b93a9d9b7054212fe38f3875882c613fb56d"
+    ),
+    gigaam_coreml_file!(
+        "stage-02.mlmodelc/weights/weight.bin",
+        "38f89c4a2c4f739c6ab9be9bd648f871630e5798390693474a82c9d473f08f6e"
+    ),
+    gigaam_coreml_file!(
+        "stage-03.mlmodelc/analytics/coremldata.bin",
+        "5d0597a5fdff3cea2236f0ee5b1b546a370d5db64e31bcdc751936d7161888ea"
+    ),
+    gigaam_coreml_file!(
+        "stage-03.mlmodelc/coremldata.bin",
+        "019cecaab895a1dee83ffc4ec1b513001b56e646a197e4c6bff3f183fdaee3e1"
+    ),
+    gigaam_coreml_file!(
+        "stage-03.mlmodelc/model.mil",
+        "e876ba8b622d06c136356e63b8d2ac52fd905255ec908cabc28a8ff0fb4c1817"
+    ),
+    gigaam_coreml_file!(
+        "stage-03.mlmodelc/weights/weight.bin",
+        "ccb9764c39cc2ac2fa0d248624867b6951974a869b8d355d368dc5b58355ed98"
+    ),
+    gigaam_coreml_file!(
+        "stage-04.mlmodelc/analytics/coremldata.bin",
+        "79a4f563102bbc757100805ca3d7d11d7ec3f185d23ee33d528e3d52eb5c716d"
+    ),
+    gigaam_coreml_file!(
+        "stage-04.mlmodelc/coremldata.bin",
+        "bf47c8d51e790ac5a92994255fe3fcb78f73f88ffd854df2f264e21b1dcb6488"
+    ),
+    gigaam_coreml_file!(
+        "stage-04.mlmodelc/model.mil",
+        "4eeae2a818150c03e2582a895e20d064b0b2c72a588a13b76e48228d7d70557a"
+    ),
+    gigaam_coreml_file!(
+        "stage-04.mlmodelc/weights/weight.bin",
+        "3526fcf163a01fb9e34e1eab9bd0f211e542ecc594614c1d132d5d4b157237e2"
+    ),
+];
+
+#[cfg(portable)]
+pub(super) const GIGAAM_FILES: &[ModelFile] = GIGAAM_ONNX_FILES;
+#[cfg(darwin_native)]
+pub(super) const GIGAAM_FILES: &[ModelFile] = GIGAAM_COREML_FILES;
 
 /// SpeechBrain ECAPA-TDNN VoxLingua107 lang-id ONNX. Hashes pinned from
 /// `huggingface.co/drakulavich/SpeechBrain-coreml`.
@@ -1397,7 +1526,8 @@ mod manifest_tests {
 
         assert_plan_paths(&plan, "diarize", DIARIZE_FILES);
         assert_plan_paths(&plan, "cohere", COHERE_FILES);
-        assert_plan_paths(&plan, "gigaam", GIGAAM_FILES);
+        assert_plan_paths(&plan, "gigaam", GIGAAM_ONNX_FILES);
+        assert_plan_paths(&plan, "gigaamCoreml", GIGAAM_COREML_FILES);
 
         #[cfg(feature = "tts")]
         assert_plan_paths(&plan, "gigaedgeRu", GIGAEDGE_RU_FILES);
@@ -1480,6 +1610,64 @@ mod manifest_tests {
                 "87cdaae0a1102f6be1cb2bb45d6a7d4d914b23b764d5fba704a82960f988f958"
             )
         );
+    }
+
+    #[test]
+    fn the_mac_gigaam_list_is_the_core_ml_copy_and_the_onnx_list_without_its_encoder() {
+        let coreml = "https://huggingface.co/drakulavich/gigaam-multilingual-v2-coreml/resolve/e4384996d59ec84d1d786d9dc5c82de3a6bacc1e/";
+        let mut from_onnx = Vec::new();
+        for f in GIGAAM_COREML_FILES {
+            let rel = f
+                .rel_path
+                .strip_prefix("models/gigaam-multilingual-v2/")
+                .unwrap_or_else(|| panic!("{f:?} is outside the GigaAM dir"));
+            if f.url.strip_prefix(coreml) == Some(rel) {
+                continue;
+            }
+            let onnx = GIGAAM_ONNX_FILES
+                .iter()
+                .find(|o| o.rel_path == f.rel_path)
+                .unwrap_or_else(|| {
+                    panic!("{f:?} is neither in the Core ML copy nor the ONNX list")
+                });
+            assert_eq!((f.url, f.sha256), (onnx.url, onnx.sha256), "{rel}");
+            from_onnx.push(rel);
+        }
+        assert_eq!(
+            from_onnx,
+            [
+                "gigaam_v4.onnx",
+                "multilingual_v2_rnnt_e2e_decoder.int8.onnx",
+                "multilingual_v2_rnnt_e2e_joint.int8.onnx",
+                "multilingual_v2_rnnt_e2e_vocab.txt",
+            ]
+        );
+        assert_eq!(GIGAAM_COREML_FILES.len(), 25);
+        let unique: std::collections::BTreeSet<&str> =
+            GIGAAM_COREML_FILES.iter().map(|f| f.rel_path).collect();
+        assert_eq!(unique.len(), 25, "a relPath repeats");
+    }
+
+    #[test]
+    #[cfg(darwin_native)]
+    fn the_mac_gigaam_manifest_is_what_the_backend_loads() {
+        let pinned: Vec<&str> = GIGAAM_FILES.iter().map(|f| f.rel_path).collect();
+        let loaded =
+            crate::backend::gigaam::FILES.map(|f| format!("models/gigaam-multilingual-v2/{f}"));
+        assert_eq!(pinned[..4], loaded);
+        assert_eq!(pinned[4], "models/gigaam-multilingual-v2/languages.f32");
+        for stage in 0..5 {
+            for part in [
+                "analytics/coremldata.bin",
+                "coremldata.bin",
+                "model.mil",
+                "weights/weight.bin",
+            ] {
+                let path =
+                    format!("models/gigaam-multilingual-v2/stage-{stage:02}.mlmodelc/{part}");
+                assert!(pinned.contains(&path.as_str()), "{path} is not pinned");
+            }
+        }
     }
 
     #[test]
@@ -1726,8 +1914,8 @@ mod manifest_tests {
         for f in COHERE_FILES {
             assert_pins_immutable_revision(f);
         }
-        for f in GIGAAM_FILES {
-            assert_pins_immutable_revision(f);
+        for f in [GIGAAM_ONNX_FILES, GIGAAM_COREML_FILES].concat() {
+            assert_pins_immutable_revision(&f);
         }
         for f in LANG_ID_FILES {
             assert_pins_immutable_revision(f);

@@ -27,9 +27,9 @@ pub struct InstallArgs {
     #[cfg(feature = "coreml")]
     #[arg(long)]
     pub cohere: bool,
-    /// Also install GigaAM Multilingual v2 (~804MB, Linux and Windows) and the VAD
+    /// Also install GigaAM Multilingual v2 (~804MB, ~786MB on a Mac) and the VAD
     /// model it needs: Russian and eleven more languages.
-    #[cfg(portable)]
+    #[cfg(any(portable, darwin_native))]
     #[arg(long)]
     pub gigaam: bool,
     /// Skip the ASR-backend warm-up step at the end of install. On macOS
@@ -54,7 +54,7 @@ pub fn run(args: InstallArgs) -> Result<()> {
         diarize,
         #[cfg(feature = "coreml")]
         cohere,
-        #[cfg(portable)]
+        #[cfg(any(portable, darwin_native))]
         gigaam,
         no_warmup,
     } = args;
@@ -85,7 +85,7 @@ pub fn run(args: InstallArgs) -> Result<()> {
         models::download_cohere(no_cache)?;
         events::progress(None, "Cohere Transcribe model installed.");
     }
-    #[cfg(portable)]
+    #[cfg(any(portable, darwin_native))]
     if gigaam {
         models::download_gigaam(no_cache)?;
         events::progress(None, "GigaAM and VAD models installed.");

@@ -255,5 +255,32 @@
     { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx", "sizeBytes": 5999236 },
     { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx", "sizeBytes": 1775018 },
     { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt", "sizeBytes": 40401 }
+  ],
+  "gigaamCoreml": [
+    { "relPath": "models/gigaam-multilingual-v2/gigaam_v4.onnx", "sizeBytes": 44359 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_decoder.int8.onnx", "sizeBytes": 5999236 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_joint.int8.onnx", "sizeBytes": 1775018 },
+    { "relPath": "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt", "sizeBytes": 40401 },
+    { "relPath": "models/gigaam-multilingual-v2/languages.f32", "sizeBytes": 11264 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-00.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-00.mlmodelc/coremldata.bin", "sizeBytes": 1460 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-00.mlmodelc/model.mil", "sizeBytes": 984753 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-00.mlmodelc/weights/weight.bin", "sizeBytes": 161447040 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-01.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-01.mlmodelc/coremldata.bin", "sizeBytes": 2126 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-01.mlmodelc/model.mil", "sizeBytes": 764872 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-01.mlmodelc/weights/weight.bin", "sizeBytes": 168516288 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-02.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-02.mlmodelc/coremldata.bin", "sizeBytes": 1289 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-02.mlmodelc/model.mil", "sizeBytes": 748500 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-02.mlmodelc/weights/weight.bin", "sizeBytes": 173295104 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-03.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-03.mlmodelc/coremldata.bin", "sizeBytes": 1998 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-03.mlmodelc/model.mil", "sizeBytes": 757633 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-03.mlmodelc/weights/weight.bin", "sizeBytes": 160249280 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-04.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-04.mlmodelc/coremldata.bin", "sizeBytes": 1248 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-04.mlmodelc/model.mil", "sizeBytes": 621564 },
+    { "relPath": "models/gigaam-multilingual-v2/stage-04.mlmodelc/weights/weight.bin", "sizeBytes": 111138368 }
   ]
 }

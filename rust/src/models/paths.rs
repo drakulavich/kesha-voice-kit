@@ -354,8 +354,8 @@ pub enum ModelKind {
     /// Cohere Transcribe 2.0 Nano Core ML, run through FluidAudio.
     #[cfg(feature = "coreml")]
     Cohere,
-    /// GigaAM Multilingual v2 int8 ONNX.
-    #[cfg(portable)]
+    /// GigaAM Multilingual v2: int8 ONNX, with the Core ML encoder on darwin.
+    #[cfg(any(portable, darwin_native))]
     GigaAm,
 }
 
@@ -372,7 +372,7 @@ impl ModelKind {
             ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
             ModelKind::Cohere => "models/cohere-transcribe-2.0-nano",
-            #[cfg(portable)]
+            #[cfg(any(portable, darwin_native))]
             ModelKind::GigaAm => "models/gigaam-multilingual-v2",
         }
     }
@@ -426,6 +426,8 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::Cohere => has_manifest_layout(dir, ModelKind::Cohere.subdir(), COHERE_FILES),
         #[cfg(portable)]
         ModelKind::GigaAm => has_all_files(dir, GIGAAM_FILES),
+        #[cfg(darwin_native)]
+        ModelKind::GigaAm => has_manifest_layout(dir, ModelKind::GigaAm.subdir(), GIGAAM_FILES),
     }
 }
 
@@ -469,13 +471,13 @@ pub fn cohere_state() -> CohereState {
     CohereState::Unsupported
 }
 
-/// Whether `--asr auto` may pick GigaAM: its five files and the VAD model it needs above 30 s.
-#[cfg(portable)]
+/// Whether `--asr auto` may pick GigaAM: its build's files and the VAD model it needs above 30 s.
+#[cfg(any(portable, darwin_native))]
 pub fn gigaam_installed() -> bool {
     is_cached(ModelKind::Vad) && is_cached(ModelKind::GigaAm)
 }
 
-#[cfg(not(portable))]
+#[cfg(not(any(portable, darwin_native)))]
 pub fn gigaam_installed() -> bool {
     false
 }
@@ -586,7 +588,7 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
     out.insert("cohere".into(), kind(ModelKind::Cohere));
-    #[cfg(portable)]
+    #[cfg(any(portable, darwin_native))]
     out.insert("gigaam".into(), kind(ModelKind::GigaAm));
     #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
     {
@@ -733,6 +735,40 @@ mod gigaam_tests {
     }
 }
 
+#[cfg(all(test, darwin_native))]
+mod gigaam_mac_tests {
+    use super::*;
+    use crate::util::test_env::{self, EnvGuard};
+
+    #[test]
+    fn gigaam_on_a_mac_is_installed_only_with_its_25_files_and_the_vad_model() {
+        let files: Vec<&str> = [VAD_FILES, GIGAAM_FILES]
+            .concat()
+            .iter()
+            .map(|f| f.rel_path)
+            .collect();
+        assert_eq!(files.len(), 26);
+        assert!(
+            files.contains(&"models/gigaam-multilingual-v2/stage-04.mlmodelc/weights/weight.bin")
+        );
+        let cache = tempfile::tempdir().unwrap();
+        let lock = test_env::lock();
+        let _env = EnvGuard::set(&lock, "KESHA_CACHE_DIR", cache.path().to_str().unwrap());
+        for file in &files {
+            let path = join_rel(cache.path(), file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+        assert!(gigaam_installed());
+        for file in &files {
+            let path = join_rel(cache.path(), file);
+            fs::remove_file(&path).unwrap();
+            assert!(!gigaam_installed(), "without {file}");
+            fs::write(path, b"x").unwrap();
+        }
+    }
+}
+
 #[cfg(all(test, feature = "coreml"))]
 mod cohere_tests {
     use super::*;
@@ -843,7 +879,8 @@ mod models_json_tests {
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
             "diarize" => !cfg!(feature = "system_diarize"),
             "cohere" => !cfg!(feature = "coreml"),
-            "gigaam" => !cfg!(portable),
+            "gigaam" => !cfg!(any(portable, darwin_native)),
+            "gigaamCoreml" => true,
             _ => false,
         };
         plan()
@@ -920,7 +957,7 @@ mod models_json_tests {
         stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]
         stage(&at.cache, COHERE_FILES);
-        #[cfg(portable)]
+        #[cfg(any(portable, darwin_native))]
         stage(&at.cache, GIGAAM_FILES);
         #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
         {

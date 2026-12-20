@@ -207,7 +207,7 @@ pub fn gate_rows() -> Vec<GateRow> {
         ("say", _) | ("install", "tts") => TTS_BUILD,
         ("install", "diarize") => DIARIZE_BUILD,
         ("install", "cohere") => COHERE_BUILD,
-        ("install", "gigaam") => cfg!(portable),
+        ("install", "gigaam") => cfg!(any(portable, darwin_native)),
         _ => true,
     });
     rows
@@ -540,8 +540,8 @@ mod tests {
             ]
         );
         assert!(models[0].get("state").is_none(), "{}", models[0]);
+        let gigaam_at = if cfg!(feature = "coreml") { 2 } else { 1 };
         if cfg!(feature = "coreml") {
-            assert_eq!(models.len(), 2, "{models:?}");
             assert_eq!(models[1]["name"], "cohere");
             assert_eq!(
                 languages(&models[1]),
@@ -555,17 +555,21 @@ mod tests {
                 "{}",
                 models[1]
             );
-        } else if cfg!(portable) {
-            assert_eq!(models.len(), 2, "{models:?}");
-            assert_eq!(models[1]["name"], "gigaam");
+        }
+        if cfg!(any(portable, darwin_native)) {
+            assert_eq!(models.len(), gigaam_at + 1, "{models:?}");
+            assert_eq!(models[gigaam_at]["name"], "gigaam");
             assert_eq!(
-                languages(&models[1]),
+                languages(&models[gigaam_at]),
                 ["az", "ba", "be", "hy", "ka", "kk", "ky", "ru", "tg", "tk", "tt", "uz"]
             );
             assert!(
-                matches!(models[1]["state"].as_str(), Some("installed" | "missing")),
+                matches!(
+                    models[gigaam_at]["state"].as_str(),
+                    Some("installed" | "missing")
+                ),
                 "{}",
-                models[1]
+                models[gigaam_at]
             );
         } else {
             assert_eq!(models.len(), 1, "{models:?}");
@@ -576,7 +580,7 @@ mod tests {
     fn asr_and_lang_are_open_to_an_engine_with_either_optional_model() {
         let d = document();
         let has = |feature: &str| d.features.contains(&feature);
-        assert_eq!(has("transcribe.gigaam"), cfg!(portable));
+        assert_eq!(has("transcribe.gigaam"), cfg!(any(portable, darwin_native)));
         assert_eq!(has("transcribe.cohere"), cfg!(feature = "coreml"));
         for flag in ["asr", "lang"] {
             assert_eq!(
