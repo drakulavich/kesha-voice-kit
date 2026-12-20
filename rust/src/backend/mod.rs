@@ -8,9 +8,9 @@ use crate::transcribe::WordTiming;
 pub mod cohere;
 #[cfg(feature = "coreml")]
 pub mod fluidaudio;
-#[cfg(portable)]
+#[cfg(any(portable, darwin_native))]
 pub mod gigaam;
-#[cfg(portable)]
+#[cfg(any(portable, darwin_native))]
 pub mod onnx;
 
 /// One backend pass over a waveform. `words` is `None` on backends that cannot

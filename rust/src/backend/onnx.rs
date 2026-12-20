@@ -5,11 +5,14 @@ use ndarray::{Array1, Array2};
 use ort::session::Session;
 use ort::value::Value;
 
+#[cfg(portable)]
 use crate::audio;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::transcribe::WordTiming;
+#[cfg(portable)]
 use crate::util::argmax;
 
+#[cfg(portable)]
 use super::{TranscribeBackend, TranscriptionChunk};
 
 fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
@@ -30,15 +33,20 @@ pub(super) fn load_session(path: &Path, role: &str) -> Result<Session> {
         .map_err(|e| load_failed(path, e))
 }
 
+#[cfg(portable)]
 const DECODER_LAYERS: usize = 2;
+#[cfg(portable)]
 const DECODER_HIDDEN: usize = 640;
+#[cfg(portable)]
 const MAX_TOKENS_PER_STEP: usize = 10;
 
 /// Parakeet's encoder subsamples the 10 ms mel hop 8×, so one encoder frame —
 /// the unit the decoder steps in — is 80 ms. Matches the `secondsPerEncoderFrame`
 /// FluidAudio derives word times from on the CoreML path (#720).
+#[cfg(portable)]
 const SECONDS_PER_ENCODER_FRAME: f32 = 0.08;
 
+#[cfg(portable)]
 pub struct OnnxBackend {
     preprocessor: Session,
     encoder: Session,
@@ -47,6 +55,7 @@ pub struct OnnxBackend {
     blank_id: usize,
 }
 
+#[cfg(portable)]
 impl OnnxBackend {
     pub fn new(model_path: &Path) -> Result<Self> {
         let preprocessor = load_session(&model_path.join("nemo128.onnx"), "preprocessor")?;
@@ -221,6 +230,7 @@ pub(super) fn preprocess(
     Ok((features_data, lens))
 }
 
+#[cfg(portable)]
 impl TranscribeBackend for OnnxBackend {
     fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
         let audio_samples = audio::load_audio(audio_path)?;
@@ -265,6 +275,7 @@ pub(super) struct TokenTiming {
     pub(super) end_frame: usize,
 }
 
+#[cfg(portable)]
 fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
     group_words_at(SECONDS_PER_ENCODER_FRAME, vocab, timings)
 }
@@ -336,6 +347,7 @@ pub(super) fn extract_encoder_frame(
 
 /// Classifies raw decoder outputs by tensor rank/shape and returns
 /// (joint_logits, state1, state2).  Output order varies by model version.
+#[cfg(portable)]
 fn classify_decoder_outputs(
     outputs: &ort::session::SessionOutputs,
 ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)> {
@@ -403,6 +415,7 @@ pub(super) fn transducer_search(
 /// TDT greedy search over pre-computed encoder frames. `step` runs one decoder
 /// inference (`(frame, last_token, state1, state2)` → `(joint_output, new_state1, new_state2)`); injecting it keeps the
 /// search testable without an ONNX session.
+#[cfg(portable)]
 fn greedy_search<F>(
     encoder_data: &[f32],
     encoder_dim: usize,
@@ -532,6 +545,7 @@ mod tests {
         );
     }
 
+    #[cfg(portable)]
     fn timed(ids_and_frames: &[(usize, usize, usize)]) -> Vec<TokenTiming> {
         ids_and_frames
             .iter()
@@ -543,6 +557,7 @@ mod tests {
             .collect()
     }
 
+    #[cfg(portable)]
     fn spans(words: &[WordTiming]) -> Vec<(&str, f32, f32)> {
         words
             .iter()
@@ -554,6 +569,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn group_words_spans_the_frames_its_tokens_were_emitted_over() {
         let vocab = vocab_of(&["\u{2581}hel", "lo", "\u{2581}world"]);
         let words = group_words(&vocab, &timed(&[(0, 0, 2), (1, 2, 5), (2, 6, 9)]));
@@ -564,6 +580,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn group_words_gives_zero_duration_tokens_a_one_frame_span() {
         // A duration-0 prediction means "another token on this frame"; a word
         // built only from those would otherwise get start == end.
@@ -580,6 +597,7 @@ mod tests {
     /// The fixed-window path drops words in step with the text prefix its seam
     /// trim removed, which only works if the two agree on what a word is.
     #[test]
+    #[cfg(portable)]
     fn group_words_yields_one_word_per_detokenized_word() {
         let cases: &[&[&str]] = &[
             &["\u{2581}hel", "lo", "\u{2581}world"],
@@ -607,6 +625,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn group_words_skips_out_of_range_ids_like_detokenize_does() {
         let vocab = vocab_of(&["\u{2581}a", "\u{2581}b"]);
         let words = group_words(&vocab, &timed(&[(0, 0, 1), (99, 1, 2), (1, 2, 3)]));
@@ -617,6 +636,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn group_words_drops_unk_like_detokenize_does() {
         let vocab = vocab_of(&[
             "<unk>",
@@ -667,9 +687,11 @@ mod tests {
         assert_eq!(extract_encoder_frame(&encoder_data, 1, 3, 2), vec![9.0]);
     }
 
+    #[cfg(portable)]
     type StepOutput = Result<(Vec<f32>, Vec<f32>, Vec<f32>)>;
 
     /// Fake decoder step: fixed token logits + duration logits, empty states.
+    #[cfg(portable)]
     fn fixed_step(
         token_logits: Vec<f32>,
         duration_logits: Vec<f32>,
@@ -682,6 +704,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_empty_encoder_returns_empty() {
         let out = greedy_search(&[], 1, 0, 0, 4, |_, _, _, _| {
             panic!("step must not run for empty input")
@@ -691,6 +714,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_blank_dominant_yields_no_tokens() {
         let encoder = vec![0.0f32; 3];
         let step = fixed_step(vec![10.0, 0.0, 0.0, 0.0], vec![0.0, 10.0]);
@@ -699,6 +723,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_emits_best_token_per_frame() {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 1.0, 10.0, 0.0], vec![0.0, 10.0]);
@@ -721,6 +746,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_caps_tokens_per_frame_at_duration_zero() {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 10.0, 0.0, 0.0], vec![10.0, 0.0]);
@@ -731,6 +757,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_blank_with_duration_zero_still_advances() {
         let encoder = vec![0.0f32; 2];
         let mut calls = 0;
@@ -745,6 +772,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_blank_skips_the_predicted_duration() {
         // One-dimensional frames holding their own index; duration argmax is 2.
         let encoder = vec![0.0f32, 1.0, 2.0, 3.0];
@@ -762,6 +790,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_keeps_decoder_state_and_last_token_across_blanks() {
         // Frame 0 emits token 2 with state 1.0; frame 1 is blank with state 9.0,
         // so frame 2 must still see token 2 and state 1.0.
@@ -785,6 +814,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(portable)]
     fn greedy_search_bails_on_missing_duration_logits() {
         let encoder = vec![0.0f32; 1];
         // Shorter than the vocab, and exactly the vocab with no duration head:
