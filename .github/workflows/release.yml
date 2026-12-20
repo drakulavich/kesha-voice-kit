@@ -336,32 +336,25 @@ jobs:
         run: bun link
       - name: 🧾 Mark staged engine version
         run: bun .github/scripts/mark-engine-version.ts
-      # cache-seed.yml's `kesha-models-darwin` is this key's only writer; path, key and archive mode must match it (#877).
       - name: 🔊 Install English TTS models
         uses: ./.github/actions/install-kesha-backend
         with:
-          cache-path: |
-            ~/.cache/kesha
-            ~/.cache/fluidaudio
-          cache-key: ${{ runner.os }}-kesha-models-tts-v1
-          cache-restore-keys: ${{ runner.os }}-kesha-models-tts-
           install-args: --tts en
-          cache-write: "false"
       - name: 🗣️ Synthesis smoke — Kokoro
         run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." synthesis-smoke
       # AVSpeech needs no accelerator, so it carries the full sentence; it runs even when Kokoro is red (#678).
       - name: 🗣️ Synthesis smoke — AVSpeech sidecar
         if: ${{ !cancelled() }}
         run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --voice macos-en-US avspeech-smoke
-      # The restored cache keeps the legacy `~/.cache/fluidaudio` layout, so the Kokoro arm above only covers an upgrade; these three cover a new user's install (#1661).
-      - name: 🧹 Drop the cached Kokoro trees
-        run: rm -rf ~/.cache/fluidaudio ~/.cache/kesha/fluidaudio/kokoro*
-      - name: 🔊 Install English TTS models into an empty FluidAudio tree
+      # An install older than 1.24.10 keeps Kokoro under `~/.cache/fluidaudio`, and the Engine goes on reading it there (#688).
+      - name: 🚚 Move Kokoro to the legacy layout
+        run: .github/scripts/kokoro-to-legacy-layout.sh
+      - name: 🔊 Install over the legacy layout
         uses: ./.github/actions/install-kesha-backend
         with:
           install-args: --tts en
-      - name: 🗣️ Synthesis smoke — Kokoro, fresh install
-        run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." fresh-synthesis-smoke
+      - name: 🗣️ Synthesis smoke — Kokoro, legacy layout
+        run: bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." legacy-synthesis-smoke
 
   # The manual draft smoke of release-install-smoke.yml, moved ahead of publication onto the artifact.
   roundtrip-smoke:
