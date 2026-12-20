@@ -174,8 +174,7 @@ function runKesha(files: string[]): EngineResult[] {
   console.error(`Running Kesha on ${files.length} files...`);
   const results: EngineResult[] = [];
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
+  for (const [i, file] of files.entries()) {
     const name = basename(file).slice(0, 30);
     process.stderr.write(`  [${i + 1}/${files.length}] ${name}...`);
 
@@ -208,8 +207,7 @@ function runKeshaCoreml(files: string[]): EngineResult[] {
   console.error(`Running Kesha CoreML on ${files.length} files...`);
   const results: EngineResult[] = [];
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
+  for (const [i, file] of files.entries()) {
     const name = basename(file).slice(0, 30);
     process.stderr.write(`  [${i + 1}/${files.length}] ${name}...`);
 
@@ -236,6 +234,12 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+function resultAt(results: EngineResult[], i: number): EngineResult {
+  const result = results[i];
+  if (!result) throw new Error(`An engine returned no result for file ${i + 1}`);
+  return result;
+}
+
 function sumTimes(results: EngineResult[]): number {
   return round1(results.reduce((sum, r) => sum + r.time, 0));
 }
@@ -250,8 +254,7 @@ function renderGroup(group: GroupResult, hasCoreml: boolean): string[] {
     `|---|---|---|---|---|${coremlSep}---|`,
   ];
 
-  for (let i = 0; i < group.results.length; i++) {
-    const r = group.results[i];
+  for (const [i, r] of group.results.entries()) {
     const transcript = r.kesha.text.slice(0, 60) + (r.kesha.text.length > 60 ? "..." : "");
     const coremlCol = hasCoreml && r.keshaCoreml ? ` ${r.keshaCoreml.time}s |` : "";
     lines.push(`| ${i + 1} | ${r.file} | ${r.openaiWhisper.time}s | ${r.fasterWhisper.time}s | ${r.kesha.time}s |${coremlCol} ${transcript} |`);
@@ -323,10 +326,10 @@ async function main(): Promise<void> {
 
     const results: FileResult[] = files.map((f, i) => ({
       file: basename(f),
-      openaiWhisper: owResults[i],
-      fasterWhisper: fwResults[i],
-      kesha: kResults[i],
-      ...(coremlResults ? { keshaCoreml: coremlResults[i] } : {}),
+      openaiWhisper: resultAt(owResults, i),
+      fasterWhisper: resultAt(fwResults, i),
+      kesha: resultAt(kResults, i),
+      ...(coremlResults ? { keshaCoreml: resultAt(coremlResults, i) } : {}),
     }));
 
     groups.push({
@@ -342,7 +345,7 @@ async function main(): Promise<void> {
   }
 
   const report: BenchmarkReport = {
-    date: new Date().toISOString().split("T")[0],
+    date: new Date().toISOString().slice(0, 10),
     platform,
     keshaBackend,
     whisperModel: "large-v3-turbo",

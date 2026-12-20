@@ -123,11 +123,11 @@ export function toMarkdown(title: string, results: TestResult[], summaryOnly: bo
 const summaryOnly = process.argv.includes("--summary");
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 
-if (args.length < 2) {
+const [title, ...xmlPaths] = args;
+if (title === undefined || xmlPaths.length === 0) {
   console.error("Usage: bun junit-to-markdown.ts [--summary] <title> <xml...>");
   process.exit(1);
 }
 
-const [title, ...xmlPaths] = args;
 const results = (await Promise.all(xmlPaths.map(parseJunit))).flat();
 console.log(toMarkdown(title, results, summaryOnly));
