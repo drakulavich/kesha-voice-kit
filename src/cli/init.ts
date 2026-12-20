@@ -32,7 +32,7 @@ function exitIfCancelled<T>(answer: T | symbol): T {
     cancel("Init cancelled.");
     process.exit(130);
   }
-  return answer as T;
+  return answer;
 }
 
 export async function promptTtsLangs(preselect: string[]): Promise<string[]> {

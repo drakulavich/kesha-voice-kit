@@ -528,7 +528,7 @@ export function isTransientSpawnLock(message: string): boolean {
  */
 export async function waitUntilSpawnable(binPath: string, deadlineMs = 60_000): Promise<void> {
   const deadline = Date.now() + deadlineMs;
-  let lastError = "";
+  let lastError: string;
   let warned = false;
   let delay = 100;
 

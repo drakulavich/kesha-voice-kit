@@ -117,7 +117,7 @@ function decodeCharRefs(ssml: string): string {
       part.startsWith("<![CDATA[")
         ? part
         : part.replace(NUMERIC_REF, (ref, hex?: string, dec?: string) => {
-            const cp = hex !== undefined ? parseInt(hex, 16) : Number(dec);
+            const cp = hex !== undefined ? Number.parseInt(hex, 16) : Number(dec);
             const plain = cp >= 0x20 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) && !`<>&'"`.includes(String.fromCodePoint(cp));
             return plain ? String.fromCodePoint(cp) : ref;
           }),

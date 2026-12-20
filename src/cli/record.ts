@@ -162,7 +162,7 @@ export const recordCommand = defineCommand({
   },
   async run({ args }) {
     if (args.debug) log.debugEnabled = true;
-    const resolved = resolveRecordArgs(args as RecordArgs);
+    const resolved = resolveRecordArgs(args);
     if (!resolved.ok) {
       log.error(renderInvalidArg(resolved.error));
       process.exit(2);

@@ -29,7 +29,7 @@ export function resolveEngine(fields: PackageFields): { version: string; pins?: 
   return { version: typeof fields.version === "string" ? fields.version : "unknown" };
 }
 
-const engine = resolveEngine(pkg as PackageFields);
+const engine = resolveEngine(pkg);
 
 export const packageName = typeof pkg.name === "string" ? pkg.name : "unknown";
 export const packageVersion = typeof pkg.version === "string" ? pkg.version : "unknown";

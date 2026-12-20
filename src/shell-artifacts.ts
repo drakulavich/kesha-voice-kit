@@ -18,7 +18,7 @@ type Shell = "bash" | "zsh" | "fish";
 
 interface CliCommand {
   name: string;
-  // biome-ignore lint/suspicious/noExplicitAny: citty's CommandDef is invariant in the arg shape and each command has its own schema.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- citty's CommandDef is invariant in the arg shape and each command has its own schema.
   command: CommandDef<any>;
 }
 
@@ -94,8 +94,8 @@ function optionFromArg(name: string, def: ArgDef): CliOption | null {
 }
 
 async function commandToArtifact<T extends ArgsDef>(name: string, command: CommandDef<T>): Promise<ArtifactCommand> {
-  const meta = (await resolve(command.meta)) as CommandMeta | undefined;
-  const args = ((await resolve(command.args)) ?? {}) as ArgsDef;
+  const meta = await resolve<CommandMeta | undefined>(command.meta);
+  const args: ArgsDef = (await resolve(command.args)) ?? {};
   const options: CliOption[] = [];
   const positional: string[] = [];
 

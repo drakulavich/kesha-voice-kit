@@ -428,12 +428,12 @@ function parseWordTimings(raw: unknown): WordTiming[] | undefined {
 }
 
 export function parseTranscriptionOutput(stdout: string): TranscriptionOutput {
-  const parsed = JSON.parse(stdout);
+  const parsed = JSON.parse(stdout) as { text?: unknown; segments?: unknown } | null;
   if (typeof parsed?.text !== "string" || !Array.isArray(parsed?.segments)) {
     throw new KeshaError("E_INTERNAL", "Invalid transcription JSON returned by kesha-engine");
   }
 
-  const segments = parsed.segments.map((segment: unknown) => {
+  const segments = parsed.segments.map((segment: unknown): TranscriptionSegment => {
     const s = segment as Record<string, unknown>;
     if (typeof s.start !== "number" || typeof s.end !== "number" || typeof s.text !== "string") {
       throw new KeshaError("E_INTERNAL", "Invalid transcription segment returned by kesha-engine");
@@ -586,7 +586,7 @@ export async function recordEngine(target: RecordTarget, maxSeconds: number): Pr
 
 export function parseLangResult(stdout: string): LangDetectResult | null {
   try {
-    const parsed = JSON.parse(stdout);
+    const parsed = JSON.parse(stdout) as { code?: unknown; confidence?: unknown };
     if (typeof parsed.code !== "string" || typeof parsed.confidence !== "number") {
       return null;
     }

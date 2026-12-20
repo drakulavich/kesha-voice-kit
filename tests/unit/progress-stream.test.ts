@@ -154,7 +154,7 @@ describe("streamResponseToFile publishes atomically (#770)", () => {
           return;
         }
         await Bun.sleep(5);
-        controller.enqueue(new TextEncoder().encode(chunks[next++]!));
+        controller.enqueue(new TextEncoder().encode(chunks[next++]));
       },
     });
     return new Response(stream, { headers: { "content-length": String(body.length) } });

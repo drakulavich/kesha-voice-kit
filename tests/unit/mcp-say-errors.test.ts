@@ -22,7 +22,7 @@ describe("synthesize_speech errors", () => {
     expect(outOfRange.isError).toBe(true);
     expect((outOfRange.content as Array<{ text: string }>)[0]?.text).toBe("error [E_INVALID_ARG]: rate 9 out of range (0.5-2.0)");
 
-    const nanRate = await call({ text: "hi", rate: NaN });
+    const nanRate = await call({ text: "hi", rate: Number.NaN });
     expect(nanRate.isError).toBe(true);
   });
 

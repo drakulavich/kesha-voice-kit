@@ -25,12 +25,12 @@ import { installedVoiceIds } from "./voice-inventory";
 import pc from "picocolors";
 
 /** Where this process writes, each with the rule that decided it (openspec `state-directories`). */
-export interface StatusPaths {
+export type StatusPaths = {
   cache: StatePath;
   logs: StatePath;
   stats: StatePath;
   mcpAudio: StatePath;
-}
+};
 
 export function collectStatusPaths(): StatusPaths {
   const p = resolveStatePaths();

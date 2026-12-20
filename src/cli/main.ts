@@ -1,4 +1,4 @@
-import { defineCommand, type ArgsDef, type CommandDef } from "citty";
+import { defineCommand, type ArgsDef, type CommandDef, type CommandMeta } from "citty";
 import { errorMessage } from "../error-utils";
 import { existsSync } from "node:fs";
 import {
@@ -548,9 +548,9 @@ const BRIEF_HELP_ARGS: ArgsDef = {
 };
 
 /** What plain `kesha --help` renders; parsing still uses every flag of createMainCommand. */
-// biome-ignore lint/suspicious/noExplicitAny: the result swaps in other args, which citty's invariant CommandDef cannot express.
-export function briefMainUsage(command: CommandDef<any>): CommandDef<any> {
-  return { ...command, meta: { ...command.meta, description: BRIEF_HELP_DESCRIPTION }, args: BRIEF_HELP_ARGS };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the result swaps in other args, which citty's invariant CommandDef cannot express.
+export function briefMainUsage<T extends ArgsDef>(command: CommandDef<T>): CommandDef<any> {
+  return { ...command, meta: { ...(command.meta as CommandMeta | undefined), description: BRIEF_HELP_DESCRIPTION }, args: BRIEF_HELP_ARGS };
 }
 
 export function createMainCommand(context: CliContext = { quiet: false, disableColor: false }) {
