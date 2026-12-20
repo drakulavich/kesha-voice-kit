@@ -52,6 +52,9 @@ const SAY_SWEEP: f32 = 0.9;
 
 const SAY_TEXT: &str = "On it, checking the deployment now.";
 const SAY_FILE: &str = "reply.flac";
+const EN_AUDIO: &str = "01-check-email.ogg";
+const RU_AUDIO: &str = "09-ptitsy-kak-dinozavry.ogg";
+const JA_AUDIO: &str = "cohere-ja-kyoko.wav";
 
 static FADE: LazyLock<AnimationRuntime> = LazyLock::new(|| AnimationRuntime::new(0.18, &Easing::EaseOut));
 static SPRING: LazyLock<AnimationRuntime> = LazyLock::new(|| {
@@ -257,21 +260,21 @@ fn snippet<'a>(x: f32, y: f32, size: f32, line: &'a str) -> Svgr<'a> {
 const COMMAND_SIZE: usize = 30;
 const COMMAND_Y: f32 = 200.0;
 
-const COMMANDS: [(f32, &str); 6] = [
-    (0.0, "kesha --json --timestamps 01-check-email.ogg"),
-    (LANG_START, "kesha --json --timestamps 09-ptitsy-kak-dinozavry.ogg"),
-    (LANG_START + JA_ENTER, "kesha --json --timestamps cohere-ja-kyoko.wav"),
-    (AGENT_START, ""),
-    (SAY_START + OVERLAP, "kesha say \"On it, checking the deployment now.\" --out reply.flac"),
-    (END_START, ""),
-];
+static COMMANDS: LazyLock<[(f32, String); 6]> = LazyLock::new(|| [
+    (0.0, format!("kesha --json --timestamps {EN_AUDIO}")),
+    (LANG_START, format!("kesha --json --timestamps {RU_AUDIO}")),
+    (LANG_START + JA_ENTER, format!("kesha --json --timestamps {JA_AUDIO}")),
+    (AGENT_START, String::new()),
+    (SAY_START + OVERLAP, format!("kesha say \"{SAY_TEXT}\" --out {SAY_FILE}")),
+    (END_START, String::new()),
+]);
 const ERASE_SECONDS: f32 = 0.2;
 const TYPE_SECONDS: f32 = 0.55;
 
 fn command_at(t: f32) -> String {
     let stage = COMMANDS.iter().rposition(|(start, _)| t >= *start).unwrap_or(0);
-    let (start, next) = COMMANDS[stage];
-    let previous = if stage == 0 { "" } else { COMMANDS[stage - 1].1 };
+    let (start, next) = (COMMANDS[stage].0, COMMANDS[stage].1.as_str());
+    let previous = if stage == 0 { "" } else { COMMANDS[stage - 1].1.as_str() };
     let shared = previous.chars().zip(next.chars()).take_while(|(a, b)| a == b).count();
     let previous_len = previous.chars().count();
     let next_len = next.chars().count();
@@ -298,7 +301,7 @@ impl KeshaDemoVideo {
         Self {
             stt: SttScene {
                 voice: Voice {
-                    audio: "01-check-email.ogg",
+                    audio: EN_AUDIO,
                     words: transcript(include_str!("../data/en.json")),
                     bubble: (LEFT, 300.0, 720.0, 128.0),
                     bars: 46,
@@ -312,7 +315,7 @@ impl KeshaDemoVideo {
             },
             languages: LanguagesScene {
                 russian: Voice {
-                    audio: "09-ptitsy-kak-dinozavry.ogg",
+                    audio: RU_AUDIO,
                     words: transcript(include_str!("../data/ru.json")),
                     bubble: (LEFT, 262.0, 400.0, 96.0),
                     bars: 26,
@@ -324,7 +327,7 @@ impl KeshaDemoVideo {
                     wave: OnceLock::new(),
                 },
                 japanese: Voice {
-                    audio: "cohere-ja-kyoko.wav",
+                    audio: JA_AUDIO,
                     words: transcript(include_str!("../data/ja.json")),
                     bubble: (LEFT, 440.0, 400.0, 96.0),
                     bars: 26,
@@ -376,8 +379,8 @@ impl Video for KeshaDemoVideo {
         let line_opacity = if command.is_empty() && (AGENT_START + ERASE_SECONDS..SAY_START + OVERLAP).contains(&t) || t >= END_START + ERASE_SECONDS { 0.0 } else { 1.0 };
 
         fframes::svgr!(
-            <svg xmlns="http://www.w3.org/2000/svg" width={WIDTH} height={HEIGHT} viewBox="0 0 1600 900">
-                <rect width="1600" height="900" fill={PAPER} />
+            <svg xmlns="http://www.w3.org/2000/svg" width={WIDTH} height={HEIGHT} viewBox={format!("0 0 {WIDTH} {HEIGHT}")}>
+                <rect width={WIDTH} height={HEIGHT} fill={PAPER} />
                 <g opacity={line_opacity} font-family={MONO} font-weight="500" font-size={COMMAND_SIZE}>
                     <text x={LEFT} y={COMMAND_Y} fill={RED}>"$"</text>
                     <text x={text_x} y={COMMAND_Y} fill={MUTED}>{command}</text>
