@@ -156,3 +156,116 @@ fn download_vad_rejects_a_corrupted_download_and_never_stages_it() {
         staged.display()
     );
 }
+
+/// Runs download-vad.sh once against a fake `curl` that answers `reply` (its `-w` line) and fails,
+/// and a fake `sleep` that records its argument instead of waiting. Returns curl's stdin and the sleeps.
+#[cfg(unix)]
+fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (String, String) {
+    let tmp = std::env::temp_dir().join(format!("kesha-vad-{name}-{}", std::process::id()));
+    let bin_dir = tmp.join("bin");
+    fs::create_dir_all(&bin_dir).expect("temp bin dir");
+    let curl_stdin = tmp.join("curl-stdin");
+    let sleeps = tmp.join("sleeps");
+    for (tool, body) in [
+        (
+            "curl",
+            format!(
+                "#!/usr/bin/env bash\ncat > '{}'\nprintf '%s' '{reply}'\nexit 22\n",
+                curl_stdin.display()
+            ),
+        ),
+        (
+            "sleep",
+            format!(
+                "#!/usr/bin/env bash\necho \"$1\" >> '{}'\n",
+                sleeps.display()
+            ),
+        ),
+    ] {
+        let path = bin_dir.join(tool);
+        fs::write(&path, body).expect("write fake tool");
+        let mut perms = fs::metadata(&path)
+            .expect("fake tool metadata")
+            .permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+        fs::set_permissions(&path, perms).expect("chmod fake tool");
+    }
+
+    let mut cmd = Command::new("bash");
+    cmd.arg(script_path())
+        .arg(tmp.join("cache"))
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                bin_dir.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("DOWNLOAD_VAD_ATTEMPTS", "1")
+        .env("DOWNLOAD_VAD_RETRY_SECONDS", "4")
+        .env_remove("HF_TOKEN");
+    if let Some(token) = token {
+        cmd.env("HF_TOKEN", token);
+    }
+    let output = cmd.output().expect("run download-vad.sh");
+    let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
+    let result = (read(&curl_stdin), read(&sleeps));
+    fs::remove_dir_all(&tmp).ok();
+    assert!(
+        !output.status.success(),
+        "a hub that always fails must fail the script — stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if let Some(token) = token.filter(|t| !t.is_empty()) {
+        assert!(
+            !String::from_utf8_lossy(&output.stdout).contains(token)
+                && !String::from_utf8_lossy(&output.stderr).contains(token),
+            "HF_TOKEN leaked into the script's output"
+        );
+    }
+    result
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_sends_hf_token_as_a_bearer_header() {
+    let (curl_stdin, _) = run_against_a_failing_hub("token", "500 ", Some("hf_secret"));
+    assert_eq!(curl_stdin, "header = \"Authorization: Bearer hf_secret\"\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_without_hf_token_sends_no_authorization_header() {
+    let (curl_stdin, _) = run_against_a_failing_hub("anon", "500 ", None);
+    assert_eq!(curl_stdin, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_waits_the_seconds_a_429_ratelimit_header_names() {
+    let (_, sleeps) = run_against_a_failing_hub("429", "429 \"resolvers\";r=0;t=7", None);
+    assert_eq!(sleeps, "7\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_caps_a_ratelimit_wait_at_five_minutes() {
+    let (_, sleeps) = run_against_a_failing_hub("429-cap", "429 \"resolvers\";r=0;t=900", None);
+    assert_eq!(sleeps, "300\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_keeps_its_backoff_for_a_429_without_ratelimit() {
+    let (_, sleeps) = run_against_a_failing_hub("429-bare", "429 ", None);
+    assert_eq!(sleeps, "4\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_with_an_empty_hf_token_sends_no_authorization_header() {
+    let (curl_stdin, _) = run_against_a_failing_hub("empty-token", "500 ", Some(""));
+    assert_eq!(curl_stdin, "");
+}

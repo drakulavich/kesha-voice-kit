@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelPlan from "../../model-plan.json" with { type: "json" };
-import { gigaedgePins, unverified } from "../../.github/scripts/fetch-gigaedge-model";
+import { fetchPins, gigaedgePins, unverified } from "../../.github/scripts/fetch-gigaedge-model";
 import { readRepoFile } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -24,5 +24,60 @@ describe("fetch-gigaedge-model.ts", () => {
     writeFileSync(join(dir, "good"), "pinned");
     writeFileSync(join(dir, "changed"), "other");
     expect(unverified(dir, [pin("good"), pin("changed"), pin("absent")])).toEqual(["changed", "absent"]);
+  });
+
+  // A stand-in for the Hub: each request takes the next reply, and the last one repeats.
+  function hub(replies: (() => Response)[]) {
+    const auth: (string | null)[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch(req) {
+        auth.push(req.headers.get("authorization"));
+        return replies[Math.min(auth.length - 1, replies.length - 1)]!();
+      },
+    });
+    const pin = { file: "voice.bin", url: `http://127.0.0.1:${server.port}/voice.bin`, sha256: createHash("sha256").update("pinned").digest("hex") };
+    return { server, auth, pin };
+  }
+  const ok = () => new Response("pinned");
+  const limited = (t: number) => () => new Response("slow down", { status: 429, headers: { RateLimit: `"resolvers";r=0;t=${t}` } });
+
+  test("HF_TOKEN goes to the Hub as a bearer token", async () => {
+    const { server, auth, pin } = hub([ok]);
+    const bad = await fetchPins(tempDir("kesha-gigaedge-token-"), [pin], { token: "hf_secret", retries: 0, sleep: async () => {} });
+    server.stop(true);
+    expect({ bad, auth }).toEqual({ bad: [], auth: ["Bearer hf_secret"] });
+  });
+
+  test("without HF_TOKEN the request carries no Authorization header", async () => {
+    const { server, auth, pin } = hub([ok]);
+    const bad = await fetchPins(tempDir("kesha-gigaedge-anon-"), [pin], { token: "", retries: 0, sleep: async () => {} });
+    server.stop(true);
+    expect({ bad, auth }).toEqual({ bad: [], auth: [null] });
+  });
+
+  test("a 429 waits the seconds its RateLimit header names, then fetches again", async () => {
+    const { server, pin } = hub([limited(7), ok]);
+    const waits: number[] = [];
+    const bad = await fetchPins(tempDir("kesha-gigaedge-429-"), [pin], { token: "", retries: 0, sleep: async (ms) => void waits.push(ms) });
+    server.stop(true);
+    expect({ bad, waits }).toEqual({ bad: [], waits: [7000] });
+  });
+
+  test("a RateLimit reset past five minutes waits five minutes", async () => {
+    const { server, pin } = hub([limited(900), ok]);
+    const waits: number[] = [];
+    const bad = await fetchPins(tempDir("kesha-gigaedge-cap-"), [pin], { token: "", retries: 0, sleep: async (ms) => void waits.push(ms) });
+    server.stop(true);
+    expect({ bad, waits }).toEqual({ bad: [], waits: [300_000] });
+  });
+
+  test("a 429 without a RateLimit header is left to curl's own retries and fails", async () => {
+    const { server, auth, pin } = hub([() => new Response("slow down", { status: 429 })]);
+    const waits: number[] = [];
+    const bad = await fetchPins(tempDir("kesha-gigaedge-bare-429-"), [pin], { token: "", retries: 0, sleep: async (ms) => void waits.push(ms) });
+    server.stop(true);
+    expect({ bad, waits, requests: auth.length }).toEqual({ bad: ["voice.bin"], waits: [], requests: 1 });
   });
 });
