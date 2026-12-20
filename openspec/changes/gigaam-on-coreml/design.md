@@ -56,13 +56,13 @@ A model function is opened when a clip first needs it. A recording cut by VAD in
 
 | Files | From | Bytes |
 |---|---|---|
-| `stage-00.mlmodelc` … `stage-04.mlmodelc`, compiled | `drakulavich/gigaam-multilingual-v2-coreml` (new) | about 778,400,000 (weights 774,646,080) |
+| `stage-00.mlmodelc` … `stage-04.mlmodelc`, compiled | `drakulavich/gigaam-multilingual-v2-coreml` (new) | 778,532,738 (weights 774,646,080) |
 | `languages.f32` | the same | 11,264 |
 | `gigaam_v4.onnx`, decoder, joint, vocabulary | `drakulavich/gigaam-multilingual-v2-onnx`, the pinned revision the other platforms use | 7,859,014 |
 
-About 786 MB against 804 MB on Linux, and the 796 MB ONNX encoder is not among them. Every file has a Pinned hash, as Cohere's compiled models do (`COHERE_FILES`).
+786,403,016 bytes against 804 MB on Linux, and the 796 MB ONNX encoder is not among them. Every file has a Pinned hash, as Cohere's compiled models do (`COHERE_FILES`).
 
-ilsvls publishes `.mlpackage`, which Core ML has to compile before it loads. Our copy holds the compiled `.mlmodelc`, made once from the pinned `.mlpackage` files with their hashes checked. The alternative, compiling at install, leaves two copies of the weights on disk (about 775 MB more) or a cache without the files its hashes name, and adds a step that can fail after the download. Whether a model compiled on one macOS loads on another is checked by a CI run before this spec is reviewed (Open Issues).
+ilsvls publishes `.mlpackage`, which Core ML has to compile before it loads. Our copy holds the compiled `.mlmodelc`, made once from the pinned `.mlpackage` files with their hashes checked. The alternative, compiling at install, leaves two copies of the weights on disk (778 MB more: the compiled set is as large as the source) or a cache without the files its hashes name, and adds a step that can fail after the download. A model compiled on one macOS loads on the other: in [run 50569747574](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50569747574) the stages compiled on macOS 15.8.3 loaded on 26.7.3 and the reverse, with nothing compiled on the loading side and the same tokens on 6 of 6 Russian clips each way. Compiling copies `weight.bin` byte for byte, and only `model.mil` differs between the two systems' output, so the copy holds the macOS 15 compile, the oldest system the Engine runs on.
 
 `models/gigaam-multilingual-v2/` holds different files on a Mac and elsewhere, so `GIGAAM_FILES` and `model-plan.json`'s list are per build: `gigaam` stays the portable list, `gigaamCoreml` is the Mac one. GigaAM counts as installed with every file of its build's list and the VAD model.
 
@@ -101,8 +101,7 @@ Speaker labels exist only on a Mac, so they never met GigaAM. The GigaAM path re
 
 ## Open Issues
 
-- Whether a `.mlmodelc` compiled on one macOS loads on another (15 and 26, both directions) and gives the same text: a CI run on `measure/gigaam-coreml` is in progress. If it does not, D4 falls back to compiling at install.
-- The size of the compiled stages is taken from the `.mlpackage` weights; the same run measures it.
+- The precompiled stages were loaded on the CPU of hosted runners, on macOS 15.8.3 and 26.7.3, through two of the four functions. The GPU, the other two functions and earlier 15.x releases are not checked; 6.5 to 6.7 of tasks.md cover the first two.
 - Speed is measured on an M5 Max only. A slower GPU, and a real Mac on macOS 15, are not measured: hosted runners compute on the CPU.
 - On the GPU only Russian is measured. Belarusian and Kazakh are measured on the CPU in CI.
 - Cutting a pause-free piece into equal parts (D7) is not measured.
