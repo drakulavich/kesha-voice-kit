@@ -157,20 +157,38 @@ fn download_vad_rejects_a_corrupted_download_and_never_stages_it() {
     );
 }
 
-/// Runs download-vad.sh once against a fake `curl` that answers `reply` (its `-w` line) and fails,
-/// and a fake `sleep` that records its argument instead of waiting. Returns curl's stdin and the sleeps.
+/// What a run of download-vad.sh against `run_against_a_failing_hub`'s fakes left behind.
 #[cfg(unix)]
-fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (String, String) {
+struct FakeHubRun {
+    /// curl's stdin, from its last call.
+    curl_stdin: String,
+    /// One line of arguments per curl call.
+    curl_argv: String,
+    /// One line per `sleep`, its argument.
+    sleeps: String,
+}
+
+/// Runs download-vad.sh for `attempts` attempts against a fake `curl` that answers `reply` (its `-w` line)
+/// and fails, and a fake `sleep` that records its argument instead of waiting.
+#[cfg(unix)]
+fn run_against_a_failing_hub(
+    name: &str,
+    reply: &str,
+    token: Option<&str>,
+    attempts: &str,
+) -> FakeHubRun {
     let tmp = std::env::temp_dir().join(format!("kesha-vad-{name}-{}", std::process::id()));
     let bin_dir = tmp.join("bin");
     fs::create_dir_all(&bin_dir).expect("temp bin dir");
     let curl_stdin = tmp.join("curl-stdin");
+    let curl_argv = tmp.join("curl-argv");
     let sleeps = tmp.join("sleeps");
     for (tool, body) in [
         (
             "curl",
             format!(
-                "#!/usr/bin/env bash\ncat > '{}'\nprintf '%s' '{reply}'\nexit 22\n",
+                "#!/usr/bin/env bash\necho \"$*\" >> '{}'\ncat > '{}'\nprintf '%s' '{reply}'\nexit 22\n",
+                curl_argv.display(),
                 curl_stdin.display()
             ),
         ),
@@ -202,7 +220,7 @@ fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (S
                 std::env::var("PATH").unwrap_or_default()
             ),
         )
-        .env("DOWNLOAD_VAD_ATTEMPTS", "1")
+        .env("DOWNLOAD_VAD_ATTEMPTS", attempts)
         .env("DOWNLOAD_VAD_RETRY_SECONDS", "4")
         .env_remove("HF_TOKEN");
     if let Some(token) = token {
@@ -211,7 +229,11 @@ fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (S
     let output = cmd.output().expect("run download-vad.sh");
     let curl_ran = curl_stdin.exists();
     let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
-    let result = (read(&curl_stdin), read(&sleeps));
+    let run = FakeHubRun {
+        curl_stdin: read(&curl_stdin),
+        curl_argv: read(&curl_argv),
+        sleeps: read(&sleeps),
+    };
     fs::remove_dir_all(&tmp).ok();
     assert!(
         curl_ran,
@@ -232,55 +254,75 @@ fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (S
             "HF_TOKEN leaked into the script's output"
         );
     }
-    result
+    run
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_sends_hf_token_as_a_bearer_header() {
-    let (curl_stdin, _) = run_against_a_failing_hub("token", "500 ", Some("tok"));
-    assert_eq!(curl_stdin, "header = \"Authorization: Bearer tok\"\n");
+    let run = run_against_a_failing_hub("token", "500 ", Some("zq7"), "1");
+    assert_eq!(run.curl_stdin, "header = \"Authorization: Bearer zq7\"\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_passes_hf_token_on_stdin_and_never_in_curls_arguments() {
+    let run = run_against_a_failing_hub("token-argv", "500 ", Some("zq7"), "1");
+    assert!(
+        run.curl_argv.contains("-K -") && !run.curl_argv.contains("zq7"),
+        "curl's arguments must read the config from stdin and hold no token: {:?}",
+        run.curl_argv
+    );
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_without_hf_token_sends_no_authorization_header() {
-    let (curl_stdin, _) = run_against_a_failing_hub("anon", "500 ", None);
-    assert_eq!(curl_stdin, "");
-}
-
-#[cfg(unix)]
-#[test]
-fn download_vad_waits_the_seconds_a_429_ratelimit_header_names() {
-    let (_, sleeps) = run_against_a_failing_hub("429", "429 \"resolvers\";r=0;t=7", None);
-    assert_eq!(sleeps, "7\n");
-}
-
-#[cfg(unix)]
-#[test]
-fn download_vad_caps_a_ratelimit_wait_at_five_minutes() {
-    let (_, sleeps) = run_against_a_failing_hub("429-cap", "429 \"resolvers\";r=0;t=900", None);
-    assert_eq!(sleeps, "300\n");
-}
-
-#[cfg(unix)]
-#[test]
-fn download_vad_keeps_its_backoff_for_a_429_without_ratelimit() {
-    let (_, sleeps) = run_against_a_failing_hub("429-bare", "429 ", None);
-    assert_eq!(sleeps, "4\n");
+    let run = run_against_a_failing_hub("anon", "500 ", None, "1");
+    assert_eq!(run.curl_stdin, "");
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_with_an_empty_hf_token_sends_no_authorization_header() {
-    let (curl_stdin, _) = run_against_a_failing_hub("empty-token", "500 ", Some(""));
-    assert_eq!(curl_stdin, "");
+    let run = run_against_a_failing_hub("empty-token", "500 ", Some(""), "1");
+    assert_eq!(run.curl_stdin, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_waits_the_seconds_a_429_ratelimit_header_names() {
+    let run = run_against_a_failing_hub("429", "429 \"resolvers\";r=0;t=7", None, "1");
+    assert_eq!(run.sleeps, "7\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_caps_a_ratelimit_wait_at_five_minutes() {
+    let run = run_against_a_failing_hub("429-cap", "429 \"resolvers\";r=0;t=900", None, "1");
+    assert_eq!(run.sleeps, "300\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_keeps_its_backoff_for_a_429_without_ratelimit() {
+    let run = run_against_a_failing_hub("429-bare", "429 ", None, "1");
+    assert_eq!(run.sleeps, "4\n");
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_keeps_its_backoff_when_a_ratelimit_header_comes_with_another_error() {
-    let (_, sleeps) =
-        run_against_a_failing_hub("500-ratelimit", "500 \"resolvers\";r=10;t=30", None);
-    assert_eq!(sleeps, "4\n");
+    let run = run_against_a_failing_hub("500-ratelimit", "500 \"resolvers\";r=10;t=30", None, "1");
+    assert_eq!(run.sleeps, "4\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_stops_after_its_attempts_on_a_hub_that_keeps_answering_429() {
+    let run = run_against_a_failing_hub("429-forever", "429 \"resolvers\";r=0;t=7", None, "3");
+    assert_eq!(
+        (run.curl_argv.lines().count(), run.sleeps.as_str()),
+        (3, "7\n7\n7\n")
+    );
 }

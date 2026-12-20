@@ -110,6 +110,19 @@ describe("fetch-gigaedge-model.ts", () => {
       expect({ bad, files: h.requests.map(({ file }) => file).sort() }).toEqual({ bad: [], files: ["a.bin", "b.bin", "b.bin"] });
     });
 
+    test("an unset HF_TOKEN sends no Authorization header", async () => {
+      using h = hub({ "voice.bin": [ok] });
+      const bad = await fetchPins(tempDir("kesha-gigaedge-unset-"), h.pins, { token: undefined, retries: 0, sleep: async () => {} });
+      expect({ bad, requests: h.requests }).toEqual({ bad: [], requests: [{ file: "voice.bin", auth: null }] });
+    });
+
+    test("another error that carries a RateLimit header is not waited out", async () => {
+      using h = hub({ "voice.bin": [() => new Response("broken", { status: 500, headers: { RateLimit: '"resolvers";r=10;t=30' } })] });
+      const { waits, sleep } = recordWaits();
+      const bad = await fetchPins(tempDir("kesha-gigaedge-500-ratelimit-"), h.pins, { token: "", retries: 0, sleep });
+      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [], requests: 1 });
+    });
+
     // Windows hands the script a backslashed path, and curl's config reads \t in "C:\...\Temp" as an escape.
     test("a target path with backslashes is written where it names", async () => {
       using h = hub({ "voice.bin": [ok] });
