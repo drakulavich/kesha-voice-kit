@@ -65,6 +65,13 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 kesha_engine::models::gigaam_installed(),
                 speakers,
                 || detect().ok(),
+                || match kesha_engine::transcribe::opening_text(&audio_path) {
+                    Ok(text) => Some(text),
+                    Err(err) => {
+                        kesha_engine::dtrace!("asr::opening_text failed: {err:#}");
+                        None
+                    }
+                },
             ) {
                 Ok(routed) => routed,
                 Err(err) => {
@@ -97,7 +104,13 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 } else {
                     routed.language
                 };
-                events::Event::asr(model, language.as_ref(), cohere.as_str()).emit();
+                events::Event::asr(
+                    model,
+                    language.as_ref(),
+                    cohere.as_str(),
+                    routed.reason.as_str(),
+                )
+                .emit();
             }
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,

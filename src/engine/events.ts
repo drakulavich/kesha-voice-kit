@@ -24,6 +24,9 @@ export interface DebugEvent {
   message: string;
   fields?: unknown;
 }
+const ASR_REASONS = ["asked", "lang", "audio", "text", "default"] as const;
+/** Why the Engine ran a model: `--asr`, `--lang`, the detected audio language, the text of the first 10 seconds, or none of them. */
+export type AsrReason = (typeof ASR_REASONS)[number];
 /** The speech model `transcribe` picked, written once before it transcribes. */
 export interface AsrEvent {
   kind: "asr";
@@ -31,6 +34,8 @@ export interface AsrEvent {
   /** Only when the Engine's own lang-id found a language. */
   language?: { code: string; confidence: number };
   cohere: "installed" | "missing" | "unsupported";
+  /** Absent from an Engine older than 2.12.0. */
+  reason?: AsrReason;
 }
 /** The voice `say --voice auto` spoke with, written once after a successful synthesis. */
 interface VoiceEvent {
@@ -92,6 +97,10 @@ export function parseEventLine(line: string): ParsedLine {
   }
 }
 
+function isAsrReason(value: unknown): value is AsrReason {
+  return (ASR_REASONS as readonly unknown[]).includes(value);
+}
+
 function parseAsrEvent(o: Record<string, unknown>, line: string): ParsedLine {
   if (o.model !== "parakeet" && o.model !== "cohere" && o.model !== "gigaam") return { ok: false, raw: line };
   if (o.cohere !== "installed" && o.cohere !== "missing" && o.cohere !== "unsupported") return { ok: false, raw: line };
@@ -101,6 +110,7 @@ function parseAsrEvent(o: Record<string, unknown>, line: string): ParsedLine {
     if (!l || typeof l.code !== "string" || typeof l.confidence !== "number") return { ok: false, raw: line };
     event.language = { code: l.code, confidence: l.confidence };
   }
+  if (isAsrReason(o.reason)) event.reason = o.reason;
   return { ok: true, event };
 }
 

@@ -1,9 +1,16 @@
 import type { AsrModelCapability } from "./engine/describe";
+import type { AsrReason } from "./engine/events";
 
 /** The models `--asr` forces. */
 export type AsrModel = "parakeet" | "cohere";
 /** The models a Transcription can run on. */
 export type RanAsrModel = AsrModel | "gigaam";
+/** The speech model that ran; `reason` is absent when the Engine is older than 2.12.0. */
+export interface RanAsr {
+  model: RanAsrModel;
+  reason?: AsrReason;
+}
+
 export type CohereState = "installed" | "missing" | "unsupported";
 
 /** The usage error `--asr` raises before anything runs; null when the value is valid. The Engine checks `--lang`. */

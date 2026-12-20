@@ -1,3 +1,4 @@
+import type { RanAsr } from "./asr-routing";
 import type { LangDetectResult, TranscriptionSegment } from "./engine";
 
 /**
@@ -22,6 +23,8 @@ export type TranscribeResult = {
   audioLanguage?: LangDetectResult;
   textLanguage?: TextLangDetectResult;
   segments?: TranscriptionSegment[];
+  /** The speech model that ran and why (#1784). */
+  asr?: RanAsr;
   /** Wall-clock time around the engine subprocess calls for this file, ms. See #139. */
   sttTimeMs?: number;
   /** The warnings printed to stderr for this file, verbatim; absent when there were none (#1581). */

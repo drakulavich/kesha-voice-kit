@@ -11,10 +11,27 @@ pub struct LangDetectResult {
     pub confidence: f32,
 }
 
-const MAX_SECONDS: f32 = 10.0;
+/// What detection heard: the top label and the probability of every label.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Detection {
+    pub top: LangDetectResult,
+    pub probabilities: Vec<(String, f32)>,
+}
+
+impl Detection {
+    pub fn share_of(&self, codes: &[&str]) -> f32 {
+        self.probabilities
+            .iter()
+            .filter(|(code, _)| codes.contains(&code.as_str()))
+            .map(|(_, p)| p)
+            .sum()
+    }
+}
+
+pub const MAX_SECONDS: f32 = 10.0;
 
 /// Lang-id inside `transcribe`, whose stderr must stay events only: onnxruntime's own lines come back as warn events.
-pub fn detect_for_routing(audio_path: &str) -> Result<LangDetectResult> {
+pub fn detect_for_routing(audio_path: &str) -> Result<Detection> {
     #[cfg(any(
         darwin_native,
         system_diarize,
@@ -33,7 +50,7 @@ pub fn detect_for_routing(audio_path: &str) -> Result<LangDetectResult> {
     }
 }
 
-pub fn detect_audio_language(audio_path: &str) -> Result<LangDetectResult> {
+pub fn detect_audio_language(audio_path: &str) -> Result<Detection> {
     audio::ensure_audio_track(audio_path)?;
 
     let dir = lang_id_model_dir(models::cache_dir())?;
@@ -79,9 +96,12 @@ pub fn detect_audio_language(audio_path: &str) -> Result<LangDetectResult> {
         }
     }
 
-    Ok(LangDetectResult {
-        code: labels.get(best_idx).cloned().unwrap_or_default(),
-        confidence: best_val,
+    Ok(Detection {
+        top: LangDetectResult {
+            code: labels.get(best_idx).cloned().unwrap_or_default(),
+            confidence: best_val,
+        },
+        probabilities: labels.into_iter().zip(probs_data.iter().copied()).collect(),
     })
 }
 

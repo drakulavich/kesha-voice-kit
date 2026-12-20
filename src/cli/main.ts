@@ -443,7 +443,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
       engineRanLangId: transcript.langIdRan,
-      asrModel: transcript.asrModel,
+      asrModel: transcript.asr.model,
       cohere: transcript.cohere,
       asrModels: transcript.asrModels,
     });
@@ -455,6 +455,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       lang,
       audioLanguage,
       textLanguage,
+      asr: transcript.asr,
       sttTimeMs,
     };
     if (timestamps || speakers) {

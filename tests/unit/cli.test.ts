@@ -489,7 +489,7 @@ describe("TOON output (#138)", () => {
     for (const a of audioLanguage) {
       for (const t of textLanguage) {
         for (const s of segments) {
-          rows.push({ file: `${rows.length}.wav`, text: "", lang: "", ...a, ...t, sttTimeMs: 16, ...s });
+          rows.push({ file: `${rows.length}.wav`, text: "", lang: "", ...a, ...t, asr: { model: "gigaam", reason: "text" }, sttTimeMs: 16, ...s });
         }
       }
     }

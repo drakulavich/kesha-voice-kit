@@ -59,13 +59,14 @@ export function transcribe(audioPath: string, options: TranscribeOptions = {}): 
     const truncated = truncatedWavWarning(audioPath);
     if (truncated) log.warn(truncated);
     const startedAt = performance.now();
-    const { text, segments } = await transcribeWithSegments(audioPath, options);
+    const { text, segments, asr } = await transcribeWithSegments(audioPath, options);
     const engineText = await detectTextLanguageEngine(text, { signal: options.signal, onWarning: options.onWarning }, TINYLD_FALLBACK);
     const textLanguage = engineText?.code ? { ...engineText, source: "engine" as const } : detectTextLanguageFallback(text);
     const result: TranscribeResult = {
       file: audioPath,
       text,
       lang: routeLanguage({ textLanguage }).lang,
+      asr,
       sttTimeMs: Math.round(performance.now() - startedAt),
     };
     if (textLanguage) result.textLanguage = textLanguage;

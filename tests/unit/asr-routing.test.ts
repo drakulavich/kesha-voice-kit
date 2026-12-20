@@ -32,6 +32,16 @@ describe("the asr event", () => {
       ok: true,
       event: { kind: "asr", model: "cohere", language: { code: "ja", confidence: 0.93 }, cohere: "installed" },
     });
+    for (const reason of ["asked", "lang", "audio", "text", "default"] as const) {
+      expect(parseEventLine(`{"kind":"asr","model":"gigaam","cohere":"missing","reason":"${reason}"}`)).toEqual({
+        ok: true,
+        event: { kind: "asr", model: "gigaam", cohere: "missing", reason },
+      });
+    }
+    expect(parseEventLine('{"kind":"asr","model":"parakeet","cohere":"missing","reason":"a later one"}')).toEqual({
+      ok: true,
+      event: { kind: "asr", model: "parakeet", cohere: "missing" },
+    });
     expect(parseEventLine('{"kind":"asr","model":"parakeet","cohere":"missing"}')).toEqual({
       ok: true,
       event: { kind: "asr", model: "parakeet", cohere: "missing" },

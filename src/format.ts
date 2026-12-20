@@ -32,6 +32,7 @@ export function formatVerboseDiagnostics(results: TranscribeResult[]): string {
         const confStr = textLang.confidence > 0 ? ` (confidence: ${textLang.confidence.toFixed(2)}${note})` : "";
         lines.push(`Text language: ${textLang.code}${confStr}`);
       }
+      if (r.asr) lines.push(`Speech model: ${r.asr.model}${r.asr.reason ? ` (${r.asr.reason})` : ""}`);
       if (r.sttTimeMs !== undefined) {
         lines.push(`STT time: ${r.sttTimeMs}ms`);
       }
