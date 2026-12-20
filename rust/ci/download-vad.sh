@@ -39,11 +39,10 @@ auth_config() {
   fi
 }
 
-# Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait, at most 300; nothing without one. $1 is curl's -w line.
+# Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait; nothing without one. $1 is curl's -w line.
 rate_limit_wait() {
   [[ "$1" =~ ^429\ .*\;[[:space:]]*t=([0-9]+) ]] || return 0
-  local t=$((10#${BASH_REMATCH[1]}))
-  echo $((t > 300 ? 300 : t))
+  echo $((10#${BASH_REMATCH[1]}))
 }
 
 main() {
@@ -60,6 +59,8 @@ main() {
   # A restored truncated/stale file is indistinguishable from missing only after hashing, hence the verify-then-delete order rather than trusting what's there.
   rm -f "$target"
 
+  # One budget for the whole run: three 300 s waits would outlast the job's timeout.
+  local budget=300
   # The host fails in multi-second bursts a sub-second retry cannot span, so back off in whole seconds.
   for attempt in $(seq 1 "$ATTEMPTS"); do
     echo "Downloading Silero VAD (attempt $attempt)..."
@@ -73,8 +74,15 @@ main() {
       echo "sha256 mismatch: expected $SHA256, got $(sha_of "$target.part")" >&2
     fi
     rm -f "$target.part"
+    [[ "$attempt" -lt "$ATTEMPTS" ]] || break
     wait="$(rate_limit_wait "$reply")"
-    sleep "${wait:-$((attempt * RETRY_SECONDS))}"
+    if [[ -n "$wait" && "$budget" -gt 0 ]]; then
+      wait=$((wait < budget ? wait : budget))
+      budget=$((budget - wait))
+    else
+      wait=$((attempt * RETRY_SECONDS))
+    fi
+    sleep "$wait"
   done
 
   echo "error: could not stage a verified Silero VAD from $URL" >&2

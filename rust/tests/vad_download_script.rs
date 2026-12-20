@@ -292,28 +292,28 @@ fn download_vad_with_an_empty_hf_token_sends_no_authorization_header() {
 #[cfg(unix)]
 #[test]
 fn download_vad_waits_the_seconds_a_429_ratelimit_header_names() {
-    let run = run_against_a_failing_hub("429", "429 \"resolvers\";r=0;t=7", None, "1");
+    let run = run_against_a_failing_hub("429", "429 \"resolvers\";r=0;t=7", None, "2");
     assert_eq!(run.sleeps, "7\n");
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_caps_a_ratelimit_wait_at_five_minutes() {
-    let run = run_against_a_failing_hub("429-cap", "429 \"resolvers\";r=0;t=900", None, "1");
+    let run = run_against_a_failing_hub("429-cap", "429 \"resolvers\";r=0;t=900", None, "2");
     assert_eq!(run.sleeps, "300\n");
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_keeps_its_backoff_for_a_429_without_ratelimit() {
-    let run = run_against_a_failing_hub("429-bare", "429 ", None, "1");
+    let run = run_against_a_failing_hub("429-bare", "429 ", None, "2");
     assert_eq!(run.sleeps, "4\n");
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_keeps_its_backoff_when_a_ratelimit_header_comes_with_another_error() {
-    let run = run_against_a_failing_hub("500-ratelimit", "500 \"resolvers\";r=10;t=30", None, "1");
+    let run = run_against_a_failing_hub("500-ratelimit", "500 \"resolvers\";r=10;t=30", None, "2");
     assert_eq!(run.sleeps, "4\n");
 }
 
@@ -323,13 +323,34 @@ fn download_vad_stops_after_its_attempts_on_a_hub_that_keeps_answering_429() {
     let run = run_against_a_failing_hub("429-forever", "429 \"resolvers\";r=0;t=7", None, "3");
     assert_eq!(
         (run.curl_argv.lines().count(), run.sleeps.as_str()),
-        (3, "7\n7\n7\n")
+        (3, "7\n7\n")
     );
 }
 
 #[cfg(unix)]
 #[test]
 fn download_vad_reads_a_ratelimit_reset_with_a_leading_zero_as_decimal() {
-    let run = run_against_a_failing_hub("429-octal", "429 \"resolvers\";r=0;t=08", None, "1");
+    let run = run_against_a_failing_hub("429-octal", "429 \"resolvers\";r=0;t=08", None, "2");
     assert_eq!(run.sleeps, "8\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_does_not_sleep_after_its_last_attempt() {
+    let run = run_against_a_failing_hub("last-attempt", "429 \"resolvers\";r=0;t=7", None, "1");
+    assert_eq!(run.sleeps, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_spends_one_300_second_ratelimit_budget_then_falls_back_to_its_backoff() {
+    let run = run_against_a_failing_hub("budget-spent", "429 \"resolvers\";r=0;t=300", None, "3");
+    assert_eq!(run.sleeps, "300\n8\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_cuts_a_ratelimit_wait_to_what_is_left_of_its_budget() {
+    let run = run_against_a_failing_hub("budget-left", "429 \"resolvers\";r=0;t=200", None, "3");
+    assert_eq!(run.sleeps, "200\n100\n");
 }

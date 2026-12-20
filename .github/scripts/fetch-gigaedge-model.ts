@@ -31,10 +31,10 @@ export function unverified(dir: string, pins: Pin[]): string[] {
     .map(({ file }) => file);
 }
 
-/** Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait, at most five minutes. */
+/** Seconds a 429's `RateLimit: "resolvers";r=0;t=<seconds>` asks to wait. */
 export function rateLimitWait(reply: string): number | undefined {
   const t = /^429 .*;\s*t=(\d+)/.exec(reply)?.[1];
-  return t === undefined ? undefined : Math.min(Number(t), 300);
+  return t === undefined ? undefined : Number(t);
 }
 
 interface FetchOptions {
@@ -49,6 +49,8 @@ export async function fetchPins(dir: string, pins: Pin[], { token, retries, slee
   // The token reaches curl on stdin, never argv; curl drops a custom Authorization header on a redirect to another host.
   const auth = token ? `header = "Authorization: Bearer ${token}"\n` : "";
   let left = pins.map(({ file }) => file);
+  // One budget for the whole run: three 300 s waits would outlast the job's timeout.
+  let budget = 300;
   for (let attempt = 1; ; attempt++) {
     const config =
       auth +
@@ -64,8 +66,9 @@ export async function fetchPins(dir: string, pins: Pin[], { token, retries, slee
     await curl.exited;
     left = unverified(target, pins);
     const waits = replies.map(rateLimitWait).filter((t) => t !== undefined);
-    if (left.length === 0 || waits.length === 0 || attempt === 3) return left;
-    const wait = Math.max(...waits);
+    if (left.length === 0 || waits.length === 0 || budget === 0 || attempt === 3) return left;
+    const wait = Math.min(Math.max(...waits), budget);
+    budget -= wait;
     console.error(`Hugging Face rate limit: waiting ${wait} s before attempt ${attempt + 1}`);
     await sleep(wait * 1000);
   }

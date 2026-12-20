@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { fetchPins, gigaedgePins, unverified } from "../../.github/scripts/fetch-gigaedge-model";
@@ -34,6 +34,31 @@ describe("fetch-gigaedge-model.ts", () => {
     writeFileSync(join(dir, "good"), "pinned");
     writeFileSync(join(dir, "changed"), "other");
     expect(unverified(dir, [pin("good"), pin("changed"), pin("absent")])).toEqual(["changed", "absent"]);
+  });
+
+  // A shell-script stub is not something Windows can start as `curl`.
+  test.skipIf(process.platform === "win32")("HF_TOKEN reaches curl on stdin and never in its arguments", async () => {
+    const dir = tempDir("kesha-gigaedge-stub-curl-");
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "curl"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > '${dir}/argv'\ncat > '${dir}/stdin'\nexit 22\n`, { mode: 0o755 });
+    const run = Bun.spawn(["bun", ".github/scripts/fetch-gigaedge-model.ts", join(dir, "out")], {
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HF_TOKEN: "zq7" },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    expect(await run.exited).toBe(1);
+    const argv = readFileSync(join(dir, "argv"), "utf8").split("\n");
+    const stdin = readFileSync(join(dir, "stdin"), "utf8");
+    expect({
+      tokenInArgv: argv.some((a) => a.includes("zq7")),
+      configFromStdin: argv.includes("-K") && argv.includes("-"),
+      header: stdin.split("\n")[0],
+    }).toEqual({
+      tokenInArgv: false,
+      configFromStdin: true,
+      header: 'header = "Authorization: Bearer zq7"',
+    });
   });
 
   describe.skipIf(!canBindLoopback)("against a stand-in Hub (skipped when there is no loopback bind in this sandbox)", () => {
@@ -121,6 +146,20 @@ describe("fetch-gigaedge-model.ts", () => {
       const { waits, sleep } = recordWaits();
       const bad = await fetchPins(tempDir("kesha-gigaedge-500-ratelimit-"), h.pins, { token: "", retries: 0, sleep });
       expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [], requests: 1 });
+    });
+
+    test("a second 429 after 300 s of waiting ends the attempts", async () => {
+      using h = hub({ "voice.bin": [limited(300), limited(300), ok] });
+      const { waits, sleep } = recordWaits();
+      const bad = await fetchPins(tempDir("kesha-gigaedge-budget-spent-"), h.pins, { token: "", retries: 0, sleep });
+      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: ["voice.bin"], waits: [300_000], requests: 2 });
+    });
+
+    test("a wait is cut to what is left of the 300 s budget", async () => {
+      using h = hub({ "voice.bin": [limited(200), limited(200), ok] });
+      const { waits, sleep } = recordWaits();
+      const bad = await fetchPins(tempDir("kesha-gigaedge-budget-left-"), h.pins, { token: "", retries: 0, sleep });
+      expect({ bad, waits, requests: h.requests.length }).toEqual({ bad: [], waits: [200_000, 100_000], requests: 3 });
     });
 
     // Windows hands the script a backslashed path, and curl's config reads \t in "C:\...\Temp" as an escape.
