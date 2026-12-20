@@ -821,7 +821,14 @@ fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, 
         .flat_map(|&(start, end)| {
             let count = ((end - start) / max_part_s).ceil().max(1.0) as usize;
             let part = (end - start) / count as f32;
-            (0..count).map(move |k| (start + part * k as f32, start + part * (k + 1) as f32))
+            let edge = move |k: usize| {
+                if k == count {
+                    end
+                } else {
+                    start + part * k as f32
+                }
+            };
+            (0..count).map(move |k| (edge(k), edge(k + 1)))
         })
         .collect()
 }
@@ -2070,6 +2077,13 @@ mod tests {
             let texts: Vec<_> = (1..=expected.len()).map(|n| format!("piece {n}")).collect();
             assert_eq!(output.text, texts.join(" "), "{seconds} s");
         }
+    }
+
+    #[test]
+    fn the_parts_of_a_split_piece_tile_it_with_no_sample_lost() {
+        let span = (0.0, 960_320_f32 / 16_000.0);
+        let (_, passes) = gigaam_output(960_320, VadMode::Auto, Some(&[span])).unwrap();
+        assert_eq!((passes.len(), passes.iter().sum::<usize>()), (3, 960_320));
     }
 
     #[test]
