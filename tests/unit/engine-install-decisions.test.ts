@@ -10,7 +10,6 @@ import { isDarwinArm64 } from "../../src/engine-targets";
 import { KeshaError } from "../../src/engine/events";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
-import { readRepoFile } from "../helpers/repo";
 
 /** The thrown KeshaError, so a test can assert on code and hint rather than on prose. */
 async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
@@ -346,7 +345,7 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
   posixTest(
     "--gigaam with an engine released before it fails before any model download",
     async () => {
-      stageInstalledEngine("kesha-gigaam-v2.10.0-", { caps: JSON.stringify(JSON.parse(readRepoFile("tests/fixtures/capabilities/linux-x64.json"))) });
+      stageInstalledEngine("kesha-gigaam-v2.10.0-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.cohere"] }) });
       stubRelease();
 
       const err = await failure(() => installEngine({ gigaam: true }, "linux", "x64"));
