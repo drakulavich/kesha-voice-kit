@@ -15,7 +15,7 @@ Moving it for every unsure file would change 13 of the 97 private notes that det
 
 ## Result
 
-Emulated with today's Engine: the file is cut at the first speech its VAD finds, and the letters rule reads Parakeet's text of 10 s from there.
+The clips and the notes ran on the built Engine. The Bulgarian and Ukrainian rows are emulated with the Engine before it: the file is cut at the first speech its VAD finds, and the letters rule reads Parakeet's text of 10 s from there.
 
 | To GigaAM | Files | Today | **This change** |
 |---|---|---|---|
