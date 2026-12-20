@@ -45,9 +45,9 @@ describe("fetch-gigaedge-model.ts", () => {
 
   test("HF_TOKEN goes to the Hub as a bearer token", async () => {
     const { server, auth, pin } = hub([ok]);
-    const bad = await fetchPins(tempDir("kesha-gigaedge-token-"), [pin], { token: "hf_secret", retries: 0, sleep: async () => {} });
+    const bad = await fetchPins(tempDir("kesha-gigaedge-token-"), [pin], { token: "tok", retries: 0, sleep: async () => {} });
     server.stop(true);
-    expect({ bad, auth }).toEqual({ bad: [], auth: ["Bearer hf_secret"] });
+    expect({ bad, auth }).toEqual({ bad: [], auth: ["Bearer tok"] });
   });
 
   test("without HF_TOKEN the request carries no Authorization header", async () => {

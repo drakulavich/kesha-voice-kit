@@ -231,8 +231,8 @@ fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (S
 #[cfg(unix)]
 #[test]
 fn download_vad_sends_hf_token_as_a_bearer_header() {
-    let (curl_stdin, _) = run_against_a_failing_hub("token", "500 ", Some("hf_secret"));
-    assert_eq!(curl_stdin, "header = \"Authorization: Bearer hf_secret\"\n");
+    let (curl_stdin, _) = run_against_a_failing_hub("token", "500 ", Some("tok"));
+    assert_eq!(curl_stdin, "header = \"Authorization: Bearer tok\"\n");
 }
 
 #[cfg(unix)]
