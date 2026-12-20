@@ -606,7 +606,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const engineKept = engineCached && !(noCache && checkEngineWritable(engineDir));
   const coreml = planBackendIsCoreml(options, engineKept ? probed : null);
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
-  const engineStates = probed && engineCached ? await engineModelStates(probed.features) : null;
+  const engineStates = probed && engineKept ? await engineModelStates(probed.features) : null;
   // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml

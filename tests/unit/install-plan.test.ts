@@ -587,7 +587,7 @@ describe("Engine model state", () => {
       releaseIsCoreml ? "onnx" : "coreml",
     );
     process.env.KESHA_ENGINE_BIN = binPath;
-    const asr = async (noCache = false) => /ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ gigaam: true, noCache }))?.[1];
+    const asr = async (noCache = false) => /ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache }))?.[1];
     try {
       const replaced = await asr();
       writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
