@@ -89,6 +89,7 @@ fn has_russian_letters(text: &str, top_label: &str) -> bool {
     let text = text.to_lowercase();
     mostly_cyrillic_words(&text)
         && !text.contains(['і', 'ї', 'є', 'ґ'])
+        && text.split('ъ').skip(1).all(|rest| rest.starts_with(['е', 'ё', 'ю', 'я']))
         && (top_label != "bg" || text.contains(['ы', 'э', 'ё']))
 }
 
@@ -461,6 +462,13 @@ mod tests {
                 &p,
                 "default",
             ),
+            (split("sl", 0.60, 0.30), reads("Той е първи"), &p, "default"),
+            (split("sl", 0.60, 0.30), reads("ТОЙ Е ПЪРВИ"), &p, "default"),
+            (split("sl", 0.60, 0.30), reads("Отивам със теб"), &p, "default"),
+            (split("lt", 0.40, 0.30), reads("Объект готов"), &g, "text"),
+            (split("lt", 0.40, 0.30), reads("Съёмка готова"), &g, "text"),
+            (split("lt", 0.40, 0.30), reads("Конъюнктура"), &g, "text"),
+            (split("lt", 0.40, 0.30), reads("Объявление"), &g, "text"),
             (split("bg", 0.60, 0.30), reads("Привет, это мы"), &g, "text"),
             (split("bg", 0.60, 0.30), reads("Ты дома"), &g, "text"),
             (split("bg", 0.60, 0.30), reads("ЭТО ОН"), &g, "text"),

@@ -89,7 +89,7 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 #### Scenario: What counts as Russian letters
 
 - GIVEN GigaAM is installed and detection is unsure
-- WHEN more than half of the words that hold a letter hold a Cyrillic one, none of `і ї є ґ` occurs in either case, and, if detection's top language is `bg`, at least one of `ы э ё` does in either case
+- WHEN more than half of the words that hold a letter hold a Cyrillic one, none of `і ї є ґ` occurs, every `ъ` stands before `е ё ю я`, and, if detection's top language is `bg`, at least one of `ы э ё` occurs, all of them in either case
 - THEN the text has Russian letters and the Transcription runs on GigaAM
 - AND any other text, such as "Привет hello", leaves it on Parakeet
 
@@ -115,6 +115,12 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 
 - GIVEN GigaAM is installed, and no language has 0.8 or more
 - WHEN the first 10 seconds read "Привіт, як справи", or detection's top language is `bg` and they read "Здравей, как си"
+- THEN the Transcription runs on Parakeet
+
+#### Scenario: Bulgarian under another label
+
+- GIVEN GigaAM is installed
+- WHEN detection gives a Bulgarian recording `sl` 0.60, and its first 10 seconds read "Той е първи"
 - THEN the Transcription runs on Parakeet
 
 #### Scenario: Detection is sure of another language

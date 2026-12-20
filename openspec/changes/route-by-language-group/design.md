@@ -19,7 +19,7 @@ flowchart TD
 
 **D2. The second pass only promotes.** It never takes a file from GigaAM, so a language Parakeet does not know, such as Kazakh, is not judged by text Parakeet made up for it.
 
-**D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, and, when the top label is Bulgarian, at least one of `ы э ё`, capitals included. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
+**D3. Letters, not a language detector.** The Engine detects text language on macOS alone. The rule: more than half of the words are Cyrillic (`mostly_cyrillic_words`, as in `say --voice auto`), no `і ї є ґ`, no `ъ` but before `е ё ю я`, and, when the top label is Bulgarian, at least one of `ы э ё`, capitals included. The `ъ` condition came after the first full run: 9 of 658 Bulgarian clips went to GigaAM, all under other labels such as `sl`, and Bulgarian writes `ъ` as a vowel, which Russian never does. On the files that take the second pass it finds more notes than macOS does, and it is the same on every platform:
 
 | Sent to GigaAM by the second pass | Files | macOS detector | Cyrillic, no `і ї є ґ` | **with the Bulgarian condition** |
 |---|---|---|---|---|
@@ -68,5 +68,7 @@ Top label and its probability, sum of the group, text of the second pass, then t
 | `uk` 0.55 | 0.40 | "Привіт, як справи" | Parakeet | `default` |
 | `bg` 0.60 | 0.30 | "Здравей, как си" | Parakeet | `default` |
 | `bg` 0.60 | 0.30 | "Привет, это мы" | GigaAM | `text` |
+| `sl` 0.60 | 0.30 | "Той е първи" | Parakeet | `default` |
+| `lt` 0.40 | 0.30 | "Объект готов" | GigaAM | `text` |
 | `lt` 0.40 | 0.30 | empty, or the pass failed | Parakeet | `default` |
 | none, detection failed | | not asked | Parakeet | `default` |

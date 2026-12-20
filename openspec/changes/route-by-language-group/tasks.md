@@ -17,7 +17,7 @@
 
 What each command prints today is in brackets.
 
-- [x] 4.1 A table test of `route` holds every row of the Examples in design.md, and goes red when 0.6, 0.8, the Ukrainian letters or the Bulgarian condition is changed
+- [x] 4.1 A table test of `route` holds every row of the Examples in design.md, and goes red when 0.6, 0.8, the Ukrainian letters or either Bulgarian condition is changed
 - [x] 4.2 A test shows that a file routed by `--asr`, `--lang`, the sum, a sure other language or `--speakers` never starts the second look, and that the second look gets at most 10 seconds of audio
 - [ ] 4.3 `kesha --json tests/fixtures/benchmark/02-apia-stolitsa-samoa.ogg | jq -c '.[0].asr'` prints `{"model":"gigaam","reason":"audio"}` with GigaAM installed (`null`)
 - [ ] 4.4 In one CI run with the built Engine on Linux, the FLEURS `uk_ua` and `bg_bg` test splits send at most 1% of their clips to GigaAM each, and `ru_ru` at least 99%
