@@ -209,9 +209,16 @@ fn run_against_a_failing_hub(name: &str, reply: &str, token: Option<&str>) -> (S
         cmd.env("HF_TOKEN", token);
     }
     let output = cmd.output().expect("run download-vad.sh");
+    let curl_ran = curl_stdin.exists();
     let read = |p: &Path| fs::read_to_string(p).unwrap_or_default();
     let result = (read(&curl_stdin), read(&sleeps));
     fs::remove_dir_all(&tmp).ok();
+    assert!(
+        curl_ran,
+        "download-vad.sh stopped before it reached curl — stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(
         !output.status.success(),
         "a hub that always fails must fail the script — stdout={} stderr={}",
@@ -268,4 +275,12 @@ fn download_vad_keeps_its_backoff_for_a_429_without_ratelimit() {
 fn download_vad_with_an_empty_hf_token_sends_no_authorization_header() {
     let (curl_stdin, _) = run_against_a_failing_hub("empty-token", "500 ", Some(""));
     assert_eq!(curl_stdin, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn download_vad_keeps_its_backoff_when_a_ratelimit_header_comes_with_another_error() {
+    let (_, sleeps) =
+        run_against_a_failing_hub("500-ratelimit", "500 \"resolvers\";r=10;t=30", None);
+    assert_eq!(sleeps, "4\n");
 }
