@@ -19,6 +19,7 @@
 //! `common::asr_model_or_skip` carries `KESHA_REQUIRE_ASR_TESTS` the same way: Parakeet has no mini, and
 //! the tier flag is a promise about Kokoro, so `real` in the canary does not stage it — no lane sets this one yet (#1223).
 //! `gigaam_e2e.rs` carries `KESHA_REQUIRE_GIGAAM_TESTS` in its one helper; only the weekly canary stages that model.
+//! `gigaam_coreml_e2e.rs` carries the same flag for its one `#[ignore]` test, which reads `GIGAAM_COREML_DIR`.
 //! `common::gigaedge_model_dir_or_skip` carries `KESHA_REQUIRE_GIGAEDGE_TESTS`, its files having no mini either.
 //! Exempt: `seam_long_form::backend_or_skip` in `rust/src/transcribe/mod.rs` gates on the same weights from inside the
 //! crate, where `common` is out of reach; a lane that sets `KESHA_REQUIRE_ASR_TESTS` still gets the loud signal from

@@ -1,7 +1,9 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use ndarray::{Array1, Array2, Array3};
+#[cfg(portable)]
+use ndarray::Array1;
+use ndarray::{Array2, Array3};
 use ort::session::{Session, SessionOutputs};
 use ort::value::{DynValue, Value};
 
@@ -83,13 +85,18 @@ struct Prediction {
 }
 
 const PREPROCESSOR: &str = "gigaam_v4.onnx";
+#[cfg(portable)]
 const ENCODER: &str = "multilingual_v2_rnnt_encoder.int8.onnx";
 const DECODER: &str = "multilingual_v2_rnnt_e2e_decoder.int8.onnx";
 const JOINT: &str = "multilingual_v2_rnnt_e2e_joint.int8.onnx";
 const VOCAB: &str = "multilingual_v2_rnnt_e2e_vocab.txt";
 
 /// What `GigaAmBackend::new` loads: preprocessor, encoder, decoder, joint, vocabulary.
+#[cfg(portable)]
 pub const FILES: [&str; 5] = [PREPROCESSOR, ENCODER, DECODER, JOINT, VOCAB];
+/// What `GigaAmBackend::new` loads besides the Core ML stages and `languages.f32`.
+#[cfg(darwin_native)]
+pub const FILES: [&str; 4] = [PREPROCESSOR, DECODER, JOINT, VOCAB];
 
 pub struct GigaAmBackend {
     preprocessor: Session,
@@ -135,11 +142,13 @@ impl GigaAmBackend {
 }
 
 /// The ONNX encoder and the language vector it is given.
+#[cfg(portable)]
 struct Encoder {
     session: Session,
     language_vector: [f32; LANGUAGE_VECTOR_SIZE],
 }
 
+#[cfg(portable)]
 impl Encoder {
     fn open(model_dir: &Path, language_vector: [f32; LANGUAGE_VECTOR_SIZE]) -> Result<Self> {
         Ok(Self {
@@ -170,6 +179,277 @@ impl Encoder {
         let (_, encoded_len) = output(&outputs, "encoded_len")?.try_extract_tensor::<i32>()?;
         let (dim, stride, length) = encoder_frames(shape, encoded_len)?;
         Ok((encoded.to_vec(), dim, stride, length))
+    }
+}
+
+#[cfg(darwin_native)]
+use staged::Encoder;
+
+#[cfg(darwin_native)]
+mod staged {
+    use std::collections::{hash_map::Entry, HashMap};
+    use std::path::{Path, PathBuf};
+
+    use anyhow::{Context, Result};
+
+    use super::super::coreml::{Array, Model, Units};
+    use super::super::onnx::load_failed;
+    use super::{encoder_frames, LANGUAGE_VECTOR_SIZE, MELS};
+
+    const LANGUAGE_ROW: usize = 128;
+    const LANGUAGE_ROWS: usize = 22;
+    /// The functions of each Core ML stage, by the mel frames each holds.
+    const FUNCTIONS: [(&str, usize); 4] = [
+        ("short", 512),
+        ("main", 1024),
+        ("medium", 2048),
+        ("long", 3072),
+    ];
+    const STAGES: usize = 5;
+
+    /// The staged Core ML encoder: the stages of each function opened when a clip first needs it.
+    pub(super) struct Encoder {
+        model_dir: PathBuf,
+        lang: Vec<f32>,
+        stages: HashMap<&'static str, Vec<Model>>,
+    }
+
+    impl Encoder {
+        pub(super) fn open(
+            model_dir: &Path,
+            language_vector: [f32; LANGUAGE_VECTOR_SIZE],
+        ) -> Result<Self> {
+            let table = read_languages(&model_dir.join("languages.f32"))?;
+            Ok(Self {
+                model_dir: model_dir.to_owned(),
+                lang: language_row(&table, &language_vector),
+                stages: HashMap::new(),
+            })
+        }
+
+        /// Encoder output, row-major `[1, D, T]`, with D, T and the valid length.
+        pub(super) fn encode(
+            &mut self,
+            features: Vec<f32>,
+            length: usize,
+        ) -> Result<(Vec<f32>, usize, usize, usize)> {
+            let input = staged_input(&features, length)?;
+            let stages = match self.stages.entry(input.function) {
+                Entry::Occupied(opened) => opened.into_mut(),
+                Entry::Vacant(slot) => slot.insert(
+                    (0..STAGES)
+                        .map(|stage| {
+                            let units = if stage == 1 {
+                                Units::Cpu
+                            } else {
+                                Units::CpuAndGpu
+                            };
+                            let path = self.model_dir.join(format!("stage-{stage:02}.mlmodelc"));
+                            Model::open(&path, input.function, units)
+                        })
+                        .collect::<Result<_>>()?,
+                ),
+            };
+            let mut values = HashMap::from([
+                (
+                    "features".to_owned(),
+                    Array::from_f32(&[1, MELS, input.frames], &input.features)?,
+                ),
+                (
+                    "mask".to_owned(),
+                    Array::from_f32(&[1, input.frames], &input.mask)?,
+                ),
+                (
+                    "lang".to_owned(),
+                    Array::from_f32(&[1, LANGUAGE_ROW], &self.lang)?,
+                ),
+            ]);
+            for stage in stages.iter() {
+                let names = stage.input_names();
+                let inputs = names
+                    .iter()
+                    .map(|name| {
+                        let value = values
+                            .get(name)
+                            .with_context(|| format!("no value for input {name}"))?;
+                        Ok((name.as_str(), value))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                let outputs = stage.predict(&inputs)?;
+                values.extend(outputs);
+            }
+            let encoded = values.get("encoded").context("no output encoded")?;
+            let shape: Vec<i64> = encoded.shape().iter().map(|&n| n as i64).collect();
+            let (dim, frames, length) = encoder_frames(&shape, &[input.valid as i32])?;
+            Ok((encoded.to_f32()?, dim, frames, length))
+        }
+    }
+
+    /// The inputs of the staged encoder for a clip of n mel frames.
+    struct StagedInput {
+        function: &'static str,
+        frames: usize,
+        /// Row-major `[64 × F]`: each mel row zero-padded along time.
+        features: Vec<f32>,
+        mask: Vec<f32>,
+        valid: usize,
+    }
+
+    /// `features` row-major `[64 × n]` with `length` real frames.
+    fn staged_input(features: &[f32], length: usize) -> Result<StagedInput> {
+        let n = features.len() / MELS;
+        let &(function, frames) = FUNCTIONS
+            .iter()
+            .find(|(_, frames)| *frames >= n)
+            .with_context(|| {
+                let (_, longest) = FUNCTIONS[FUNCTIONS.len() - 1];
+                format!("{n} mel frames is more than the {longest} the Core ML encoder holds")
+            })?;
+        let mut padded = vec![0.0; MELS * frames];
+        for (row, mel) in padded
+            .chunks_exact_mut(frames)
+            .zip(features.chunks_exact(n))
+        {
+            row[..n].copy_from_slice(mel);
+        }
+        Ok(StagedInput {
+            function,
+            frames,
+            features: padded,
+            mask: (0..frames)
+                .map(|t| if t < length { 1.0 } else { 0.0 })
+                .collect(),
+            valid: length.div_ceil(4),
+        })
+    }
+
+    /// The rows of `languages.f32`: 22 rows of 128 little-endian fp32 values.
+    fn read_languages(path: &Path) -> Result<Vec<f32>> {
+        let bytes = std::fs::read(path).map_err(|error| load_failed(path, error))?;
+        let size = LANGUAGE_ROWS * LANGUAGE_ROW * 4;
+        if bytes.len() != size {
+            return Err(load_failed(
+                path,
+                format!("{} bytes, not {size}", bytes.len()),
+            ));
+        }
+        let (values, _) = bytes.as_chunks::<4>();
+        Ok(values
+            .iter()
+            .map(|&value| f32::from_le_bytes(value))
+            .collect())
+    }
+
+    /// The rows of `table` weighed by `language_vector`: a row for one language, the mean for a mix.
+    fn language_row(table: &[f32], language_vector: &[f32; LANGUAGE_VECTOR_SIZE]) -> Vec<f32> {
+        let mut mean = vec![0.0; LANGUAGE_ROW];
+        let (rows, _) = table.as_chunks::<LANGUAGE_ROW>();
+        for (&weight, row) in language_vector.iter().zip(rows) {
+            for (sum, value) in mean.iter_mut().zip(row) {
+                *sum += weight * value;
+            }
+        }
+        mean
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::language_vector;
+        use super::*;
+        use crate::errors::{CodedError, ErrorCode};
+
+        fn chosen(frames: usize) -> (&'static str, usize) {
+            let input = staged_input(&vec![0.5; MELS * frames], frames).unwrap();
+            (input.function, input.frames)
+        }
+
+        #[test]
+        fn a_clip_goes_to_the_smallest_function_that_holds_it() {
+            assert_eq!(chosen(512), ("short", 512));
+            assert_eq!(chosen(513), ("main", 1024));
+            assert_eq!(chosen(1024), ("main", 1024));
+            assert_eq!(chosen(1025), ("medium", 2048));
+            assert_eq!(chosen(2048), ("medium", 2048));
+            assert_eq!(chosen(2049), ("long", 3072));
+            assert_eq!(chosen(3072), ("long", 3072));
+        }
+
+        #[test]
+        fn a_clip_longer_than_the_longest_function_is_an_error() {
+            let error = staged_input(&vec![0.5; MELS * 3073], 3073).err().unwrap();
+            assert_eq!(
+                error.to_string(),
+                "3073 mel frames is more than the 3072 the Core ML encoder holds"
+            );
+        }
+
+        #[test]
+        fn each_mel_row_is_padded_along_time_and_the_mask_marks_the_real_frames() {
+            let features: Vec<f32> = (1..=192).map(|v| v as f32).collect();
+            let input = staged_input(&features, 3).unwrap();
+            assert_eq!(input.features.len(), 64 * 512);
+            assert_eq!(input.features[0..3], [1.0, 2.0, 3.0]);
+            assert!(input.features[3..512].iter().all(|&v| v == 0.0));
+            assert_eq!(input.features[512..515], [4.0, 5.0, 6.0]);
+            assert!(input.features[515..1024].iter().all(|&v| v == 0.0));
+            assert_eq!(
+                input.features[63 * 512..63 * 512 + 3],
+                [190.0, 191.0, 192.0]
+            );
+            assert!(input.features[63 * 512 + 3..].iter().all(|&v| v == 0.0));
+            assert_eq!(input.mask.len(), 512);
+            assert_eq!(input.mask[0..3], [1.0, 1.0, 1.0]);
+            assert!(input.mask[3..].iter().all(|&v| v == 0.0));
+        }
+
+        #[test]
+        fn a_clip_of_513_frames_has_129_valid_encoder_frames() {
+            assert_eq!(
+                staged_input(&vec![0.5; MELS * 513], 513).unwrap().valid,
+                129
+            );
+        }
+
+        /// The real layout, zero but for row 1 (`ru`), all 1.0, and row 2 (`en`), all 3.0 with 7.0 last.
+        fn table_file(dir: &Path) -> PathBuf {
+            let mut table = vec![0.0f32; 22 * 128];
+            table[128..256].fill(1.0);
+            table[256..384].fill(3.0);
+            table[383] = 7.0;
+            let path = dir.join("languages.f32");
+            let bytes: Vec<u8> = table.iter().flat_map(|v| v.to_le_bytes()).collect();
+            std::fs::write(&path, bytes).unwrap();
+            path
+        }
+
+        #[test]
+        fn a_language_is_its_row_and_a_mix_is_the_mean_of_its_rows() {
+            let dir = tempfile::tempdir().unwrap();
+            let table = read_languages(&table_file(dir.path())).unwrap();
+            let row = |hint: &str| language_row(&table, &language_vector(hint).unwrap());
+            assert_eq!(row("ru"), vec![1.0; 128]);
+            let mut mean = vec![2.0; 128];
+            mean[127] = 4.0;
+            assert_eq!(row("ru-en"), mean);
+            assert_eq!(
+                language_vector("xx").err().unwrap().to_string(),
+                "GigaAM has no language slot for xx"
+            );
+        }
+
+        #[test]
+        fn a_language_table_of_another_size_does_not_load() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("languages.f32");
+            std::fs::write(&path, vec![0u8; 11_260]).unwrap();
+            let error = read_languages(&path).err().unwrap();
+            let message = format!("{error:#}");
+            assert!(message.contains("11260 bytes, not 11264"), "{message}");
+            assert_eq!(
+                error.downcast_ref::<CodedError>().map(|e| e.code),
+                Some(ErrorCode::ModelLoad)
+            );
+        }
     }
 }
 
