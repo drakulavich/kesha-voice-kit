@@ -604,6 +604,22 @@ describe("Engine model state", () => {
     }
   });
 
+  posixTest("an Engine that --no-cache replaces does not vouch for the FluidAudio bundle", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-refetched-state-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, "coreml");
+    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+    process.env.KESHA_ENGINE_BIN = binPath;
+    const asr = async (noCache: boolean) =>
+      /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", noCache }))?.[1];
+    try {
+      expect({ kept: await asr(false), replaced: await asr(true) }).toEqual({ kept: "cached", replaced: "needed" });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // Review finding #1756: the ONNX Engine's `asr` says nothing about FluidAudio, so its own check decides.
   posixTest("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
     const { dir } = stage("kesha-install-plan-engine-other-backend-", true);

@@ -1021,6 +1021,13 @@ When an installed Engine advertises `models`, `kesha status --check`, `kesha doc
 When the install would replace that Engine with another version, the plan SHALL compare the files on disk with the planned ones instead.
 Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it.
 
+#### Scenario: The plan for a custom Engine the install replaces
+
+- GIVEN an Apple Silicon Mac whose `KESHA_ENGINE_BIN` is a writable ONNX Engine without the version marker of this release
+- WHEN Maks runs `kesha install --plan --gigaam`
+- THEN the plan lists the Core ML models of Parakeet and GigaAM
+- AND no ONNX speech model
+
 #### Scenario: Maks checks status on a working install
 
 - GIVEN Maks's Mac where the Engine's `models --json` reports every installed model ready
