@@ -7,7 +7,7 @@ import { tempDir } from "../helpers/temp-dir";
 const PIN = "0123456789abcdef0123456789abcdef01234567";
 const source = (rev: string) => `source = "git+https://github.com/drakulavich/fluidaudio-rs?rev=${rev}#${rev}"\n`;
 
-type Step = { name?: string; run?: string; with?: Record<string, string> };
+type Step = { id?: string; name?: string; run?: string; with?: Record<string, string> };
 const workflow = (name: string) => parseRepoYaml(`.github/workflows/${name}.yml`) as { jobs: Record<string, { steps?: Step[] }> };
 
 function pinOf(lock: string) {
@@ -33,16 +33,26 @@ describe("the keys of the model caches", () => {
     expect(run.code).toBe(1);
   });
 
-  test("a key changes with the models its entry holds, and the seed and its readers name the same one", () => {
-    const keys = ["cache-seed", "ci", "main", "release"].flatMap((name) =>
-      Object.values(workflow(name).jobs)
-        .flatMap((job) => job.steps ?? [])
-        .map((step) => step.with?.key ?? step.with?.["cache-key"] ?? "")
-        .filter((key) => /^(kesha-models-tts|parakeet-coreml-models)-/.test(key)),
-    );
+  const keyOf = (step: Step) => step.with?.key ?? step.with?.["cache-key"] ?? "";
+  const jobs = ["cache-seed", "ci", "main", "release"].flatMap((name) => Object.values(workflow(name).jobs).map((job) => job.steps ?? []));
+
+  test("the seed and every reader name one key per entry, made from the models it holds", () => {
+    const keys = jobs
+      .flat()
+      .map(keyOf)
+      .filter((key) => /^(kesha-models-tts|parakeet-coreml-models)-/.test(key));
     const speech = "kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}";
     const coreml = "parakeet-coreml-models-v3-${{ runner.os }}-${{ steps.fluidaudio.outputs.rev }}";
     expect([...new Set(keys)].sort()).toEqual([speech, coreml]);
+  });
+
+  test("the seed and the reader of the Core ML bundle both read the pin before its key", () => {
+    const before = jobs.flatMap((steps) => {
+      const at = steps.findIndex((step) => keyOf(step).startsWith("parakeet-coreml-models-"));
+      return at < 0 ? [] : [steps.slice(0, at).find((step) => step.id === "fluidaudio")];
+    });
+    const pin = { name: "Read the FluidAudio pin", id: "fluidaudio", run: '.github/scripts/fluidaudio-pin.sh >> "$GITHUB_OUTPUT"' };
+    expect(before).toEqual([pin, pin]);
   });
 
   test("the Linux and Windows entry is filled by an Engine built from the same commit", () => {
