@@ -7,7 +7,7 @@ crate. It sits outside the Rust workspace in `rust/` and outside CI.
 ## Render
 
 On an Apple Silicon Mac with Rust and the libraries fframes builds against
-(`brew install pkg-config ffmpeg x264 x265 opus nasm ninja`), from this directory:
+(`brew install pkg-config ffmpeg x264 x265 opus nasm ninja webp`), from this directory:
 
 ```bash
 cargo run --release -- render -o ../demo.mp4
