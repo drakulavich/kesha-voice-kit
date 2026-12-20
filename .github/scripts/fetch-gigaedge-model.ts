@@ -45,14 +45,14 @@ interface FetchOptions {
 
 /** Fetches the pins into target and returns the files still missing or off their pin. */
 export async function fetchPins(target: string, pins: Pin[], { token, retries, sleep }: FetchOptions): Promise<string[]> {
+  // The token reaches curl on stdin, never argv; curl drops a custom Authorization header on a redirect to another host.
+  const auth = token ? `header = "Authorization: Bearer ${token}"\n` : "";
+  let left = pins.map(({ file }) => file);
   for (let attempt = 1; ; attempt++) {
-    const bad = new Set(unverified(target, pins));
-    // The token reaches curl on stdin, never argv; curl drops a custom Authorization header on a redirect to another host.
-    const auth = token ? `header = "Authorization: Bearer ${token}"\n` : "";
     const config =
       auth +
       pins
-        .filter(({ file }) => bad.has(file))
+        .filter(({ file }) => left.includes(file))
         .map(({ file, url }) => `url = "${url}"\noutput = "${target}/${file}"\n`)
         .join("");
     const curl = Bun.spawn(
@@ -61,7 +61,7 @@ export async function fetchPins(target: string, pins: Pin[], { token, retries, s
     );
     const replies = (await new Response(curl.stdout).text()).split("\n");
     await curl.exited;
-    const left = unverified(target, pins);
+    left = unverified(target, pins);
     const waits = replies.map(rateLimitWait).filter((t) => t !== undefined);
     if (left.length === 0 || waits.length === 0 || attempt === 3) return left;
     const wait = Math.max(...waits);
