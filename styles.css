@@ -730,11 +730,12 @@ button,
    row 1: feature--lg — Speech-to-text (span 6)
    row 2: feature--lg — Speaker diarization (span 6)
    row 3: feature--wide MCP (4) + one feature (2) = 6
-   row 4: feature--wide Cohere (4) + uninstall (2) = 6
-   row 5: feature--wide Text-to-speech (4) + OGG/Opus (2) = 6
-   rows 6–7: 6 features (each span 2 = 12)
-   row 8: feature--wide (4) + one feature (2) = 6
-   row 9: feature--rust (4) + feature--openclaw (2) = 6 */
+   row 4: feature--wide GigaAM (4) + which model ran (2) = 6
+   row 5: feature--wide Cohere (4) + uninstall (2) = 6
+   row 6: feature--wide Text-to-speech (4) + OGG/Opus (2) = 6
+   rows 7–8: 6 features (each span 2 = 12)
+   row 9: feature--wide (4) + one feature (2) = 6
+   row 10: feature--rust (4) + feature--openclaw (2) = 6 */
 
 .badge-new {
   position: absolute;

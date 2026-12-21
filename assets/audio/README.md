@@ -9,13 +9,14 @@ and MP3 was dropped over LGPL encoder licensing).
 |---|---|---|---|---|
 | `en-kokoro-medium.flac` | `en-am_michael` (Kokoro-82M) | default rate | "Kesha turns voice into text in a single command — no Python, no ffmpeg." | ✅ committed |
 | `en-kokoro-xfast.flac` | `en-am_michael` (Kokoro-82M) | x-fast (1.5×) | same text | ⛔ not committed — see note |
-| `ru-vosk-medium.flac` | `ru-vosk-m02` (Vosk-TTS) | default rate | «Кеша превращает голос в текст одной командой — без зависимостей.» | ✅ committed |
-| `ru-vosk-slow.flac` | `ru-vosk-m02` (Vosk-TTS) | slow (0.75×) | same text | ✅ committed |
+| `ru-giga-medium.flac` | `ru-giga-m01` (GigaEdge) | default rate | «Кеша превращает голос в текст одной командой — без зависимостей.» | ✅ committed |
+| `ru-giga-slow.flac` | `ru-giga-m01` (GigaEdge) | `<prosody rate="slow">` (0.75×) | same text | ✅ committed |
 
 ## Generation commands (actual)
 
-Generated with the v1.20.0 engine. Rate is set with `--rate` (0.5–2.0), not SSML
-`<prosody>` — `--rate` is reliable on both engines and avoids SSML quoting.
+The English sample was generated with the v1.20.0 engine and `--rate`. The Russian
+samples were generated with v2.12.0 on Apple Silicon, the slow one through SSML
+`<prosody rate="slow">` as the site's card shows.
 
 ```bash
 # 1. English, normal speed
@@ -24,14 +25,14 @@ kesha say --voice en-am_michael \
   --out en-kokoro-medium.flac
 
 # 2. Russian, normal speed
-kesha say --voice ru-vosk-m02 \
+kesha say --voice ru-giga-m01 \
   "Кеша превращает голос в текст одной командой — без зависимостей." \
-  --out ru-vosk-medium.flac
+  --out ru-giga-medium.flac
 
 # 3. Russian, slow
-kesha say --voice ru-vosk-m02 --rate 0.75 \
-  "Кеша превращает голос в текст одной командой — без зависимостей." \
-  --out ru-vosk-slow.flac
+kesha say --voice ru-giga-m01 --ssml \
+  '<speak><prosody rate="slow">Кеша превращает голос в текст одной командой — без зависимостей.</prosody></speak>' \
+  --out ru-giga-slow.flac
 ```
 
 `--out *.flac` infers the format, so `--format flac` is optional when `--out` ends in `.flac`.
@@ -57,7 +58,7 @@ kesha say --voice en-am_michael --rate 1.5 \
 ## Notes
 
 - Keep each file ≤ 200 KB if possible (the page bundles them with the site).
-  Current sizes: EN medium ~149 KB, RU medium ~109 KB, RU slow ~143 KB.
+  Current sizes: EN medium ~149 KB, RU medium ~91 KB, RU slow ~113 KB.
 - FLAC `data-src` attributes in `index.html` must match these filenames.
 - Until a file exists, its player shows a "sample not yet uploaded" placeholder
   bar (the page does a HEAD probe on load).
