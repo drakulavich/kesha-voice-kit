@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { KeshaError } from "../engine/events";
@@ -35,6 +35,12 @@ const serviceEnvironment = (env: Record<string, string | undefined>) =>
 /** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes. */
 const quoteSystemd = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 
+/** The file can carry KESHA_MODEL_MIRROR, which may hold credentials. */
+function writePrivate(path: string, text: string): void {
+  writeFileSync(path, text);
+  chmodSync(path, 0o600);
+}
+
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function unsupported(): never {
@@ -54,7 +60,7 @@ export function installService(port: number): void {
     const args = command.map((arg) => `<string>${escapeXml(arg)}</string>`).join("");
     mkdirSync(dirname(plist), { recursive: true });
     mkdirSync(dirname(log), { recursive: true });
-    writeFileSync(
+    writePrivate(
       plist,
       `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -79,7 +85,7 @@ ${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]
   if (process.platform === "linux") {
     const unit = systemdUnit(home);
     mkdirSync(dirname(unit), { recursive: true });
-    writeFileSync(
+    writePrivate(
       unit,
       `[Unit]
 Description=Kesha local transcription server
@@ -88,6 +94,7 @@ Description=Kesha local transcription server
 ExecStart=${command.map(quoteSystemd).join(" ")}
 ${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${quoteSystemd(process.cwd())}
 Restart=always
+RestartSec=5
 
 [Install]
 WantedBy=default.target

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { serveProgram } from "../../src/serve/service";
 import { tempDir } from "../helpers/temp-dir";
@@ -84,6 +84,7 @@ describe("kesha serve --install", () => {
       `<array><string>${process.execPath}</string><string>${ENTRY}</string><string>serve</string><string>--port</string><string>9951</string></array>`,
     );
     expect(plist).toContain("<key>RunAtLoad</key><true/>");
+    expect(statSync(join(home, PLIST)).mode & 0o777).toBe(0o600);
     expect(plist).not.toContain("EnvironmentVariables");
     expect(plist).toContain("<key>KeepAlive</key><true/>");
     expect(plist).toContain(
@@ -140,7 +141,8 @@ describe("kesha serve --install", () => {
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(home, UNIT), "utf8");
     expect(unit).toContain(`ExecStart="${process.execPath}" "${ENTRY}" "serve" "--port" "9951"\n`);
-    expect(unit).toContain("Restart=always\n");
+    expect(unit).toContain("Restart=always\nRestartSec=5\n");
+    expect(statSync(join(home, UNIT)).mode & 0o777).toBe(0o600);
     expect(unit).toContain("WantedBy=default.target\n");
     expect(calls(home)).toEqual([
       "systemctl --user daemon-reload",
