@@ -218,6 +218,16 @@ const rows: Row[] = [
     },
   ],
   [
+    "file of exactly 25 MiB, and of 25 MiB and one byte",
+    async () => {
+      const serve = await startServe();
+      const limit = 25 * 1024 * 1024;
+      expect(await post(serve.url, form({ file: wav((limit - 44) / 32_000, "edge") }))).toEqual({ status: 200, json: { text: "текст edge" } });
+      expect((await post(serve.url, form({ file: wav((limit + 1 - 44) / 32_000, "over") }))).status).toBe(413);
+      expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto","--lang-id"]', "end edge"]);
+    },
+  ],
+  [
     "file that is not audio",
     async () => {
       const serve = await startServe();
