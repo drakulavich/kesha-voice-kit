@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 
 use anyhow::{Context, Result};
 #[cfg(portable)]
@@ -98,7 +100,8 @@ pub const FILES: [&str; 5] = [PREPROCESSOR, ENCODER, DECODER, JOINT, VOCAB];
 #[cfg(darwin_native)]
 pub const FILES: [&str; 4] = [PREPROCESSOR, DECODER, JOINT, VOCAB];
 
-pub struct GigaAmBackend {
+/// The sessions and Core ML stages GigaAM opens once; each request brings its own language and length.
+pub struct GigaAmModels {
     preprocessor: Session,
     encoder: Encoder,
     decoder: Session,
@@ -106,29 +109,59 @@ pub struct GigaAmBackend {
     vocab: Vec<String>,
 }
 
-impl GigaAmBackend {
-    pub fn new(model_dir: &Path, hint: &str) -> Result<Self> {
-        let language_vector = language_vector(hint)?;
+impl GigaAmModels {
+    pub fn open(model_dir: &Path) -> Result<Self> {
         Ok(Self {
             preprocessor: load_session(&model_dir.join(PREPROCESSOR), "preprocessor")?,
-            encoder: Encoder::open(model_dir, language_vector)?,
+            encoder: Encoder::open(model_dir)?,
             decoder: load_session(&model_dir.join(DECODER), "decoder")?,
             joint: load_session(&model_dir.join(JOINT), "joint")?,
             vocab: load_vocab(&model_dir.join(VOCAB))?,
         })
     }
+}
+
+pub struct GigaAmBackend {
+    models: Rc<RefCell<GigaAmModels>>,
+    language_vector: [f32; LANGUAGE_VECTOR_SIZE],
+    long_audio: bool,
+}
+
+impl GigaAmBackend {
+    pub fn new(model_dir: &Path, hint: &str) -> Result<Self> {
+        let language_vector = language_vector(hint)?;
+        let models = Rc::new(RefCell::new(GigaAmModels::open(model_dir)?));
+        Ok(Self {
+            models,
+            language_vector,
+            long_audio: false,
+        })
+    }
+
+    /// A request on models another request opened: nothing of that request comes along.
+    pub fn on(models: Rc<RefCell<GigaAmModels>>, hint: &str) -> Result<Self> {
+        Ok(Self {
+            models,
+            language_vector: language_vector(hint)?,
+            long_audio: false,
+        })
+    }
 
     fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
-        let (features, lengths) = preprocess(&mut self.preprocessor, samples)?;
+        let mut models = self.models.borrow_mut();
+        let (features, lengths) = preprocess(&mut models.preprocessor, samples)?;
         let length = valid_length(lengths.first().map(|&l| l as i64), features.len() / MELS)
             .context("preprocessor")?;
-        let (encoded, dim, stride, length) = self.encoder.encode(features, length)?;
-        let Self {
+        let (encoded, dim, stride, length) =
+            models
+                .encoder
+                .encode(features, length, &self.language_vector, self.long_audio)?;
+        let GigaAmModels {
             decoder,
             joint,
             vocab,
             ..
-        } = self;
+        } = &mut *models;
         rnnt_search(
             length,
             vocab.len() - 1,
@@ -141,19 +174,17 @@ impl GigaAmBackend {
     }
 }
 
-/// The ONNX encoder and the language vector it is given.
+/// The ONNX encoder.
 #[cfg(portable)]
 struct Encoder {
     session: Session,
-    language_vector: [f32; LANGUAGE_VECTOR_SIZE],
 }
 
 #[cfg(portable)]
 impl Encoder {
-    fn open(model_dir: &Path, language_vector: [f32; LANGUAGE_VECTOR_SIZE]) -> Result<Self> {
+    fn open(model_dir: &Path) -> Result<Self> {
         Ok(Self {
             session: load_session(&model_dir.join(ENCODER), "encoder")?,
-            language_vector,
         })
     }
 
@@ -162,6 +193,8 @@ impl Encoder {
         &mut self,
         features: Vec<f32>,
         length: usize,
+        language_vector: &[f32; LANGUAGE_VECTOR_SIZE],
+        _long_audio: bool,
     ) -> Result<(Vec<f32>, usize, usize, usize)> {
         let frames = features.len() / MELS;
         let outputs = self
@@ -171,7 +204,7 @@ impl Encoder {
                 "length" => Value::from_array(Array1::from_vec(vec![length as i64]))?,
                 "language_vector" => Value::from_array(Array2::from_shape_vec(
                     (1, LANGUAGE_VECTOR_SIZE),
-                    self.language_vector.to_vec(),
+                    language_vector.to_vec(),
                 )?)?,
             ])
             .context("Encoder inference failed")?;
@@ -209,25 +242,26 @@ mod staged {
     const STAGES: usize = 5;
     const ATTEMPTS: usize = 3;
 
+    /// The stages of one function, opened for the compute units `long_audio` picks.
+    type StageKey = (&'static str, bool);
+
+    fn stage_key(function: &'static str, long_audio: bool) -> StageKey {
+        (function, long_audio)
+    }
+
     /// The staged Core ML encoder: the stages of each function opened when a clip first needs it.
     pub(super) struct Encoder {
         model_dir: PathBuf,
-        lang: Vec<f32>,
-        stages: HashMap<&'static str, Vec<Model>>,
-        pub(super) long_audio: bool,
+        table: Vec<f32>,
+        stages: HashMap<StageKey, Vec<Model>>,
     }
 
     impl Encoder {
-        pub(super) fn open(
-            model_dir: &Path,
-            language_vector: [f32; LANGUAGE_VECTOR_SIZE],
-        ) -> Result<Self> {
-            let table = read_languages(&model_dir.join("languages.f32"))?;
+        pub(super) fn open(model_dir: &Path) -> Result<Self> {
             Ok(Self {
                 model_dir: model_dir.to_owned(),
-                lang: language_row(&table, &language_vector),
+                table: read_languages(&model_dir.join("languages.f32"))?,
                 stages: HashMap::new(),
-                long_audio: false,
             })
         }
 
@@ -236,25 +270,35 @@ mod staged {
             &mut self,
             features: Vec<f32>,
             length: usize,
+            language_vector: &[f32; LANGUAGE_VECTOR_SIZE],
+            long_audio: bool,
         ) -> Result<(Vec<f32>, usize, usize, usize)> {
             let input = staged_input(&features, length)?;
+            let lang = language_row(&self.table, language_vector);
+            let key = stage_key(input.function, long_audio);
             let model_dir = self.model_dir.clone();
             with_retries(&model_dir, || {
-                let encoded = self.run_stages(&input);
+                let encoded = self.run_stages(&input, &lang, key);
                 if encoded.is_err() {
-                    self.stages.remove(input.function);
+                    self.stages.remove(&key);
                 }
                 encoded
             })
         }
 
-        fn run_stages(&mut self, input: &StagedInput) -> Result<(Vec<f32>, usize, usize, usize)> {
-            let stages = match self.stages.entry(input.function) {
+        fn run_stages(
+            &mut self,
+            input: &StagedInput,
+            lang: &[f32],
+            key: StageKey,
+        ) -> Result<(Vec<f32>, usize, usize, usize)> {
+            let (_, long_audio) = key;
+            let stages = match self.stages.entry(key) {
                 Entry::Occupied(opened) => opened.into_mut(),
                 Entry::Vacant(slot) => slot.insert(
                     (0..STAGES)
                         .map(|stage| {
-                            let units = stage_units(stage, self.long_audio);
+                            let units = stage_units(stage, long_audio);
                             let path = self.model_dir.join(format!("stage-{stage:02}.mlmodelc"));
                             Model::open(&path, input.function, units)
                         })
@@ -272,7 +316,7 @@ mod staged {
                 ),
                 (
                     "lang".to_owned(),
-                    Array::from_f32(&[1, LANGUAGE_ROW], &self.lang)?,
+                    Array::from_f32(&[1, LANGUAGE_ROW], lang)?,
                 ),
             ]);
             for stage in stages.iter() {
@@ -411,6 +455,13 @@ mod staged {
             assert_eq!(chosen(2048), ("medium", 2048));
             assert_eq!(chosen(2049), ("long", 3072));
             assert_eq!(chosen(3072), ("long", 3072));
+        }
+
+        #[test]
+        fn a_short_clip_after_a_long_one_opens_stages_of_its_own() {
+            assert_ne!(stage_key("short", true), stage_key("short", false));
+            let (_, long_audio) = stage_key("short", false);
+            assert_eq!(stage_units(0, long_audio), Units::Cpu);
         }
 
         #[test]
@@ -618,18 +669,17 @@ impl TranscribeBackend for GigaAmBackend {
         let timings = self.recognize(samples).coded(ErrorCode::TranscribeFailed)?;
         let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
         Ok(TranscriptionChunk {
-            text: detokenize(&self.vocab, &ids),
+            text: detokenize(&self.models.borrow().vocab, &ids),
             words: Some(group_words_at(
                 SECONDS_PER_ENCODER_FRAME,
-                &self.vocab,
+                &self.models.borrow().vocab,
                 &timings,
             )),
         })
     }
 
-    #[cfg(darwin_native)]
     fn expect_long_audio(&mut self) {
-        self.encoder.long_audio = true;
+        self.long_audio = true;
     }
 }
 
