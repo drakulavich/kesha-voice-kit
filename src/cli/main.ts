@@ -47,6 +47,7 @@ const USAGE_MESSAGE =
   "       kesha logs [enable|disable|mode|status|path|reset]\n" +
   "       kesha manpage\n" +
   "       kesha mcp\n" +
+  "       kesha serve [--port 9950]\n" +
   "       kesha record --out path.wav [--max-seconds 120]\n" +
   "       kesha status\n" +
   "       kesha say <text>\n" +

@@ -9,6 +9,7 @@ import { manpageCommand } from "./cli/manpage";
 import { mcpCommand } from "./cli/mcp";
 import { recordCommand } from "./cli/record";
 import { sayCommand } from "./cli/say";
+import { serveCommand } from "./cli/serve";
 import { statsCommand } from "./cli/stats";
 import { statusCommand } from "./cli/status";
 import { uninstallCommand } from "./cli/uninstall";
@@ -55,6 +56,7 @@ const CLI_COMMANDS: CliCommand[] = [
   { name: "mcp", command: mcpCommand },
   { name: "record", command: recordCommand },
   { name: "say", command: sayCommand },
+  { name: "serve", command: serveCommand },
   { name: "stats", command: statsCommand },
   { name: "status", command: statusCommand },
   { name: "support-bundle", command: supportBundleCommand },

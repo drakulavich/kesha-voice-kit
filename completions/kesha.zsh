@@ -13,6 +13,7 @@ _kesha() {
     'mcp:Run a Model Context Protocol server over stdio (transcribe_audio, synthesize_speech, list_voices, list_languages). Configure an MCP client with: { command: '\''kesha'\'', args: \['\''mcp'\''\] }.'
     'record:Record microphone audio to a WAV file, or transcribe it live'
     'say:Synthesize speech from text (TTS). Writes audio to stdout (or --out file). Defaults to WAV; use --format ogg-opus for messenger-ready voice notes.'
+    'serve:Serve OpenAI'\''s POST /v1/audio/transcriptions on 127.0.0.1 for dictation apps such as Orca, one Transcription at a time. Point the app'\''s OpenAI-compatible speech model at the URL it prints.'
     'stats:Manage local anonymous Kesha Stats'
     'status:Show backend installation status'
     'support-bundle:Create a redacted diagnostics archive for support'
@@ -124,6 +125,11 @@ _kesha() {
         '--no-expand-abbrev[Disable acronym auto-expansion for English on ONNX engine builds (FBI → '\''ef bee eye'\''). No effect on macOS arm64 FluidAudio, macos-* or non-English voices, which spell initialisms in their own G2P; the engine warns when the flag is ignored. <say-as interpret-as='\''characters'\''> still works.]' \
         '--verbose[Log TTS synthesis time to stderr]' \
         '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]'
+      ;;
+    serve)
+      _arguments '--help[Show help]' \
+        '-h[Show help]' \
+        '--port=[Port on 127.0.0.1 (default 9950; 0 picks a free one)]:port:'
       ;;
     stats)
       _arguments '--help[Show help]' \

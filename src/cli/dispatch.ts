@@ -27,6 +27,7 @@ const SUBCOMMANDS: Record<string, CommandLoader> = {
   completions: async () => (await import("./completions")).completionsCommand,
   manpage: async () => (await import("./manpage")).manpageCommand,
   mcp: async () => (await import("./mcp")).mcpCommand,
+  serve: async () => (await import("./serve")).serveCommand,
 };
 
 export const SUBCOMMAND_NAMES = Object.keys(SUBCOMMANDS);
