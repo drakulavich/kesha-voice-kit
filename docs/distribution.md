@@ -2,7 +2,7 @@
 
 Every install path delivers the same `kesha` CLI. None of them downloads the Rust
 engine or the models: `kesha install` does that, explicitly, into the Kesha cache
-(~0.8 GB for speech-to-text on Linux and Windows, ~0.6 GB on Apple Silicon). The
+(~0.8 GB for speech-to-text on every platform). The
 canonical path is Bun:
 
 ```bash
@@ -165,7 +165,7 @@ engine), but it cannot build as committed: its Bun dependency closure is a
 fixed-output derivation whose `outputHash` is a placeholder (`lib.fakeHash`), so
 `nix run`, `nix build .#kesha` and `nix profile install` fail with a hash
 mismatch. Populating it (or adopting `bun2nix`) is tracked in
-[#946](https://github.com/drakulavich/kesha-voice-kit/issues/946); until then,
+[#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820); until then,
 install the CLI with Bun.
 
 The flake builds the engine from the `portable` profile (plus `system_tts` on
