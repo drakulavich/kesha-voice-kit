@@ -6,7 +6,7 @@
     <title>Kesha Voice Kit — Open-source voice toolkit for macOS, Linux, Windows</title>
     <meta
       name="description"
-      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, 41 with the GigaAM and Cohere add-ons, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
+      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, 41 with the opt-in GigaAM and Cohere models, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
     />
     <meta name="theme-color" content="#0b1014" />
 
@@ -123,8 +123,9 @@
 
           <p class="hero__sub">
             Kesha hears the language first, then picks the speech model that knows it best:
-            NVIDIA Parakeet for English and 24 more European languages; Cohere Transcribe for Arabic, Chinese, Japanese, Korean and
-            Vietnamese on Apple Silicon; GigaAM for Russian, Belarusian, Kazakh and nine more
+            NVIDIA Parakeet for English and 24 more European languages; Cohere Transcribe
+            (<code>--cohere</code>) for Arabic, Chinese, Japanese, Korean and Vietnamese on Apple
+            Silicon; GigaAM (<code>--gigaam</code>) for Russian, Belarusian, Kazakh and nine more
             languages of the region. Word-level timestamps, text-to-speech, live dictation and
             language ID come with it, and your audio never leaves your machine. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
           </p>
@@ -185,8 +186,8 @@
           <!-- Stats row -->
           <ul class="stat-row" role="list">
             <li>
-              <span class="stat-num">25 + 16</span>
-              <span class="stat-label">STT languages (+11 GigaAM, +5 Apple Silicon)</span>
+              <span class="stat-num">41</span>
+              <span class="stat-label">STT languages (16 opt-in)</span>
             </li>
             <li>
               <span class="stat-num">107</span>
@@ -329,7 +330,7 @@
                 on every platform. Speech in Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik,
                 Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen then goes to it on its
                 own. On FLEURS Russian it makes 3.12% word errors against Parakeet's 4.74%, and
-                758 of 772 real voice notes (98.2%) reach it without <code>--lang ru</code>. On an
+                758 of the maintainer's 772 non-English voice notes (98.2%) reach it without <code>--lang ru</code>. On an
                 M5 Max a 3-second note takes 0.24 s.
                 <code>--asr parakeet</code> keeps a file on Parakeet.
               </p>
@@ -414,12 +415,14 @@
                 on Apple Silicon and ONNX on Linux and Windows. Sber's GigaEdge speaks Russian
                 (<code>ru-giga-m01</code>, <code>ru-giga-f01</code>, 280 MB) and reads Latin words,
                 numbers and dates in Russian text itself; macOS system voices need no model
-                download. Chinese, Japanese and Hindi are darwin-arm64 only: Chinese accepts Han
+                download. Mostly-Cyrillic text gets the Russian voice on every platform; macOS
+                picks other voices from the text language, and on Linux and Windows other
+                languages need <code>--lang</code> or <code>--voice</code>.
+              </p>
+              <p>
+                Chinese, Japanese and Hindi are darwin-arm64 only: Chinese accepts Han
                 text, and the Kokoro Hindi and Japanese voices take romanized input; Devanagari or
-                kana/kanji text goes to an installed macOS system voice. Mostly-Cyrillic text gets
-                the Russian voice on every platform; macOS picks other voices from the text
-                language, and on Linux and Windows other languages need <code>--lang</code> or
-                <code>--voice</code>. Text in a script the voice cannot speak is refused with
+                kana/kanji text goes to an installed macOS system voice. Text in a script the voice cannot speak is refused with
                 <code>E_SCRIPT_UNSUPPORTED</code> and a hint naming the script to transliterate
                 into. Kokoro and GigaEdge support SSML <code>&lt;prosody rate&gt;</code> and
                 <code>&lt;break&gt;</code>; <code>&lt;emphasis&gt;</code> is GigaEdge-only, and
@@ -670,8 +673,9 @@
             </h2>
             <p class="section-sub">
               Real output from <code>kesha say</code>: Kokoro-82M for English, GigaEdge for Russian.
-              SSML <code>&lt;prosody rate&gt;</code> renders the same text at different speeds. Kokoro and GigaEdge honor <code>&lt;prosody&gt;</code> and
-              <code>&lt;break&gt;</code>; <code>&lt;emphasis&gt;</code> is GigaEdge-only.
+              Kokoro and GigaEdge honor SSML <code>&lt;prosody rate&gt;</code> and
+              <code>&lt;break&gt;</code>, so the same text plays at different speeds;
+              <code>&lt;emphasis&gt;</code> is GigaEdge-only.
             </p>
           </header>
 
@@ -1228,7 +1232,7 @@ kesha install --plan && kesha install" aria-label="Copy">
             <span role="listitem">Vietnamese*</span>
           </div>
           <p class="lang-foot">
-            † After <code>kesha install --gigaam</code>, which also takes Russian. * Apple Silicon, after
+            † After <code>kesha install --gigaam</code>, which also takes over Russian from Parakeet. * Apple Silicon, after
             <code>kesha install --cohere</code>. Need detection only? VoxLingua107 covers
             <a
               href="https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa"

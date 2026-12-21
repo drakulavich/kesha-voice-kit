@@ -2,19 +2,20 @@
 
 Samples for the "Hear it" section. Output format is **AAC in `.m4a`** at 64 kbit/s: it plays in
 every current browser (Safari, Chrome, Firefox, Edge) at a third of the FLAC size, so the cards
-load at once. `kesha say` writes FLAC, and macOS `afconvert` (Apple's AAC encoder, no LGPL
-encoder bundled anywhere) turns it into `.m4a`.
+load at once. `kesha say` writes FLAC, and `afconvert`, which ships with macOS, turns it into `.m4a`, so the
+site needs no encoder of its own.
 
 | Filename | Voice | Settings | Source text |
 |---|---|---|---|
 | `en-kokoro-medium.m4a` | `en-am_michael` (Kokoro-82M) | default rate | "Kesha turns voice into text in a single command — no Python, no ffmpeg." |
-| `en-kokoro-xfast.m4a` | `en-am_michael` (Kokoro-82M) | `<prosody rate="x-fast">` (1.5×) | same text |
+| `en-kokoro-xfast.m4a` | `en-am_michael` (Kokoro-82M) | `--rate 1.5` | same text |
 | `ru-giga-medium.m4a` | `ru-giga-m01` (GigaEdge) | default rate | «Кеша превращает голос в текст одной командой — без зависимостей.» |
 | `ru-giga-slow.m4a` | `ru-giga-m01` (GigaEdge) | `<prosody rate="slow">` (0.75×) | same text |
 
 ## Generation commands
 
-The English samples came from earlier engines; the Russian ones from v2.12.0 on Apple Silicon.
+EN medium came from v1.20.0, EN x-fast from v1.21.0-beta.1 with `--rate 1.5`, and the Russian
+samples from v2.12.0 on Apple Silicon.
 
 ```bash
 RU="Кеша превращает голос в текст одной командой — без зависимостей."
