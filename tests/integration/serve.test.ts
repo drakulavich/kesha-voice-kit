@@ -343,6 +343,7 @@ const rows: Row[] = [
       expect(await serve.proc.exited).toBe(130);
       expect(await waitForPidExit(enginePid)).toBe(true);
       await pending;
+      expect(readdirSync(join(serve.dir, "tmp"))).toEqual([]);
     },
   ],
 ];
