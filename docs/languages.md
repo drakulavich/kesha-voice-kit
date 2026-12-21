@@ -4,7 +4,30 @@ Kesha does three language-aware things: **speech-to-text** (ASR), **text-to-spee
 
 > Flags are indicative regional markers, not a claim about dialect or country; languages aren't countries. Codes are ISO 639-1, the same ones `--lang` accepts.
 
-## Speech-to-text (25)
+## Speech-to-text
+
+Kesha transcribes 36 languages on every platform and 41 on an Apple Silicon Mac, with three speech models: Parakeet for the 25 below, GigaAM for [Russian and eleven more](#russian-and-eleven-more-languages) after `kesha install --gigaam`, and Cohere for [Arabic, Chinese, Japanese, Korean and Vietnamese](#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) after `kesha install --cohere` on a Mac. Each file goes to one model, picked by the language:
+
+```mermaid
+flowchart TB
+  start([audio file]) --> asr{"--asr?"}
+  asr -- parakeet --> P1["Parakeet · asked"]
+  asr -- cohere --> C1["Cohere · asked"]
+  asr -- not given --> lang{"--lang?"}
+  lang -- "one of GigaAM's 12" --> G1["GigaAM · lang"]
+  lang -- "ar, zh, ja, ko, vi" --> C2["Cohere · lang"]
+  lang -- "another code" --> P2["Parakeet · default"]
+  lang -- not given --> detect["detect the language in the first 10 s"]
+  detect --> share{"GigaAM's 12 languages<br/>add up to 0.6 or more?"}
+  share -- yes --> G2["GigaAM · audio"]
+  share -- no --> cjk{"at least 0.8 sure of<br/>ar, zh, ja, ko or vi?"}
+  cjk -- yes --> C3["Cohere · audio"]
+  cjk -- no --> draft{"under 0.8 sure, and a 10 s<br/>Parakeet draft is in Russian letters?"}
+  draft -- yes --> G3["GigaAM · text"]
+  draft -- no --> P3["Parakeet · default"]
+```
+
+A branch for GigaAM or Cohere is there only when that model is installed. The word after the model is the `reason` that `kesha --verbose` and `--json` report. With `--speakers`, a file goes to the model it would get without GigaAM.
 
 Parakeet TDT 0.6B Ultra on ONNX builds (Linux, Windows), NVIDIA Parakeet TDT 0.6B v3 on CoreML (macOS); both cover the same 25 languages. Language is auto-detected; `--lang <code>` warns if the detected language differs. The comparison is case-insensitive and ignores a region subtag, so `en-US`, `EN` and `en_us` all match a detected `en`. Three-letter codes such as `eng` are not recognised and will warn.
 

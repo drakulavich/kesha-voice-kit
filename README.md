@@ -14,9 +14,9 @@
 
 <p align="center"><b>Kesha listens and talks back.</b><br>Your agent gets a voice message, Kesha turns it into text on your machine, and speaks the reply once you add <code>kesha install --tts</code> (<a href="docs/use-cases.md#sending-voice-replies">voice replies</a>). Fastest on Apple Silicon with CoreML, and it runs on Linux and Windows through ONNX.</p>
 
-- **Transcribe locally** — [25 languages](docs/languages.md#speech-to-text-25), plus [Arabic, Chinese, Japanese, Korean and Vietnamese](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) on Apple Silicon; up to ~19x faster than Whisper on Apple Silicon, ~10x on an x86 CPU
-- **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech)
-- **Plug into agents** — ship voice workflows as CLI commands, an MCP server, an <a href="docs/openclaw.md">OpenClaw</a> skill, or a <a href="docs/hermes.md">Hermes</a> agent
+- **Transcribe locally** — [36 languages, 41 on Apple Silicon](docs/languages.md#speech-to-text): Parakeet for 25, [GigaAM](docs/languages.md#russian-and-eleven-more-languages) for Russian and eleven more, [Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) for Arabic, Chinese, Japanese, Korean and Vietnamese on a Mac; Kesha picks the model by the language it hears
+- **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech) with Kesha's own voices (6 on Linux and Windows), and in the 180+ system voices of a Mac
+- **Plug into agents** — ship voice workflows as CLI commands, an MCP server, an <a href="docs/openclaw.md">OpenClaw</a> skill, a <a href="docs/hermes.md">Hermes</a> agent, or an OpenAI-compatible server for dictation apps such as <a href="docs/serve.md">Orca</a> (`kesha serve`)
 - **Small Rust engine** — single ~74 MB binary, no ffmpeg, no Python, no native Node addons
 
 <p align="center">
@@ -134,7 +134,7 @@ kesha say "Hello" --format flac --out hi.flac     # FLAC — lossless, plays in 
 
 ## Languages
 
-**Speech-to-text** spans 25 languages, plus Arabic, Chinese, Japanese, Korean and Vietnamese on Apple Silicon after `kesha install --cohere`, and eleven more, from Belarusian to Uzbek, after `kesha install --gigaam`; **text-to-speech** spans 9 — full tables with codes, flags, and per-platform availability in **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
+**Speech-to-text** spans 36 languages, 41 on Apple Silicon: 25 on Parakeet, eleven more, from Belarusian to Uzbek, after `kesha install --gigaam`, and Arabic, Chinese, Japanese, Korean and Vietnamese on a Mac after `kesha install --cohere`; the diagram of which model gets a file is in [docs/languages.md](docs/languages.md#speech-to-text). **Text-to-speech** spans 9 with Kesha's own voices, plus the system voices of a Mac — full tables with codes, flags, and per-platform availability in **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
 
 ## Performance
 
