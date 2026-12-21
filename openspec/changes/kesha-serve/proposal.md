@@ -1,9 +1,9 @@
 Tracking issue: #1811
-Consult: c-ecbdb5905fa4
+Consult: c-2c7dbaa2b187
 
 ## Why
 
-Orca dictates through an OpenAI-compatible HTTP server, and Kesha has only a CLI and an MCP server over stdio, so Orca cannot use it. [#1812](https://github.com/drakulavich/kesha-voice-kit/pull/1812) showed it working: a 45-line bridge that runs `kesha --json` on Orca's upload returned the Russian text. `kesha serve` gives any client of OpenAI's transcription endpoint Kesha's routing without its own bridge, and is the core Claude Code's `/voice` adapter (#1818) builds on.
+Orca dictates through an OpenAI-compatible HTTP server, and Kesha has only a CLI and an MCP server over stdio, so Orca cannot use it. [#1812](https://github.com/drakulavich/kesha-voice-kit/pull/1812) showed it working, a 45-line bridge that runs `kesha --json` on Orca's upload and returned the Russian text; it was closed unmerged in favour of this change. `kesha serve` gives any client of OpenAI's transcription endpoint Kesha's routing without its own bridge, and is the core Claude Code's `/voice` adapter (#1818) builds on.
 
 ## What Changes
 
@@ -31,6 +31,5 @@ Orca dictates through an OpenAI-compatible HTTP server, and Kesha has only a CLI
 
 - CLI: `src/serve/` (new: the server, the queue, the OpenAI adapter), `src/cli/dispatch.ts` and the command table, completions.
 - Reused: `transcribeWithSegments` in `src/transcribe.ts:155`, the Engine spawn and its abort in `src/engine.ts`.
-- `scripts/orca-bridge.ts` and its test, if #1812 merged, give way to `kesha serve`; `docs/orca.md` points at it.
 - Docs: `docs/serve.md` (new: Orca setup), README, CHANGELOG.
 - No Engine change and no new Error code.

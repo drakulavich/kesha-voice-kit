@@ -4,7 +4,7 @@
 
 ## 2. The OpenAI endpoint
 
-- [ ] 2.1 `POST /v1/audio/transcriptions` with `json`; `scripts/orca-bridge.ts`, if merged, removed and `docs/orca.md` pointed at `kesha serve`
+- [ ] 2.1 `POST /v1/audio/transcriptions` with `json`
 
 ## 3. Latency
 
