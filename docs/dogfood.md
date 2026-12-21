@@ -2,7 +2,14 @@
 
 Run Kesha the way a user does before every stable tag. `just release-tag` refuses notes without a `## Dogfood` section in which every item below is ticked, so paste the checklist into `notes.md` and tick each item as it passes. The helper leaves the section out of the tag annotation, so it never reaches the release page. An item that fails is a bug to fix before the tag, or an issue linked next to the item.
 
-Use the release candidate from `main`, real voice notes from Telegram or WhatsApp (not synthesized speech, which only tests TTS), and listen to every reply yourself.
+Use the release candidate as published to npm (installed as below), real voice notes from Telegram or WhatsApp (not synthesized speech, which only tests TTS), and listen to every reply yourself.
+
+How to run each item:
+
+- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get. `export PATH="$PWD/node_modules/.bin:$PATH"` makes bare `kesha` that copy, not a global install, and an empty `KESHA_HOME` starts it with nothing of Kesha's own. On a Mac, FluidAudio's own model cache is shared and stays in use.
+- Write down what each command should give before running it: the words of a reply, the language of a note, the model it should go to.
+- Transcribe every spoken reply back with Kesha and compare it with the text you wrote, so a dropped or cut word fails the item instead of passing unheard. It does not catch a word that both the voice and the speech model get wrong: listening does.
+- Repeat a failure on a second input before filing it.
 
 ```markdown
 ## Dogfood
