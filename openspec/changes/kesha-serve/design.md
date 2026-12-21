@@ -29,7 +29,7 @@ Nothing is stored. Per request the server holds:
 | OpenAI upload | up to 25 MB (OpenAI's own limit), in memory | until written to the temp file |
 | WebSocket PCM | 32,000 bytes per second (16 kHz × 2 bytes × 1 channel); capped at 10 minutes, 19.2 MB | until `CloseStream` |
 | Temp file | the upload as sent, or the PCM behind a 44-byte WAV header, in a private directory (`0700`) | until the Engine exits |
-| Queue entry | the audio above plus a deadline | until its turn |
+| Queue entry | the audio above | until its turn |
 | Log line | about 150 bytes on stderr | not kept |
 
 Worst case in memory: one running and four waiting requests of 25 MB, 125 MB. The Engine's own memory is the bound that matters: one slot means one Engine, at most 1.1 GB on Linux (Parakeet int8 peak, v2.11.0 notes).
@@ -42,7 +42,7 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 - Client to server: binary frames of 16-bit little-endian PCM, `{"type":"KeepAlive"}` at open and about every 8 s, `{"type":"CloseStream"}` when the key is released.
 - Server to client: `{"type":"TranscriptText","data":"…"}`, `{"type":"TranscriptEndpoint"}`, `{"type":"TranscriptError","error_code":"…","description":"…"}`. The client commits the last `TranscriptText` when `TranscriptEndpoint` arrives; with none, it shows "no speech detected".
 - After `CloseStream`, by stt-switch's notes and not yet confirmed, the client waits about 1.5 s for the endpoint, then up to 5 s before it gives up; the binary names `post_closestream_endpoint` and `safety_timeout` but not the durations. Task 1.1 measures both, and its values replace these.
-- `busy`, `deadline` and `audio_too_long` in `TranscriptError.error_code` are protocol strings for this client, not Kesha Error codes.
+- `busy` and `audio_too_long` in `TranscriptError.error_code` are protocol strings for this client, not Kesha Error codes.
 
 ## Decisions
 
@@ -58,7 +58,7 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 
 **D6. Capture first.** Before the WebSocket adapter, one real `/voice` session is recorded through a logging proxy with the token cut out, the speech in it replaced by a FLEURS clip, and the recording kept as a fixture named with the Claude Code version. Tests replay it; a newer Claude Code that breaks the replay shows up as a red test, not as silent dictation failures.
 
-**D7. One slot, four waiting.** Transcriptions run one at a time, so two clients never load two models at once. A fifth waiting request is refused at once. Each request has a deadline of 30 s plus twice its audio length, the length taken from the PCM byte count or a WAV header, and counted as the 10-minute cap for another format, whose length only the Engine can read; a client that disconnects or passes the deadline loses its place or has its Engine stopped, through the same abort as `kesha` on Ctrl-C.
+**D7. One slot, four waiting.** Transcriptions run one at a time, so two clients never load two models at once. A fifth waiting request is refused at once. A client that disconnects loses its place or has its Engine stopped, through the same abort as `kesha` on Ctrl-C. There is no deadline of the server's own: a cold Core ML load takes 6 to 35 s on a Mac, so a deadline short enough to matter would cut valid requests; a hung Engine is not on record, and #1817 brings a deadline back if one happens.
 
 **D8. The client's language and model are ignored.** Orca sends `language` and `model`; Claude Code sends `language=en` whatever is spoken (to confirm in D6). Passing either on would push Russian speech to Parakeet.
 
@@ -82,14 +82,12 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 | WS: client closes before CloseStream | buffer dropped, no Engine started |
 | WS: client closes while its Engine runs | the Engine is stopped |
 | sixth concurrent request | 503 / `TranscriptError` `busy`, at once |
-| 60 s `.ogg` upload whose Engine is still running after 35 s | keeps running: its deadline is 1230 s |
-| 2 s upload whose Engine has not finished after 34 s | Engine stopped, 504 naming the audio length and the deadline / `TranscriptError` `deadline` |
 | Engine missing when `kesha serve` starts | exits 1 with `E_ENGINE_SPAWN` and the `kesha install` hint, listens on nothing |
 | port 9950 already taken | exits 2 with `E_INVALID_ARG`, naming `--port` |
 | Ctrl-C during a Transcription | the Engine stops, `kesha serve` exits 130 |
 
 ## Open Issues
 
-- The 1.5 s and 5 s windows, the `language=en` default and the absence of `Origin` in Claude Code come from stt-switch's notes and the binary's strings, not from a captured session; D6 settles them.
+- The 1.5 s and 5 s windows, the KeepAlive period, how the client commits `TranscriptText` on `TranscriptEndpoint`, the `language=en` default and the absence of `Origin` in Claude Code come from stt-switch's notes and the binary's strings, not from a captured session; D6 settles them.
 - What a newer Claude Code changes is unknown until it ships; the version pin in the fixture makes it visible, not avoidable.
 - Linux, Windows and GigaAM latencies are not measured (D4).

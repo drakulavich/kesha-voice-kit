@@ -120,9 +120,9 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 
 > *Technical Note — one check in `src/serve/` before routing; the `Origin` check is the #1812 bridge's, the Host check is new (consult c-2c7dbaa2b187).*
 
-### Requirement: One Transcription runs at a time, and a waiting request has limits
+### Requirement: One Transcription runs at a time, and a request has limits
 
-The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped, with its Engine, when its client disconnects or 30 s plus twice its audio length pass; a length unknown before decoding counts as 10 minutes. An upload over 25 MB SHALL get 413, and a stream over 10 minutes `TranscriptError` `audio_too_long` and a close.
+The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped, with its Engine, when its client disconnects. An upload over 25 MB SHALL get 413, and a stream over 10 minutes `TranscriptError` `audio_too_long` and a close.
 
 #### Scenario: Two clients at once
 
@@ -143,17 +143,12 @@ The server SHALL run one Transcription at a time, each in its own Engine subproc
 - WHEN the client closes the connection
 - THEN its Engine is stopped and the next waiting request starts
 
-#### Scenario: A Transcription past its deadline
-
-- GIVEN Sona posts 2 s of audio and the Engine has not finished after 34 s
-- THEN the Engine is stopped and the answer is 504 with the request's audio length and deadline in the message
-
 #### Scenario: An over-long upload
 
 - WHEN Sona posts a 26 MB file
 - THEN the answer is 413 before the Engine starts
 
-> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `transcribeWithSegments` already takes (`src/transcribe.ts:166`), so the process-tree kill of process-lifecycle applies. The length comes from the PCM byte count, or a WAV upload's header (as `truncatedWavSeconds` reads it, `src/transcribe.ts:47-74`); Orca uploads WAV. The deadline's base is a parameter, so the table test runs it in milliseconds.*
+> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `transcribeWithSegments` already takes (`src/transcribe.ts:166`), so the process-tree kill of process-lifecycle applies.*
 
 ### Requirement: Each request leaves one log line
 
