@@ -34,6 +34,16 @@ Each waiting request holds at most 25 MB. The Engine's own memory is the bound t
 
 **D3. The latency budget.** From the end of the upload to the answer, p95 under 500 ms for dictation up to 10 s. Task 3 measures 10 s and 60 s recordings on CoreML, ONNX and GigaAM; the 60 s figure has no budget here and is what #1818 checks against Claude Code's endpoint window. A miss of the 10 s budget files the next change: a warm Engine.
 
+Task 3 measured it with `scripts/serve-latency.ts`, 20 runs per row after one discarded first run:
+
+| Engine | Model | 10 s p50 | 10 s p95 | 60 s p50 | 60 s p95 |
+|---|---|---|---|---|---|
+| Core ML, Apple Silicon Mac | Parakeet | 443 ms | 448 ms | 650 ms | 657 ms |
+| Linux ONNX, CI `ubuntu-latest` ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50785639326)) | Parakeet | 2742 ms | 3282 ms | 6373 ms | 6430 ms |
+| Linux ONNX, CI `ubuntu-latest` (same run) | GigaAM | 3306 ms | 3443 ms | 5190 ms | 6788 ms |
+
+Core ML meets the budget. Linux ONNX misses it about sevenfold, so the warm Engine is filed as #1822. GigaAM on a Mac is not measured: it is not installed on the Mac that ran the script.
+
 **D4. Local only, and refusals before work.** The listener binds `127.0.0.1`. A request with an `Origin` header is refused (a web page always sends one; Orca's main process sends none). `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, which stops DNS rebinding. `Authorization` and the query string never reach the log or the Engine.
 
 **D5. One at a time, in order.** Transcriptions run one at a time, so two clients never load two models at once; the others wait in arrival order, with no length limit, since one person dictates on one machine. A client that disconnects loses its place or has its Engine stopped, through the same abort as `kesha` on Ctrl-C. There is no deadline of the server's own: a cold Core ML load takes 6 to 35 s on a Mac, so a deadline short enough to matter would cut valid requests; a hung Engine is not on record, and #1817 brings a deadline back if one happens.
@@ -60,4 +70,4 @@ Each waiting request holds at most 25 MB. The Engine's own memory is the bound t
 
 ## Open Issues
 
-- Linux ONNX and GigaAM latencies are not measured (D3); Windows is not measured in this change.
+- Linux ONNX misses the 10 s budget (D3): the warm Engine is #1822. GigaAM on a Mac and Windows are not measured in this change.
