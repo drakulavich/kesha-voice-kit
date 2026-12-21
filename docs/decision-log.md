@@ -60,8 +60,9 @@ issue/PR that drove it). Newest concerns first within each section.
 - **Context:** on 2026-12-19 both ran Parakeet Ultra in CI on FLEURS ru and en, 2 threads each.
 - **Rationale:** at equal precision audio.cpp was no more accurate and 4% faster in fp32, slower in
   8-bit, and took 1.5 to 2.5 times the memory. ONNX Runtime also runs language detection, VAD and
-  Kokoro, so audio.cpp would be a second runtime, not a replacement.
-- **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
+  Kokoro, so audio.cpp would be a second runtime, not a replacement. On a Mac its Metal build took 0.60 s
+  for a short GigaAM clip; kesha's own Core ML path takes 0.24 s on the same M5 Max (2026-12-20).
+- **Status:** active, confirmed 2026-12-21 ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
 
 ### GigaAM next to Parakeet for Russian and eleven more languages
 - **Decision:** `kesha install --gigaam` adds GigaAM Multilingual v2 (int8 ONNX, 804 MB) as a second speech
