@@ -311,6 +311,15 @@ const rows: Row[] = [
   ],
 ];
 
-describe.skipIf(process.platform === "win32")("kesha serve, the Examples of design.md", () => {
+const canListenOnLoopback = (() => {
+  try {
+    Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }).stop(true);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.skipIf(process.platform === "win32" || !canListenOnLoopback)("kesha serve, the Examples of design.md (needs a port on 127.0.0.1)", () => {
   test.each(rows)("%s", async (_input, check) => check(), 30_000);
 });
