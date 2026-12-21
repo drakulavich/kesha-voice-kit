@@ -66,7 +66,7 @@
 
 ### Requirement: The Claude Code voice stream returns the transcript after `CloseStream`
 
-The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM, ignore `KeepAlive`, and on `CloseStream` run a Transcription with Audio language detection, ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other query values SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
+The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM and, on `CloseStream` after any PCM, run a Transcription with Audio language detection, ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other values of these three SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
 
 #### Scenario: Maks dictates into Claude Code
 
@@ -74,6 +74,11 @@ The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` wit
 - WHEN Claude Code opens the stream with `language=en`, sends a Russian sentence as PCM and `CloseStream`
 - THEN the server sends `{"type":"TranscriptText","data": …}` with the Russian text, then `{"type":"TranscriptEndpoint"}`
 - AND the Transcription ran on GigaAM
+
+#### Scenario: No audio
+
+- WHEN a client sends `KeepAlive` and `CloseStream` with no binary frame, `KeepAlive` being ignored
+- THEN the server sends `TranscriptEndpoint` alone and no Engine starts
 
 #### Scenario: Silence
 
@@ -113,11 +118,11 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 - WHEN the session ends
 - THEN neither the token nor the transcript appears in the server's output
 
-> *Technical Note — the `Origin` check is the #1812 bridge's; the Host check is new (consult c-2c7dbaa2b187).*
+> *Technical Note — one check in `src/serve/` before routing; the `Origin` check is the #1812 bridge's, the Host check is new (consult c-2c7dbaa2b187).*
 
 ### Requirement: One Transcription runs at a time, and a waiting request has limits
 
-The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped when its client disconnects or when 30 s plus twice its audio length pass, and its Engine SHALL be stopped with it. An upload over 25 MB SHALL get 413 and a stream over 10 minutes `TranscriptError` `audio_too_long`.
+The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped, with its Engine, when its client disconnects or 30 s plus twice its audio length pass; a length unknown before decoding counts as 10 minutes. An upload over 25 MB SHALL get 413, and a stream over 10 minutes `TranscriptError` `audio_too_long` and a close.
 
 #### Scenario: Two clients at once
 
@@ -148,7 +153,7 @@ The server SHALL run one Transcription at a time, each in its own Engine subproc
 - WHEN Sona posts a 26 MB file
 - THEN the answer is 413 before the Engine starts
 
-> *Technical Note — the abort goes through the `signal` that `transcribeWithSegments` already takes (`src/transcribe.ts:166`), so the process-tree kill of process-lifecycle applies.*
+> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `transcribeWithSegments` already takes (`src/transcribe.ts:166`), so the process-tree kill of process-lifecycle applies. The length comes from the PCM byte count, or a WAV upload's header (as `truncatedWavSeconds` reads it, `src/transcribe.ts:47-74`); Orca uploads WAV. The deadline's base is a parameter, so the table test runs it in milliseconds.*
 
 ### Requirement: Each request leaves one log line
 

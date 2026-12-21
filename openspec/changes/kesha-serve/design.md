@@ -58,7 +58,7 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 
 **D6. Capture first.** Before the WebSocket adapter, one real `/voice` session is recorded through a logging proxy with the token cut out, the speech in it replaced by a FLEURS clip, and the recording kept as a fixture named with the Claude Code version. Tests replay it; a newer Claude Code that breaks the replay shows up as a red test, not as silent dictation failures.
 
-**D7. One slot, four waiting.** Transcriptions run one at a time, so two clients never load two models at once. A fifth waiting request is refused at once. Each request has a deadline of 30 s plus twice its audio length; a client that disconnects or passes the deadline loses its place or has its Engine stopped, through the same abort as `kesha` on Ctrl-C.
+**D7. One slot, four waiting.** Transcriptions run one at a time, so two clients never load two models at once. A fifth waiting request is refused at once. Each request has a deadline of 30 s plus twice its audio length, the length taken from the PCM byte count or a WAV header, and counted as the 10-minute cap for another format, whose length only the Engine can read; a client that disconnects or passes the deadline loses its place or has its Engine stopped, through the same abort as `kesha` on Ctrl-C.
 
 **D8. The client's language and model are ignored.** Orca sends `language` and `model`; Claude Code sends `language=en` whatever is spoken (to confirm in D6). Passing either on would push Russian speech to Parakeet.
 
@@ -82,6 +82,7 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 | WS: client closes before CloseStream | buffer dropped, no Engine started |
 | WS: client closes while its Engine runs | the Engine is stopped |
 | sixth concurrent request | 503 / `TranscriptError` `busy`, at once |
+| 60 s `.ogg` upload whose Engine is still running after 35 s | keeps running: its deadline is 1230 s |
 | 2 s upload whose Engine has not finished after 34 s | Engine stopped, 504 naming the audio length and the deadline / `TranscriptError` `deadline` |
 | Engine missing when `kesha serve` starts | exits 1 with `E_ENGINE_SPAWN` and the `kesha install` hint, listens on nothing |
 | port 9950 already taken | exits 2 with `E_INVALID_ARG`, naming `--port` |
