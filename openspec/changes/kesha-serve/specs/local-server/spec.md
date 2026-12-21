@@ -113,7 +113,7 @@ The server SHALL run one Transcription at a time, each in its own Engine subproc
 
 ### Requirement: Each request leaves one log line
 
-The server SHALL write one line to stderr per finished request, naming the protocol, the model, the routing reason, the audio language, the audio length (from a WAV header, `?` for another container), the time spent waiting and the time spent in the Engine, or the Error code when it failed. A successful request whose Engine warned (a speech segment it could not read and left out) adds `warnings=<count>`, without their text.
+The server SHALL write one line to stderr per upload that reaches the Engine queue, naming the protocol, the model, the routing reason, the audio language, the audio length (from a WAV header, `?` for another container), the time spent waiting and the time spent in the Engine, or the Error code when it failed. A successful request whose Engine warned (a speech segment it could not read and left out) adds `warnings=<count>`, without their text. A request refused before the queue gets its reason in the response and no line.
 
 #### Scenario: Maks checks how a note was routed
 
