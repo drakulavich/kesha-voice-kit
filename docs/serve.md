@@ -20,7 +20,7 @@ kesha serve --uninstall
 ```
 
 On macOS its log is `~/Library/Logs/kesha-serve.log`; on Linux, `journalctl --user -u kesha-serve`. After upgrading
-Kesha, run `kesha serve --install` again so the service runs the new version. Windows has no `--install`.
+Kesha, run `kesha serve --install` again so the service runs the new version. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
 
 ## Orca
 

@@ -57,8 +57,9 @@ describe("kesha serve --install", () => {
     expect(calls(home)).toEqual([]);
   });
 
-  test.if(process.platform === "darwin")("macOS: --install --port 9951 writes a launch agent and loads it", () => {
+  test.if(process.platform === "darwin")("macOS: a first --install --port 9951, with no agent loaded, writes the agent and loads it", () => {
     const home = fakeHome();
+    refuse(home, "launchctl", "bootout", 3);
     const run = kesha(home, ["--install", "--port", "9951"]);
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toBe("");
