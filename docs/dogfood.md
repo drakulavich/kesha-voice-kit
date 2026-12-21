@@ -6,7 +6,7 @@ Use the release candidate from `main`, real voice notes from Telegram or WhatsAp
 
 How to run each item:
 
-- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get.
+- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get. Run the checklist with `export PATH="$PWD/node_modules/.bin:$PATH"` and an empty `KESHA_CACHE_DIR`, so bare `kesha` is that copy and not a global install.
 - Write down what each command should give before running it: the words of a reply, the language of a note, the model it should go to.
 - Transcribe every spoken reply back with Kesha and compare it with the text you wrote, so a dropped or cut word fails the item instead of passing unheard.
 - Repeat a failure on a second input before filing it.
