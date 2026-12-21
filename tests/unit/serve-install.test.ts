@@ -9,7 +9,7 @@ const UID = process.getuid?.() ?? 0;
 const PLIST = "Library/LaunchAgents/dev.kesha.serve.plist";
 const UNIT = ".config/systemd/user/kesha-serve.service";
 
-/** A home with fake launchctl and systemctl that log their arguments, one call per line, and exit with `<tool>.exit` if present. */
+/** A home with fake launchctl and systemctl that log their arguments, one call per line; {@link refuse} makes one subcommand fail. */
 function fakeHome(): string {
   const home = tempDir("kesha-serve & <install>-");
   const bin = join(home, "bin");
@@ -19,12 +19,16 @@ function fakeHome(): string {
     writeFileSync(
       script,
       `#!/bin/sh\necho "${tool} $*" >> "${home}/calls.log"\n` +
-        `if [ -f "${home}/${tool}.exit" ]; then echo "${tool} refused" >&2; exit "$(cat "${home}/${tool}.exit")"; fi\n`,
+        `if [ -f "${home}/${tool}.refuse" ]; then read word code < "${home}/${tool}.refuse"; ` +
+        `case " $* " in *" $word "*) echo "${tool} refused" >&2; exit "$code";; esac; fi\n`,
     );
     chmodSync(script, 0o755);
   }
   return home;
 }
+
+const refuse = (home: string, tool: string, subcommand: string, exitCode: number) =>
+  writeFileSync(join(home, `${tool}.refuse`), `${subcommand} ${exitCode}\n`);
 
 function kesha(home: string, args: string[]) {
   const proc = Bun.spawnSync([process.execPath, "run", ENTRY, "serve", ...args], {
@@ -84,9 +88,18 @@ describe("kesha serve --install", () => {
     expect(run.stderr).toContain("kesha serve: removed dev.kesha.serve");
   });
 
+  test.if(process.platform === "darwin")("macOS: --uninstall with no agent loaded still succeeds", () => {
+    const home = fakeHome();
+    refuse(home, "launchctl", "bootout", 3);
+    const run = kesha(home, ["--uninstall"]);
+    expect(run.exitCode).toBe(0);
+    expect(calls(home)).toEqual([`launchctl bootout gui/${UID}/dev.kesha.serve`]);
+    expect(run.stderr).toContain("kesha serve: removed dev.kesha.serve");
+  });
+
   test.if(process.platform === "darwin")("macOS: launchctl refusing bootstrap fails the install with its message", () => {
     const home = fakeHome();
-    writeFileSync(join(home, "launchctl.exit"), "5");
+    refuse(home, "launchctl", "bootstrap", 5);
     const run = kesha(home, ["--install"]);
     expect(run.exitCode).toBe(4);
     expect(run.stderr).toContain("error [E_INTERNAL]: launchctl bootstrap exited with 5: launchctl refused");
@@ -118,9 +131,18 @@ describe("kesha serve --install", () => {
     expect(run.stderr).toContain("kesha serve: removed kesha-serve.service");
   });
 
+  test.if(process.platform === "linux")("Linux: --uninstall with no unit installed still succeeds", () => {
+    const home = fakeHome();
+    refuse(home, "systemctl", "disable", 5);
+    const run = kesha(home, ["--uninstall"]);
+    expect(run.exitCode).toBe(0);
+    expect(calls(home)).toEqual(["systemctl --user disable --now kesha-serve.service", "systemctl --user daemon-reload"]);
+    expect(run.stderr).toContain("kesha serve: removed kesha-serve.service");
+  });
+
   test.if(process.platform === "linux")("Linux: systemctl refusing the unit fails the install with its message", () => {
     const home = fakeHome();
-    writeFileSync(join(home, "systemctl.exit"), "1");
+    refuse(home, "systemctl", "daemon-reload", 1);
     const run = kesha(home, ["--install"]);
     expect(run.exitCode).toBe(4);
     expect(run.stderr).toContain("error [E_INTERNAL]: systemctl daemon-reload exited with 1: systemctl refused");
