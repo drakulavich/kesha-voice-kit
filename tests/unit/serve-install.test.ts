@@ -27,8 +27,7 @@ function fakeHome(): string {
   return home;
 }
 
-const refuse = (home: string, tool: string, subcommand: string, exitCode: number) =>
-  writeFileSync(join(home, `${tool}.refuse`), `${subcommand} ${exitCode}\n`);
+const refuse = (home: string, tool: string, subcommand: string, exitCode: number) => writeFileSync(join(home, `${tool}.refuse`), `${subcommand} ${exitCode}\n`);
 
 function kesha(home: string, args: string[]) {
   const proc = Bun.spawnSync([process.execPath, "run", ENTRY, "serve", ...args], {
