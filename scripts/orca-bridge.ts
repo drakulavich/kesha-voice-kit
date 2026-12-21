@@ -21,7 +21,7 @@ export function startOrcaBridge(options: { port: number; command: string[]; log:
         await Bun.write(wav, file);
         const run = Bun.spawn([...options.command, "--json", wav], { stdout: "pipe", stderr: "pipe" });
         const [stdout, stderr, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
-        if (code !== 0) return fail(500, stderr.trim().split("\n").at(-1) || `kesha exited ${code}`);
+        if (code !== 0) return fail(500, Bun.stripANSI(stderr).trim().split("\n").at(-1) || `kesha exited ${code}`);
         const [result] = JSON.parse(stdout);
         options.log(`model=${result.asr?.model} reason=${result.asr?.reason} lang=${result.lang}`);
         return Response.json({ text: result.text });

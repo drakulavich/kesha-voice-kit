@@ -12,7 +12,7 @@ await Bun.write(
   `const [flag, wav] = process.argv.slice(2);
 const bytes = await Bun.file(wav!).text();
 await Bun.write(${JSON.stringify(seenPath)}, wav!);
-if (bytes === "broken") { console.error("loading\\nerror: not audio"); process.exit(3); }
+if (bytes === "broken") { console.error("loading\\n\\u001b[31merror: not audio\\u001b[39m"); process.exit(3); }
 console.log(JSON.stringify([{ text: flag + " got " + bytes, lang: "ru", asr: { model: "parakeet", reason: "default" } }]));
 `,
 );
@@ -50,7 +50,7 @@ describe("orca bridge", () => {
     expect(logged).toEqual(["model=parakeet reason=default lang=ru"]);
   });
 
-  test("passes Kesha's last error line to Orca", async () => {
+  test("passes Kesha's last error line to Orca without its colour codes", async () => {
     const res = await dictate("broken");
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: { message: "error: not audio" } });
