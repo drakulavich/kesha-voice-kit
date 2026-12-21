@@ -22,6 +22,6 @@ What each command prints today is in brackets.
 - [x] 5.2 With it running, `curl -s -F file=@tests/fixtures/benchmark/02-apia-stolitsa-samoa.ogg http://127.0.0.1:9951/v1/audio/transcriptions | jq -r .text` prints the Russian text (`curl` fails to connect)
 - [x] 5.3 `curl -s -o /dev/null -w '%{http_code}\n' -F file=@tests/fixtures/benchmark/02-apia-stolitsa-samoa.ogg` to the same URL, once with `-H 'Origin: https://example.com'` and once with `-H 'Host: evil.example:9951'`, prints `403` each; the table test of 5.4 checks that no Engine starts (`000`: no connection)
 - [x] 5.4 A table test holds every row of the Examples in design.md, and goes red when the Origin check, the Host check, the 25 MB limit or the one-at-a-time order is changed
-- [ ] 5.5 Orca with Speech Model → OpenAI-compatible at the local URL inserts dictated text
+- [x] 5.5 Orca with Speech Model → OpenAI-compatible at the local URL inserts dictated text
 - [x] 5.6 The latency table of 3.1 is in design.md D3 for CoreML, Linux ONNX and GigaAM
-- [ ] 5.7 `bunx openspec validate kesha-serve --strict` passes, and the spec is synced and archived (`openspec/specs/local-server/` does not exist)
+- [x] 5.7 `bunx openspec validate kesha-serve --strict` passes, and the spec is synced and archived (`openspec/specs/local-server/` does not exist)
