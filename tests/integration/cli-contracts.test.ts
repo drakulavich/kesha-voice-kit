@@ -3528,6 +3528,14 @@ const STDOUT_PURITY_SWEEP: Record<string, SweepEntry> = {
     progress: [],
     unswept: "stdout is the JSON-RPC stream, covered by the mcp suites",
   },
+  serve: {
+    errors: [
+      extraArgument(() => ["serve", "extra"]),
+      { name: "a port that is not a number", args: () => ["serve", "--port", "http"], exitCode: 2, stderr: "error [E_INVALID_ARG]: --port must be" },
+    ],
+    progress: [],
+    unswept: "it listens until stopped; its stderr lines are covered by tests/integration/serve.test.ts",
+  },
   record: {
     errors: [
       { name: "no target", args: () => ["record"], exitCode: 2, stderr: "error [E_INVALID_ARG]: " },

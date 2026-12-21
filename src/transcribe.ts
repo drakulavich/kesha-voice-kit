@@ -53,6 +53,13 @@ function truncatedWavSeconds(path: string): { declared: number; present: number 
   return { declared: chunk.length / chunk.byteRate, present: chunk.present / chunk.byteRate };
 }
 
+/** Seconds of audio a RIFF WAV holds, from its header; null for any other file. */
+export function wavSeconds(path: string): number | null {
+  const chunk = wavDataChunk(path);
+  if (!chunk || chunk.byteRate === 0) return null;
+  return Math.min(chunk.length, chunk.present) / chunk.byteRate;
+}
+
 /** A RIFF WAV's data chunk: the bytes its header declares, the bytes the file holds after it, and the fmt byte rate; null for any other file. */
 function wavDataChunk(path: string): { length: number; present: number; byteRate: number } | null {
   let fd: number | undefined;
