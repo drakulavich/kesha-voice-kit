@@ -185,7 +185,7 @@ const rows: Row[] = [
       const log = await serve.waitFor(/serve: http .*\n/);
       const lines = log.split("\n").filter((line) => line !== "" && !line.startsWith("kesha serve: listening"));
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toMatch(/^serve: http model=gigaam reason=audio lang=ru audio=3\.0s wait=\d+ms run=\d+ms$/);
+      expect(lines[0]).toMatch(/^serve: http model=gigaam reason=audio lang=ru warnings=1 audio=3\.0s wait=\d+ms run=\d+ms$/);
       for (const secret of ["sk-secret-token", "query-secret-xyz", "текст"]) expect(log).not.toContain(secret);
     },
   ],

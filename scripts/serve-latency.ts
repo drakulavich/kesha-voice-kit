@@ -72,7 +72,6 @@ try {
     const post = async (): Promise<{ ms: number; model: string }> => {
       const body = new FormData();
       body.append("file", audio, "dictation.wav");
-      // The body is in memory and the server is local, so sending it takes well under a millisecond of the total.
       const started = performance.now();
       const res = await fetch(url, { method: "POST", body });
       if (!res.ok) throw new Error(`${seconds} s dictation: HTTP ${res.status} ${await res.text()}`);

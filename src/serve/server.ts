@@ -65,16 +65,18 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   const queuedAt = performance.now();
   let startedAt: number | undefined;
   let audio: number | null = null;
+  let warnings = 0;
   try {
     await Bun.write(path, file);
     audio = wavSeconds(path);
     const out = await inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => {} });
+      return transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => void warnings++ });
     });
     const fields = [`model=${out.asr.model}`];
     if (out.asr.reason) fields.push(`reason=${out.asr.reason}`);
     if (out.audioLanguage) fields.push(`lang=${out.audioLanguage.code}`);
+    if (warnings > 0) fields.push(`warnings=${warnings}`);
     logLine(fields, audio, startedAt! - queuedAt, performance.now() - startedAt!);
     return Response.json({ text: out.text });
   } catch (err) {
