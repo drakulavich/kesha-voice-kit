@@ -12,7 +12,6 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 const ENDPOINT = "/v1/audio/transcriptions";
 const NO_FILE = "POST a form with the audio in `file`";
-const CLIENT_ERRORS = new Set(["E_BAD_AUDIO", "E_INVALID_ARG", "E_INPUT_NOT_FOUND"]);
 
 type InTurn = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
 
@@ -82,14 +81,13 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
     const coded = err instanceof KeshaError ? err : new KeshaError("E_INTERNAL", errorMessage(err), { hint: SUPPORT_BUNDLE_HINT });
     const end = performance.now();
     logLine([`error=${coded.code}`], audio, (startedAt ?? end) - queuedAt, end - (startedAt ?? end));
-    return errorResponse(CLIENT_ERRORS.has(coded.code) ? 400 : 500, coded.message, coded.code);
+    return errorResponse(coded.code === "E_BAD_AUDIO" ? 400 : 500, coded.message, coded.code);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 async function handle(req: Request, port: number, inTurn: InTurn): Promise<Response> {
-  // A web page always sends Origin; a Host other than ours is DNS rebinding.
   if (req.headers.has("origin")) return errorResponse(403, "kesha serve refuses requests from web pages");
   const host = req.headers.get("host");
   if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} only`);
