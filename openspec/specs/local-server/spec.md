@@ -40,7 +40,7 @@
 - WHEN Maks presses Ctrl-C
 - THEN the Engine is stopped and `kesha serve` exits 130
 
-> *Technical Note — new command in `src/serve/`, registered in `src/cli/dispatch.ts` next to `mcp` (`dispatch.ts:29`). The Engine check reuses `validateTranscribeRequest` (`src/transcribe.ts:143`); signals follow process-lifecycle.*
+> *Technical Note — new command in `src/serve/`, registered in `src/cli/dispatch.ts` next to `mcp`. The Engine check reuses `src/transcribe.ts::validateTranscribeRequest`; signals follow process-lifecycle.*
 
 ### Requirement: The OpenAI transcription endpoint answers with the routed text
 
@@ -68,7 +68,7 @@
 - WHEN Sona posts a form without `file`
 - THEN the answer is 400 with `{"error":{"message":"POST a form with the audio in \`file\`"}}` and no Engine starts
 
-> *Technical Note — the handler calls `transcribeWithSegments(path, { langId: true, signal })` (`src/transcribe.ts:155`) on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
+> *Technical Note — the handler calls `transcribeWithSegments(path, { langId: true, signal })` (`src/transcribe.ts::transcribeWithSegments`) on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
 
 ### Requirement: Requests from web pages and unknown hosts are refused before any work
 
@@ -82,7 +82,7 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 
 #### Scenario: DNS rebinding
 
-- WHEN a request arrives with `Host: evil.example:9950`
+- WHEN a request arrives with `Host: evil.example`
 - THEN the answer is 403
 
 #### Scenario: The token stays out of the log
@@ -115,7 +115,7 @@ The server SHALL run one Transcription at a time, each in its own Engine subproc
 - WHEN Sona posts a 26 MB file
 - THEN the answer is 413 before the Engine starts
 
-> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `transcribeWithSegments` already takes (`src/transcribe.ts:166`), so the process-tree kill of process-lifecycle applies.*
+> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `src/transcribe.ts::transcribeWithSegments` already takes, so the process-tree kill of process-lifecycle applies.*
 
 ### Requirement: Each request leaves one log line
 
@@ -131,4 +131,4 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 - WHEN an upload fails with `E_BAD_AUDIO`
 - THEN stderr shows `serve: http error=E_BAD_AUDIO` with the audio length and the times
 
-> *Technical Note — fields from `RoutedTranscription.asr` and `audioLanguage` (`src/transcribe.ts:183-186`).*
+> *Technical Note — fields from `RoutedTranscription.asr` and `audioLanguage` (`src/transcribe.ts::RoutedTranscription`).*
