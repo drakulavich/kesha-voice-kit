@@ -70,7 +70,7 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
     audio = wavSeconds(path);
     const out = await inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {} });
+      return transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => {} });
     });
     const fields = [`model=${out.asr.model}`];
     if (out.asr.reason) fields.push(`reason=${out.asr.reason}`);
@@ -90,7 +90,8 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
 async function handle(req: Request, port: number, inTurn: InTurn): Promise<Response> {
   if (req.headers.has("origin")) return errorResponse(403, "kesha serve refuses requests from web pages");
   const host = req.headers.get("host");
-  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} only`);
+  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
+    return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} or localhost:${port} only`);
   if (req.method !== "POST" || new URL(req.url).pathname !== ENDPOINT) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
   let form: FormData;
   try {

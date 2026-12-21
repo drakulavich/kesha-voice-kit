@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import type { AsrEvent, ErrorEvent } from "../../src/engine/events";
+import type { AsrEvent, EngineEvent, ErrorEvent } from "../../src/engine/events";
 import { describeJson } from "../helpers/fake-engine";
 import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
@@ -22,6 +23,11 @@ const BAD_AUDIO = {
   code: "E_BAD_AUDIO",
   message: "unsupported audio format: upload.txt; Kesha reads WAV, MP3, OGG, FLAC, M4A",
 } satisfies ErrorEvent;
+
+const ENGINE_WARNING = { kind: "warn", code: "W_TEST", message: "an Engine warning that must stay out of the log" } satisfies EngineEvent;
+
+/** A body that is not a form: a check that reads the body first answers it 400, not 403. */
+const NOT_A_FORM = { method: "POST", body: "not a form", headers: { "Content-Type": "text/plain" } };
 
 /**
  * Behaves by the tag the test writes into the WAV's data: `hang` and `slow` write their pid to `<tag>.pid`, then
@@ -51,6 +57,7 @@ const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
 if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + tag + ".pid", String(process.pid));
 if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
 if (tag === "slow") await Bun.sleep(400);
+console.error(${JSON.stringify(JSON.stringify(ENGINE_WARNING))});
 console.error(${JSON.stringify(JSON.stringify(RUSSIAN_PICK))});
 console.log("текст " + tag);
 appendFileSync(${JSON.stringify(calls)}, "end " + tag + "\\n");
@@ -168,15 +175,18 @@ const rows: Row[] = [
     "POST /v1/audio/transcriptions, file = 3 s Russian WAV",
     async () => {
       const serve = await startServe();
-      const res = await post(serve.url, form({ file: wav(3, "ru"), model: "kesha", language: "en" }), {
+      const res = await fetch(`${serve.url}${ENDPOINT}?api_key=query-secret-xyz`, {
+        method: "POST",
+        body: form({ file: wav(3, "ru"), model: "kesha", language: "en" }),
         headers: { Authorization: "Bearer sk-secret-token" },
       });
-      expect(res).toEqual({ status: 200, json: { text: "текст ru" } });
+      expect({ status: res.status, json: await res.json() }).toEqual({ status: 200, json: { text: "текст ru" } });
       expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto","--lang-id"]', "end ru"]);
       const log = await serve.waitFor(/serve: http .*\n/);
-      expect(log).toMatch(/serve: http model=gigaam reason=audio lang=ru audio=3\.0s wait=\d+ms run=\d+ms\n/);
-      expect(log).not.toContain("sk-secret-token");
-      expect(log).not.toContain("текст");
+      const lines = log.split("\n").filter((line) => line !== "" && !line.startsWith("kesha serve: listening"));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^serve: http model=gigaam reason=audio lang=ru audio=3\.0s wait=\d+ms run=\d+ms$/);
+      for (const secret of ["sk-secret-token", "query-secret-xyz", "текст"]) expect(log).not.toContain(secret);
     },
   ],
   [
@@ -231,6 +241,8 @@ const rows: Row[] = [
       const serve = await startServe();
       const res = await post(serve.url, form({ file: wav(3, "ru") }), { headers: { Origin: "https://example.com" } });
       expect(res.status).toBe(403);
+      const unread = await fetch(`${serve.url}${ENDPOINT}`, { ...NOT_A_FORM, headers: { ...NOT_A_FORM.headers, Origin: "https://example.com" } });
+      expect(unread.status).toBe(403);
       expect(engineCalls(serve.dir)).toEqual([]);
     },
   ],
@@ -240,6 +252,8 @@ const rows: Row[] = [
       const serve = await startServe();
       const res = await post(serve.url, form({ file: wav(3, "ru") }), { headers: { Host: `evil.example:${serve.port}` } });
       expect(res.status).toBe(403);
+      const unread = await fetch(`${serve.url}${ENDPOINT}`, { ...NOT_A_FORM, headers: { ...NOT_A_FORM.headers, Host: `evil.example:${serve.port}` } });
+      expect(unread.status).toBe(403);
       expect(engineCalls(serve.dir)).toEqual([]);
       const local = await post(`http://localhost:${serve.port}`, form({ file: wav(1, "local") }));
       expect(local).toEqual({ status: 200, json: { text: "текст local" } });
@@ -359,4 +373,20 @@ const canListenOnLoopback = (() => {
 
 describe.skipIf(process.platform === "win32" || !canListenOnLoopback)("kesha serve, the Examples of design.md (needs a port on 127.0.0.1)", () => {
   test.each(rows)("%s", async (_input, check) => check(), 30_000);
+
+  const external = Object.values(networkInterfaces())
+    .flat()
+    .find((address) => address?.family === "IPv4" && !address.internal)?.address;
+  test.skipIf(!external)(
+    "nothing listens beyond 127.0.0.1 (needs a non-loopback IPv4 address)",
+    async () => {
+      const serve = await startServe();
+      const outcome = await fetch(`http://${external}:${serve.port}/v1/models`).then(
+        (res) => `answered ${res.status}`,
+        (err: { code?: string }) => err.code,
+      );
+      expect(outcome).toBe("ECONNREFUSED");
+    },
+    30_000,
+  );
 });
