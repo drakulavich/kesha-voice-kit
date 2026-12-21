@@ -20,7 +20,7 @@ Nothing is stored. Per request the server holds:
 | What | Size | Lives |
 |---|---|---|
 | OpenAI upload | up to 25 MB (OpenAI's own limit), in memory | until written to the temp file |
-| Temp file | the upload as sent, in a private directory (`0700`) | until the Engine exits |
+| Temp file | the upload as sent, in a private directory (`0700`) | until the request ends: removed in `finally`, whether the Engine ran or not |
 | Waiting request | the audio above | until its turn |
 | Log line | about 150 bytes on stderr | not kept |
 
