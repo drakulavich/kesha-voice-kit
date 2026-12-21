@@ -159,7 +159,7 @@ describe("kesha serve --install", () => {
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(config, "systemd/user/kesha-serve.service"), "utf8");
     expect(unit).toContain('Environment="KESHA_CACHE_DIR=/srv/kesha 100%%"\n');
-    expect(unit).toContain(`WorkingDirectory="${realpathSync(home)}"\n`);
+    expect(unit).toContain(`WorkingDirectory=${realpathSync(home)}\n`);
     expect(kesha(home, ["--uninstall"], { XDG_CONFIG_HOME: config }).exitCode).toBe(0);
     expect(existsSync(join(config, "systemd/user/kesha-serve.service"))).toBe(false);
   });

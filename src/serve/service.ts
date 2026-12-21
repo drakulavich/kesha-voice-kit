@@ -37,7 +37,7 @@ const quoteSystemd = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/
 
 /** The file can carry KESHA_MODEL_MIRROR, which may hold credentials. */
 function writePrivate(path: string, text: string): void {
-  writeFileSync(path, text);
+  writeFileSync(path, text, { mode: 0o600 });
   chmodSync(path, 0o600);
 }
 
@@ -92,7 +92,7 @@ Description=Kesha local transcription server
 
 [Service]
 ExecStart=${command.map(quoteSystemd).join(" ")}
-${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${quoteSystemd(process.cwd())}
+${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${process.cwd().replace(/%/g, "%%")}
 Restart=always
 RestartSec=5
 
