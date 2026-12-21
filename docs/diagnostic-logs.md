@@ -45,7 +45,12 @@ lifecycle events such as `command.start`, `input.audio`, `input.missing`,
 `engine.exit`, `engine.debug` (the Engine's own `KESHA_DEBUG` timeline, carrying
 its event name and typed fields but never its message text), and `command.finish`.
 These events use only counts, booleans, format extensions, duration milliseconds,
-and bucket labels.
+language codes, speech model names and bucket labels.
+
+A successful transcription's `engine.exit` event says how it was routed:
+`asrModel`, `asrReason` (`null` with an Engine older than 2.12.0), `lang`,
+`audioLang` and `audioConfidence`. The default mode keeps only failed runs, so
+run `kesha logs enable` first.
 
 Diagnostic logs must not store:
 

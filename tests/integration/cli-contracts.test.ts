@@ -2120,6 +2120,20 @@ process.exit(99);
       expect(existsSync(marker)).toBe(false);
     });
 
+    test("the diagnostic log records which speech model ran and why, without the transcript or the path", async () => {
+      const logDir = makeTempDir("kesha-cli-contract-asr-log-");
+      const { mediaPath, env } = cohereRun("logged", {
+        KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.95},"cohere":"installed","reason":"audio"}',
+        KESHA_LOG_DIR: logDir,
+      });
+      expectContract(await runCli(["logs", "enable"], { env }), { exitCode: 0 });
+      expectContract(await runCli(["--json", mediaPath], { env }), { exitCode: 0 });
+      const lines = readFileSync(join(logDir, "kesha.ndjson"), "utf8").trim().split("\n");
+      const exit = lines.map((line) => JSON.parse(line)).find((entry) => entry.event === "engine.exit");
+      expect(exit).toMatchObject({ asrModel: "cohere", asrReason: "audio", lang: "ja", audioLang: "ja", audioConfidence: 0.95 });
+      expect(lines.join("\n")).not.toContain("memo");
+    });
+
     test("Japanese on Parakeet with Cohere missing names kesha install --cohere, and no detect-lang process starts", async () => {
       const { mediaPath, marker, env } = cohereRun("missing", {
         KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
