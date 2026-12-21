@@ -10,7 +10,7 @@ Two dictation clients can reach a speech engine only over a socket. Orca dictate
 - `kesha serve [--port <n>]` listens on `127.0.0.1` (default port 9950) until stopped.
 - `POST /v1/audio/transcriptions` takes OpenAI's multipart upload and answers `{"text": …}`.
 - `GET /api/ws/speech_to_text/voice_stream` speaks the WebSocket protocol Claude Code's `/voice` uses: it buffers 16 kHz `linear16` PCM until `CloseStream`, then sends the transcript and `TranscriptEndpoint`.
-- Both run the usual Transcription with Audio language detection, so the model is picked as for `kesha <file>`. A line on stderr per request names the model, the reason, the language and the times.
+- Both run the usual Transcription with Language detection (audio), so the model is picked as for `kesha <file>`. A line on stderr per request names the model, the reason, the language and the times.
 - One Transcription runs at a time; up to four more wait. Requests from web pages, unknown `Host` names and over-long audio are refused, and a client that disconnects stops its Engine.
 
 ## Non-goals

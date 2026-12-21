@@ -30,4 +30,4 @@ What each command prints today is in brackets.
 - [ ] 6.5 Replaying the fixture of 1.1 against `kesha serve` gets `TranscriptText` and `TranscriptEndpoint`, and Claude Code with `VOICE_STREAM_BASE_URL` puts dictated text into the prompt on the maintainer's Mac
 - [ ] 6.6 Orca with Speech Model → OpenAI-compatible at the local URL inserts dictated text
 - [ ] 6.7 The latency table of 4.1 is in design.md D4 for CoreML, Linux ONNX and GigaAM, measured against the endpoint window task 1.1 captured
-- [ ] 6.8 `bunx openspec validate kesha-serve --strict` passes, and the spec is synced and archived
+- [ ] 6.8 `bunx openspec validate kesha-serve --strict` passes, and the spec is synced and archived (`openspec/specs/local-server/` does not exist)

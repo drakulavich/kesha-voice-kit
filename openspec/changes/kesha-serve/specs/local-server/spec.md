@@ -38,7 +38,7 @@
 
 ### Requirement: The OpenAI transcription endpoint answers with the routed text
 
-`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription with Audio language detection, and answer `{"text": …}`. A `response_format` other than `json` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
+`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription with Language detection (audio), and answer `{"text": …}`. A `response_format` other than `json` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
 
 #### Scenario: Orca dictates in Russian
 
@@ -66,7 +66,7 @@
 
 ### Requirement: The Claude Code voice stream returns the transcript after `CloseStream`
 
-The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM and, on `CloseStream` after any PCM, run a Transcription with Audio language detection, ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other values of these three SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
+The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM and, on `CloseStream` after any PCM, run a Transcription with Language detection (audio), ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other values of these three SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
 
 #### Scenario: Maks dictates into Claude Code
 
@@ -142,6 +142,11 @@ The server SHALL run one Transcription at a time, each in its own Engine subproc
 - GIVEN a Transcription runs for an upload
 - WHEN the client closes the connection
 - THEN its Engine is stopped and the next waiting request starts
+
+#### Scenario: An over-long stream
+
+- WHEN a Claude Code stream passes 10 minutes of PCM before `CloseStream`
+- THEN the server sends `TranscriptError` `audio_too_long`, closes the socket and starts no Engine
 
 #### Scenario: An over-long upload
 
