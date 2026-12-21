@@ -4,6 +4,13 @@ Run Kesha the way a user does before every stable tag. `just release-tag` refuse
 
 Use the release candidate from `main`, real voice notes from Telegram or WhatsApp (not synthesized speech, which only tests TTS), and listen to every reply yourself.
 
+How to run each item:
+
+- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get.
+- Write down what each command should give before running it: the words of a reply, the language of a note, the model it should go to.
+- Transcribe every spoken reply back with Kesha and compare it with the text you wrote, so a dropped or cut word fails the item instead of passing unheard.
+- Repeat a failure on a second input before filing it.
+
 ```markdown
 ## Dogfood
 
