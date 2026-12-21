@@ -11,11 +11,22 @@ kesha serve --port 9951
 
 It keeps running until Ctrl-C. One Transcription runs at a time, and the others wait in order.
 
+To keep it running without a terminal, install it as a login service; it starts now, at every login, and again
+if it exits:
+
+```bash
+kesha serve --install [--port 9951]   # macOS: launchd agent dev.kesha.serve; Linux: systemd --user kesha-serve.service
+kesha serve --uninstall
+```
+
+On macOS its log is `~/Library/Logs/kesha-serve.log`; on Linux, `journalctl --user -u kesha-serve`. After upgrading
+Kesha, run `kesha serve --install` again so the service runs the new version. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
+
 ## Orca
 
 1. Install Bun, then Kesha: `bun add -g @drakulavich/kesha-voice-kit && kesha install`. For Russian and eleven
    more languages add `kesha install --gigaam`.
-2. Start `kesha serve` and leave it running while you dictate.
+2. Run `kesha serve --install` once, or start `kesha serve` and leave it running while you dictate.
 3. In Orca: Settings → Voice → Speech Model → **OpenAI-compatible**, with Base URL `http://127.0.0.1:9950/v1`,
    Model `kesha` and no API key.
 

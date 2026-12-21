@@ -93,6 +93,8 @@ complete -c kesha -n '__fish_seen_subcommand_from say' -l verbose -d 'Log TTS sy
 complete -c kesha -n '__fish_seen_subcommand_from say' -l debug -d 'Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)'
 complete -c kesha -n '__fish_seen_subcommand_from serve' -l help -d 'Show help'
 complete -c kesha -n '__fish_seen_subcommand_from serve' -s h -d 'Show help'
+complete -c kesha -n '__fish_seen_subcommand_from serve' -l install -d 'Keep it running: a login service (launchd on macOS, systemd --user on Linux) that restarts it'
+complete -c kesha -n '__fish_seen_subcommand_from serve' -l uninstall -d 'Stop and remove the service --install wrote'
 complete -c kesha -n '__fish_seen_subcommand_from serve' -l port -r -d 'Port on 127.0.0.1 (default 9950; 0 picks a free one)'
 complete -c kesha -n '__fish_seen_subcommand_from stats' -l help -d 'Show help'
 complete -c kesha -n '__fish_seen_subcommand_from stats' -s h -d 'Show help'

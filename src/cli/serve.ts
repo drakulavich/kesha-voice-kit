@@ -1,6 +1,7 @@
 import { defineCommand } from "citty";
 import { KeshaError } from "../engine/events";
 import { DEFAULT_PORT, startServer } from "../serve/server";
+import { installService, uninstallService } from "../serve/service";
 import { validateTranscribeRequest } from "../transcribe";
 
 function parsePort(raw: string): number {
@@ -17,10 +18,16 @@ export const serveCommand = defineCommand({
       "Point the app's OpenAI-compatible speech model at the URL it prints.",
   },
   args: {
+    install: { type: "boolean", description: "Keep it running: a login service (launchd on macOS, systemd --user on Linux) that restarts it", default: false },
+    uninstall: { type: "boolean", description: "Stop and remove the service --install wrote", default: false },
     port: { type: "string", description: `Port on 127.0.0.1 (default ${DEFAULT_PORT}; 0 picks a free one)`, default: String(DEFAULT_PORT) },
   },
   async run({ args }) {
     const port = parsePort(String(args.port));
+    if (args.install && args.uninstall) throw new KeshaError("E_INVALID_ARG", "--install and --uninstall cannot be used together");
+    if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
+    if (args.install) return installService(port);
+    if (args.uninstall) return uninstallService();
     await validateTranscribeRequest();
     let server: ReturnType<typeof startServer>;
     try {
