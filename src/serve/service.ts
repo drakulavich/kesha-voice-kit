@@ -78,7 +78,8 @@ WantedBy=default.target
 `,
     );
     run("systemctl", ["--user", "daemon-reload"]);
-    run("systemctl", ["--user", "enable", "--now", UNIT]);
+    run("systemctl", ["--user", "enable", UNIT]);
+    run("systemctl", ["--user", "restart", UNIT]);
     process.stderr.write(`kesha serve: installed ${UNIT}, listening on ${url}; log: journalctl --user -u kesha-serve\n`);
     return;
   }

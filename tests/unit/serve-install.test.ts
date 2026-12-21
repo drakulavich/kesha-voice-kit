@@ -11,7 +11,7 @@ const UNIT = ".config/systemd/user/kesha-serve.service";
 
 /** A home with fake launchctl and systemctl that log their arguments, one call per line, and exit with `<tool>.exit` if present. */
 function fakeHome(): string {
-  const home = tempDir("kesha-serve-install-");
+  const home = tempDir("kesha-serve & <install>-");
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const tool of ["launchctl", "systemctl"]) {
@@ -46,6 +46,14 @@ describe("kesha serve --install", () => {
     expect(calls(home)).toEqual([]);
   });
 
+  test("--install --port 0 is refused: the service needs a port that stays the same", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install", "--port", "0"]);
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr).toContain("error [E_INVALID_ARG]: --install needs a fixed --port");
+    expect(calls(home)).toEqual([]);
+  });
+
   test.if(process.platform === "darwin")("macOS: --install --port 9951 writes a launch agent and loads it", () => {
     const home = fakeHome();
     const run = kesha(home, ["--install", "--port", "9951"]);
@@ -57,7 +65,9 @@ describe("kesha serve --install", () => {
     );
     expect(plist).toContain("<key>RunAtLoad</key><true/>");
     expect(plist).toContain("<key>KeepAlive</key><true/>");
-    expect(plist).toContain(`<key>StandardErrorPath</key><string>${join(home, "Library/Logs/kesha-serve.log")}</string>`);
+    expect(plist).toContain(
+      `<key>StandardErrorPath</key><string>${join(home, "Library/Logs/kesha-serve.log").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</string>`,
+    );
     expect(calls(home)).toEqual([`launchctl bootout gui/${UID}/dev.kesha.serve`, `launchctl bootstrap gui/${UID} ${join(home, PLIST)}`]);
     expect(run.stderr).toContain(
       `kesha serve: installed dev.kesha.serve, listening on http://127.0.0.1:9951/v1; log: ${join(home, "Library/Logs/kesha-serve.log")}`,
@@ -90,7 +100,11 @@ describe("kesha serve --install", () => {
     expect(unit).toContain(`ExecStart="${process.execPath}" "${ENTRY}" serve --port 9951\n`);
     expect(unit).toContain("Restart=always\n");
     expect(unit).toContain("WantedBy=default.target\n");
-    expect(calls(home)).toEqual(["systemctl --user daemon-reload", "systemctl --user enable --now kesha-serve.service"]);
+    expect(calls(home)).toEqual([
+      "systemctl --user daemon-reload",
+      "systemctl --user enable kesha-serve.service",
+      "systemctl --user restart kesha-serve.service",
+    ]);
     expect(run.stderr).toContain("kesha serve: installed kesha-serve.service, listening on http://127.0.0.1:9951/v1; log: journalctl --user -u kesha-serve");
   });
 
@@ -100,8 +114,16 @@ describe("kesha serve --install", () => {
     const run = kesha(home, ["--uninstall"]);
     expect(run.exitCode).toBe(0);
     expect(existsSync(join(home, UNIT))).toBe(false);
-    expect(calls(home).slice(2)).toEqual(["systemctl --user disable --now kesha-serve.service", "systemctl --user daemon-reload"]);
+    expect(calls(home).slice(3)).toEqual(["systemctl --user disable --now kesha-serve.service", "systemctl --user daemon-reload"]);
     expect(run.stderr).toContain("kesha serve: removed kesha-serve.service");
+  });
+
+  test.if(process.platform === "linux")("Linux: systemctl refusing the unit fails the install with its message", () => {
+    const home = fakeHome();
+    writeFileSync(join(home, "systemctl.exit"), "1");
+    const run = kesha(home, ["--install"]);
+    expect(run.exitCode).toBe(4);
+    expect(run.stderr).toContain("error [E_INTERNAL]: systemctl daemon-reload exited with 1: systemctl refused");
   });
 
   test.if(process.platform === "win32")("Windows: --install is not supported", () => {
