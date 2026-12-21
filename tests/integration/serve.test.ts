@@ -253,6 +253,15 @@ const rows: Row[] = [
     },
   ],
   [
+    "GET on the endpoint, and POST elsewhere",
+    async () => {
+      const serve = await startServe();
+      expect((await fetch(`${serve.url}${ENDPOINT}`)).status).toBe(404);
+      expect((await fetch(`${serve.url}/v1/models`, { method: "POST", body: form({ file: wav(1, "elsewhere") }) })).status).toBe(404);
+      expect(engineCalls(serve.dir)).toEqual([]);
+    },
+  ],
+  [
     "second upload while one runs",
     async () => {
       const serve = await startServe();
