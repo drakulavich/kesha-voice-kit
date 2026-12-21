@@ -8,7 +8,7 @@ Two dictation clients can reach a speech engine only over a socket. Orca dictate
 ## What Changes
 
 - `kesha serve [--port <n>]` listens on `127.0.0.1` (default port 9950) until stopped.
-- `POST /v1/audio/transcriptions` takes OpenAI's multipart upload and answers `{"text": …}`, or the bare text with `response_format=text`.
+- `POST /v1/audio/transcriptions` takes OpenAI's multipart upload and answers `{"text": …}`.
 - `GET /api/ws/speech_to_text/voice_stream` speaks the WebSocket protocol Claude Code's `/voice` uses: it buffers 16 kHz `linear16` PCM until `CloseStream`, then sends the transcript and `TranscriptEndpoint`.
 - Both run the usual Transcription with Audio language detection, so the model is picked as for `kesha <file>`. A line on stderr per request names the model, the reason, the language and the times.
 - One Transcription runs at a time; up to four more wait. Requests from web pages, unknown `Host` names and over-long audio are refused, and a client that disconnects stops its Engine.
@@ -17,7 +17,7 @@ Two dictation clients can reach a speech engine only over a socket. Orca dictate
 
 - Interim transcripts and transcription while the user speaks: the first task measures whether final-only is fast enough, and a later change adds a warm Engine or streaming only if it is not.
 - A resident Engine: each request starts its own Engine subprocess, as the CLI and MCP do.
-- Other OpenAI endpoints (`/v1/audio/speech`, `/v1/models`, translations) and `response_format` values other than `json` and `text`.
+- Other OpenAI endpoints (`/v1/audio/speech`, `/v1/models`, translations) and `response_format` values other than `json`.
 - Listening on another interface than `127.0.0.1`, API keys and TLS.
 - Running as a service at login: Maks starts it himself, or from his own launch agent.
 - The `language` and `model` a client sends: Kesha detects the language, as the bridge did.

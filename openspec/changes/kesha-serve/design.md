@@ -66,8 +66,7 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 | Input | Expected |
 |---|---|
 | `POST /v1/audio/transcriptions`, `file` = 3 s Russian WAV | 200 `{"text":"…"}`, stderr `serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=…ms` |
-| same with `response_format=text` | 200, `text/plain` body with the text alone |
-| same with `response_format=verbose_json` | 400, `{"error":{"message":"response_format verbose_json is not supported; use json or text"}}` |
+| same with `response_format=text` | 400, `{"error":{"message":"response_format text is not supported; use json"}}` |
 | no `file` field | 400, `{"error":{"message":"POST a form with the audio in \`file\`"}}` |
 | `file` of 26 MB | 413, before the Engine starts |
 | `file` that is not audio | 400, the Transcription's `E_BAD_AUDIO` message |

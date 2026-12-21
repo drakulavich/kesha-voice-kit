@@ -5,7 +5,7 @@
 ## 2. The core and the OpenAI endpoint
 
 - [ ] 2.1 `kesha serve` with `--port`, the start checks, the Origin and Host checks, the queue with its deadlines and aborts, and the log line
-- [ ] 2.2 `POST /v1/audio/transcriptions` with `json` and `text`; `scripts/orca-bridge.ts`, if merged, removed and `docs/orca.md` pointed at `kesha serve`
+- [ ] 2.2 `POST /v1/audio/transcriptions` with `json`; `scripts/orca-bridge.ts`, if merged, removed and `docs/orca.md` pointed at `kesha serve`
 
 ## 3. The Claude Code stream
 

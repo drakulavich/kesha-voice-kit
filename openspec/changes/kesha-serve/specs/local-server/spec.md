@@ -33,7 +33,7 @@
 
 ### Requirement: The OpenAI transcription endpoint answers with the routed text
 
-`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription with Audio language detection, and answer `{"text": …}`, or the bare text with `response_format=text`. Any other `response_format` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
+`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription with Audio language detection, and answer `{"text": …}`. A `response_format` other than `json` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
 
 #### Scenario: Orca dictates in Russian
 
@@ -42,10 +42,10 @@
 - THEN the answer is 200 with `{"text": …}` holding the Russian text
 - AND the Transcription ran on GigaAM
 
-#### Scenario: Plain text answer
+#### Scenario: Another response format
 
 - WHEN Sona posts a WAV with `response_format=text`
-- THEN the answer is 200, `text/plain`, holding the text alone
+- THEN the answer is 400 and no Engine starts
 
 #### Scenario: Not audio
 
