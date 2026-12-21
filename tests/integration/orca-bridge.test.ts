@@ -59,6 +59,8 @@ describe("orca bridge", () => {
   test("refuses an upload without a file", async () => {
     const res = await fetch(url, { method: "POST", body: new FormData() });
     expect(res.status).toBe(400);
+    const notAForm = await fetch(url, { method: "POST", body: "not-a-form" });
+    expect(notAForm.status).toBe(400);
   });
 
   test("answers 404 to a wrong base URL, which Orca reports when saving", async () => {

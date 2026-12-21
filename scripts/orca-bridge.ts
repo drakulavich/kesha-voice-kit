@@ -10,7 +10,6 @@ export function startOrcaBridge(options: { port: number; command: string[]; log:
   return Bun.serve({
     hostname: "127.0.0.1",
     port: options.port,
-    maxRequestBodySize: 32 * 1024 * 1024,
     idleTimeout: 255,
     async fetch(req) {
       if (new URL(req.url).pathname !== "/v1/audio/transcriptions") return fail(404, "no such path");
