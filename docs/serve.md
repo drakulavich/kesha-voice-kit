@@ -1,0 +1,56 @@
+# Local server (`kesha serve`)
+
+`kesha serve` answers OpenAI's transcription endpoint, `POST /v1/audio/transcriptions`, on `127.0.0.1`, so an app
+that dictates through an OpenAI-compatible server can use Kesha's model routing. Each recording runs the usual
+Transcription: Kesha detects the language and picks the model as `kesha <file>` does.
+
+```bash
+kesha serve               # http://127.0.0.1:9950/v1
+kesha serve --port 9951
+```
+
+It keeps running until Ctrl-C. One Transcription runs at a time, and the others wait in order.
+
+## Orca
+
+1. Install Bun, then Kesha: `bun add -g @drakulavich/kesha-voice-kit && kesha install`. For Russian and eleven
+   more languages add `kesha install --gigaam`.
+2. Start `kesha serve` and leave it running while you dictate.
+3. In Orca: Settings → Voice → Speech Model → **OpenAI-compatible**, with Base URL `http://127.0.0.1:9950/v1`,
+   Model `kesha` and no API key.
+
+Dictate a sentence. The text appears in Orca, and `kesha serve` prints how it was routed:
+
+```text
+serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=310ms
+```
+
+`audio` comes from a WAV header, which is what Orca sends; another container shows `audio=?`. The language and model
+Orca sends are not used: Kesha detects the language.
+
+## Any other client
+
+```bash
+curl -s -F file=@note.ogg http://127.0.0.1:9950/v1/audio/transcriptions
+# {"text":"…"}
+```
+
+The audio goes in the `file` field of a multipart form, up to 25 MB. `response_format` may be `json` or left out;
+other formats get 400. A Transcription that fails answers OpenAI's error shape with Kesha's
+[Error code](errors.md): `{"error":{"message":"…","code":"E_BAD_AUDIO"}}`.
+
+## What it refuses
+
+- Any request with an `Origin` header, which every web page sends: 403. A page you open cannot post audio to it.
+- A `Host` other than `127.0.0.1:<port>` or `localhost:<port>`: 403, which stops DNS rebinding.
+- Any other path or method: 404.
+
+It never listens on another interface, and it writes neither the `Authorization` header nor a transcript to its
+output.
+
+## Starting fails
+
+| Message | Cause |
+|---|---|
+| `error [E_ENGINE_SPAWN]` with a `kesha install` hint, exit 1 | The Engine is not installed. |
+| `error [E_INVALID_ARG]: --port 9950: 127.0.0.1:9950 is taken by another program`, exit 2 | Another program, or another `kesha serve`, has the port. |
