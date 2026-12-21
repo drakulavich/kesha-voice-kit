@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AsrEvent, ErrorEvent } from "../../src/engine/events";
 import { describeJson } from "../helpers/fake-engine";
@@ -137,9 +137,17 @@ function spawnServe(args: string[], env: Record<string, string | undefined>, dir
 /** A `kesha serve --port 0` on the fake Engine, ready to take requests. */
 async function startServe(): Promise<Running & { url: string; port: number }> {
   const dir = tempDir("kesha-serve-");
-  const server = spawnServe(["--port", "0"], { KESHA_ENGINE_BIN: writeEngine(dir) }, dir);
+  mkdirSync(join(dir, "tmp"));
+  const server = spawnServe(["--port", "0"], { KESHA_ENGINE_BIN: writeEngine(dir), TMPDIR: join(dir, "tmp") }, dir);
   const port = Number(/http:\/\/127\.0\.0\.1:(\d+)\/v1\n/.exec(await server.waitFor(/http:\/\/127\.0\.0\.1:\d+\/v1\n/))![1]);
   return { ...server, port, url: `http://127.0.0.1:${port}` };
+}
+
+/** Resolves once the server holds `count` upload directories, or after 5 s with however many it holds. */
+async function uploadDirs(dir: string, count: number): Promise<number> {
+  const held = () => readdirSync(join(dir, "tmp")).filter((name) => name.startsWith("kesha-serve-")).length;
+  for (let i = 0; i < 200 && held() !== count; i++) await Bun.sleep(25);
+  return held();
 }
 
 function engineCalls(dir: string): string[] {
@@ -256,6 +264,25 @@ const rows: Row[] = [
         { status: 200, json: { text: "текст fast" } },
       ]);
       expect(engineCalls(serve.dir).map((line) => line.replace(/^start .*/, "start"))).toEqual(["start", "end slow", "start", "end fast"]);
+    },
+  ],
+  [
+    "client closes while it waits",
+    async () => {
+      const serve = await startServe();
+      const running = post(serve.url, form({ file: wav(1, "hang") })).catch(() => null);
+      const enginePid = await waitForPidFile(join(serve.dir, "hang.pid"));
+      const controller = new AbortController();
+      const gone = post(serve.url, form({ file: wav(1, "gone") }), { signal: controller.signal }).catch(() => null);
+      expect(await uploadDirs(serve.dir, 2)).toBe(2);
+      controller.abort();
+      await gone;
+      expect(await uploadDirs(serve.dir, 1)).toBe(1);
+      const next = post(serve.url, form({ file: wav(1, "next") }));
+      process.kill(enginePid, "SIGKILL");
+      await running;
+      expect(await next).toEqual({ status: 200, json: { text: "текст next" } });
+      expect(engineCalls(serve.dir).filter((line) => line.startsWith("start"))).toHaveLength(2);
     },
   ],
   [
