@@ -6,7 +6,7 @@
     <title>Kesha Voice Kit — Open-source voice toolkit for macOS, Linux, Windows</title>
     <meta
       name="description"
-      content="Open-source, local voice toolkit. Speech-to-text in 30 languages, Arabic, Chinese and Japanese included, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
+      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, 36 with the opt-in GigaAM model and 41 with Cohere on Apple Silicon, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
     />
     <meta name="theme-color" content="#0b1014" />
 
@@ -122,10 +122,12 @@
           </h1>
 
           <p class="hero__sub">
-            Speech-to-text in 30 languages, Arabic, Chinese and Japanese included on Apple
-            Silicon, with word-level timestamps, text-to-speech, live dictation and language ID. Your audio stays on your machine, and models download only when you ask
-            for them. CoreML/ANE on Apple
-            Silicon; ONNX on Linux and Windows. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
+            Kesha hears the language first, then picks the speech model that knows it best:
+            NVIDIA Parakeet for English and 24 more European languages; Cohere Transcribe
+            (<code>--cohere</code>) for Arabic, Chinese, Japanese, Korean and Vietnamese on Apple
+            Silicon; GigaAM (<code>--gigaam</code>) for Russian, Belarusian, Kazakh and nine more
+            languages of the region. Word-level timestamps, text-to-speech, live dictation and
+            language ID come with it, and your audio never leaves your machine. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
           </p>
 
           <!-- Animated waveform -->
@@ -184,15 +186,15 @@
           <!-- Stats row -->
           <ul class="stat-row" role="list">
             <li>
-              <span class="stat-num">25 + 5</span>
-              <span class="stat-label">STT languages (+5 on Apple Silicon)</span>
+              <span class="stat-num">41</span>
+              <span class="stat-label">STT languages (16 opt-in, 5 of them Apple Silicon)</span>
             </li>
             <li>
               <span class="stat-num">107</span>
               <span class="stat-label">Detection langs</span>
             </li>
             <li>
-              <span class="stat-num">~65-75 MB</span>
+              <span class="stat-num">~70-80 MB</span>
               <span class="stat-label">Published engine binary</span>
             </li>
             <li>
@@ -232,13 +234,15 @@
               <p>
                 25 languages via NVIDIA Parakeet TDT, ~19× faster than Whisper on Apple Silicon
                 and ~10× on an x86 CPU. Apple Silicon adds Arabic, Chinese, Japanese, Korean and
-                Vietnamese through Cohere Transcribe. Auto language detection, optional VAD for long audio,
+                Vietnamese through Cohere Transcribe, and <code>--gigaam</code> adds GigaAM for Russian and eleven
+                more languages on every platform. Auto language detection, optional VAD for long audio,
                 word-level timestamps, plain text, or LLM-friendly TOON output.
               </p>
               <ul class="chip-row" role="list">
                 <li>EN · RU · DE · FR · ES</li>
                 <li>+ 20 more</li>
                 <li>AR · ZH · JA · KO · VI</li>
+                <li>RU · KK · UZ + 9 (GigaAM)</li>
                 <li>word timestamps</li>
                 <li>VAD opt-in</li>
                 <li>JSON / TOON</li>
@@ -314,19 +318,60 @@
             <article class="feature feature--wide">
               <div class="feature__icon" aria-hidden="true">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
+                  <path d="M5 11a7 7 0 0 0 14 0" />
+                  <path d="M12 18v3" />
+                </svg>
+              </div>
+              <span class="badge-new">New</span>
+              <h3>Russian and eleven more languages</h3>
+              <p>
+                <code>kesha install --gigaam</code> adds GigaAM Multilingual v2 (about 800 MB)
+                on every platform. Speech in Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik,
+                Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen then goes to it on its
+                own. On FLEURS Russian it makes 3.12% word errors against Parakeet's 4.74%, and
+                758 of the maintainer's 772 non-English voice notes (98.2%) reach it without <code>--lang ru</code>. On an
+                M5 Max a 3-second note takes 0.24 s.
+                <code>--asr parakeet</code> keeps a file on Parakeet.
+              </p>
+              <ul class="chip-row" role="list">
+                <li>--gigaam</li>
+                <li>macOS · Linux · Windows</li>
+                <li>opt-in install</li>
+              </ul>
+            </article>
+
+            <article class="feature">
+              <div class="feature__icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M8 4H6a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2" />
+                  <path d="M16 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2" />
+                </svg>
+              </div>
+              <span class="badge-new">New</span>
+              <h3>Which model ran</h3>
+              <p>
+                <code>--json</code>, <code>--toon</code>, <code>--verbose</code> and the Core API
+                name the speech model and why it was picked:
+                <code>"asr": {"model": "gigaam", "reason": "audio"}</code>.
+              </p>
+            </article>
+
+            <article class="feature feature--wide">
+              <div class="feature__icon" aria-hidden="true">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
                   <circle cx="12" cy="12" r="9" />
                   <path d="M3 12h18" />
                   <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3>Arabic, Chinese, Japanese, Korean, Vietnamese</h3>
               <p>
                 <code>kesha install --cohere</code> adds Cohere Transcribe 2.0 Nano (about
                 530 MB), which runs on the Apple Neural Engine through FluidAudio and transcribes
                 the five languages Parakeet lacks. Kesha then picks a model per file: Cohere when
                 <code>--lang</code> names one of them, or when audio language detection is at
-                least 0.8 sure of one; Parakeet for everything else. <code>--asr cohere</code>
+                least 0.8 sure of one; GigaAM for its twelve languages once installed; Parakeet for everything else. <code>--asr cohere</code>
                 or <code>--asr parakeet</code> forces one. Cohere transcripts carry no word
                 timings.
               </p>
@@ -346,7 +391,6 @@
                   <path d="M6 7l1 13h10l1-13" />
                 </svg>
               </div>
-              <span class="badge-new">New</span>
               <h3><code>kesha uninstall</code></h3>
               <p>
                 Removes what Kesha put on disk: the engine, the models, the logs, the stats and
@@ -368,22 +412,25 @@
               <h3>Text-to-speech</h3>
               <p>
                 Kokoro speaks English, Spanish, French, Italian and Portuguese, through CoreML/ANE
-                on Apple Silicon and ONNX on Linux and Windows. Vosk-TTS speaks Russian, and macOS
-                system voices need no model download. Chinese, Japanese and Hindi are darwin-arm64
-                only: Chinese accepts Han text, and the Kokoro Hindi and Japanese voices take
-                romanized input; Devanagari or kana/kanji text goes to an installed macOS system
-                voice. macOS picks the voice from the text language. On Linux and Windows
-                mostly-Cyrillic text goes to <code>ru-vosk-m02</code>, and other languages need
-                <code>--lang</code> or <code>--voice</code>. Text in a script the voice cannot
-                speak is refused with <code>E_SCRIPT_UNSUPPORTED</code> and a hint naming the
-                script to transliterate into. Kokoro and Vosk support SSML
-                <code>&lt;prosody rate&gt;</code> and <code>&lt;break&gt;</code>;
-                <code>&lt;emphasis&gt;</code> is Vosk-only, and macOS system voices reject
-                <code>--ssml</code>.
+                on Apple Silicon and ONNX on Linux and Windows. Sber's GigaEdge speaks Russian
+                (<code>ru-giga-m01</code>, <code>ru-giga-f01</code>, 280 MB) and reads Latin words,
+                numbers and dates in Russian text itself; macOS system voices need no model
+                download. Mostly-Cyrillic text gets the Russian voice on every platform; macOS
+                picks other voices from the text language, and on Linux and Windows other
+                languages need <code>--lang</code> or <code>--voice</code>.
+              </p>
+              <p>
+                Chinese, Japanese and Hindi are darwin-arm64 only: Chinese accepts Han
+                text, and the Kokoro Hindi and Japanese voices take romanized input; Devanagari or
+                kana/kanji text goes to an installed macOS system voice. Text in a script the voice cannot speak is refused with
+                <code>E_SCRIPT_UNSUPPORTED</code> and a hint naming the script to transliterate
+                into. Kokoro and GigaEdge support SSML <code>&lt;prosody rate&gt;</code> and
+                <code>&lt;break&gt;</code>; <code>&lt;emphasis&gt;</code> is GigaEdge-only, and
+                macOS system voices reject <code>--ssml</code>.
               </p>
               <ul class="chip-row" role="list">
                 <li>en · es · fr · it · pt</li>
-                <li>ru (Vosk)</li>
+                <li>ru (GigaEdge)</li>
                 <li>hi · ja · zh (darwin-arm64)</li>
                 <li>--lang off macOS</li>
               </ul>
@@ -625,9 +672,10 @@
               <span class="serif italic">Four samples,</span> two engines, two languages.
             </h2>
             <p class="section-sub">
-              Real output from <code>kesha say</code>: Kokoro-82M for English, Vosk-TTS for Russian.
-              SSML <code>&lt;prosody rate&gt;</code> renders the same text at different speeds. Kokoro and Vosk honor <code>&lt;prosody&gt;</code> and
-              <code>&lt;break&gt;</code>; <code>&lt;emphasis&gt;</code> is Vosk-only.
+              Real output from <code>kesha say</code>: Kokoro-82M for English, GigaEdge for Russian.
+              Kokoro and GigaEdge honor SSML <code>&lt;prosody rate&gt;</code> and
+              <code>&lt;break&gt;</code>, so the same text plays at different speeds;
+              <code>&lt;emphasis&gt;</code> is GigaEdge-only.
             </p>
           </header>
 
@@ -642,7 +690,7 @@
               </p>
               <div
                 class="audio-player"
-                data-src="assets/audio/en-kokoro-medium.flac"
+                data-src="assets/audio/en-kokoro-medium.mp3"
                 data-label="Kokoro English medium"
               ></div>
               <code class="audio-card__cmd">kesha say --voice en-am_michael "…" --out demo.flac</code>
@@ -660,7 +708,7 @@
               </p>
               <div
                 class="audio-player"
-                data-src="assets/audio/en-kokoro-xfast.flac"
+                data-src="assets/audio/en-kokoro-xfast.mp3"
                 data-label="Kokoro English x-fast"
               ></div>
               <code class="audio-card__cmd"
@@ -670,7 +718,7 @@
 
             <article class="audio-card">
               <header class="audio-card__head">
-                <span class="audio-card__tag">RU · Vosk-TTS</span>
+                <span class="audio-card__tag">RU · GigaEdge</span>
                 <span class="audio-card__rate">medium (1.0×)</span>
               </header>
               <p class="audio-card__text">
@@ -678,15 +726,15 @@
               </p>
               <div
                 class="audio-player"
-                data-src="assets/audio/ru-vosk-medium.flac"
-                data-label="Vosk Russian medium"
+                data-src="assets/audio/ru-giga-medium.mp3"
+                data-label="GigaEdge Russian medium"
               ></div>
-              <code class="audio-card__cmd">kesha say --voice ru-vosk-m02 "…" --out demo.flac</code>
+              <code class="audio-card__cmd">kesha say --voice ru-giga-m01 "…" --out demo.flac</code>
             </article>
 
             <article class="audio-card">
               <header class="audio-card__head">
-                <span class="audio-card__tag">RU · Vosk-TTS</span>
+                <span class="audio-card__tag">RU · GigaEdge</span>
                 <span class="audio-card__rate audio-card__rate--accent"
                   >&lt;prosody rate=&quot;slow&quot;&gt; · 0.75×</span
                 >
@@ -696,11 +744,11 @@
               </p>
               <div
                 class="audio-player"
-                data-src="assets/audio/ru-vosk-slow.flac"
-                data-label="Vosk Russian slow"
+                data-src="assets/audio/ru-giga-slow.mp3"
+                data-label="GigaEdge Russian slow"
               ></div>
               <code class="audio-card__cmd"
-                >kesha say --voice ru-vosk-m02 --ssml '&lt;speak&gt;&lt;prosody rate="slow"&gt;…'</code
+                >kesha say --voice ru-giga-m01 --ssml '&lt;speak&gt;&lt;prosody rate="slow"&gt;…'</code
               >
             </article>
           </div>
@@ -801,7 +849,7 @@
               <h3>Install Kesha</h3>
               <p>
                 Preview the size, then explicitly download the engine and base STT models: about
-                0.6 GB on Apple Silicon, 2.5 GB on Linux and Windows. <code>kesha init</code> is
+                0.6 GB on Apple Silicon, 0.8 GB on Linux and Windows. <code>kesha init</code> is
                 the guided alternative. Progress and recovery hints go to stderr. Skip this step
                 and the first <code>kesha audio.ogg</code> in a terminal shows the plan and asks
                 once before it downloads; piped runs keep the error. Add <code>--tts</code> or
@@ -885,13 +933,13 @@ kesha install --plan && kesha install" aria-label="Copy">
 <span class="muted">$</span> kesha say "Hello, world" &gt; hello.wav
 <span class="muted">$</span> kesha say "Привет, мир" &gt; privet.wav
 
-<span class="cm"># Linux / Windows: state the language explicitly</span>
-<span class="muted">$</span> kesha say --lang ru "Привет, мир" &gt; privet.wav
+<span class="cm"># Linux / Windows: state the language for non-Cyrillic text</span>
+<span class="muted">$</span> kesha say --lang es "Hola, mundo" &gt; hola.wav
 
 <span class="cm"># OGG/Opus voice notes (drop straight into Telegram)</span>
 <span class="muted">$</span> kesha say --format ogg-opus "Уже бегу!" --out voice.ogg
 
-<span class="cm"># Kokoro / Vosk only: variable-speed playback via SSML &lt;prosody rate&gt;</span>
+<span class="cm"># Kokoro / GigaEdge only: variable-speed playback via SSML &lt;prosody rate&gt;</span>
 <span class="muted">$</span> kesha say --voice en-am_michael --ssml \
     '&lt;speak&gt;&lt;prosody rate="x-fast"&gt;Read this fast.&lt;/prosody&gt;&lt;/speak&gt;' \
     --out fast.wav
@@ -966,7 +1014,7 @@ kesha install --plan && kesha install" aria-label="Copy">
             <p class="section-sub">
               Each model runs through <code>kesha-engine</code>, written in Rust: CoreML
               in-process on Apple Silicon and ONNX everywhere else. Text-to-speech covers nine
-              languages across Kokoro and Vosk.
+              languages across Kokoro and GigaEdge.
             </p>
           </header>
 
@@ -978,12 +1026,26 @@ kesha install --plan && kesha install" aria-label="Copy">
               <span>Source</span>
             </div>
             <div class="models-table__row" role="row">
-              <span class="model-name">NVIDIA Parakeet TDT 0.6B v3</span>
+              <span class="model-name">Parakeet TDT 0.6B Ultra / v3</span>
               <span class="model-task">Speech-to-text</span>
-              <span class="model-size">~2.5 GB ONNX, ~0.5 GB CoreML</span>
+              <span class="model-size">~0.7 GB ONNX (Ultra, int8), ~0.6 GB CoreML (v3)</span>
+              <span>
+                <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noopener"
+                  >Ultra ↗</a
+                >
+                ·
+                <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener"
+                  >v3 ↗</a
+                >
+              </span>
+            </div>
+            <div class="models-table__row" role="row">
+              <span class="model-name">GigaAM Multilingual v2 <em>(opt-in)</em></span>
+              <span class="model-task">Speech-to-text · ru + 11 languages</span>
+              <span class="model-size">~804 MB ONNX, ~786 MB darwin-arm64</span>
               <span>
                 <a
-                  href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+                  href="https://huggingface.co/ai-sage/GigaAM-Multilingual-v2"
                   target="_blank"
                   rel="noopener"
                   >HuggingFace ↗</a
@@ -1069,12 +1131,12 @@ kesha install --plan && kesha install" aria-label="Copy">
               </span>
             </div>
             <div class="models-table__row" role="row">
-              <span class="model-name">Vosk-TTS <em>(opt-in)</em></span>
+              <span class="model-name">GigaEdge <em>(opt-in)</em></span>
               <span class="model-task">Text-to-speech · Russian</span>
-              <span class="model-size">~937 MB</span>
+              <span class="model-size">~280 MB</span>
               <span>
-                <a href="https://github.com/alphacep/vosk-tts" target="_blank" rel="noopener"
-                  >alphacep/vosk-tts ↗</a
+                <a href="https://huggingface.co/ai-sage/GigaEdge-Models" target="_blank" rel="noopener"
+                  >HuggingFace ↗</a
                 >
               </span>
             </div>
@@ -1122,7 +1184,7 @@ kesha install --plan && kesha install" aria-label="Copy">
           <header class="section-head">
             <p class="section-eyebrow">Languages</p>
             <h2 class="section-title">
-              <span class="serif italic">30 for transcription.</span>
+              <span class="serif italic">41 for transcription.</span>
               <span class="serif italic">107 for detection.</span>
             </h2>
           </header>
@@ -1153,6 +1215,17 @@ kesha install --plan && kesha install" aria-label="Copy">
             <span role="listitem">Lithuanian</span>
             <span role="listitem">Ukrainian</span>
             <span role="listitem">Maltese</span>
+            <span role="listitem">Belarusian†</span>
+            <span role="listitem">Kazakh†</span>
+            <span role="listitem">Kyrgyz†</span>
+            <span role="listitem">Uzbek†</span>
+            <span role="listitem">Tajik†</span>
+            <span role="listitem">Azerbaijani†</span>
+            <span role="listitem">Georgian†</span>
+            <span role="listitem">Armenian†</span>
+            <span role="listitem">Bashkir†</span>
+            <span role="listitem">Tatar†</span>
+            <span role="listitem">Turkmen†</span>
             <span role="listitem">Arabic*</span>
             <span role="listitem">Chinese*</span>
             <span role="listitem">Japanese*</span>
@@ -1160,7 +1233,8 @@ kesha install --plan && kesha install" aria-label="Copy">
             <span role="listitem">Vietnamese*</span>
           </div>
           <p class="lang-foot">
-            * Apple Silicon, after <code>kesha install --cohere</code>. Need detection only? VoxLingua107 covers
+            † After <code>kesha install --gigaam</code>, which also takes over Russian from Parakeet. * Apple Silicon, after
+            <code>kesha install --cohere</code>. Need detection only? VoxLingua107 covers
             <a
               href="https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa"
               target="_blank"
