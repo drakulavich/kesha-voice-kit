@@ -47,6 +47,14 @@ export function isSpecialFilePath(path: string): boolean {
 
 /** Seconds a RIFF WAV's data chunk declares and seconds the file holds, when the file is shorter than its header says; null otherwise. */
 function truncatedWavSeconds(path: string): { declared: number; present: number } | null {
+  const chunk = wavDataChunk(path);
+  // Streaming writers leave 0xFFFFFFFF in the size field when they cannot seek back to fill it in.
+  if (!chunk || chunk.length === 0xffffffff || chunk.byteRate === 0 || chunk.length <= chunk.present) return null;
+  return { declared: chunk.length / chunk.byteRate, present: chunk.present / chunk.byteRate };
+}
+
+/** A RIFF WAV's data chunk: the bytes its header declares, the bytes the file holds after it, and the fmt byte rate; null for any other file. */
+function wavDataChunk(path: string): { length: number; present: number; byteRate: number } | null {
   let fd: number | undefined;
   try {
     fd = openSync(path, "r");
@@ -61,12 +69,7 @@ function truncatedWavSeconds(path: string): { declared: number; present: number 
       const id = buf.toString("ascii", 0, 4);
       const length = buf.readUInt32LE(4);
       if (id === "fmt ") byteRate = buf.readUInt32LE(16);
-      if (id === "data") {
-        const present = size - offset - 8;
-        // Streaming writers leave 0xFFFFFFFF in the size field when they cannot seek back to fill it in.
-        if (length === 0xffffffff || byteRate === 0 || length <= present) return null;
-        return { declared: length / byteRate, present: present / byteRate };
-      }
+      if (id === "data") return { length, present: size - offset - 8, byteRate };
       offset += 8 + length + (length % 2);
     }
     return null;
