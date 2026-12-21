@@ -8,7 +8,8 @@ on each recording and returns the text.
 ## Set up
 
 1. Install Bun, then Kesha: `bun add -g kesha-cli && kesha install`.
-2. Start the bridge and keep it running while you dictate:
+2. From a clone of this repo (the npm package leaves `scripts/` out), start the
+   bridge and keep it running while you dictate:
 
    ```bash
    bun scripts/orca-bridge.ts   # PORT=9951 picks another port

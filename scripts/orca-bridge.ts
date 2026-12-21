@@ -39,6 +39,6 @@ if (import.meta.main) {
     console.error("`kesha` is not on PATH: bun add -g kesha-cli && kesha install");
     process.exit(1);
   }
-  const server = startOrcaBridge({ port: Number(process.env.PORT ?? 9950), command: [kesha], log: console.log });
+  const server = startOrcaBridge({ port: Number(process.env.PORT || 9950), command: [kesha], log: console.log });
   console.log(`Orca base URL: http://${server.hostname}:${server.port}/v1`);
 }

@@ -1,13 +1,17 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { startOrcaBridge } from "../../scripts/orca-bridge";
 import { tempDir } from "../helpers/temp-dir";
 
-const fakeKesha = join(tempDir("kesha-orca-bridge-"), "kesha.ts");
+const fakeDir = tempDir("kesha-orca-bridge-");
+const fakeKesha = join(fakeDir, "kesha.ts");
+const seenPath = join(fakeDir, "seen");
 await Bun.write(
   fakeKesha,
   `const [flag, wav] = process.argv.slice(2);
 const bytes = await Bun.file(wav!).text();
+await Bun.write(${JSON.stringify(seenPath)}, wav!);
 if (bytes === "broken") { console.error("loading\\nerror: not audio"); process.exit(3); }
 console.log(JSON.stringify([{ text: flag + " got " + bytes, lang: "ru", asr: { model: "parakeet", reason: "default" } }]));
 `,
@@ -27,7 +31,19 @@ function dictate(audio: string): Promise<Response> {
 }
 
 describe("orca bridge", () => {
+  test("listens on loopback only", () => {
+    expect(bridge.hostname).toBe("127.0.0.1");
+  });
+
+  test("removes the recording after a transcription and after a failure", async () => {
+    for (const audio of ["hello", "broken"]) {
+      await dictate(audio);
+      expect(existsSync(dirname(await Bun.file(seenPath).text()))).toBe(false);
+    }
+  });
+
   test("answers Orca's upload with Kesha's text and logs the routing without it", async () => {
+    logged.length = 0;
     const res = await dictate("hello");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ text: "--json got hello" });
