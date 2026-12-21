@@ -6,7 +6,7 @@ Kesha does three language-aware things: **speech-to-text** (ASR), **text-to-spee
 
 ## Speech-to-text
 
-Kesha transcribes 36 languages on every platform and 41 on an Apple Silicon Mac, with three speech models: Parakeet for the 25 below, GigaAM for [Russian and eleven more](#russian-and-eleven-more-languages) after `kesha install --gigaam`, and Cohere for [Arabic, Chinese, Japanese, Korean and Vietnamese](#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) after `kesha install --cohere` on a Mac. Each file goes to one model, picked by the language:
+Kesha transcribes 25 languages out of the box, 36 with GigaAM and 41 on an Apple Silicon Mac with Cohere too. It has three speech models: Parakeet for the 25 below, GigaAM for [Russian and eleven more](#russian-and-eleven-more-languages) after `kesha install --gigaam`, and Cohere for [Arabic, Chinese, Japanese, Korean and Vietnamese](#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) after `kesha install --cohere` on a Mac. Each file goes to one model, picked by the language:
 
 ```mermaid
 flowchart TB
