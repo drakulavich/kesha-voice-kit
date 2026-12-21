@@ -6,7 +6,7 @@ Use the release candidate as published to npm (installed as below), real voice n
 
 How to run each item:
 
-- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get. Run the checklist with `export PATH="$PWD/node_modules/.bin:$PATH"` and an empty `KESHA_HOME`, so bare `kesha` is that copy and not a global install. On a Mac, FluidAudio's own model cache is shared and stays in use.
+- Install the candidate from npm into an empty directory (a beta first, `bun add @drakulavich/kesha-voice-kit@X.Y.Z-beta.N`), not a build from the checkout: the package is what users get. `export PATH="$PWD/node_modules/.bin:$PATH"` makes bare `kesha` that copy, not a global install, and an empty `KESHA_HOME` starts it with nothing of Kesha's own. On a Mac, FluidAudio's own model cache is shared and stays in use.
 - Write down what each command should give before running it: the words of a reply, the language of a note, the model it should go to.
 - Transcribe every spoken reply back with Kesha and compare it with the text you wrote, so a dropped or cut word fails the item instead of passing unheard. It does not catch a word that both the voice and the speech model get wrong: listening does.
 - Repeat a failure on a second input before filing it.
