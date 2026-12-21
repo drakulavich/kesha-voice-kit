@@ -100,7 +100,7 @@ Then check the whole path: send the agent a voice note in Telegram, wait for
 its voice reply, and look for both providers in the Hermes log:
 
 ```bash
-grep -E "command (STT|TTS) provider 'kesha'" ~/.hermes/logs/agent.log | tail -2
+grep -E "command (STT|TTS) provider 'kesha" ~/.hermes/logs/agent.log | tail -2
 ```
 
 ## Notes
