@@ -224,7 +224,7 @@ Common Voice Spontaneous Speech 6.0, Russian: the 483 clips with a split (268 `t
 | Speakers where Ultra beats v3 int8 | | | 6 of 19 |
 | Clips with 5+ reference words deleted in a row | 9 | **0** | 1 |
 
-Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra to beat v3 int8 for more than half of the speakers, with no more empty transcripts (none for any model) and no more dropped stretches. Ultra fails the speaker count and the dropped stretches. Russian keeps routing to GigaAM, the most accurate of the three here. Its dropped stretches, 8 of them on clips over 15 s, are [#1828](https://github.com/drakulavich/kesha-voice-kit/issues/1828).
+Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra to beat v3 int8 for more than half of the speakers, with no more empty transcripts (none for any model) and no more dropped stretches. Ultra fails the speaker count and the dropped stretches. With the optional `kesha install --gigaam` download, Russian keeps routing to GigaAM, the most accurate of the three here; see the [routing rules and exceptions](docs/languages.md#russian-and-eleven-more-languages). Its dropped stretches, 8 of them on clips over 15 s, are [#1828](https://github.com/drakulavich/kesha-voice-kit/issues/1828).
 
 ## G2P backend (TTS)
 
