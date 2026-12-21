@@ -6,7 +6,7 @@
     <title>Kesha Voice Kit — Open-source voice toolkit for macOS, Linux, Windows</title>
     <meta
       name="description"
-      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, 41 with the opt-in GigaAM and Cohere models, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
+      content="Open-source, local voice toolkit. Speech-to-text in 25 languages, 36 with the opt-in GigaAM model and 41 with Cohere on Apple Silicon, ~19× faster than Whisper on Apple Silicon, word-level timestamps, and multilingual TTS. Explicit installs keep multi-GB models under your control. macOS, Linux, and Windows. No Python or ffmpeg."
     />
     <meta name="theme-color" content="#0b1014" />
 
@@ -187,7 +187,7 @@
           <ul class="stat-row" role="list">
             <li>
               <span class="stat-num">41</span>
-              <span class="stat-label">STT languages (16 opt-in)</span>
+              <span class="stat-label">STT languages (16 opt-in, 5 of them Apple Silicon)</span>
             </li>
             <li>
               <span class="stat-num">107</span>
@@ -1030,11 +1030,12 @@ kesha install --plan && kesha install" aria-label="Copy">
               <span class="model-task">Speech-to-text</span>
               <span class="model-size">~0.7 GB ONNX (Ultra, int8), ~0.6 GB CoreML (v3)</span>
               <span>
-                <a
-                  href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
-                  target="_blank"
-                  rel="noopener"
-                  >HuggingFace ↗</a
+                <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noopener"
+                  >Ultra ↗</a
+                >
+                ·
+                <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener"
+                  >v3 ↗</a
                 >
               </span>
             </div>
