@@ -470,6 +470,11 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       segmentCount: segments.length,
       ranAudioLangId,
       ranTxtLangId: textLanguage !== undefined,
+      asrModel: transcript.asr.model,
+      asrReason: transcript.asr.reason ?? null,
+      lang: lang || null,
+      audioLang: audioLanguage?.code || null,
+      audioConfidence: audioLanguage?.confidence ?? null,
     });
     progress?.finish(`Transcribed ${file}`);
     return { ok: true, result, transcribable };
