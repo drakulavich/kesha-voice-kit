@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { KeshaError } from "../engine/events";
 
 const LABEL = "dev.kesha.serve";
@@ -28,14 +28,9 @@ export function serveProgram(execPath: string, main: string): string[] {
   return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [execPath] : [execPath, main];
 }
 
-const PATH_SETTINGS = new Set(["KESHA_CACHE_DIR", "KESHA_HOME", "KESHA_ENGINE_BIN", "KESHA_DIARIZE_MODEL_PATH"]);
-
-/** The KESHA_* settings of this shell, which a login service would not otherwise see; paths made absolute. */
-function serviceEnvironment(env: Record<string, string | undefined>): [string, string][] {
-  return Object.entries(env)
-    .filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined && entry[1] !== "")
-    .map(([key, value]) => [key, PATH_SETTINGS.has(key) ? resolve(value) : value]);
-}
+/** The KESHA_* settings of this shell, which a login service would not otherwise see; relative paths in them resolve against the working directory the service is given. */
+const serviceEnvironment = (env: Record<string, string | undefined>) =>
+  Object.entries(env).filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined);
 
 /** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes. */
 const quoteSystemd = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
@@ -68,7 +63,8 @@ export function installService(port: number): void {
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>${args}</array>
-${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]) => `<key>${k}</key><string>${escapeXml(v)}</string>`).join("")}</dict>\n` : ""}  <key>RunAtLoad</key><true/>
+${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]) => `<key>${k}</key><string>${escapeXml(v)}</string>`).join("")}</dict>\n` : ""}  <key>WorkingDirectory</key><string>${escapeXml(process.cwd())}</string>
+  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardErrorPath</key><string>${escapeXml(log)}</string>
 </dict>
@@ -90,7 +86,8 @@ Description=Kesha local transcription server
 
 [Service]
 ExecStart=${command.map(quoteSystemd).join(" ")}
-${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}Restart=always
+${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${quoteSystemd(process.cwd())}
+Restart=always
 
 [Install]
 WantedBy=default.target

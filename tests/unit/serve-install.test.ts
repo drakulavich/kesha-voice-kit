@@ -94,15 +94,16 @@ describe("kesha serve --install", () => {
     );
   });
 
-  test.if(process.platform === "darwin")("macOS: the agent keeps this shell's KESHA_ settings, with paths made absolute", () => {
+  test.if(process.platform === "darwin")("macOS: the agent keeps this shell's KESHA_ settings and runs in the directory --install ran in", () => {
     const home = fakeHome();
     const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" });
     expect(run.exitCode).toBe(0);
     const plist = readFileSync(join(home, PLIST), "utf8");
-    const cache = join(realpathSync(home), "models").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     expect(plist).toContain(
-      `<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>${cache}</string><key>KESHA_DEBUG</key><string>1</string></dict>`,
+      "<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>models</string><key>KESHA_DEBUG</key><string>1</string></dict>",
     );
+    const cwd = realpathSync(home).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    expect(plist).toContain(`<key>WorkingDirectory</key><string>${cwd}</string>`);
   });
 
   test.if(process.platform === "darwin")("macOS: --uninstall unloads the agent and removes its file", () => {
@@ -155,6 +156,7 @@ describe("kesha serve --install", () => {
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(config, "systemd/user/kesha-serve.service"), "utf8");
     expect(unit).toContain('Environment="KESHA_CACHE_DIR=/srv/kesha 100%%"\n');
+    expect(unit).toContain(`WorkingDirectory="${realpathSync(home)}"\n`);
     expect(kesha(home, ["--uninstall"], { XDG_CONFIG_HOME: config }).exitCode).toBe(0);
     expect(existsSync(join(config, "systemd/user/kesha-serve.service"))).toBe(false);
   });
