@@ -30,7 +30,7 @@ Each waiting request holds at most 25 MB. The Engine's own memory is the bound t
 
 **D1. One core, one adapter now.** The core takes audio of at most 25 MB from any adapter. The WebSocket adapter for Claude Code waits for #1818, whose protocol has to be captured first.
 
-**D2. A cold Engine per request, called from the server process (c-2c7dbaa2b187).** The server imports `transcribeWithSegments` and spawns `kesha-engine` itself, so the CLI's own start and the text-language pass (about 90 ms of a 0.39 s run on a Mac) are gone; Language detection (audio) stays, since routing needs it. Measured on an M-series Mac with Parakeet on CoreML, `kesha-engine transcribe --asr auto --lang-id` takes 0.24-0.27 s on 1 s of audio, 0.30 s on 3.35 s, 0.64-0.65 s on 20.1 s: about 0.23 s fixed and 21 ms per second of audio. Linux, Windows and GigaAM are not measured yet; task 3 does it.
+**D2. A cold Engine per request, called from the server process (c-2c7dbaa2b187).** The server imports `transcribeWithSegments` and spawns `kesha-engine` itself, so the CLI's own start and the text-language pass (about 90 ms of a 0.39 s run on a Mac) are gone; Language detection (audio) stays, since routing needs it. Measured on an M-series Mac with Parakeet on CoreML, `kesha-engine transcribe --asr auto --lang-id` takes 0.24-0.27 s on 1 s of audio, 0.30 s on 3.35 s, 0.64-0.65 s on 20.1 s: about 0.23 s fixed and 21 ms per second of audio. Linux ONNX and GigaAM are not measured yet; task 3 does it. Windows runs the same ONNX Engine and is not measured.
 
 **D3. The latency budget.** From the end of the upload to the answer, p95 under 500 ms for dictation up to 10 s. Task 3 measures 10 s and 60 s recordings on CoreML, ONNX and GigaAM; the 60 s figure has no budget here and is what #1818 checks against Claude Code's endpoint window. A miss of the 10 s budget files the next change: a warm Engine.
 
@@ -60,4 +60,4 @@ Each waiting request holds at most 25 MB. The Engine's own memory is the bound t
 
 ## Open Issues
 
-- Linux, Windows and GigaAM latencies are not measured (D3).
+- Linux ONNX and GigaAM latencies are not measured (D3); Windows is not measured in this change.
