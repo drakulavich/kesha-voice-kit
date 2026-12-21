@@ -24,8 +24,8 @@ const BAD_AUDIO = {
 } satisfies ErrorEvent;
 
 /**
- * Behaves by the tag the test writes into the WAV's data: `hang` writes its pid to `hang.pid` and waits to be
- * killed, `slow` takes 400 ms; every WAV that finishes gets the text `текст <tag>`. Anything that is not RIFF fails
+ * Behaves by the tag the test writes into the WAV's data: `hang` and `slow` write their pid to `<tag>.pid`, then
+ * `hang` waits to be killed and `slow` takes 400 ms; every WAV that finishes gets the text `текст <tag>`. Anything that is not RIFF fails
  * as the real Engine does on a text file. Each transcribe appends `start`/`end` lines to `calls.log`.
  */
 function writeEngine(dir: string): string {
@@ -48,10 +48,8 @@ if (audio.toString("latin1", 0, 4) !== "RIFF") {
   process.exit(1);
 }
 const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
-if (tag === "hang") {
-  writeFileSync(${JSON.stringify(join(dir, "hang.pid"))}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
-}
+if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + tag + ".pid", String(process.pid));
+if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
 if (tag === "slow") await Bun.sleep(400);
 console.error(${JSON.stringify(JSON.stringify(RUSSIAN_PICK))});
 console.log("текст " + tag);
@@ -95,8 +93,7 @@ function form(fields: Record<string, string | Blob>): FormData {
 interface Running {
   proc: Bun.Subprocess<"ignore", "ignore", "pipe">;
   dir: string;
-  stderr: () => string;
-  /** Resolves with the stderr text once it holds `pattern`. */
+  /** Reads stderr until it holds `pattern`, and resolves with all of it; one caller at a time. */
   waitFor: (pattern: RegExp) => Promise<string>;
 }
 
@@ -118,32 +115,20 @@ function spawnServe(args: string[], env: Record<string, string | undefined>, dir
     stderr: "pipe",
   });
   trackPid(proc.pid);
+  const reader = proc.stderr.getReader();
+  const decoder = new TextDecoder();
   let text = "";
-  const waiters: Array<{ pattern: RegExp; resolve: (text: string) => void }> = [];
-  const drained = (async () => {
-    const decoder = new TextDecoder();
-    for await (const chunk of proc.stderr) {
-      text += decoder.decode(chunk, { stream: true });
-      for (const waiter of waiters.filter((w) => w.pattern.test(text))) {
-        waiters.splice(waiters.indexOf(waiter), 1);
-        waiter.resolve(text);
-      }
-    }
-  })();
   const server: Running = {
     proc,
     dir,
-    stderr: () => text,
-    waitFor: (pattern) =>
-      pattern.test(text)
-        ? Promise.resolve(text)
-        : Promise.race([
-            new Promise<string>((resolve) => waiters.push({ pattern, resolve })),
-            Promise.all([proc.exited, drained]).then(() => {
-              if (pattern.test(text)) return text;
-              throw new Error(`kesha serve exited ${proc.exitCode} before printing ${pattern}:\n${text}`);
-            }),
-          ]),
+    waitFor: async (pattern) => {
+      while (!pattern.test(text)) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error(`kesha serve exited ${await proc.exited} before printing ${pattern}:\n${text}`);
+        text += decoder.decode(value, { stream: true });
+      }
+      return text;
+    },
   };
   running.push(server);
   return server;
@@ -160,10 +145,6 @@ async function startServe(): Promise<Running & { url: string; port: number }> {
 function engineCalls(dir: string): string[] {
   const path = join(dir, "calls.log");
   return existsSync(path) ? readFileSync(path, "utf8").trim().split("\n") : [];
-}
-
-async function waitForCalls(dir: string, count: number): Promise<void> {
-  for (let i = 0; i < 400 && engineCalls(dir).length < count; i++) await Bun.sleep(25);
 }
 
 async function post(url: string, body: FormData, init: RequestInit = {}): Promise<{ status: number; json: unknown }> {
@@ -268,7 +249,7 @@ const rows: Row[] = [
     async () => {
       const serve = await startServe();
       const first = post(serve.url, form({ file: wav(1, "slow") }));
-      await waitForCalls(serve.dir, 1);
+      await waitForPidFile(join(serve.dir, "slow.pid"));
       const second = post(serve.url, form({ file: wav(1, "fast") }));
       expect(await Promise.all([first, second])).toEqual([
         { status: 200, json: { text: "текст slow" } },
