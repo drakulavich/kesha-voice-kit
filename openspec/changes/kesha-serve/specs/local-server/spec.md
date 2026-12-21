@@ -2,13 +2,13 @@
 
 ### Requirement: `kesha serve` listens on 127.0.0.1 until it is stopped
 
-`kesha serve` SHALL listen on `127.0.0.1` at `--port` (default 9950) and print one line with `http://127.0.0.1:<port>/v1` and `VOICE_STREAM_BASE_URL=ws://127.0.0.1:<port>`, after checking that the Engine starts. Any other path SHALL get 404. It SHALL refuse to start with `E_ENGINE_SPAWN` when the Engine is missing and with `E_INVALID_ARG` when the port is taken. On SIGINT or SIGTERM it SHALL stop any running Engine and exit as `kesha` does on a signal.
+`kesha serve` SHALL listen on `127.0.0.1` at `--port` (default 9950) and print one line with `http://127.0.0.1:<port>/v1`, after checking that the Engine starts. Any other path SHALL get 404. It SHALL refuse to start with `E_ENGINE_SPAWN` when the Engine is missing and with `E_INVALID_ARG` when the port is taken. On SIGINT or SIGTERM it SHALL stop any running Engine and exit as `kesha` does on a signal.
 
 #### Scenario: Maks starts the server
 
 - GIVEN Maks ran `kesha install`
 - WHEN Maks runs `kesha serve`
-- THEN stderr shows a line with `http://127.0.0.1:9950/v1` and `VOICE_STREAM_BASE_URL=ws://127.0.0.1:9950`
+- THEN stderr shows a line with `http://127.0.0.1:9950/v1`
 - AND nothing listens on any address but `127.0.0.1`
 
 #### Scenario: An endpoint Kesha does not serve
@@ -64,42 +64,9 @@
 
 > *Technical Note — the handler calls `transcribeWithSegments(path, { langId: true, signal })` (`src/transcribe.ts:155`) on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
 
-### Requirement: The Claude Code voice stream returns the transcript after `CloseStream`
-
-The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM and, on `CloseStream` after any PCM, run a Transcription with Language detection (audio), ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other values of these three SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
-
-#### Scenario: Maks dictates into Claude Code
-
-- GIVEN Maks installed GigaAM, `kesha serve` runs and Claude Code has `VOICE_STREAM_BASE_URL=ws://127.0.0.1:9950`
-- WHEN Claude Code opens the stream with `language=en`, sends a Russian sentence as PCM and `CloseStream`
-- THEN the server sends `{"type":"TranscriptText","data": …}` with the Russian text, then `{"type":"TranscriptEndpoint"}`
-- AND the Transcription ran on GigaAM
-
-#### Scenario: No audio
-
-- WHEN a client sends `KeepAlive` and `CloseStream` with no binary frame, `KeepAlive` being ignored
-- THEN the server sends `TranscriptEndpoint` alone and no Engine starts
-
-#### Scenario: Silence
-
-- WHEN a client sends `KeepAlive`, 2 s of silence and `CloseStream`
-- THEN the server sends `TranscriptEndpoint` and no `TranscriptText`
-
-#### Scenario: Wrong encoding
-
-- WHEN a client opens the stream with `encoding=opus` or `sample_rate=48000`
-- THEN the upgrade is answered 400 and no session starts
-
-#### Scenario: The client leaves early
-
-- WHEN a client closes the socket before `CloseStream`
-- THEN the buffered audio is dropped and no Engine starts
-
-> *Technical Note — Bun.serve's WebSocket upgrade in `src/serve/`; the PCM goes behind a WAV header into the same temp-file path as the HTTP adapter. Frame shapes come from the capture fixture (design D6), named with the Claude Code version it was taken from.*
-
 ### Requirement: Requests from web pages and unknown hosts are refused before any work
 
-The server SHALL answer 403, before reading a body or starting an Engine, to any request or WebSocket upgrade that carries an `Origin` header or whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`. It SHALL never write the `Authorization` header, the query string or a transcript to its log, and SHALL pass none of them to the Engine.
+The server SHALL answer 403, before reading a body or starting an Engine, to any request that carries an `Origin` header or whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`. It SHALL never write the `Authorization` header, the query string or a transcript to its log, and SHALL pass none of them to the Engine.
 
 #### Scenario: A web page tries the endpoint
 
@@ -112,41 +79,30 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 - WHEN a request arrives with `Host: evil.example:9950`
 - THEN the answer is 403
 
-#### Scenario: Claude Code's token stays out of the log
+#### Scenario: The token stays out of the log
 
-- GIVEN Claude Code opens the stream with `Authorization: Bearer <token>`
-- WHEN the session ends
+- GIVEN a client posts an upload with `Authorization: Bearer <token>`
+- WHEN the request ends
 - THEN neither the token nor the transcript appears in the server's output
 
 > *Technical Note — one check in `src/serve/` before routing; the `Origin` check is the #1812 bridge's, the Host check is new (consult c-2c7dbaa2b187).*
 
 ### Requirement: One Transcription runs at a time, and a request has limits
 
-The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped, with its Engine, when its client disconnects. An upload over 25 MB SHALL get 413, and a stream over 10 minutes `TranscriptError` `audio_too_long` and a close.
+The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep the other requests waiting in arrival order. A request SHALL be stopped, with its Engine, when its client disconnects. Audio over 25 MB SHALL get 413.
 
 #### Scenario: Two clients at once
 
 - GIVEN Orca's upload is being transcribed
-- WHEN Claude Code sends `CloseStream`
-- THEN Claude Code's audio is transcribed after Orca's, and both get their text
-- AND each ran in an Engine subprocess of its own, and none is left when both are done
-
-#### Scenario: The queue is full
-
-- GIVEN one request runs and four wait
 - WHEN Sona posts another upload
-- THEN the answer is 503 at once and no Engine starts for it
+- THEN Sona's audio is transcribed after Orca's, and both get their text
+- AND each ran in an Engine subprocess of its own, and none is left when both are done
 
 #### Scenario: The client disconnects mid-run
 
 - GIVEN a Transcription runs for an upload
 - WHEN the client closes the connection
 - THEN its Engine is stopped and the next waiting request starts
-
-#### Scenario: An over-long stream
-
-- WHEN a Claude Code stream passes 10 minutes of PCM before `CloseStream`
-- THEN the server sends `TranscriptError` `audio_too_long`, closes the socket and starts no Engine
 
 #### Scenario: An over-long upload
 
@@ -166,7 +122,7 @@ The server SHALL write one line to stderr per finished request, naming the proto
 
 #### Scenario: A failed request
 
-- WHEN a stream fails with `E_BAD_AUDIO`
-- THEN stderr shows `serve: ws error=E_BAD_AUDIO` with the audio length and the times
+- WHEN an upload fails with `E_BAD_AUDIO`
+- THEN stderr shows `serve: http error=E_BAD_AUDIO` with the audio length and the times
 
 > *Technical Note — fields from `RoutedTranscription.asr` and `audioLanguage` (`src/transcribe.ts:183-186`).*
