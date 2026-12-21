@@ -2,7 +2,7 @@
 
 ### Requirement: `kesha serve` listens on 127.0.0.1 until it is stopped
 
-`kesha serve` SHALL listen on `127.0.0.1` at `--port` (default 9950) and print one line naming both endpoints, after checking that the Engine starts. It SHALL refuse to start with `E_ENGINE_SPAWN` when the Engine is missing and with `E_INVALID_ARG` when the port is taken. On SIGINT or SIGTERM it SHALL stop any running Engine and exit as `kesha` does on a signal.
+`kesha serve` SHALL listen on `127.0.0.1` at `--port` (default 9950) and print one line with `http://127.0.0.1:<port>/v1` and `VOICE_STREAM_BASE_URL=ws://127.0.0.1:<port>`, after checking that the Engine starts. Any other path SHALL get 404. It SHALL refuse to start with `E_ENGINE_SPAWN` when the Engine is missing and with `E_INVALID_ARG` when the port is taken. On SIGINT or SIGTERM it SHALL stop any running Engine and exit as `kesha` does on a signal.
 
 #### Scenario: Maks starts the server
 
@@ -10,6 +10,11 @@
 - WHEN Maks runs `kesha serve`
 - THEN stderr shows a line with `http://127.0.0.1:9950/v1` and `VOICE_STREAM_BASE_URL=ws://127.0.0.1:9950`
 - AND nothing listens on any address but `127.0.0.1`
+
+#### Scenario: An endpoint Kesha does not serve
+
+- WHEN Sona sends `GET /v1/models`
+- THEN the answer is 404
 
 #### Scenario: The port is taken
 
@@ -45,7 +50,7 @@
 #### Scenario: Another response format
 
 - WHEN Sona posts a WAV with `response_format=text`
-- THEN the answer is 400 and no Engine starts
+- THEN the answer is 400 with `{"error":{"message":"response_format text is not supported; use json"}}` and no Engine starts
 
 #### Scenario: Not audio
 
@@ -55,20 +60,20 @@
 #### Scenario: No file
 
 - WHEN Sona posts a form without `file`
-- THEN the answer is 400 and no Engine starts
+- THEN the answer is 400 with `{"error":{"message":"POST a form with the audio in \`file\`"}}` and no Engine starts
 
 > *Technical Note — the handler calls `transcribeWithSegments(path, { langId: true, signal })` (`src/transcribe.ts:155`) on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
 
 ### Requirement: The Claude Code voice stream returns the transcript after `CloseStream`
 
-The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and a `sample_rate`, buffer binary frames as PCM, ignore `KeepAlive`, and on `CloseStream` send `TranscriptText` with the text, when there is any, then `TranscriptEndpoint`. Another encoding or channel count SHALL be refused at the upgrade with 400. A failed Transcription SHALL send `TranscriptError` with its Error code.
+The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` with `encoding=linear16`, `channels=1` and `sample_rate=16000`, buffer binary frames as PCM, ignore `KeepAlive`, and on `CloseStream` run a Transcription with Audio language detection, ignoring the query's `language`, then send `TranscriptText` when there is text and `TranscriptEndpoint`. Other query values SHALL get 400 at the upgrade. A failed Transcription SHALL send `TranscriptError` with its Error code.
 
 #### Scenario: Maks dictates into Claude Code
 
-- GIVEN `kesha serve` runs and Maks started Claude Code with `VOICE_STREAM_BASE_URL=ws://127.0.0.1:9950`
-- WHEN Maks holds the `/voice` key, says a Russian sentence and releases it
+- GIVEN Maks installed GigaAM, `kesha serve` runs and Claude Code has `VOICE_STREAM_BASE_URL=ws://127.0.0.1:9950`
+- WHEN Claude Code opens the stream with `language=en`, sends a Russian sentence as PCM and `CloseStream`
 - THEN the server sends `{"type":"TranscriptText","data": …}` with the Russian text, then `{"type":"TranscriptEndpoint"}`
-- AND the text appears in Claude Code's prompt
+- AND the Transcription ran on GigaAM
 
 #### Scenario: Silence
 
@@ -77,7 +82,7 @@ The server SHALL accept a WebSocket at `/api/ws/speech_to_text/voice_stream` wit
 
 #### Scenario: Wrong encoding
 
-- WHEN a client opens the stream with `encoding=opus`
+- WHEN a client opens the stream with `encoding=opus` or `sample_rate=48000`
 - THEN the upgrade is answered 400 and no session starts
 
 #### Scenario: The client leaves early
@@ -112,13 +117,14 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 
 ### Requirement: One Transcription runs at a time, and a waiting request has limits
 
-The server SHALL run one Transcription at a time and keep up to four requests waiting, answering a fifth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped when its client disconnects or when 30 s plus twice its audio length pass, and its Engine SHALL be stopped with it. An upload over 25 MB SHALL get 413 and a stream over 10 minutes `TranscriptError` `audio_too_long`.
+The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep up to four requests waiting, answering a sixth at once with 503 or `TranscriptError` `busy`. A request SHALL be stopped when its client disconnects or when 30 s plus twice its audio length pass, and its Engine SHALL be stopped with it. An upload over 25 MB SHALL get 413 and a stream over 10 minutes `TranscriptError` `audio_too_long`.
 
 #### Scenario: Two clients at once
 
 - GIVEN Orca's upload is being transcribed
 - WHEN Claude Code sends `CloseStream`
 - THEN Claude Code's audio is transcribed after Orca's, and both get their text
+- AND each ran in an Engine subprocess of its own, and none is left when both are done
 
 #### Scenario: The queue is full
 
@@ -131,6 +137,11 @@ The server SHALL run one Transcription at a time and keep up to four requests wa
 - GIVEN a Transcription runs for an upload
 - WHEN the client closes the connection
 - THEN its Engine is stopped and the next waiting request starts
+
+#### Scenario: A Transcription past its deadline
+
+- GIVEN Sona posts 2 s of audio and the Engine has not finished after 34 s
+- THEN the Engine is stopped and the answer is 504 with the request's audio length and deadline in the message
 
 #### Scenario: An over-long upload
 

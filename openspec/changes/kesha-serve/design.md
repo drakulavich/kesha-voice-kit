@@ -41,7 +41,8 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 - Upgrade: `GET /api/ws/speech_to_text/voice_stream?encoding=linear16&sample_rate=16000&channels=1&endpointing_ms=300&utterance_end_ms=1000&language=en`, with `Authorization: Bearer <Claude.ai OAuth token>`. `keyterms` may repeat.
 - Client to server: binary frames of 16-bit little-endian PCM, `{"type":"KeepAlive"}` at open and about every 8 s, `{"type":"CloseStream"}` when the key is released.
 - Server to client: `{"type":"TranscriptText","data":"…"}`, `{"type":"TranscriptEndpoint"}`, `{"type":"TranscriptError","error_code":"…","description":"…"}`. The client commits the last `TranscriptText` when `TranscriptEndpoint` arrives; with none, it shows "no speech detected".
-- After `CloseStream` the client waits about 1.5 s for the endpoint, then up to 5 s before it gives up (stt-switch's notes; the binary names `post_closestream_endpoint` and `safety_timeout`).
+- After `CloseStream`, by stt-switch's notes and not yet confirmed, the client waits about 1.5 s for the endpoint, then up to 5 s before it gives up; the binary names `post_closestream_endpoint` and `safety_timeout` but not the durations. Task 1.1 measures both, and its values replace these.
+- `busy`, `deadline` and `audio_too_long` in `TranscriptError.error_code` are protocol strings for this client, not Kesha Error codes.
 
 ## Decisions
 
@@ -49,9 +50,9 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 
 **D2. A cold Engine per request, called from the server process (c-2c7dbaa2b187).** The server imports `transcribeWithSegments` and spawns `kesha-engine` itself, so the CLI's own start and the text-language pass (about 90 ms of a 0.39 s run on a Mac) are gone; Audio language detection stays, since routing needs it. Measured on an M-series Mac with Parakeet on CoreML, `kesha-engine transcribe --asr auto --lang-id` takes 0.24-0.27 s on 1 s of audio, 0.30 s on 3.35 s, 0.64-0.65 s on 20.1 s: about 0.23 s fixed and 21 ms per second of audio. Linux, Windows and GigaAM are not measured yet; task 4 does it.
 
-**D3. Final only.** The server transcribes the whole buffer after `CloseStream`. Cutting the stream at pauses was rejected (c-ecbdb5905fa4): Audio language detection reads 10 s from the first speech (`rust/src/transcribe/mod.rs:562`), a window without left context garbles its first words (`mod.rs:105`), and VAD packing keeps a span of up to 25 s whole (`mod.rs:1783`), so continuous speech would gain little.
+**D3. Final only.** The server transcribes the whole buffer after `CloseStream`. Cutting the stream at pauses was rejected (c-ecbdb5905fa4): Audio language detection reads 10 s from the first speech (`rust/src/transcribe/mod.rs:562`), a window without left context garbles its first words (`mod.rs:105`), and VAD packing keeps a speech span longer than the window whole (`pack_vad_windows`, pinned by the test at `mod.rs:1783`), so continuous speech would gain little.
 
-**D4. The latency budget.** From `CloseStream` to `TranscriptEndpoint`, p95 under 500 ms for dictation up to 10 s, and under the client's 1.5 s window up to 60 s. Task 4 measures cold final-only on CoreML, ONNX and GigaAM at 5, 10, 20, 40 and 60 s, with continuous speech and an unclear opening. A miss files the next change: a warm Engine first, streaming only if that misses too.
+**D4. The latency budget.** From `CloseStream` to `TranscriptEndpoint`, p95 under 500 ms for dictation up to 10 s, and under the client's endpoint window up to 60 s: about 1.5 s by stt-switch's notes, replaced by the value task 1.1 captures. Task 4 measures cold final-only on CoreML, ONNX and GigaAM at 5, 10, 20, 40 and 60 s, with continuous speech and an unclear opening. A miss files the next change: a warm Engine first, streaming only if that misses too.
 
 **D5. Local only, and refusals before work.** The listener binds `127.0.0.1`. A request with an `Origin` header is refused (a web page always sends one; Orca's main process and Claude Code send none, to be confirmed by D6). `Host` must be `127.0.0.1:<port>` or `localhost:<port>`, which stops DNS rebinding. `Authorization` and the query string never reach the log or the Engine.
 
@@ -81,12 +82,13 @@ Read from the Claude Code 2.1.353 binary and from [stt-switch](https://github.co
 | WS: client closes before CloseStream | buffer dropped, no Engine started |
 | WS: client closes while its Engine runs | the Engine is stopped |
 | sixth concurrent request | 503 / `TranscriptError` `busy`, at once |
+| 2 s upload whose Engine has not finished after 34 s | Engine stopped, 504 naming the audio length and the deadline / `TranscriptError` `deadline` |
 | Engine missing when `kesha serve` starts | exits 1 with `E_ENGINE_SPAWN` and the `kesha install` hint, listens on nothing |
 | port 9950 already taken | exits 2 with `E_INVALID_ARG`, naming `--port` |
 | Ctrl-C during a Transcription | the Engine stops, `kesha serve` exits 130 |
 
 ## Open Issues
 
-- The 1.5 s window, the `language=en` default and the absence of `Origin` in Claude Code come from stt-switch's notes and the binary's strings, not from a captured session; D6 settles them.
+- The 1.5 s and 5 s windows, the `language=en` default and the absence of `Origin` in Claude Code come from stt-switch's notes and the binary's strings, not from a captured session; D6 settles them.
 - What a newer Claude Code changes is unknown until it ships; the version pin in the fixture makes it visible, not avoidable.
 - Linux, Windows and GigaAM latencies are not measured (D4).
