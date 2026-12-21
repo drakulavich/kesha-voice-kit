@@ -84,6 +84,7 @@ describe("kesha serve --install", () => {
       `<array><string>${process.execPath}</string><string>${ENTRY}</string><string>serve</string><string>--port</string><string>9951</string></array>`,
     );
     expect(plist).toContain("<key>RunAtLoad</key><true/>");
+    expect(plist).not.toContain("EnvironmentVariables");
     expect(plist).toContain("<key>KeepAlive</key><true/>");
     expect(plist).toContain(
       `<key>StandardErrorPath</key><string>${join(home, "Library/Logs/kesha-serve.log").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</string>`,
