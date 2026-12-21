@@ -74,7 +74,7 @@ ndarray = { version = "0.17" }
 # plus a `.gitignore` change; staying on the fork makes releases easier (#1718).
 # `init_kokoro` still takes `lang` → `zh` selects `.mandarin` (tone-aware
 # Mandarin G2P), else `.english` (#492); `--rate` stays model-native (#475).
-fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "d228310587df1e4aae29d3c8ff52e1ff4169e688", optional = true } # FluidAudio Swift 0.18.7, int8-v2 v3 encoder
+fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "fd40ccb42fcc09c500fc7c2646d383c5d3ade335", optional = true } # measure/1765-ultra: KESHA_MEASURE_ASR_VERSION=ultra
 audioadapter-buffers = "5"
 
 # ITN for `--itn` (#710). Called directly: fluidaudio-rs::itn_normalize is a dlsym shim over a libnemo_text_processing nothing links, so it returns its input verbatim.
