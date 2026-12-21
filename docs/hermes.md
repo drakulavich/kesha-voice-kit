@@ -7,13 +7,13 @@ Hermes runs.
 
 Hermes exposes two useful integration points:
 
-- **Voice message transcription (STT)** through `HERMES_LOCAL_STT_COMMAND`.
+- **Voice message transcription (STT)** through `stt.providers.<name>.type: command`.
 - **Text-to-speech (TTS)** through `tts.providers.<name>.type: command`.
 
 ## Install Kesha
 
 ```bash
-bun add -g @drakulavich/kesha-voice-kit
+bun add -g kesha-cli
 kesha install
 ```
 
@@ -25,25 +25,24 @@ kesha install --tts
 
 ## Speech-to-text
 
-Hermes writes each incoming voice message to `{input_path}`, runs the command
-template, then reads a `.txt` transcript from `{output_dir}`.
-
-```bash
-export HERMES_LOCAL_STT_COMMAND='sh -c '"'"'kesha "$1" > "$2/transcript.txt"'"'"' sh {input_path} {output_dir}'
-```
+Hermes writes each incoming voice message to `{input_path}`, runs the command,
+and reads the transcript from its stdout.
 
 In `~/.hermes/config.yaml`:
 
 ```yaml
 stt:
-  provider: local_command
+  enabled: true
+  provider: kesha
+  providers:
+    kesha:
+      type: command
+      command: "kesha {input_path}"
+      format: txt
 ```
 
-Use transcript metadata output if you want the `[lang: ...]` footer:
-
-```bash
-export HERMES_LOCAL_STT_COMMAND='sh -c '"'"'kesha --format transcript "$1" > "$2/transcript.txt"'"'"' sh {input_path} {output_dir}'
-```
+Use `kesha --format transcript {input_path}` instead if you want the
+`[lang: ...]` footer.
 
 ## Text-to-speech
 
@@ -95,6 +94,13 @@ cat "$tmp/transcript.txt"
 
 echo "Hello from Hermes" | kesha say --format ogg-opus --out "$tmp/reply.ogg"
 test -s "$tmp/reply.ogg"
+```
+
+Then check the whole path: send the agent a voice note in Telegram, wait for
+its voice reply, and look for both providers in the Hermes log:
+
+```bash
+grep -E "command (STT|TTS) provider 'kesha'" ~/.hermes/logs/agent.log | tail -2
 ```
 
 ## Notes

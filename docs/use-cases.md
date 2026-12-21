@@ -342,10 +342,9 @@ CONFIG
 **Hermes Agent — command-provider mode** (full config in [hermes.md](hermes.md)):
 
 ```bash
-# Speech-to-text, with stt.provider: local_command in ~/.hermes/config.yaml:
-export HERMES_LOCAL_STT_COMMAND='sh -c '"'"'kesha "$1" > "$2/transcript.txt"'"'"' sh {input_path} {output_dir}'
-# Text-to-speech: a command provider in ~/.hermes/config.yaml runs
-#   kesha say --format ogg-opus --out {output_path} < {input_path}
+# Command providers in ~/.hermes/config.yaml:
+#   stt.providers.kesha:  command: "kesha {input_path}", format: txt
+#   tts.providers.kesha:  command: "kesha say --format ogg-opus --out {output_path} < {input_path}"
 ```
 
 **Claude Code / any MCP client — `kesha mcp`** (other clients in [mcp.md](mcp.md)):
