@@ -212,6 +212,20 @@ Same sets through kesha's CoreML path (FluidAudio 0.18.7) on an Apple Silicon Ma
 
 The int8 build reproduces the ONNX numbers on every set; the 6-bit build drifts both ways and costs 0.6 points on FLEURS. Clips longer than the 15 s CoreML window are not the cause: the 6-bit gap is already there on clips that fit one window (5.8% against 5.3%). kesha loads the int8 build ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705#issuecomment-7844010901)).
 
+### macOS: spontaneous Russian speech (GigaAM, Parakeet v3, Parakeet Ultra)
+
+Common Voice Spontaneous Speech 6.0, Russian: the 483 clips with a split (268 `test`, 215 `dev`, 19 speakers), people answering a prompt in their own words. Run on an Apple M5 Max through kesha's CoreML path, one engine build, December 2026 ([#1765](https://github.com/drakulavich/kesha-voice-kit/issues/1765#issuecomment-7916890333)). WER is scored as above, after dropping bracketed tags such as `[dramatic pause]` from the references. The licence forbids re-hosting the set, so no clip or transcript is in the repository.
+
+| | GigaAM | Parakeet v3, int8 | Parakeet Ultra |
+| --- | --- | --- | --- |
+| WER, 483 clips | **6.54%** | 9.41% | 9.25% |
+| WER, 268 `test` clips | **6.93%** | 10.25% | 9.77% |
+| WER, clips ≤ 15 s / > 15 s | **5.90%** / **6.64%** | 8.00% / 9.65% | 8.44% / 9.39% |
+| Speakers where Ultra beats v3 int8 | | | 6 of 19 |
+| Clips with 5+ reference words deleted in a row | 9 | **0** | 1 |
+
+Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra to beat v3 int8 for more than half of the speakers and to drop no more stretches of speech. Ultra fails both. Russian keeps routing to GigaAM, the most accurate of the three here as on FLEURS. Its dropped stretches, 8 of them on clips over 15 s, are [#1828](https://github.com/drakulavich/kesha-voice-kit/issues/1828).
+
 ## G2P backend (TTS)
 
 | | espeak-ng (≤ v1.3.0) | CharsiuG2P ByT5-tiny (v1.4.0–v1.4.x) | v1.5.0 |
