@@ -96,17 +96,23 @@ describe("kesha serve --install", () => {
     );
   });
 
-  test.if(process.platform === "darwin")("macOS: the agent keeps this shell's KESHA_ settings and runs in the directory --install ran in", () => {
-    const home = fakeHome();
-    const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" });
-    expect(run.exitCode).toBe(0);
-    const plist = readFileSync(join(home, PLIST), "utf8");
-    expect(plist).toContain(
-      "<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>models</string><key>KESHA_DEBUG</key><string>1</string></dict>",
-    );
-    const cwd = realpathSync(home).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    expect(plist).toContain(`<key>WorkingDirectory</key><string>${cwd}</string>`);
-  });
+  test.if(process.platform === "darwin")(
+    "macOS: a reinstall over a world-readable agent keeps this shell's KESHA_ settings, owner-only, in the directory --install ran in",
+    () => {
+      const home = fakeHome();
+      mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
+      writeFileSync(join(home, PLIST), "old", { mode: 0o644 });
+      const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" });
+      expect(run.exitCode).toBe(0);
+      const plist = readFileSync(join(home, PLIST), "utf8");
+      expect(plist).toContain(
+        "<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>models</string><key>KESHA_DEBUG</key><string>1</string></dict>",
+      );
+      const cwd = realpathSync(home).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+      expect(plist).toContain(`<key>WorkingDirectory</key><string>${cwd}</string>`);
+      expect(statSync(join(home, PLIST)).mode & 0o777).toBe(0o600);
+    },
+  );
 
   test.if(process.platform === "darwin")("macOS: --uninstall unloads the agent and removes its file", () => {
     const home = fakeHome();
