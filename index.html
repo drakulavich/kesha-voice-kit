@@ -122,10 +122,11 @@
           </h1>
 
           <p class="hero__sub">
-            Speech-to-text in 25 languages, 41 with the opt-in GigaAM and Cohere models, with
-            word-level timestamps, text-to-speech, live dictation and language ID. Your audio stays on your machine, and models download only when you ask
-            for them. CoreML/ANE on Apple
-            Silicon; ONNX on Linux and Windows. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
+            Kesha hears the language first, then picks the speech model that knows it best:
+            NVIDIA Parakeet for English and 24 more European languages; Cohere Transcribe for Arabic, Chinese, Japanese, Korean and
+            Vietnamese on Apple Silicon; GigaAM for Russian, Belarusian, Kazakh and nine more
+            languages of the region. Word-level timestamps, text-to-speech, live dictation and
+            language ID come with it, and your audio never leaves your machine. <strong>No Python. No ffmpeg. No surprise downloads.</strong>
           </p>
 
           <!-- Animated waveform -->
@@ -327,9 +328,9 @@
                 <code>kesha install --gigaam</code> adds GigaAM Multilingual v2 (about 800 MB)
                 on every platform. Speech in Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik,
                 Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen then goes to it on its
-                own. On FLEURS Russian it makes 3.1% word errors against Parakeet's 4.7%, and on
-                772 real voice notes 98.2% of the Russian ones reach it without
-                <code>--lang ru</code>. On a Mac a 3-second note takes 0.24 s.
+                own. On FLEURS Russian it makes 3.12% word errors against Parakeet's 4.74%, and
+                758 of 772 real voice notes (98.2%) reach it without <code>--lang ru</code>. On an
+                M5 Max a 3-second note takes 0.24 s.
                 <code>--asr parakeet</code> keeps a file on Parakeet.
               </p>
               <ul class="chip-row" role="list">
