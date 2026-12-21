@@ -56,6 +56,15 @@ describe("orca bridge", () => {
     expect(await res.json()).toEqual({ error: { message: "error: not audio" } });
   });
 
+  test("refuses a browser upload before starting Kesha", async () => {
+    await Bun.write(seenPath, "");
+    const form = new FormData();
+    form.append("file", new Blob(["hello"], { type: "audio/wav" }), "dictation.wav");
+    const res = await fetch(url, { method: "POST", body: form, headers: { Origin: "https://example.com" } });
+    expect(res.status).toBe(403);
+    expect(await Bun.file(seenPath).text()).toBe("");
+  });
+
   test("refuses an upload without a file", async () => {
     const res = await fetch(url, { method: "POST", body: new FormData() });
     expect(res.status).toBe(400);

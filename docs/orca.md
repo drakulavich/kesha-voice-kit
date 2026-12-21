@@ -2,7 +2,7 @@
 
 [Orca](https://orca.dev) can send dictation to any OpenAI-compatible server. Until
 [`kesha serve`](https://github.com/drakulavich/kesha-voice-kit/issues/1811) exists,
-`scripts/orca-bridge.ts` is that server: it listens on `127.0.0.1` only, runs `kesha`
+`scripts/orca-bridge.ts` is that server: it listens on `127.0.0.1` only, refuses requests from web pages, runs `kesha`
 on each recording and returns the text.
 
 ## Set up

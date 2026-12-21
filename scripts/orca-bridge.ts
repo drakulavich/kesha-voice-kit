@@ -13,6 +13,8 @@ export function startOrcaBridge(options: { port: number; command: string[]; log:
     idleTimeout: 255,
     async fetch(req) {
       if (new URL(req.url).pathname !== "/v1/audio/transcriptions") return fail(404, "no such path");
+      // Orca uploads from its main process, which sends no Origin; a web page always does.
+      if (req.headers.has("origin")) return fail(403, "browser requests are refused");
       const file = (await req.formData().catch(() => null))?.get("file");
       if (!(file instanceof Blob)) return fail(400, "POST a form with the audio in `file`");
       const dir = await mkdtemp(join(tmpdir(), "kesha-orca-"));
