@@ -21,13 +21,8 @@ if (!fixtureDir || !Number.isInteger(runs) || runs < 1) {
   process.exit(2);
 }
 
-/** The fixtures joined end to end, looped when short, cut to `seconds`, as the 16 kHz mono WAV Orca sends. */
-function dictation(dir: string, seconds: number): string {
-  const files = readdirSync(fixtureDir!)
-    .filter((name) => /\.(ogg|wav|mp3|m4a|flac)$/.test(name))
-    .sort();
-  const list = join(dir, "list.txt");
-  writeFileSync(list, files.map((name) => `file '${resolve(fixtureDir!, name)}'\n`).join(""));
+/** The fixtures in `list` joined end to end, looped when short, cut to `seconds`, as the 16 kHz mono WAV Orca sends. */
+function dictation(dir: string, list: string, seconds: number): string {
   const out = join(dir, `${seconds}s.wav`);
   const ffmpeg = Bun.spawnSync(
     ["ffmpeg", "-v", "error", "-y", "-stream_loop", "-1", "-f", "concat", "-safe", "0", "-i", list, "-t", String(seconds), "-ar", "16000", "-ac", "1", out],
@@ -42,6 +37,15 @@ function percentile(sorted: number[], p: number): number {
 }
 
 const work = mkdtempSync(join(tmpdir(), "kesha-serve-latency-"));
+const list = join(work, "list.txt");
+writeFileSync(
+  list,
+  readdirSync(fixtureDir)
+    .filter((name) => /\.(ogg|wav|mp3|m4a|flac)$/.test(name))
+    .sort()
+    .map((name) => `file '${resolve(fixtureDir, name)}'\n`)
+    .join(""),
+);
 const server = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), "serve", "--port", "0"], { stderr: "pipe", stdout: "inherit" });
 try {
   const stderr = server.stderr.getReader();
@@ -64,7 +68,7 @@ try {
 
   console.log("| Audio | Model | Runs | p50 | p95 |\n|---|---|---|---|---|");
   for (const seconds of LENGTHS) {
-    const audio = Bun.file(dictation(work, seconds));
+    const audio = Bun.file(dictation(work, list, seconds));
     const post = async (): Promise<{ ms: number; model: string }> => {
       const body = new FormData();
       body.append("file", audio, "dictation.wav");

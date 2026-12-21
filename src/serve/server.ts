@@ -45,7 +45,7 @@ function untilTurn(previous: Promise<void>, signal: AbortSignal): Promise<void> 
 }
 
 function errorResponse(status: number, message: string, code?: string): Response {
-  return Response.json({ error: code === undefined ? { message } : { message, code } }, { status });
+  return Response.json({ error: { message, code } }, { status });
 }
 
 /** Only an extension of a few letters reaches the temp file's name, which the Engine reads the container from. */

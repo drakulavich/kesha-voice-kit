@@ -49,18 +49,18 @@ export function isSpecialFilePath(path: string): boolean {
 function truncatedWavSeconds(path: string): { declared: number; present: number } | null {
   const chunk = wavDataChunk(path);
   // Streaming writers leave 0xFFFFFFFF in the size field when they cannot seek back to fill it in.
-  if (!chunk || chunk.length === 0xffffffff || chunk.byteRate === 0 || chunk.length <= chunk.present) return null;
+  if (!chunk || chunk.length === 0xffffffff || chunk.length <= chunk.present) return null;
   return { declared: chunk.length / chunk.byteRate, present: chunk.present / chunk.byteRate };
 }
 
 /** Seconds of audio a RIFF WAV holds, from its header; null for any other file. */
 export function wavSeconds(path: string): number | null {
   const chunk = wavDataChunk(path);
-  if (!chunk || chunk.byteRate === 0) return null;
+  if (!chunk) return null;
   return Math.min(chunk.length, chunk.present) / chunk.byteRate;
 }
 
-/** A RIFF WAV's data chunk: the bytes its header declares, the bytes the file holds after it, and the fmt byte rate; null for any other file. */
+/** A RIFF WAV's data chunk: the bytes its header declares, the bytes the file holds after it, and the fmt byte rate; null for any other file or a zero byte rate. */
 function wavDataChunk(path: string): { length: number; present: number; byteRate: number } | null {
   let fd: number | undefined;
   try {
@@ -76,7 +76,7 @@ function wavDataChunk(path: string): { length: number; present: number; byteRate
       const id = buf.toString("ascii", 0, 4);
       const length = buf.readUInt32LE(4);
       if (id === "fmt ") byteRate = buf.readUInt32LE(16);
-      if (id === "data") return { length, present: size - offset - 8, byteRate };
+      if (id === "data") return byteRate === 0 ? null : { length, present: size - offset - 8, byteRate };
       offset += 8 + length + (length % 2);
     }
     return null;
