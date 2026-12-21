@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { KeshaError } from "../engine/events";
 
 const LABEL = "dev.kesha.serve";
@@ -21,7 +21,24 @@ function launchAgent(home: string): { plist: string; log: string; domain: string
   };
 }
 
-const systemdUnit = (home: string) => join(home, ".config/systemd/user", UNIT);
+const systemdUnit = (home: string) => join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "systemd/user", UNIT);
+
+/** A compiled kesha (the Linux packages) runs from its own executable; a script install runs Bun on its entry file. */
+export function serveProgram(execPath: string, main: string): string[] {
+  return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [execPath] : [execPath, main];
+}
+
+const PATH_SETTINGS = new Set(["KESHA_CACHE_DIR", "KESHA_HOME", "KESHA_ENGINE_BIN", "KESHA_DIARIZE_MODEL_PATH"]);
+
+/** The KESHA_* settings of this shell, which a login service would not otherwise see; paths made absolute. */
+function serviceEnvironment(env: Record<string, string | undefined>): [string, string][] {
+  return Object.entries(env)
+    .filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined && entry[1] !== "")
+    .map(([key, value]) => [key, PATH_SETTINGS.has(key) ? resolve(value) : value]);
+}
+
+/** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes. */
+const quoteSystemd = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -35,9 +52,11 @@ function unsupported(): never {
 export function installService(port: number): void {
   const home = homedir();
   const url = `http://127.0.0.1:${port}/v1`;
+  const command = [...serveProgram(process.execPath, Bun.main), "serve", "--port", String(port)];
+  const env = serviceEnvironment(process.env);
   if (process.platform === "darwin") {
     const { plist, log, domain } = launchAgent(home);
-    const args = [process.execPath, Bun.main, "serve", "--port", String(port)].map((arg) => `<string>${escapeXml(arg)}</string>`).join("");
+    const args = command.map((arg) => `<string>${escapeXml(arg)}</string>`).join("");
     mkdirSync(dirname(plist), { recursive: true });
     mkdirSync(dirname(log), { recursive: true });
     writeFileSync(
@@ -49,7 +68,7 @@ export function installService(port: number): void {
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>${args}</array>
-  <key>RunAtLoad</key><true/>
+${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]) => `<key>${k}</key><string>${escapeXml(v)}</string>`).join("")}</dict>\n` : ""}  <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardErrorPath</key><string>${escapeXml(log)}</string>
 </dict>
@@ -58,7 +77,7 @@ export function installService(port: number): void {
     );
     run("launchctl", ["bootout", `${domain}/${LABEL}`], { mayFail: true });
     run("launchctl", ["bootstrap", domain, plist]);
-    process.stderr.write(`kesha serve: installed ${LABEL}, listening on ${url}; log: ${log}\n`);
+    process.stderr.write(`kesha serve: installed ${LABEL}, starting on ${url}; log: ${log}\n`);
     return;
   }
   if (process.platform === "linux") {
@@ -70,8 +89,8 @@ export function installService(port: number): void {
 Description=Kesha local transcription server
 
 [Service]
-ExecStart="${process.execPath}" "${Bun.main}" serve --port ${port}
-Restart=always
+ExecStart=${command.map(quoteSystemd).join(" ")}
+${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}Restart=always
 
 [Install]
 WantedBy=default.target
@@ -80,7 +99,7 @@ WantedBy=default.target
     run("systemctl", ["--user", "daemon-reload"]);
     run("systemctl", ["--user", "enable", UNIT]);
     run("systemctl", ["--user", "restart", UNIT]);
-    process.stderr.write(`kesha serve: installed ${UNIT}, listening on ${url}; log: journalctl --user -u kesha-serve\n`);
+    process.stderr.write(`kesha serve: installed ${UNIT}, starting on ${url}; log: journalctl --user -u kesha-serve\n`);
     return;
   }
   unsupported();

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { serveProgram } from "../../src/serve/service";
 import { tempDir } from "../helpers/temp-dir";
 
 const REPO = join(import.meta.dir, "../..");
@@ -11,7 +12,7 @@ const UNIT = ".config/systemd/user/kesha-serve.service";
 
 /** A home with fake launchctl and systemctl that log their arguments, one call per line; {@link refuse} makes one subcommand fail. */
 function fakeHome(): string {
-  const home = tempDir("kesha-serve & <install>-");
+  const home = tempDir(process.platform === "win32" ? "kesha-serve-install-" : "kesha-serve & <install>-");
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const tool of ["launchctl", "systemctl"]) {
@@ -29,9 +30,12 @@ function fakeHome(): string {
 
 const refuse = (home: string, tool: string, subcommand: string, exitCode: number) => writeFileSync(join(home, `${tool}.refuse`), `${subcommand} ${exitCode}\n`);
 
-function kesha(home: string, args: string[]) {
+const SHELL_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("KESHA_") && key !== "XDG_CONFIG_HOME"));
+
+function kesha(home: string, args: string[], env: Record<string, string> = {}) {
   const proc = Bun.spawnSync([process.execPath, "run", ENTRY, "serve", ...args], {
-    env: { ...process.env, HOME: home, PATH: `${join(home, "bin")}${delimiter}${process.env.PATH}`, NO_COLOR: "1" },
+    cwd: home,
+    env: { ...SHELL_ENV, HOME: home, PATH: `${join(home, "bin")}${delimiter}${process.env.PATH}`, NO_COLOR: "1", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -39,6 +43,18 @@ function kesha(home: string, args: string[]) {
 }
 
 const calls = (home: string) => (existsSync(join(home, "calls.log")) ? readFileSync(join(home, "calls.log"), "utf8").trim().split("\n") : []);
+
+describe("serveProgram", () => {
+  test("a script install runs Bun on its entry file", () => {
+    expect(serveProgram("/home/a/.bun/bin/bun", "/home/a/.bun/install/global/node_modules/kesha/src/cli-entry.ts")).toEqual([
+      "/home/a/.bun/bin/bun",
+      "/home/a/.bun/install/global/node_modules/kesha/src/cli-entry.ts",
+    ]);
+  });
+  test("a compiled kesha runs its own executable, with no entry file argument", () => {
+    expect(serveProgram("/usr/bin/kesha", "/$bunfs/root/kesha")).toEqual(["/usr/bin/kesha"]);
+  });
+});
 
 describe("kesha serve --install", () => {
   test("--install with --uninstall is refused", () => {
@@ -74,7 +90,18 @@ describe("kesha serve --install", () => {
     );
     expect(calls(home)).toEqual([`launchctl bootout gui/${UID}/dev.kesha.serve`, `launchctl bootstrap gui/${UID} ${join(home, PLIST)}`]);
     expect(run.stderr).toContain(
-      `kesha serve: installed dev.kesha.serve, listening on http://127.0.0.1:9951/v1; log: ${join(home, "Library/Logs/kesha-serve.log")}`,
+      `kesha serve: installed dev.kesha.serve, starting on http://127.0.0.1:9951/v1; log: ${join(home, "Library/Logs/kesha-serve.log")}`,
+    );
+  });
+
+  test.if(process.platform === "darwin")("macOS: the agent keeps this shell's KESHA_ settings, with paths made absolute", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" });
+    expect(run.exitCode).toBe(0);
+    const plist = readFileSync(join(home, PLIST), "utf8");
+    const cache = join(realpathSync(home), "models").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    expect(plist).toContain(
+      `<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>${cache}</string><key>KESHA_DEBUG</key><string>1</string></dict>`,
     );
   });
 
@@ -110,7 +137,7 @@ describe("kesha serve --install", () => {
     const run = kesha(home, ["--install", "--port", "9951"]);
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(home, UNIT), "utf8");
-    expect(unit).toContain(`ExecStart="${process.execPath}" "${ENTRY}" serve --port 9951\n`);
+    expect(unit).toContain(`ExecStart="${process.execPath}" "${ENTRY}" "serve" "--port" "9951"\n`);
     expect(unit).toContain("Restart=always\n");
     expect(unit).toContain("WantedBy=default.target\n");
     expect(calls(home)).toEqual([
@@ -118,7 +145,18 @@ describe("kesha serve --install", () => {
       "systemctl --user enable kesha-serve.service",
       "systemctl --user restart kesha-serve.service",
     ]);
-    expect(run.stderr).toContain("kesha serve: installed kesha-serve.service, listening on http://127.0.0.1:9951/v1; log: journalctl --user -u kesha-serve");
+    expect(run.stderr).toContain("kesha serve: installed kesha-serve.service, starting on http://127.0.0.1:9951/v1; log: journalctl --user -u kesha-serve");
+  });
+
+  test.if(process.platform === "linux")("Linux: the unit goes under XDG_CONFIG_HOME and keeps KESHA_ settings, quoted for systemd", () => {
+    const home = fakeHome();
+    const config = join(home, "xdg");
+    const run = kesha(home, ["--install"], { XDG_CONFIG_HOME: config, KESHA_CACHE_DIR: "/srv/kesha 100%" });
+    expect(run.exitCode).toBe(0);
+    const unit = readFileSync(join(config, "systemd/user/kesha-serve.service"), "utf8");
+    expect(unit).toContain('Environment="KESHA_CACHE_DIR=/srv/kesha 100%%"\n');
+    expect(kesha(home, ["--uninstall"], { XDG_CONFIG_HOME: config }).exitCode).toBe(0);
+    expect(existsSync(join(config, "systemd/user/kesha-serve.service"))).toBe(false);
   });
 
   test.if(process.platform === "linux")("Linux: --uninstall stops the unit and removes its file", () => {
