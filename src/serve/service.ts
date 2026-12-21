@@ -1,15 +1,21 @@
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { KeshaError } from "../engine/events";
 
 const LABEL = "dev.kesha.serve";
 const UNIT = "kesha-serve.service";
 
 function run(tool: string, args: string[], { mayFail = false } = {}): void {
-  const proc = Bun.spawnSync([tool, ...args], { stdout: "ignore", stderr: "pipe" });
+  let proc: ReturnType<typeof Bun.spawnSync>;
+  try {
+    proc = Bun.spawnSync([tool, ...args], { stdout: "ignore", stderr: "pipe" });
+  } catch (err) {
+    if (mayFail) return;
+    throw new KeshaError("E_INTERNAL", `${tool} could not start: ${(err as Error).message}`);
+  }
   if (proc.exitCode === 0 || mayFail) return;
-  const said = proc.stderr.toString().trim();
+  const said = proc.stderr?.toString().trim();
   throw new KeshaError("E_INTERNAL", `${tool} ${args[0] === "--user" ? args[1] : args[0]} exited with ${proc.exitCode}${said ? `: ${said}` : ""}`);
 }
 
@@ -28,17 +34,24 @@ export function serveProgram(execPath: string, main: string): string[] {
   return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [execPath] : [execPath, main];
 }
 
-/** The KESHA_* settings of this shell, which a login service would not otherwise see; relative paths in them resolve against the working directory the service is given. */
+const PATH_SETTINGS = new Set(["KESHA_HOME", "KESHA_CACHE_DIR", "KESHA_ENGINE_BIN", "KESHA_STATS_DB", "KESHA_LOG_DIR", "KESHA_DIARIZE_MODEL_PATH"]);
+
+/** The KESHA_* settings of this shell, which a login service would not otherwise see; a relative path becomes absolute, since the service runs in the home directory. */
 const serviceEnvironment = (env: Record<string, string | undefined>) =>
-  Object.entries(env).filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined);
+  Object.entries(env)
+    .filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined)
+    .map(([key, value]): [string, string] => [key, PATH_SETTINGS.has(key) && value !== "" ? resolve(value) : value]);
 
-/** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes. */
-const quoteSystemd = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
+/** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes; a raw line break would start a new directive. */
+export const quoteSystemd = (text: string) =>
+  `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\n/g, "\\n").replace(/\r/g, "\\r")}"`;
 
-/** The file can carry KESHA_MODEL_MIRROR, which may hold credentials. */
+/** The file can carry KESHA_MODEL_MIRROR, which may hold credentials: a private file replaces the old one, which may be readable by others, in one rename. */
 function writePrivate(path: string, text: string): void {
-  writeFileSync(path, text, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const next = `${path}.${process.pid}.tmp`;
+  rmSync(next, { force: true });
+  writeFileSync(next, text, { mode: 0o600, flag: "wx" });
+  renameSync(next, path);
 }
 
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -69,7 +82,7 @@ export function installService(port: number): void {
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>${args}</array>
-${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]) => `<key>${k}</key><string>${escapeXml(v)}</string>`).join("")}</dict>\n` : ""}  <key>WorkingDirectory</key><string>${escapeXml(process.cwd())}</string>
+${env.length > 0 ? `  <key>EnvironmentVariables</key>\n  <dict>${env.map(([k, v]) => `<key>${k}</key><string>${escapeXml(v)}</string>`).join("")}</dict>\n` : ""}  <key>WorkingDirectory</key><string>${escapeXml(home)}</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardErrorPath</key><string>${escapeXml(log)}</string>
@@ -92,7 +105,7 @@ Description=Kesha local transcription server
 
 [Service]
 ExecStart=${command.map(quoteSystemd).join(" ")}
-${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${process.cwd().replace(/%/g, "%%")}
+${env.map(([k, v]) => `Environment=${quoteSystemd(`${k}=${v}`)}\n`).join("")}WorkingDirectory=${home.replace(/%/g, "%%")}
 Restart=always
 RestartSec=5
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { serveProgram } from "../../src/serve/service";
+import { quoteSystemd, serveProgram } from "../../src/serve/service";
 import { tempDir } from "../helpers/temp-dir";
 
 const REPO = join(import.meta.dir, "../..");
@@ -32,9 +32,9 @@ const refuse = (home: string, tool: string, subcommand: string, exitCode: number
 
 const SHELL_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("KESHA_") && key !== "XDG_CONFIG_HOME"));
 
-function kesha(home: string, args: string[], env: Record<string, string> = {}) {
+function kesha(home: string, args: string[], env: Record<string, string> = {}, cwd = home) {
   const proc = Bun.spawnSync([process.execPath, "run", ENTRY, "serve", ...args], {
-    cwd: home,
+    cwd,
     env: { ...SHELL_ENV, HOME: home, PATH: `${join(home, "bin")}${delimiter}${process.env.PATH}`, NO_COLOR: "1", ...env },
     stdout: "pipe",
     stderr: "pipe",
@@ -55,6 +55,14 @@ describe("serveProgram", () => {
     expect(serveProgram("/usr/bin/kesha", "/$bunfs/root/kesha")).toEqual(["/usr/bin/kesha"]);
   });
 });
+
+describe("quoteSystemd", () => {
+  test("a line break stays inside the value instead of starting a directive", () => {
+    expect(quoteSystemd("1\nExecStartPost=/tmp/x\r")).toBe('"1\\nExecStartPost=/tmp/x\\r"');
+  });
+});
+
+const xml = (text: string) => text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 
 describe("kesha serve --install", () => {
   test("--install with --uninstall is refused", () => {
@@ -97,20 +105,24 @@ describe("kesha serve --install", () => {
   });
 
   test.if(process.platform === "darwin")(
-    "macOS: a reinstall over a world-readable agent keeps this shell's KESHA_ settings, owner-only, in the directory --install ran in",
+    "macOS: a reinstall over a world-readable agent replaces it owner-only, keeping this shell's KESHA_ settings with relative paths made absolute, run in the home directory",
     () => {
       const home = fakeHome();
+      const work = join(home, "checkout");
+      mkdirSync(work);
       mkdirSync(join(home, "Library/LaunchAgents"), { recursive: true });
       writeFileSync(join(home, PLIST), "old", { mode: 0o644 });
-      const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" });
+      const old = statSync(join(home, PLIST)).ino;
+      const run = kesha(home, ["--install"], { KESHA_CACHE_DIR: "models", KESHA_DEBUG: "1" }, work);
       expect(run.exitCode).toBe(0);
       const plist = readFileSync(join(home, PLIST), "utf8");
       expect(plist).toContain(
-        "<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>models</string><key>KESHA_DEBUG</key><string>1</string></dict>",
+        `<key>EnvironmentVariables</key>\n  <dict><key>KESHA_CACHE_DIR</key><string>${xml(join(realpathSync(work), "models"))}</string><key>KESHA_DEBUG</key><string>1</string></dict>`,
       );
-      const cwd = realpathSync(home).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-      expect(plist).toContain(`<key>WorkingDirectory</key><string>${cwd}</string>`);
+      expect(plist).toContain(`<key>WorkingDirectory</key><string>${xml(home)}</string>`);
       expect(statSync(join(home, PLIST)).mode & 0o777).toBe(0o600);
+      expect(statSync(join(home, PLIST)).ino).not.toBe(old);
+      expect(readdirSync(join(home, "Library/LaunchAgents"))).toEqual(["dev.kesha.serve.plist"]);
     },
   );
 
@@ -131,6 +143,15 @@ describe("kesha serve --install", () => {
     expect(run.exitCode).toBe(0);
     expect(calls(home)).toEqual([`launchctl bootout gui/${UID}/dev.kesha.serve`]);
     expect(run.stderr).toContain("kesha serve: removed dev.kesha.serve");
+  });
+
+  test.if(process.platform === "darwin")("macOS: with no launchctl on PATH, --uninstall still succeeds and --install fails naming it", () => {
+    const home = fakeHome();
+    const none = { PATH: join(home, "empty") };
+    expect(kesha(home, ["--uninstall"], none).exitCode).toBe(0);
+    const run = kesha(home, ["--install"], none);
+    expect(run.exitCode).toBe(4);
+    expect(run.stderr).toContain("error [E_INTERNAL]: launchctl could not start");
   });
 
   test.if(process.platform === "darwin")("macOS: launchctl refusing bootstrap fails the install with its message", () => {
@@ -165,7 +186,7 @@ describe("kesha serve --install", () => {
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(config, "systemd/user/kesha-serve.service"), "utf8");
     expect(unit).toContain('Environment="KESHA_CACHE_DIR=/srv/kesha 100%%"\n');
-    expect(unit).toContain(`WorkingDirectory=${realpathSync(home)}\n`);
+    expect(unit).toContain(`WorkingDirectory=${home}\n`);
     expect(kesha(home, ["--uninstall"], { XDG_CONFIG_HOME: config }).exitCode).toBe(0);
     expect(existsSync(join(config, "systemd/user/kesha-serve.service"))).toBe(false);
   });
