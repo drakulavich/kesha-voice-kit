@@ -46,71 +46,33 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             lang_id,
         }) => {
             kesha_engine::parent_watch::exit_when_parent_exits();
-            let cohere = kesha_engine::models::cohere_state();
-            // Only a CLI that sends --asr or --lang-id knows the asr event; protocol 4 CLIs reject unknown kinds.
-            let announce = asr.is_some() || lang_id;
-            let detected = std::cell::OnceCell::new();
-            let detect = || {
-                detected
-                    .get_or_init(|| {
-                        kesha_engine::lang_id::detect_for_routing(&audio_path)
-                            .map_err(|err| format!("{err:#}"))
-                    })
-                    .clone()
-            };
-            let routed = match cli::transcribe::route(
-                asr,
-                lang.as_deref(),
-                cohere,
-                kesha_engine::models::gigaam_installed(),
-                speakers,
-                || detect().ok(),
-                || match kesha_engine::transcribe::opening_text(&audio_path) {
-                    Ok(text) => Some(text),
-                    Err(err) => {
-                        kesha_engine::dtrace!("asr::opening_text failed: {err:#}");
-                        None
-                    }
-                },
-            ) {
-                Ok(routed) => routed,
-                Err(err) => {
-                    // A model the request itself rules out is a usage error, exit 2 like clap's.
-                    let code = errors::report(&err);
-                    let usage = errors::code_of(&err) == ErrorCode::InvalidArg;
-                    std::process::exit(if usage { 2 } else { code });
-                }
-            };
-            let model = match routed.choice {
-                kesha_engine::transcribe::AsrChoice::Parakeet => "parakeet",
-                kesha_engine::transcribe::AsrChoice::Cohere { .. } => "cohere",
-                kesha_engine::transcribe::AsrChoice::GigaAm { .. } => "gigaam",
-            };
-            cli::transcribe::run(
-                audio_path.clone(),
+            let request = cli::transcribe::Request {
+                audio_path,
                 json,
                 vad,
                 no_vad,
                 speakers,
                 itn,
-                routed.choice,
-            )?;
-            // After success only: a failed run's stderr is its one error event.
-            if announce {
-                let language = if lang_id {
-                    cli::transcribe::lang_id_language(detect(), |message| {
-                        events::warn(events::W_GENERIC, message)
-                    })
-                } else {
-                    routed.language
-                };
-                events::Event::asr(
-                    model,
-                    language.as_ref(),
-                    cohere.as_str(),
-                    routed.reason.as_str(),
-                )
-                .emit();
+                asr,
+                lang,
+                lang_id,
+            };
+            match cli::transcribe::execute(request) {
+                Ok(done) => {
+                    if let Some(payload) = done.stdout {
+                        print!("{payload}");
+                    }
+                    if let Some(asr) = done.asr {
+                        events::emit_rendered(&asr);
+                    }
+                }
+                Err(cli::transcribe::Failed::Route(err)) => {
+                    // A model the request itself rules out is a usage error, exit 2 like clap's.
+                    let code = errors::report(&err);
+                    let usage = errors::code_of(&err) == ErrorCode::InvalidArg;
+                    std::process::exit(if usage { 2 } else { code });
+                }
+                Err(cli::transcribe::Failed::Run(err)) => return Err(err),
             }
         }
         Some(Commands::DetectLang { audio_path }) => cli::detect_lang::run(audio_path)?,
