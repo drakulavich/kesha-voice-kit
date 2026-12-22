@@ -31,7 +31,7 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, asrFlagError, type CohereState, type RanAsrModel, transcribableLanguages, withInstallHint } from "../asr-routing";
+import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, wantsAudioLanguage, withInstallHint } from "../asr-routing";
 import type { AsrModelCapability } from "../engine/describe";
 import { langFlagError, renderInvalidArg } from "./options";
 
@@ -199,8 +199,6 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
   }
   const langError = langFlagError(args.lang);
   if (langError) return { ok: false, error: langError };
-  const asrError = asrFlagError(args.asr);
-  if (asrError) return { ok: false, error: asrError };
 
   const vadMode: ValidatedTranscribeArgs["vadMode"] = vad ? "on" : noVad ? "off" : "auto";
   return { ok: true, vadMode, outputFormat: fmt.format };
@@ -219,6 +217,7 @@ async function detectLanguages(
   text: string,
   options: {
     wantsLangId: boolean;
+    wantsAudioLangId: boolean;
     expectedLang?: string;
     warn: (message: string) => void;
     stats: StatsRecorder;
@@ -227,7 +226,7 @@ async function detectLanguages(
     preDetected?: LangDetectResult;
     /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
     engineRanLangId: boolean;
-    asrModel: RanAsrModel;
+    asrModel: AsrModel;
     cohere?: CohereState;
     asrModels?: AsrModelCapability[];
   },
@@ -238,7 +237,8 @@ async function detectLanguages(
   ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
+  const { wantsLangId, wantsAudioLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } =
+    options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
@@ -246,9 +246,9 @@ async function detectLanguages(
     audioResult = preDetected;
   } else if (engineRanLangId) {
     audioResult = null;
-  } else if (shouldRunAudioLanguageDetection({ wantsLangId, transcriptDurationSeconds })) {
+  } else if (shouldRunAudioLanguageDetection({ wantsLangId: wantsAudioLangId, transcriptDurationSeconds })) {
     audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
-  } else if (wantsLangId) {
+  } else if (wantsAudioLangId) {
     log.debug(
       `skip lang_id_audio for ${file}: transcript duration ${transcriptDurationSeconds?.toFixed(1)}s exceeds ` +
         `${AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS}s`,
@@ -336,6 +336,7 @@ function failureExitCode(err: unknown): number {
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
   const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
+  const wantsAudioLangId = wantsLangId && wantsAudioLanguage(asr);
 
   if (file === "-") {
     const err = new KeshaError("E_INVALID_ARG", "reading audio from stdin is not supported", {
@@ -432,7 +433,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         itn,
         asr,
         expectedLang,
-        langId: wantsLangId,
+        langId: wantsAudioLangId,
         server,
         onProgressLine: showProgressLine,
         onWarning: warn,
@@ -443,6 +444,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
 
     const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
+      wantsAudioLangId,
       expectedLang,
       warn,
       stats,
@@ -649,7 +651,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       },
       asr: {
         type: "string",
-        description: "Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install --cohere)",
+        description: "Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)",
       },
       debug: {
         type: "boolean",
@@ -697,6 +699,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         process.exit(2);
       }
       const { vadMode, outputFormat } = validated;
+      const asr = resolveAsr(args.asr);
 
       if (files.length === 0) {
         log.error(renderInvalidArg("no input file"));
@@ -761,7 +764,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 itn: args.itn,
                 wantsLangId,
                 expectedLang: args.lang,
-                asr: args.asr === "cohere" || args.asr === "parakeet" ? args.asr : undefined,
+                asr,
                 reportProgress,
                 server: !rawArgs.includes("--no-server") && args["no-server"] !== true,
               },

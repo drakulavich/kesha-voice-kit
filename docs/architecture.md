@@ -212,7 +212,7 @@ per-platform variants selected by cargo features: every `build` row of
   `coreml` (FluidAudio / Apple Neural Engine, darwin-arm64) or `onnx`
   (ONNX Runtime, Linux/Windows/fallback). They're mutually exclusive at the
   module level (`backend/mod.rs` trait, `onnx.rs`'s `OnnxBackend`, `fluidaudio.rs`). A `coreml`
-  build also holds the opt-in Cohere model (`cohere.rs`, `--asr parakeet|cohere`), and
+  build also holds the opt-in Cohere model (`cohere.rs`, `--asr cohere`), and
   both builds the opt-in GigaAM (`gigaam.rs`, picked by language): its encoder
   runs on Core ML (`coreml.rs`; the GPU only for audio over 30 s) in a `coreml` build and on ONNX Runtime
   in an `onnx` one; the rest of GigaAM is ONNX in both.

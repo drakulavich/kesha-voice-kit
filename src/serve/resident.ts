@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { type AsrModel, wantsAudioLanguage } from "../asr-routing";
 import { fileIdentity, getEngineBinPath } from "../engine";
 import { type AsrEvent, KeshaError, readEvents } from "../engine/events";
 import { engineExitCause, spawnEngineProcess } from "../engine/spawn";
@@ -27,7 +28,8 @@ export interface Answered {
   warnings: Warning[];
 }
 
-const ROUTED = ["--asr", "auto", "--lang-id"];
+/** The Engine's flags for a request that brings none. */
+export const uploadFlags = (asr?: AsrModel) => ["--asr", asr ?? "auto", ...(wantsAudioLanguage(asr) ? ["--lang-id"] : [])];
 
 export interface Clock {
   now(): number;
@@ -177,7 +179,7 @@ export class ResidentEngine {
   }
 
   /** Runs one request; the caller runs one at a time. */
-  async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = ROUTED): Promise<Answered> {
+  async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = uploadFlags()): Promise<Answered> {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const expired = this.deadline !== null && this.clock.now() >= this.deadline;

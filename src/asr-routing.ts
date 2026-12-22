@@ -1,30 +1,39 @@
 import type { AsrModelCapability } from "./engine/describe";
-import type { AsrReason } from "./engine/events";
+import { type AsrReason, KeshaError } from "./engine/events";
 
-/** The models `--asr` forces. */
-export type AsrModel = "parakeet" | "cohere";
+const ASR_MODELS = ["parakeet", "cohere", "gigaam"] as const;
 /** The models a Transcription can run on. */
-export type RanAsrModel = AsrModel | "gigaam";
+export type AsrModel = (typeof ASR_MODELS)[number];
 /** The speech model that ran; `reason` is absent when the Engine is older than 2.12.0. */
 export interface RanAsr {
-  model: RanAsrModel;
+  model: AsrModel;
   reason?: AsrReason;
 }
 
 export type CohereState = "installed" | "missing" | "unsupported";
 
-/** The usage error `--asr` raises before anything runs; null when the value is valid. The Engine checks `--lang`. */
-export function asrFlagError(asr: unknown): string | null {
-  if (asr === undefined || asr === "parakeet" || asr === "cohere") return null;
-  return `--asr ${JSON.stringify(asr)} is not a speech model; pass parakeet or cohere.`;
+/** The model `--asr` names, or else `KESHA_ASR`; undefined lets the Engine pick it by language. */
+export function resolveAsr(flag?: string, env: Record<string, string | undefined> = process.env): AsrModel | undefined {
+  const value = flag ?? (env.KESHA_ASR || undefined);
+  const model = ASR_MODELS.find((name) => name === value);
+  if (value === undefined || model) return model;
+  throw new KeshaError(
+    "E_INVALID_ARG",
+    `${flag === undefined ? "KESHA_ASR" : "--asr"} ${JSON.stringify(value)} is not a speech model; use parakeet, cohere or gigaam.`,
+  );
 }
 
-function languagesOf(models: AsrModelCapability[], name: RanAsrModel): string[] {
+/** Whether a run asks for the audio language: naming GigaAM is how a user skips the detection. */
+export function wantsAudioLanguage(asr: AsrModel | undefined): boolean {
+  return asr !== "gigaam";
+}
+
+function languagesOf(models: AsrModelCapability[], name: AsrModel): string[] {
   return models.find((m) => m.name === name)?.languages ?? [];
 }
 
 /** What the run could transcribe, from `describe`'s `asr.models`: Parakeet's languages, plus those of the model that ran; undefined when the Engine lists none. */
-export function transcribableLanguages(models: AsrModelCapability[] | undefined, asrModel: RanAsrModel): ReadonlySet<string> | undefined {
+export function transcribableLanguages(models: AsrModelCapability[] | undefined, asrModel: AsrModel): ReadonlySet<string> | undefined {
   if (!models) return undefined;
   return new Set([...languagesOf(models, "parakeet"), ...languagesOf(models, asrModel)]);
 }

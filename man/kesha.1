@@ -88,7 +88,7 @@ Output format: transcript | json | toon (long\-form alias for \-\-json / \-\-too
 Expected language code, e.g. en or en\-us (see docs/languages.md); warn if mismatch
 .TP
 .B \-\-asr
-Speech model: parakeet | cohere (default: picked by language; cohere needs kesha install \-\-cohere)
+Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install \-\-<model>)
 .TP
 .B \-\-debug
 Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)

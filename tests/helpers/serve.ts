@@ -49,6 +49,7 @@ export function cliEnv(dir: string, extra: Record<string, string | undefined> = 
     KESHA_HOME: dir,
     KESHA_CACHE_DIR: join(dir, "cache"),
     KESHA_KEEP_ALIVE: undefined,
+    KESHA_ASR: undefined,
     ...extra,
   };
 }

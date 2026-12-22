@@ -459,7 +459,7 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 
 ### Requirement: `--asr` forces the ASR model
 
-The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL run Parakeet for any language without pre-detection. `--asr cohere` SHALL run Cohere for any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt), and without `--lang` let the model detect the language, with no Audio language detection before it. Any other value is a usage error.
+The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any other value is a usage error. The named model SHALL run without Audio language detection to pick it. Cohere SHALL run any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt). Cohere without `--lang`, and GigaAM always, SHALL detect the language themselves. GigaAM SHALL refuse `--speakers`.
 
 #### Scenario: Sona prefers Cohere for English
 
@@ -491,11 +491,32 @@ The CLI SHALL accept `--asr parakeet` and `--asr cohere`. `--asr parakeet` SHALL
 #### Scenario: An unknown model name
 
 - WHEN Ira runs `kesha --asr whisper memo.ogg`
-- THEN stderr names the accepted values `parakeet` and `cohere`, with error code `E_INVALID_ARG`
+- THEN stderr names the accepted values `parakeet`, `cohere` and `gigaam`, with error code `E_INVALID_ARG`
 - AND the process exits 2
 
-> *Technical Note — the value check and the platform check: `asrFlagError` in
-> `src/asr-routing.ts`; the language check and `E_MODEL_MISSING`: `route` in
+#### Scenario: Maks only speaks Russian
+
+- GIVEN GigaAM is installed and `note.ogg` holds Russian speech
+- WHEN Maks runs `kesha --json --asr gigaam note.ogg`
+- THEN the text is the one GigaAM gives after Audio language detection
+- AND the result holds `"asr": {"model": "gigaam", "reason": "asked"}`
+
+#### Scenario: GigaAM is named but not installed
+
+- GIVEN a file of GigaAM or of the VAD model is missing
+- WHEN Ira runs `kesha --asr gigaam note.ogg`
+- THEN the error code is `E_MODEL_MISSING` and the message names `kesha install --gigaam`
+- AND the process exits 1
+
+#### Scenario: Speaker labels with GigaAM
+
+- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
+- WHEN Sona runs `kesha --json --speakers --asr gigaam call.wav`
+- THEN the error code is `E_INVALID_ARG`, and the hint names `--asr parakeet`
+- AND the process exits 2 before any model loads
+
+> *Technical Note — the value check: `resolveAsr` in `src/asr-routing.ts`;
+> the platform check: `src/transcribe.ts::transcribeWithSegments`; the language check, the `--speakers` check and `E_MODEL_MISSING`: `route` in
 > `rust/src/cli/transcribe.rs`, which holds the list of Cohere's languages from
 > the model card.*
 
@@ -701,6 +722,31 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 - WHEN Ira runs `kesha --json note.ogg` on Russian speech whose top label is `ru` at 0.9
 - THEN the result holds `"asr": {"model": "gigaam"}`
 - AND the process exits 0
+
+### Requirement: `KESHA_ASR` is the default of `--asr`
+
+`kesha <file>` and `kesha serve` SHALL run the speech model `KESHA_ASR` names as `--asr` would, with the same values and refusals. `--asr` outranks it. Unset or empty, the model SHALL be picked by language.
+
+#### Scenario: Maks sets it once
+
+- GIVEN `KESHA_ASR=gigaam` is in Maks's shell profile and GigaAM is installed
+- WHEN Maks runs `kesha --json note.ogg`
+- THEN the result is that of `kesha --json --asr gigaam note.ogg` except `sttTimeMs`
+
+#### Scenario: One German file
+
+- GIVEN `KESHA_ASR=gigaam` is set
+- WHEN Maks runs `kesha --asr parakeet brief.ogg`
+- THEN the Transcription runs on Parakeet
+
+#### Scenario: An unknown model name in the variable
+
+- GIVEN `KESHA_ASR=whisper` is set
+- WHEN Ira runs `kesha note.ogg`, or `kesha serve`
+- THEN stderr names `KESHA_ASR` and the accepted values, with error code `E_INVALID_ARG`
+- AND the process exits 2
+
+> *Technical Note — one function in `src/asr-routing.ts` (design D1), called from `src/cli/main.ts` and `src/cli/serve.ts`.*
 
 ## Open Issues
 
