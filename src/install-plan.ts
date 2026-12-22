@@ -18,7 +18,6 @@ export interface InstallPlanOptions {
   /** Resolved TTS language codes, e.g. ["en", "ru"]. */
   ttsLangs?: string[];
   vad?: boolean;
-  diarize?: boolean;
   cohere?: boolean;
   gigaam?: boolean;
   /** `--engine-version`; the plan must preview the release the real install would fetch. */
@@ -43,7 +42,6 @@ interface ModelPlan {
   kokoroGraph: PlanFile;
   kokoroVoices: Record<string, PlanFile>;
   gigaedgeRu: PlanFile[];
-  diarize: PlanFile[];
   cohere: PlanFile[];
   gigaam: PlanFile[];
   gigaamCoreml: PlanFile[];
@@ -77,7 +75,6 @@ const {
   kokoroGraph: KOKORO_GRAPH_FILE,
   kokoroVoices: KOKORO_VOICE_FILES,
   gigaedgeRu: GIGAEDGE_RU_FILES,
-  diarize: DIARIZE_FILES,
   cohere: COHERE_FILES,
   gigaam: GIGAAM_FILES,
   gigaamCoreml: GIGAAM_COREML_FILES,
@@ -432,28 +429,13 @@ function assembleComponents(input: {
     ),
     ...input.ttsComponents,
   ];
-  // #768: --diarize implies VAD — speaker labels attach to VAD-windowed segments.
-  if (options.vad || options.diarize || options.gigaam) {
+  if (options.vad || options.gigaam) {
     components.push(
       modelBundle(
         "VAD Silero v5",
         VAD_FILES,
-        options.vad
-          ? "long-audio preprocessing"
-          : options.diarize
-            ? "long-audio preprocessing; --diarize installs it to window audio into labelable segments"
-            : "long-audio preprocessing; --gigaam installs it to cut audio over 30 s",
+        options.vad ? "long-audio preprocessing" : "long-audio preprocessing; --gigaam installs it to cut audio over 30 s",
         "vad",
-      ),
-    );
-  }
-  if (options.diarize) {
-    components.push(
-      modelBundle(
-        "Diarization Sortformer",
-        DIARIZE_FILES,
-        isDarwinArm64() ? "speaker labels for --speakers" : "darwin-arm64 only; install will reject this flag on the current platform",
-        "diarize",
       ),
     );
   }
@@ -564,7 +546,6 @@ export function installCommandTokens(options: InstallPlanOptions, ttsLangs: stri
     options.backend === "onnx" ? "--onnx" : "",
     ...(ttsLangs.length > 0 ? ["--tts", ...ttsLangs] : []),
     options.vad ? "--vad" : "",
-    options.diarize ? "--diarize" : "",
     options.cohere ? "--cohere" : "",
     options.gigaam ? "--gigaam" : "",
   ].filter(Boolean);

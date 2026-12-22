@@ -2,7 +2,7 @@
 //!
 //! FluidAudio's CoreML pipeline occasionally writes diagnostics to stdout — via
 //! Swift `print(...)` (`Transcribe error: invalidAudioData`, #259) or the
-//! Espresso runtime (`E5RT encountered an STL exception...` during diarization).
+//! Espresso runtime (`E5RT encountered an STL exception...`).
 //! When `kesha-engine` is emitting WAV bytes or `--json` to stdout, that noise
 //! corrupts the output. Two strategies live here:
 //!
@@ -11,8 +11,8 @@
 //!   guard. Right for *synchronous* prints (ASR `invalidAudioData`, #259).
 //! - [`StdoutShield`] redirects fd 1 to /dev/null and **never restores** it,
 //!   emitting the real payload through a saved `dup`. Required for the
-//!   asynchronous `E5RT` prints — diarization teardown, and anything CoreML
-//!   emits between two streaming ASR calls — which fire after the call returns,
+//!   asynchronous `E5RT` prints CoreML emits
+//!   between two streaming ASR calls, which fire after the call returns,
 //!   where a scoped guard has already put fd 1 back.
 //!
 //! File descriptor 1 belongs to the whole process, not a Rust thread. The
@@ -161,11 +161,7 @@ pub(crate) fn with_silenced_stdout<R>(devnull: Option<&OwnedFd>, f: impl FnOnce(
 /// background CoreML print landing on real stdout after the guard restores
 /// fd 1, which can still corrupt a streamed WAV. That is unchanged either way,
 /// since `/dev/null` does not catch a post-restore print either.
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 pub(crate) struct Sink {
     fd: Option<OwnedFd>,
     relay_done: Option<std::sync::mpsc::Receiver<()>>,
@@ -175,11 +171,7 @@ pub(crate) struct Sink {
 /// Written behind a call's output; the relay acknowledges it once every line before it is out.
 const SETTLE_MARK: &[u8] = b"\0kesha-sink-settle\n";
 
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 impl Sink {
     pub(crate) fn fd(&self) -> Option<&OwnedFd> {
         self.fd.as_ref()
@@ -199,11 +191,7 @@ impl Sink {
 }
 
 /// Closing the write end ends the relay; waiting for it keeps the last lines ahead of whatever the caller emits next.
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 impl Drop for Sink {
     fn drop(&mut self) {
         drop(self.fd.take());
@@ -213,11 +201,7 @@ impl Drop for Sink {
     }
 }
 
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 fn debug_sink() -> Option<Sink> {
     use std::io::BufRead;
     let (reader, writer) = std::io::pipe().ok()?;
@@ -248,11 +232,7 @@ fn debug_sink() -> Option<Sink> {
     })
 }
 
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 pub(crate) fn oneshot_sink() -> Sink {
     if crate::debug::enabled() {
         if let Some(sink) = debug_sink() {
@@ -270,11 +250,11 @@ pub(crate) fn oneshot_sink() -> Sink {
     }
 }
 
-/// One-shot variant for non-hot-path FluidAudio calls (Kokoro synth,
-/// diarization). A failed open runs `f` with stdout untouched (best-effort).
+/// One-shot variant for non-hot-path FluidAudio calls (Kokoro synth).
+/// A failed open runs `f` with stdout untouched (best-effort).
 /// Wrap the FluidAudio instance's *whole* lifetime (create → call → drop) so
 /// teardown-time CoreML noise is captured too.
-#[cfg(any(feature = "system_kokoro", feature = "system_diarize"))]
+#[cfg(feature = "system_kokoro")]
 pub(crate) fn with_silenced_stdout_oneshot<R>(f: impl FnOnce() -> R) -> R {
     let sink = oneshot_sink();
     with_silenced_stdout(sink.fd(), f)
@@ -283,9 +263,8 @@ pub(crate) fn with_silenced_stdout_oneshot<R>(f: impl FnOnce() -> R) -> R {
 /// Permanently redirect the process's stdout to `/dev/null` and hand back a
 /// handle to the *original* stdout for emitting the engine's real payload.
 ///
-/// This exists for the FluidAudio paths that own stdout: diarization
-/// (`transcribe --speakers`) and the live streaming ASR session
-/// (`record --live`). FluidAudio's Espresso runtime prints `E5RT encountered an
+/// This exists for the FluidAudio path that owns stdout: the live streaming
+/// ASR session (`record --live`). FluidAudio's Espresso runtime prints `E5RT encountered an
 /// STL exception. msg = unordered_map::at: key not found.` to stdout during
 /// **asynchronous CoreML model teardown** — *after* the synchronous call (and
 /// any scoped [`with_silenced_stdout`] guard) has returned. A scoped guard
@@ -303,12 +282,12 @@ pub(crate) fn with_silenced_stdout_oneshot<R>(f: impl FnOnce() -> R) -> R {
 /// [`write_stdout`](Self::write_stdout) falls back to the process stdout —
 /// best-effort, never worse than no shield (the teardown noise may leak, but we
 /// never silently swallow the payload).
-#[cfg(any(system_diarize, darwin_native))]
+#[cfg(darwin_native)]
 pub(crate) struct StdoutShield {
     real_stdout: Option<std::fs::File>,
 }
 
-#[cfg(any(system_diarize, darwin_native))]
+#[cfg(darwin_native)]
 impl StdoutShield {
     pub(crate) fn new() -> Self {
         use std::os::fd::AsRawFd;
@@ -470,11 +449,7 @@ mod tests {
     /// has to surface that stdout — the coreml-regression lane sets it for
     /// exactly this. #1317: it surfaces as `debug` events, because a raw line on
     /// stderr is off-protocol and the CLI rejects it.
-    #[cfg(any(
-        feature = "coreml",
-        feature = "system_kokoro",
-        feature = "system_diarize"
-    ))]
+    #[cfg(any(feature = "coreml", feature = "system_kokoro"))]
     #[test]
     fn debug_routes_silenced_chatter_to_stderr_as_debug_events() {
         let env_lock = crate::util::test_env::lock();
@@ -501,11 +476,7 @@ mod tests {
     }
 
     /// Greptile on #1320: the ASR backend reuses its sink, so a failed segment's warning must not overtake the chatter explaining it.
-    #[cfg(any(
-        feature = "coreml",
-        feature = "system_kokoro",
-        feature = "system_diarize"
-    ))]
+    #[cfg(any(feature = "coreml", feature = "system_kokoro"))]
     #[test]
     fn a_reused_debug_sink_has_relayed_a_call_s_chatter_once_settled() {
         let env_lock = crate::util::test_env::lock();
@@ -567,7 +538,7 @@ mod tests {
     /// prints that fire *between* FluidAudio calls and *after* the shield itself
     /// is dropped (CoreML teardown runs on a background queue), while the
     /// payload still reaches the real stdout.
-    #[cfg(any(system_diarize, darwin_native))]
+    #[cfg(darwin_native)]
     #[test]
     fn shield_holds_fd1_through_drop() {
         let mut capture = tempfile::tempfile().expect("capture tempfile");
@@ -599,7 +570,7 @@ mod tests {
     /// test is the entry: `new()` must not swap fd 1 out from under a live scoped
     /// guard. `RestoreFd` puts the real stdout back afterwards — the shield never
     /// does, by design.
-    #[cfg(any(system_diarize, darwin_native))]
+    #[cfg(darwin_native)]
     #[test]
     fn permanent_shield_waits_for_a_live_scoped_guard() {
         use std::sync::atomic::{AtomicBool, Ordering};

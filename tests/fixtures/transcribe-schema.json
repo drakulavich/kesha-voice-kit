@@ -2,7 +2,6 @@
   "segments": [
     {
       "end": 1.5,
-      "speaker": 0,
       "start": 0.0,
       "text": "hello world",
       "words": [
@@ -20,7 +19,6 @@
     },
     {
       "end": 3.0,
-      "speaker": 1,
       "start": 1.5,
       "text": "goodbye now",
       "words": [

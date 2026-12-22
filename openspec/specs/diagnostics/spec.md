@@ -90,9 +90,9 @@ to stdout.
 > Executability comes from `src/engine-health.ts::probeExecutable` and surfaces as
 > `engine.runnable` and per-component `runnable` in the JSON report; any exit code counts
 > as healthy, since the sidecars legitimately exit non-zero when given no work.
-> Known env keys snapshot: the eleven entries of `src/doctor.ts::KNOWN_ENV_KEYS`
+> Known env keys snapshot: the nine entries of `src/doctor.ts::KNOWN_ENV_KEYS`
 > (`KESHA_HOME`, `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR`, `KESHA_MODEL_MIRROR`, `KESHA_STATS_DB`,
-> `KESHA_DEBUG`, the two `*_COMPUTE_UNITS`, the two diarize timeouts and
+> `KESHA_DEBUG`, `KESHA_LOG_DIR`, `KESHA_KOKORO_COMPUTE_UNITS` and
 > `KESHA_INSTALL_LOCK_WAIT_SECS`); `KESHA_DEBUG_FD` is no longer among them. Secret-pattern
 > detection splits the key on non-alphanumeric characters and checks each part against
 > `["TOKEN","KEY","SECRET","PASSWORD","CREDENTIAL","AUTH"]`. URL redaction strips
@@ -106,8 +106,8 @@ to stdout.
 The `kesha doctor` report SHALL cover: CLI package name and version; Bun version,
 platform and architecture; Engine binary path, install status, version marker and
 describe document; Model cache path, existence, total size and per-component
-breakdown; install status of VAD, TTS Kokoro, TTS GigaEdge, the FluidAudio Kokoro cache,
-Diarization and Sidecars; staged TTS languages and installed Voice ids; Stats DB and Diagnostic log status; and the known `KESHA_*`
+breakdown; install status of VAD, TTS Kokoro, TTS GigaEdge, the FluidAudio Kokoro cache
+and Sidecars; staged TTS languages and installed Voice ids; Stats DB and Diagnostic log status; and the known `KESHA_*`
 environment variables.
 
 #### Scenario: Maks reads every section of a healthy report
@@ -123,7 +123,7 @@ environment variables.
 
 - GIVEN only the Engine and ASR models are installed
 - WHEN Ira runs `kesha doctor`
-- THEN VAD, TTS Kokoro, TTS GigaEdge, Diarization and each Sidecar are still listed, each
+- THEN VAD, TTS Kokoro, TTS GigaEdge and each Sidecar are still listed, each
   shown as `missing`
 - AND the process exits 0
 

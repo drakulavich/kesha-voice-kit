@@ -48,7 +48,6 @@ error_codes! {
     SsmlInvalid => "E_SSML_INVALID",
     ScriptUnsupported => "E_SCRIPT_UNSUPPORTED",
     TranscribeFailed => "E_TRANSCRIBE_FAILED",
-    DiarizeTimeout => "E_DIARIZE_TIMEOUT",
     InvalidArg => "E_INVALID_ARG",
     Internal => "E_INTERNAL",
 }
@@ -82,7 +81,6 @@ impl ErrorCode {
             ErrorCode::SsmlInvalid => "Malformed SSML",
             ErrorCode::ScriptUnsupported => "Text script not supported for this voice",
             ErrorCode::TranscribeFailed => "Transcription failed",
-            ErrorCode::DiarizeTimeout => "Speaker diarization timed out",
             ErrorCode::InvalidArg => "Invalid command-line argument",
             ErrorCode::Internal => "Unexpected internal error",
         }
@@ -105,13 +103,13 @@ impl ErrorCode {
             | ErrorCode::VoiceUnknown
             | ErrorCode::SsmlInvalid
             | ErrorCode::ScriptUnsupported => Category::Tts,
-            ErrorCode::TranscribeFailed | ErrorCode::DiarizeTimeout => Category::Transcribe,
+            ErrorCode::TranscribeFailed => Category::Transcribe,
             ErrorCode::Internal => Category::Internal,
         }
     }
 
     pub fn retryable(self) -> bool {
-        matches!(self, ErrorCode::ModelDownload | ErrorCode::DiarizeTimeout)
+        matches!(self, ErrorCode::ModelDownload)
     }
 }
 
@@ -287,8 +285,7 @@ mod tests {
             // category() totality is compile-time; assert serde rename round-trips to a non-empty lowercase tag.
             let tag = serde_json::to_string(&c.category()).expect("category serializes");
             assert!(tag.len() > 2, "{} category serialized empty", c.as_str());
-            let expected_retryable =
-                matches!(c, ErrorCode::ModelDownload | ErrorCode::DiarizeTimeout);
+            let expected_retryable = matches!(c, ErrorCode::ModelDownload);
             assert_eq!(
                 c.retryable(),
                 expected_retryable,
@@ -320,7 +317,6 @@ mod tests {
         assert_eq!(ErrorCode::SsmlInvalid.category(), Category::Tts);
         assert_eq!(ErrorCode::ScriptUnsupported.category(), Category::Tts);
         assert_eq!(ErrorCode::TranscribeFailed.category(), Category::Transcribe);
-        assert_eq!(ErrorCode::DiarizeTimeout.category(), Category::Transcribe);
         assert_eq!(ErrorCode::Internal.category(), Category::Internal);
     }
 

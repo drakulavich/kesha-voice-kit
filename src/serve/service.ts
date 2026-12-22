@@ -34,15 +34,7 @@ export function serveProgram(execPath: string, main: string): string[] {
   return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [execPath] : [execPath, main];
 }
 
-const PATH_SETTINGS = new Set([
-  "XDG_DATA_HOME",
-  "KESHA_HOME",
-  "KESHA_CACHE_DIR",
-  "KESHA_ENGINE_BIN",
-  "KESHA_STATS_DB",
-  "KESHA_LOG_DIR",
-  "KESHA_DIARIZE_MODEL_PATH",
-]);
+const PATH_SETTINGS = new Set(["XDG_DATA_HOME", "KESHA_HOME", "KESHA_CACHE_DIR", "KESHA_ENGINE_BIN", "KESHA_STATS_DB", "KESHA_LOG_DIR"]);
 
 /** The settings a login service would not see: KESHA_*, and XDG_DATA_HOME, which places serve.sock on Linux. A relative path becomes absolute, since the service runs in the home directory. */
 const serviceEnvironment = (env: Record<string, string | undefined>) =>

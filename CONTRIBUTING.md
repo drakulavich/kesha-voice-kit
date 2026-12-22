@@ -71,11 +71,11 @@ just smoke-test     # bun link → kesha install → run against fixtures
 
 **Keep the fast path sacred.** `bun run check:fast` (and `bun run test:cli-fast`)
 must stay free of engine downloads, model installs, and heavy e2e. Use it for
-every CLI-only change. Real-engine e2e, TTS e2e, diarization, and smoke tests
+every CLI-only change. Real-engine e2e, TTS e2e, and smoke tests
 are not on this path: `just test` runs unit plus `tests/integration/` (real-
 engine cases self-skip, on two different gates — see
 `tests/integration/README.md`), `just smoke-test`
-is the explicit install-and-fixtures path, and TTS e2e / diarization live in
+is the explicit install-and-fixtures path, and TTS e2e lives in
 CI. Do not pull network or multi-GB dependencies into the fast loop.
 
 Use `bun run check:fast` for a quick local confidence pass before

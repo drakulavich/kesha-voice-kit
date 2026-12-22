@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
@@ -37,7 +37,7 @@ async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
 }
 
 function fakeEngine(features: string[]): string {
-  return writeTranscribingEngine("kesha-engine-test-", features, `  printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok","speaker":0}]}'`);
+  return writeTranscribingEngine("kesha-engine-test-", features, `  printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok"}]}'`);
 }
 
 const fakeEngineTest = process.platform === "win32" ? test.skip : test;
@@ -98,7 +98,6 @@ process.exit(2);
 
 async function withEngineEnv<T>(enginePath: string, fn: () => T | Promise<T>, extraEnv: Record<string, string | undefined> = {}): Promise<T> {
   const savedEngine = process.env.KESHA_ENGINE_BIN;
-  const savedDiarize = process.env.KESHA_DIARIZE_MODEL_PATH;
   const savedExtra = Object.keys(extraEnv).map((key) => [key, process.env[key]] as const);
   try {
     process.env.KESHA_ENGINE_BIN = enginePath;
@@ -110,21 +109,11 @@ async function withEngineEnv<T>(enginePath: string, fn: () => T | Promise<T>, ex
   } finally {
     if (savedEngine === undefined) delete process.env.KESHA_ENGINE_BIN;
     else process.env.KESHA_ENGINE_BIN = savedEngine;
-    if (savedDiarize === undefined) delete process.env.KESHA_DIARIZE_MODEL_PATH;
-    else process.env.KESHA_DIARIZE_MODEL_PATH = savedDiarize;
     for (const [key, value] of savedExtra) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
   }
-}
-
-/** #768: `--speakers` preflight requires the VAD model alongside the diarize model. */
-function cacheDirWithVadModel(): string {
-  const cache = tempDir("kesha-cache-vad-");
-  mkdirSync(join(cache, "models", "silero-vad"), { recursive: true });
-  writeFileSync(join(cache, "models", "silero-vad", "silero_vad.onnx"), "");
-  return cache;
 }
 
 const engineBasename = process.platform === "win32" ? "kesha-engine.exe" : "kesha-engine";
@@ -263,26 +252,6 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("speakers on a build without diarization is E_INVALID_ARG naming the platform", async () => {
-    await withEngineEnv(fakeEngine(["transcribe.segments"]), async () => {
-      const err = await failure(() => transcribeEngineWithSegments("audio.wav", { speakers: true }));
-      expect(err.code).toBe("E_INVALID_ARG");
-      expect(err.hint).toContain("darwin-arm64");
-    });
-  });
-
-  fakeEngineTest("speakers with vad off is E_INVALID_ARG before any model is looked for (#768)", async () => {
-    await withEngineEnv(
-      fakeEngine(["transcribe.segments", "transcribe.diarize"]),
-      async () => {
-        const err = await failure(() => transcribeEngineWithSegments("audio.wav", { speakers: true, vad: "off" }));
-        expect(err.code).toBe("E_INVALID_ARG");
-        expect(err.message).toContain("--no-vad");
-      },
-      { KESHA_DIARIZE_MODEL_PATH: join(tempDir("kesha-diarize-"), "missing") },
-    );
-  });
-
   fakeEngineTest("--live is refused where record.live is absent, with the two-step remedy", async () => {
     await withEngineEnv(fakeEngine(["transcribe"]), async () => {
       const err = await failure(() => validateRecordRequest({ live: true }, 10));
@@ -327,61 +296,6 @@ describe("engine", () => {
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
       expect(err.hint).toContain("bun add -g @drakulavich/kesha-voice-kit@latest");
     });
-  });
-
-  fakeEngineTest("preflight rejects missing KESHA_DIARIZE_MODEL_PATH before transcription", async () => {
-    await withEngineEnv(
-      fakeEngine(["transcribe.segments", "transcribe.diarize"]),
-      async () => {
-        const err = await failure(() => transcribeEngineWithSegments("audio.wav", { speakers: true }));
-        expect(err.code).toBe("E_MODEL_MISSING");
-        expect(err.hint).toContain("kesha install --diarize");
-        expect(err.message).toContain("KESHA_DIARIZE_MODEL_PATH set but path does not exist");
-      },
-      { KESHA_DIARIZE_MODEL_PATH: join(tempDir("kesha-diarize-"), "missing") },
-    );
-  });
-
-  fakeEngineTest("preflight rejects speakers when the VAD model is missing (#768)", async () => {
-    const modelPath = tempDir("kesha-diarize-model-");
-    mkdirSync(join(modelPath, "Data", "com.apple.CoreML", "weights"), { recursive: true });
-    await withEngineEnv(
-      fakeEngine(["transcribe.segments", "transcribe.diarize"]),
-      async () => {
-        const err = await failure(() => transcribeEngineWithSegments("audio.wav", { speakers: true }));
-        expect(err.code).toBe("E_MODEL_MISSING");
-        expect(err.hint).toContain("kesha install --vad");
-        expect(err.message).toContain("speaker diarization requires the VAD model");
-      },
-      {
-        KESHA_DIARIZE_MODEL_PATH: modelPath,
-        KESHA_CACHE_DIR: tempDir("kesha-cache-no-vad-"),
-      },
-    );
-  });
-
-  fakeEngineTest("transcribeEngineWithSegments accepts a valid diarize override and parses speakers", async () => {
-    const modelPath = tempDir("kesha-diarize-model-");
-    mkdirSync(join(modelPath, "Data", "com.apple.CoreML", "weights"), { recursive: true });
-    const engine = writeTranscribingEngine(
-      "kesha-engine-speakers-",
-      ["transcribe.segments", "transcribe.diarize"],
-      `  case " $* " in
-    *" --speakers "*) printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok","speaker":0}]}' ;;
-    *) printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok"}]}' ;;
-  esac`,
-    );
-    await withEngineEnv(
-      engine,
-      async () => {
-        const out = await transcribeEngineWithSegments("audio.wav", {
-          vad: "on",
-          speakers: true,
-        });
-        expect(out.segments[0]).toEqual({ start: 0, end: 1, text: "ok", speaker: 0 });
-      },
-      { KESHA_DIARIZE_MODEL_PATH: modelPath, KESHA_CACHE_DIR: cacheDirWithVadModel() },
-    );
   });
 
   /** #720: the parser rebuilds each segment field by field, so a new key is lost unless
@@ -741,7 +655,7 @@ exit 2
   });
 
   /**
-   * #1002: a 51 s diarization model load read as a hang because the engine's stderr was
+   * #1002: a 51 s model load read as a hang because the engine's stderr was
    * collected to EOF before any of it was forwarded, so the lines announcing the wait
    * only landed once the wait was over. The stub blocks until the caller acknowledges
    * the line and reports in its own transcript whether that happened, so the contract —
@@ -753,7 +667,7 @@ exit 2
     const engine = writeTranscribingEngine(
       "kesha-engine-live-progress-",
       ["transcribe.segments"],
-      `  printf '%s\\n' '{"kind":"progress","phase":"diarize","message":"loading the CoreML model on all"}' >&2
+      `  printf '%s\\n' '{"kind":"progress","phase":"download","message":"loading the CoreML model on all"}' >&2
   i=0
   while [ "$i" -lt 20 ]; do
     if [ -e '${ack}' ]; then
@@ -777,7 +691,7 @@ exit 2
     );
 
     expect(out.text).toBe("streamed");
-    expect(seen).toEqual(["diarize: loading the CoreML model on all"]);
+    expect(seen).toEqual(["download: loading the CoreML model on all"]);
   });
 
   /** The other half of that contract: a failure still arrives whole through the thrown
@@ -786,8 +700,8 @@ exit 2
     const engine = writeTranscribingEngine(
       "kesha-engine-progress-failure-",
       ["transcribe.segments"],
-      `  printf '%s\\n' '{"kind":"progress","phase":"diarize","message":"loading the CoreML model on all"}' >&2
-  printf '%s\\n' '{"kind":"error","code":"E_DIARIZE_TIMEOUT","message":"speaker diarization stalled while loading the model"}' >&2
+      `  printf '%s\\n' '{"kind":"progress","phase":"download","message":"loading the CoreML model on all"}' >&2
+  printf '%s\\n' '{"kind":"error","code":"E_MODEL_LOAD","message":"the model stalled while loading the model"}' >&2
   exit 1`,
     );
 
@@ -800,10 +714,10 @@ exit 2
       ),
     );
 
-    expect(seen).toEqual(["diarize: loading the CoreML model on all"]);
-    expect(err.code).toBe("E_DIARIZE_TIMEOUT");
+    expect(seen).toEqual(["download: loading the CoreML model on all"]);
+    expect(err.code).toBe("E_MODEL_LOAD");
     expect(err.exitCode).toBe(1);
-    expect(errorMessage(err)).toContain("error [E_DIARIZE_TIMEOUT]: speaker diarization stalled");
+    expect(errorMessage(err)).toContain("error [E_MODEL_LOAD]: the model stalled");
     expect(errorMessage(err)).not.toContain("loading the CoreML model");
   });
 
@@ -985,7 +899,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --) file=$2; break ;;
     --json) json=1 ;;
-    --vad|--no-vad|--itn|--speakers) ;;
+    --vad|--no-vad|--itn) ;;
     -*) printf '%s\\n' "{\\"kind\\":\\"error\\",\\"code\\":\\"E_INVALID_ARG\\",\\"message\\":\\"unexpected argument $1 found\\"}"; exit 2 ;;
     *) file=$1 ;;
   esac
@@ -1245,21 +1159,12 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
     });
   });
 
-  // A speaker label is optional, so a bad one is dropped rather than failing the transcript.
-  fakeEngineTest("a non-numeric speaker is dropped instead of forwarded", async () => {
-    const payload = '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok","speaker":"alice"}]}';
-    await withEngineEnv(transcribingEngine(payload), async () => {
-      const out = await transcribeEngineWithSegments("audio.wav");
-      expect(out.segments).toEqual([{ start: 0, end: 1, text: "ok" }]);
-    });
-  });
-
   fakeEngineTest("a well-formed reply still arrives intact", async () => {
-    const payload = '{"text":"ok","segments":[{"start":0,"end":1.5,"text":"ok","speaker":2}]}';
+    const payload = '{"text":"ok","segments":[{"start":0,"end":1.5,"text":"ok"}]}';
     await withEngineEnv(transcribingEngine(payload), async () => {
       expect(await transcribeEngineWithSegments("audio.wav")).toEqual({
         text: "ok",
-        segments: [{ start: 0, end: 1.5, text: "ok", speaker: 2 }],
+        segments: [{ start: 0, end: 1.5, text: "ok" }],
       });
     });
   });

@@ -120,7 +120,7 @@ fi
 # --- Footnotes ---
 bold "Optional"
 run "Nix users: nix develop  (flake.nix; aarch64-darwin / x86_64-linux)"
-run "Models are install-only: kesha install  (+ --tts / --vad / --diarize)"
+run "Models are install-only: kesha install  (+ --tts / --vad)"
 
 echo
 if [ "$missing_system" -eq 0 ]; then

@@ -51,7 +51,7 @@ next request starts a fresh one.
 the file in an Engine of its own, as without a server, when the server is busy, fails, or runs another version,
 Engine or Model cache, and always for:
 
-- `--no-server`, `--speakers`, `--debug` and `KESHA_DEBUG`;
+- `--no-server`, `--debug` and `KESHA_DEBUG`;
 - files over 2 MB, so a dictation never waits long for one;
 - Windows.
 

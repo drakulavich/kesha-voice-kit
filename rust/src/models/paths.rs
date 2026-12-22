@@ -18,9 +18,8 @@ pub struct FluidAudioLocation {
 }
 
 /// FluidAudio's models root inside Kesha's cache (#688). `with_models_dir` treats this as a
-/// base that each subsystem appends its own repo folder to, so Parakeet ASR, the Kokoro ANE
-/// chain and the compiled-Sortformer cache become siblings here instead of three separate
-/// home-directory roots FluidAudio picks for itself.
+/// base that each subsystem appends its own repo folder to, so Parakeet ASR and the Kokoro ANE
+/// chain become siblings here instead of separate home-directory roots FluidAudio picks for itself.
 /// Mirrored by `src/fluid-asr-cache.ts`; `fluid-asr-cache.test.ts` reads this value to pin them.
 pub const FLUIDAUDIO_ROOT_DIR: &str = "fluidaudio";
 
@@ -61,11 +60,7 @@ pub fn fluidaudio_location(
 
 /// Open a FluidAudio bridge honouring `at`. Routing every construction site through this
 /// keeps the directory Kesha reports and the directory FluidAudio writes to from drifting.
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 pub fn fluidaudio_bridge(
     at: &FluidAudioLocation,
 ) -> std::result::Result<fluidaudio_rs::FluidAudio, fluidaudio_rs::FluidAudioError> {
@@ -93,9 +88,9 @@ fn dir_has_entries(dir: &Path) -> bool {
 /// never seen. `latched` holds it to once per process — the location is resolved per bridge
 /// construction, not once.
 ///
-/// Only the ASR path can reach the firing case. Kokoro and the compiled diarizer probe with
+/// Only the ASR path can reach the firing case. Kokoro probes with
 /// [`dir_has_entries`], where a rejection *means* the directory is missing or empty, so by
-/// construction they never abandon anything.
+/// construction it never abandons anything.
 pub fn stale_legacy_notice(
     legacy: &Path,
     legacy_ready: bool,
@@ -203,25 +198,6 @@ pub(super) fn legacy_fluidaudio_asr_dir() -> Result<PathBuf> {
         .join(FLUID_ASR_REPO_DIR))
 }
 
-/// Where `fluidaudio-rs` keeps compiled Sortformer `.mlmodelc` bundles, and the root that
-/// puts them there. Relocating this costs a ~100 s ANE recompile rather than a download, but
-/// the fallback rule is the same: an existing cache stays where it is.
-#[cfg(feature = "system_diarize")]
-pub fn fluidaudio_diarize_location() -> Result<FluidAudioLocation> {
-    let legacy = legacy_sortformer_compiled_dir()?;
-    let compiled = dir_has_entries(&legacy);
-    fluidaudio_location(&legacy, compiled, "fluidaudio-rs/SortformerCompiled")
-}
-
-#[cfg(feature = "system_diarize")]
-fn legacy_sortformer_compiled_dir() -> Result<PathBuf> {
-    Ok(require_home_dir()?
-        .join("Library")
-        .join("Application Support")
-        .join("fluidaudio-rs")
-        .join("SortformerCompiled"))
-}
-
 /// What FluidAudio's own `modelsExist` requires. The bridge loads the int8-v2
 /// encoder (`Encoder_v2.mlmodelc`, #1705): accepting another encoder build here would
 /// pass preflight and then let FluidAudio fetch Encoder_v2 on first transcribe.
@@ -275,20 +251,12 @@ pub(crate) fn cache_dir_from(env_cache: Option<String>, home: Option<PathBuf>) -
 /// The home directory, or a coded `E_INTERNAL` naming the `$HOME` remedy. The
 /// FluidAudio caches below hardcode `~/.cache/fluidaudio` / `~/Library/...`, so
 /// `KESHA_CACHE_DIR` cannot relocate them — the hint must not offer it (#953).
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 fn require_home_dir() -> Result<PathBuf> {
     require_home(dirs::home_dir())
 }
 
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 fn require_home(home: Option<PathBuf>) -> Result<PathBuf> {
     let Some(home) = home else {
         coded_bail!(
@@ -299,14 +267,7 @@ fn require_home(home: Option<PathBuf>) -> Result<PathBuf> {
     Ok(home)
 }
 
-#[cfg(all(
-    test,
-    any(
-        feature = "coreml",
-        feature = "system_kokoro",
-        feature = "system_diarize"
-    )
-))]
+#[cfg(all(test, any(feature = "coreml", feature = "system_kokoro")))]
 mod require_home_tests {
     use super::*;
     use crate::errors::code_of;
@@ -348,9 +309,6 @@ pub enum ModelKind {
     /// GigaEdge Russian voice, in the layout of the vendor's `tts/model`.
     #[cfg(feature = "tts")]
     GigaEdgeRu,
-    /// FluidAudio Sortformer streaming diarizer (`.mlpackage`).
-    #[cfg(feature = "system_diarize")]
-    Diarize,
     /// Cohere Transcribe 2.0 Nano Core ML, run through FluidAudio.
     #[cfg(feature = "coreml")]
     Cohere,
@@ -368,8 +326,6 @@ impl ModelKind {
             ModelKind::Vad => "models/silero-vad",
             #[cfg(feature = "tts")]
             ModelKind::GigaEdgeRu => "models/gigaedge-ru",
-            #[cfg(feature = "system_diarize")]
-            ModelKind::Diarize => "models/diarize/SortformerNvidiaLow_v2.mlpackage",
             #[cfg(feature = "coreml")]
             ModelKind::Cohere => "models/cohere-transcribe-2.0-nano",
             #[cfg(any(portable, darwin_native))]
@@ -420,8 +376,6 @@ pub fn is_cached_in(kind: ModelKind, dir: &Path) -> bool {
         ModelKind::GigaEdgeRu => crate::tts::gigaedge::FILES
             .iter()
             .all(|file| join_rel(dir, file).exists()),
-        #[cfg(feature = "system_diarize")]
-        ModelKind::Diarize => has_diarize_layout(dir),
         #[cfg(feature = "coreml")]
         ModelKind::Cohere => has_manifest_layout(dir, ModelKind::Cohere.subdir(), COHERE_FILES),
         #[cfg(portable)]
@@ -507,21 +461,6 @@ fn has_manifest_layout(dir: &Path, subdir: &str, files: &[ModelFile]) -> bool {
     })
 }
 
-/// `.mlpackage` is a directory tree — the runtime-required files live at
-/// nested paths under `Data/com.apple.CoreML/`. `has_all_files` flattens them to
-/// basenames, so we walk each path explicitly. (#199)
-#[cfg(feature = "system_diarize")]
-pub(super) fn has_diarize_layout(dir: &Path) -> bool {
-    dir.join("Manifest.json").exists()
-        && dir.join("Data/com.apple.CoreML/model.mlmodel").exists()
-        && dir
-            .join("Data/com.apple.CoreML/weights/0-weight.bin")
-            .exists()
-        && dir
-            .join("Data/com.apple.CoreML/weights/1-weight.bin")
-            .exists()
-}
-
 /// Caller passes the per-model dir (typically [`model_dir`] /
 /// [`model_dir_at`]); we pull the basename out of each manifest entry's
 /// cache-relative `rel_path` and check it's present. Keeps the per-kind
@@ -584,8 +523,6 @@ pub fn component_states(at: &ModelRoots) -> serde_json::Map<String, serde_json::
     out.insert("vad".into(), kind(ModelKind::Vad));
     #[cfg(feature = "tts")]
     out.insert("gigaedgeRu".into(), kind(ModelKind::GigaEdgeRu));
-    #[cfg(feature = "system_diarize")]
-    out.insert("diarize".into(), kind(ModelKind::Diarize));
     #[cfg(feature = "coreml")]
     out.insert("cohere".into(), kind(ModelKind::Cohere));
     #[cfg(any(portable, darwin_native))]
@@ -877,7 +814,6 @@ mod models_json_tests {
             "gigaedgeRu" => !tts,
             "g2pCharsiu" | "kokoroGraph" | "kokoroVoices" => !tts || ane,
             "aneEn" | "kokoroG2p" | "aneVoices" | "aneZh" | "aneZhG2p" => !ane,
-            "diarize" => !cfg!(feature = "system_diarize"),
             "cohere" => !cfg!(feature = "coreml"),
             "gigaam" => !cfg!(any(portable, darwin_native)),
             "gigaamCoreml" => true,
@@ -953,8 +889,6 @@ mod models_json_tests {
         }
         #[cfg(feature = "tts")]
         stage(&at.cache, GIGAEDGE_RU_FILES);
-        #[cfg(feature = "system_diarize")]
-        stage(&at.cache, DIARIZE_FILES);
         #[cfg(feature = "coreml")]
         stage(&at.cache, COHERE_FILES);
         #[cfg(any(portable, darwin_native))]

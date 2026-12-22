@@ -22,7 +22,7 @@ default = ["portable"]
 # Every release.yml build row names exactly one profile (check-workflows.ts requireReleaseRowsNameOneProfile).
 portable = ["onnx", "tts"]
 # Needs a macos-15 runner with Xcode 16.2 and MACOSX_DEPLOYMENT_TARGET=15.0, or the binary depends on @rpath/libswift_Concurrency.dylib.
-darwin = ["coreml", "tts", "system_kokoro", "system_diarize", "system_text_lang"]
+darwin = ["coreml", "tts", "system_kokoro", "system_text_lang"]
 # ASR backend selection. Language detection always uses ONNX regardless.
 coreml = ["dep:fluidaudio-rs", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-core-ml"]
 onnx = []
@@ -31,9 +31,6 @@ tts = ["dep:thiserror", "dep:ssml-parser", "dep:quick-xml", "dep:opusic-sys", "d
 # Linux/Windows on the existing ONNX Kokoro path; darwin-arm64 release builds
 # use the ANE for English TTS.
 system_kokoro = ["tts", "dep:fluidaudio-rs"]
-# darwin-arm64 speaker diarization via FluidAudio (#199), through the native
-# fluidaudio-rs `diarize_file_with_models` (pre-staged model, no download).
-system_diarize = ["dep:fluidaudio-rs"]
 # macOS-only fast-path for `detect-text-lang`: precompiled NLLanguageRecognizer
 # sidecar replacing the per-call `swift -e` shell-out. Opt-in — requires
 # `swiftc` at build time (build.rs::build_text_lang_helper). When off, the
@@ -65,9 +62,8 @@ rayon = "1"
 ort = { version = "2.0.0-rc.15" }
 ndarray = { version = "0.17" }
 
-# FluidAudio (macOS): ASR (CoreML/ANE), native Kokoro TTS, and model-path
-# diarization. The pin is on the fork's `forked-main`, which is upstream `main`
-# plus a `.gitignore` change; staying on the fork makes releases easier (#1718).
+# FluidAudio (macOS): ASR (CoreML/ANE) and native Kokoro TTS. The pin
+# is on the fork's `forked-main`, which is upstream `main` plus a `.gitignore` change; staying on the fork makes releases easier (#1718).
 # `init_kokoro` still takes `lang` → `zh` selects `.mandarin` (tone-aware
 # Mandarin G2P), else `.english` (#492); `--rate` stays model-native (#475).
 fluidaudio-rs = { git = "https://github.com/drakulavich/fluidaudio-rs", rev = "d228310587df1e4aae29d3c8ff52e1ff4169e688", optional = true } # FluidAudio Swift 0.18.7, int8-v2 v3 encoder

@@ -5,15 +5,7 @@
 // public surface is unchanged.
 export { doctorCommand } from "./cli/doctor";
 export { completionsCommand } from "./cli/completions";
-export {
-  canInstallDiarizeOnPlatform,
-  initCommand,
-  initInstallArgs,
-  omitUnsupportedDiarize,
-  promptInitSelection,
-  renderInitOverview,
-  resolveInitSelection,
-} from "./cli/init";
+export { initCommand, initInstallArgs, promptInitSelection, renderInitOverview, resolveInitSelection } from "./cli/init";
 export type { InitCommandArgs, InitSelection } from "./cli/init";
 export { installCommand } from "./cli/install";
 export { logsCommand } from "./cli/logs";

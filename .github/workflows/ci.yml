@@ -686,9 +686,8 @@ jobs:
 
       # The default-feature nextest run (`run-cargo-test.sh`) builds only
       # `onnx,tts`, so the darwin-arm64 FluidAudio paths — `system_kokoro`
-      # (#475 `--rate`), `system_diarize` — and their gated
-      # integration tests (`kokoro_rate_e2e.rs`, `diarize_e2e.rs`) never
-      # compile in PR CI. The runtime e2e bodies can't run here (the ANE
+      # (#475 `--rate`) — and their gated integration test
+      # (`kokoro_rate_e2e.rs`) never compile in PR CI. The runtime e2e bodies can't run here (the ANE
       # Kokoro model isn't downloaded on the runner; it's a local /
       # release-smoke gate), but `--all-targets` clippy at least type-checks
       # and lints the test code + the install-time voice-pack staging so a

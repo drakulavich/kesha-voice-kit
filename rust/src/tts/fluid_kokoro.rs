@@ -249,7 +249,7 @@ fn incomplete_bundle_hint() -> String {
 /// with the process's stdout silenced for the whole bridge lifetime (create →
 /// call → drop). FluidAudio's CoreML pipeline writes diagnostics to stdout that
 /// would corrupt `kesha say`'s WAV byte stream; the oneshot guard restores fd 1
-/// on return (#259, mirrors the diarize/ASR guard). The non-ANE presets widen
+/// on return (#259, mirrors the ASR guard). The non-ANE presets widen
 /// that leak — CPU+GPU adds E5RT "Data-dependent shapes were disabled" lines —
 /// so the guard matters more, not less, when the override is set.
 fn with_kokoro<R>(voice_id: &str, f: impl FnOnce(&FluidAudio) -> Result<R>) -> Result<R> {

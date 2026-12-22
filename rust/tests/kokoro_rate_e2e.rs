@@ -14,7 +14,7 @@
 //!   3. `en-am_michael` at 1.0× is non-silent — the male catalog default is
 //!      preserved (CLAUDE.md "DEFAULT TTS VOICES MUST BE MALE").
 //!
-//! Gating mirrors `diarize_e2e.rs`: the file only COMPILES on darwin-arm64
+//! Gating: the file only COMPILES on darwin-arm64
 //! builds with `system_kokoro` (the FluidAudio ANE Kokoro feature), and SKIPS
 //! at runtime — without failing — when the engine binary or the FluidAudio ANE
 //! Kokoro model + `am_michael` voice pack aren't staged locally. PR CI never
@@ -23,7 +23,7 @@
 //!
 //! ```sh
 //! cd rust && cargo nextest run --features \
-//!   coreml,tts,system_kokoro,system_diarize,system_text_lang \
+//!   coreml,tts,system_kokoro,system_text_lang \
 //!   kokoro_rate_changes_duration --no-capture
 //! ```
 //!

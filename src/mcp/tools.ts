@@ -132,7 +132,6 @@ export function registerTools(server: McpServer): void {
             text: z.string(),
             start: z.number(),
             end: z.number(),
-            speaker: z.number().optional(),
             // Absent on engines without `transcribe.words`, and on any segment
             // `--itn` rewrote (#720).
             words: z.array(z.object({ word: z.string(), start: z.number(), end: z.number() })).optional(),

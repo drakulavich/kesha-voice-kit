@@ -221,21 +221,6 @@
     { "relPath": "g2p/pinyin_phrases.bin", "sizeBytes": 9552083 },
     { "relPath": "g2p/pinyin_single.bin", "sizeBytes": 480169 }
   ],
-  "diarize": [
-    { "relPath": "models/diarize/SortformerNvidiaLow_v2.mlpackage/Manifest.json", "sizeBytes": 617 },
-    {
-      "relPath": "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-      "sizeBytes": 856521
-    },
-    {
-      "relPath": "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
-      "sizeBytes": 8948544
-    },
-    {
-      "relPath": "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
-      "sizeBytes": 235580992
-    }
-  ],
   "cohere": [
     { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/analytics/coremldata.bin", "sizeBytes": 243 },
     { "relPath": "models/cohere-transcribe-2.0-nano/cohere_decoder_cache_external_v4.mlmodelc/coremldata.bin", "sizeBytes": 1127 },

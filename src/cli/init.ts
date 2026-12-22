@@ -63,12 +63,7 @@ export interface InitSelection {
   backend?: string;
   ttsLangs: string[];
   vad: boolean;
-  diarize: boolean;
   gigaam?: boolean;
-}
-
-export function canInstallDiarizeOnPlatform(platform = process.platform, arch = process.arch): boolean {
-  return platform === "darwin" && arch === "arm64";
 }
 
 export function resolveInitSelection(
@@ -81,7 +76,6 @@ export function resolveInitSelection(
     backend,
     ttsLangs: args.tts ? ["en"] : [],
     vad: args.vad,
-    diarize: args.diarize,
   };
 }
 
@@ -89,11 +83,7 @@ export function initInstallArgs(selection: InitSelection): string[] {
   return installCommandTokens(selection, selection.ttsLangs);
 }
 
-export function omitUnsupportedDiarize(selection: InitSelection, canDiarize = canInstallDiarizeOnPlatform()): InitSelection {
-  return selection.diarize && !canDiarize ? { ...selection, diarize: false } : selection;
-}
-
-export function renderInitOverview(canDiarize = canInstallDiarizeOnPlatform()): string {
+export function renderInitOverview(): string {
   const lines = [
     "Kesha init",
     "",
@@ -102,9 +92,6 @@ export function renderInitOverview(canDiarize = canInstallDiarizeOnPlatform()): 
     "Optional features:",
     "  - Text-to-speech: enables `kesha say` with Kokoro English voices (more languages via `kesha install --tts <langs>`).",
     "  - VAD: skips silence in long audio and improves meeting, lecture, and podcast transcripts (~2.3MB).",
-    canDiarize
-      ? "  - Speaker diarization: labels speakers in JSON/TOON transcript segments (~245MB, darwin-arm64; installs VAD too, since labels attach to VAD segments)."
-      : "  - Speaker diarization: labels speakers, but the install is currently darwin-arm64 only.",
     "  - GigaAM: transcribes speech in Russian and 11 more languages (~804MB, ~786MB on a Mac; installs VAD too).",
     "",
     "Nothing downloads until you confirm the final install plan.",
@@ -116,18 +103,11 @@ export async function promptInitSelection(
   args: InitCommandArgs,
   prompt: ConfirmPrompt,
   backend = resolveBackendFlag(args.coreml, args.onnx),
-  canDiarize = canInstallDiarizeOnPlatform(),
   noCache = resolveNoCacheFlag(args),
   promptTts: TtsLangPrompt = promptTtsLangs,
 ): Promise<InitSelection> {
   const ttsLangs = await promptTts(args.tts ? ["en"] : []);
   const vad = await prompt("Install VAD for long or silence-heavy audio?", args.vad);
-  let diarize = false;
-  if (canDiarize) {
-    diarize = await prompt("Install speaker diarization for `--speakers`? (installs VAD as well)", args.diarize);
-  } else if (args.diarize) {
-    log.warn("--diarize is currently darwin-arm64 only; omitting it from the interactive install.");
-  }
   const gigaam = await prompt("Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)", false);
 
   return {
@@ -135,7 +115,6 @@ export async function promptInitSelection(
     backend,
     ttsLangs,
     vad,
-    diarize,
     gigaam,
   };
 }
@@ -185,11 +164,6 @@ export const initCommand = defineCommand({
       description: "Preselect Silero VAD (~2.3MB) for long-audio preprocessing",
       default: false,
     },
-    diarize: {
-      type: "boolean",
-      description: "Preselect Sortformer speaker diarization (~245MB, darwin-arm64 only)",
-      default: false,
-    },
   },
   async run({ args, rawArgs }: { args: InitCommandArgs; rawArgs: string[] }) {
     const backend = resolveBackendFlag(args.coreml, args.onnx);
@@ -210,11 +184,7 @@ export const initCommand = defineCommand({
     }
 
     if (args.yes) {
-      const installSelection = omitUnsupportedDiarize(selection);
-      if (selection.diarize && !installSelection.diarize) {
-        log.warn("--diarize is currently darwin-arm64 only; omitting it from the --yes install.");
-      }
-      await performInstall(installSelection);
+      await performInstall(selection);
       return;
     }
 
@@ -230,7 +200,7 @@ export const initCommand = defineCommand({
     }
 
     log.info(renderInitOverview());
-    const prompted = await promptInitSelection(args, promptConfirm, backend, canInstallDiarizeOnPlatform(), noCache);
+    const prompted = await promptInitSelection(args, promptConfirm, backend, noCache);
     log.info("");
     await printPlan(prompted);
     const confirmed = await promptConfirm(`Run \`${initInstallArgs(prompted).join(" ")}\` now?`, true);

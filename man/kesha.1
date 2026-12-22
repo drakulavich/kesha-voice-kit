@@ -69,9 +69,6 @@ Output results as TOON (compact, LLM\-friendly encoding of the same data as \-\-
 .B \-\-timestamps
 Include timestamped transcript segments in JSON/TOON output
 .TP
-.B \-\-speakers
-Include speaker labels in segments. Needs \-\-json/\-\-toon and darwin\-arm64; run `kesha install \-\-diarize` first (it installs VAD too). Implies \-\-timestamps, and engages VAD windowing at any duration (so it cannot be combined with \-\-no\-vad).
-.TP
 .B \-\-itn
 Rewrite spoken\-form numbers, money, dates and times to written form ("two hundred thirty two" \-> "232"). English\-only; other languages pass through unchanged.
 .TP
@@ -97,7 +94,7 @@ Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)
 Force Silero VAD preprocessing (kesha install \-\-vad first). Without this, VAD auto\-engages on audio ≥ 120s.
 .TP
 .B \-\-no\-vad
-Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with \-\-speakers
+Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused
 .TP
 .B \-\-no\-server
 Transcribe in an Engine of its own even while `kesha serve` runs
@@ -137,9 +134,6 @@ Preselect TTS models (English; more languages via kesha install \-\-tts <langs>)
 .TP
 .B \-\-vad
 Preselect Silero VAD (~2.3MB) for long\-audio preprocessing
-.TP
-.B \-\-diarize
-Preselect Sortformer speaker diarization (~245MB, darwin\-arm64 only)
 .SS install
 .TP
 .B \-\-coreml
@@ -159,9 +153,6 @@ Also install TTS models (English only; add codes for more, e.g. \-\-tts en ru (p
 .TP
 .B \-\-vad
 Also install Silero VAD (~2.3MB) for long\-audio preprocessing
-.TP
-.B \-\-diarize
-Also install the Sortformer streaming\-diarization model (~245MB, darwin\-arm64 only — #199)
 .TP
 .B \-\-cohere
 Also install Cohere Transcribe 2.0 Nano (~530MB, darwin\-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech

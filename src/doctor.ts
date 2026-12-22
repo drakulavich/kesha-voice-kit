@@ -15,7 +15,7 @@ import { getStatsStatus, type StatsStatus } from "./stats";
 import { kokoroAneComponents, kokoroTtsLanguages } from "./kokoro-ane";
 import { isCoremlBackend } from "./fluid-asr-cache";
 import { isDarwinArm64 } from "./engine-targets";
-import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, staleSortformerHint, type FluidExternalRoot } from "./fluid-roots";
+import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { collectStatusPaths, type StatusPaths } from "./status";
 import { getDiagnosticLogStatus, resolveDiagnosticLogDir, type DiagnosticLogStatus } from "./diagnostic-log";
@@ -30,9 +30,6 @@ const KNOWN_ENV_KEYS = [
   "KESHA_LOG_DIR",
   "KESHA_DEBUG",
   "KESHA_KOKORO_COMPUTE_UNITS",
-  "KESHA_DIARIZE_COMPUTE_UNITS",
-  "KESHA_DIARIZE_TIMEOUT_SECS",
-  "KESHA_DIARIZE_LOAD_TIMEOUT_SECS",
   "KESHA_INSTALL_LOCK_WAIT_SECS",
 ] as const;
 
@@ -121,7 +118,6 @@ export interface DoctorReport {
     externalTotalBytes: number;
     /** Everything Kesha put on disk, wherever it landed. */
     grandTotalBytes: number;
-    staleSortformerBytes: number;
   };
   optionalComponents: OptionalComponent[];
   tts: DoctorTts;
@@ -139,7 +135,6 @@ const ENGINE_LABELS: Record<string, string> = {
   vad: "Silero VAD model",
   kokoroGraph: "Kokoro ONNX graph",
   gigaedgeRu: "GigaEdge RU model",
-  diarize: "Sortformer diarization model",
   cohere: "Cohere model",
   gigaam: "GigaAM model",
 };
@@ -299,7 +294,6 @@ function collectCache(redact: boolean, backend?: string, homeDir?: string): Doct
     externalRoots: externalRoots.map((root) => redactExternalRoot(root, redact)),
     externalTotalBytes,
     grandTotalBytes: totalBytes + externalTotalBytes,
-    staleSortformerBytes: staleSortformerBytes({ homeDir, cacheRoot: cache }),
   };
 }
 
@@ -352,16 +346,6 @@ async function collectOptionalComponents(redact: boolean, states: ModelStates | 
       missing: c.missing,
       languagesStaged: c.languagesStaged,
     })),
-    {
-      // Diarization (#199) and Kokoro (#207) run in-engine now (native
-      // fluidaudio-rs) — no Swift sidecar binaries. The Sortformer model is
-      // the only installable diarization artifact; Kokoro is covered by the
-      // "TTS (Kokoro)" entry above.
-      name: "Diarization (Sortformer)",
-      note: "enabled with `kesha install --diarize` (darwin-arm64); runs in-engine",
-      ...pathSummary(join(cache, "models/diarize")),
-      ...fromEngine("diarize", "models/diarize", "--diarize"),
-    },
     {
       name: "ASR (Cohere Transcribe)",
       note: "enabled with `kesha install --cohere` (darwin-arm64); runs in-engine",
@@ -529,8 +513,7 @@ function formatCapabilities(engine: DoctorReport["engine"]): string {
 function formatCacheSection(cache: DoctorReport["cache"]): string[] {
   const header = `Cache: ${cache.path} (${cache.exists ? humanBytes(cache.totalBytes) : "missing"})`;
   const rows = cache.components.map((c) => `  ${c.label}: ${c.exists ? humanBytes(c.sizeBytes) : "missing"}${c.note ? ` - ${c.note}` : ""}`);
-  const stale = cache.staleSortformerBytes > 0 ? [staleSortformerHint(cache.staleSortformerBytes)] : [];
-  return [header, ...rows, ...formatExternalRootsSection(cache), ...stale];
+  return [header, ...rows, ...formatExternalRootsSection(cache)];
 }
 
 /** Roots FluidAudio keeps for itself. Named with full paths because there is no `kesha uninstall`. */

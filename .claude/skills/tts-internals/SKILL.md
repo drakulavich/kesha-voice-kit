@@ -96,5 +96,5 @@ nothing is fetched at synthesis (#823). zh voices live in `ANE_ZH_FILES`, not
 voices still fail fast (`E_SCRIPT_UNSUPPORTED`) — no FluidAudio KokoroAne variant for them
 yet, with `--voice auto` too: the script gate (`rust/src/tts/script.rs`) refuses the text. The
 `-Wl,-rpath,/usr/lib/swift` link arg in `build.rs` is emitted under
-`coreml`/`system_kokoro`/`system_diarize` so the Swift runtime loads without
+`coreml`/`system_kokoro` so the Swift runtime loads without
 `MACOSX_DEPLOYMENT_TARGET=14.0` locally.
