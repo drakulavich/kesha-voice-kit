@@ -1,6 +1,6 @@
 ## 1. The change
 
-- [ ] 1.0 First, once PR 1865 and PR 1867 are merged: merge `main`. In `tts-synthesis` the routing requirement takes the name and the scenarios PR 1867 gives it, so its system-voice scenario goes. The other requirements here validate against both as they are
+- [ ] 1.0 First, once PR 1865 is merged: merge `main` and validate again. No requirement here needs a new name for it
 - [ ] 1.1 Engine `route`: a stated language is served or refused, for `auto` and for each named model (D1, D3; rows 1 to 10)
 - [ ] 1.2 Engine `execute`: the warning on a failed detection (D5; row 20)
 - [ ] 1.3 Engine `say --voice auto`: a stated language without a voice (D4; rows 21 to 24)

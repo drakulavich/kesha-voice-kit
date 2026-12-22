@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: Voice routing resolves --voice, then --lang, then Cyrillic text, then detected language, then the engine default
+### Requirement: Voice routing takes --voice, then --lang, then Cyrillic text, then the detected language, then the Default voice
 
 Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
 to its language default voice without Language detection (text), or refused with `E_VOICE_UNKNOWN` if unmapped;
@@ -25,7 +25,7 @@ Engine process besides the cached `describe`.
 
 - GIVEN Maks's Mac without the Russian voice model
 - WHEN Maks runs `kesha say "Привет, это Кеша"`, `kesha say "Да"` or `kesha say --lang ru "Привет"` with no `--voice`
-- THEN the voice resolves to `ru-giga-m01`, as on Linux and Windows, never to a `macos-*` voice
+- THEN the voice resolves to `ru-giga-m01`, as on Linux and Windows
 - AND the run fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
 - AND stdout is empty and the process exits 1
 
@@ -75,13 +75,6 @@ Engine process besides the cached `describe`.
 - THEN the run fails with `E_VOICE_UNKNOWN` and the hint says that the Hindi voice needs an Apple Silicon Mac
 - AND the process exits 1
 
-#### Scenario: Native-script Japanese routes to a system voice on macOS
-
-- GIVEN a Mac with a `ja-JP` AVSpeech voice installed
-- WHEN Sona runs `kesha say "こんにちは世界"`
-- THEN synthesis uses that `macos-*` voice and exits 0
-- AND `--verbose` names the voice that spoke, as the Engine's `voice` event reported it
-
 #### Scenario: The MCP tool reports the voice the Engine chose
 
 - GIVEN Sona's agent calls `synthesize_speech` with Spanish text and no voice on darwin-arm64
@@ -104,9 +97,7 @@ Engine process besides the cached `describe`.
 > called by `rust/src/cli/say.rs::run` for `--voice auto`; the CLI passes `auto`
 > from `src/cli/say.ts` and `src/mcp/tools.ts` when `describe` lists
 > `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
-> Native-script `ja`/`hi` text swaps the Kokoro voice for an installed AVSpeech
-> voice of that locale on darwin when more of its letters are native than Latin
-> (T2-10). Mostly Cyrillic words send the text to the `ru` row before any detection
+> Mostly Cyrillic words send the text to the `ru` row before any detection
 > (#1387): Russian is the only Cyrillic voice, and macOS detection names
 > one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and
 > split on `-`/`_`):*
@@ -128,6 +119,5 @@ Engine process besides the cached `describe`.
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional); `macos-*` → AVSpeech (suffix
-> forwarded as identifier or language code; empty suffix rejected). The routing function takes
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The routing function takes
 > the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
