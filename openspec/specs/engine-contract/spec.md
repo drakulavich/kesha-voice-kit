@@ -359,7 +359,7 @@ The Engine's `transcribe` command SHALL emit protocol-4 `progress` events while 
 - THEN a `progress` event is emitted for each segment as it is processed
 
 > *Technical Note — `rust/src/transcribe/mod.rs::create_timed_backend` emits the model-load
-> event on every backend-loading path (plain, chunked, VAD), and `build_vad_output_segments`
+> event on every backend-loading path (plain, chunked, VAD), and `transcribe_spans`
 > emits `transcribing segment N of M`; both go through `protocol::events::progress`.*
 
 ### Requirement: The CLI validates flags against the describe document before a spawn

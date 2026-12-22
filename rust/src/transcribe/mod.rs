@@ -421,10 +421,12 @@ fn transcribe_gigaam(
     if too_long {
         be.expect_long_audio();
     }
-    let texts = build_vad_output_segments(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
-        be.transcribe_samples(slice)
-    });
-    Ok(texts.join(" "))
+    Ok(transcribe_spans(
+        &parts,
+        samples,
+        VAD_SAMPLE_RATE as f32,
+        |slice| be.transcribe_samples(slice),
+    ))
 }
 
 fn transcribe_chunked(audio_path: &str, model_dir: &Path, asr: &AsrChoice) -> Result<String> {
@@ -521,27 +523,28 @@ fn transcribe_via_vad(
     }
 
     let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    let texts = build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
-        be.transcribe_samples(slice)
-    });
-
-    Ok(texts.join(" "))
+    Ok(transcribe_spans(
+        &windows,
+        &samples,
+        VAD_SAMPLE_RATE as f32,
+        |slice| be.transcribe_samples(slice),
+    ))
 }
 
-/// The text of each VAD span, in order.
+/// The texts of the VAD spans in order, joined with a space.
 /// Pure function: takes the spans + a transcribe callback so unit tests can
 /// drive it without spinning up an ONNX model. Empty / failed spans are
 /// dropped (with a stderr warning on failure).
-fn build_vad_output_segments<F>(
+fn transcribe_spans<F>(
     spans: &[(f32, f32)],
     samples: &[f32],
     sr: f32,
     mut transcribe_span: F,
-) -> Vec<String>
+) -> String
 where
     F: FnMut(&[f32]) -> Result<String>,
 {
-    let mut out = Vec::with_capacity(spans.len());
+    let mut out: Vec<String> = Vec::with_capacity(spans.len());
     let total = spans.len();
     for (index, &(start_s, end_s)) in spans.iter().enumerate() {
         events::progress(
@@ -578,7 +581,7 @@ where
             }
         }
     }
-    out
+    out.join(" ")
 }
 
 fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
@@ -1207,21 +1210,21 @@ mod tests {
     }
 
     #[test]
-    fn vad_output_segments_keep_the_order_of_the_spans() {
+    fn spans_are_joined_in_order() {
         let spans = vec![(0.5, 1.5), (2.0, 3.5), (4.0, 5.2)];
         let samples = seconds_as_samples(16_000 * 6);
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |slice| {
+        let text = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
             Ok(format!("from {}", slice[0]))
         });
-        assert_eq!(segs, ["from 0", "from 2", "from 4"]);
+        assert_eq!(text, "from 0 from 2 from 4");
     }
 
     #[test]
-    fn vad_output_segments_are_trimmed_and_skip_empty_transcriptions() {
+    fn spans_are_trimmed_and_empty_ones_skipped() {
         let spans = vec![(0.5, 1.5), (2.0, 3.5), (4.0, 5.2)];
         let samples = vec![0.0_f32; 16_000 * 6];
         let mut call = 0;
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
+        let text = transcribe_spans(&spans, &samples, 16_000.0, |_| {
             call += 1;
             if call == 2 {
                 Ok("  ".to_string())
@@ -1229,18 +1232,17 @@ mod tests {
                 Ok(format!("  utterance {call} "))
             }
         });
-        assert_eq!(segs, ["utterance 1", "utterance 3"]);
+        assert_eq!(text, "utterance 1 utterance 3");
     }
 
     #[test]
-    fn vad_output_segments_skip_zero_length_spans() {
+    fn zero_length_spans_are_skipped() {
         // Spans where `start_s * sr >= samples_len` should be silently dropped
         // rather than panicking on the slice bounds.
         let spans = vec![(0.5, 0.5), (10.0, 11.0)];
         let samples = vec![0.0_f32; 16_000];
-        let segs =
-            build_vad_output_segments(&spans, &samples, 16_000.0, |_| Ok(String::from("ignore")));
-        assert_eq!(segs.len(), 0);
+        let text = transcribe_spans(&spans, &samples, 16_000.0, |_| Ok(String::from("ignore")));
+        assert_eq!(text, "");
     }
 
     fn assert_windows(actual: Vec<(f32, f32)>, expected: &[(f32, f32)]) {
@@ -1334,7 +1336,7 @@ mod tests {
         samples[8_000..16_000].fill(0.1);
         samples[17_600..25_600].fill(0.2);
         let windows = [(0.5, 1.0), (1.1, 1.6)];
-        let pieces = build_vad_output_segments(&windows, &samples, 16_000.0, |slice| {
+        let text = transcribe_spans(&windows, &samples, 16_000.0, |slice| {
             let heard = [(0.1, "twenty"), (0.2, "one")]
                 .iter()
                 .filter(|(level, _)| slice.contains(level))
@@ -1342,9 +1344,8 @@ mod tests {
                 .collect::<Vec<_>>();
             Ok(heard.join(" "))
         });
-        assert_eq!(pieces, ["twenty", "one"]);
-        assert_eq!(finalize_output(pieces.join(" "), true), "21");
-        assert_eq!(finalize_output(pieces.join(" "), false), "twenty one");
+        assert_eq!(finalize_output(text.clone(), true), "21");
+        assert_eq!(finalize_output(text, false), "twenty one");
     }
 
     #[test]
@@ -1407,12 +1408,13 @@ mod tests {
             ErrorCode::InvalidArg
         );
         let mut longest = 0;
-        transcribe_chunked_samples(&vec![0.0; 900 * 16_000], &mut |slice| {
+        let text = transcribe_chunked_samples(&seconds_as_samples(900 * 16_000), &mut |slice| {
             longest = longest.max(slice.len());
-            Ok(String::new())
+            Ok(format!("from {}", slice[0]))
         })
         .unwrap();
         assert_eq!(longest, 300 * 16_000);
+        assert_eq!(text, "from 0 from 295 from 590 from 885");
     }
 
     #[test]
