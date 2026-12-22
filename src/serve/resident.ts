@@ -105,7 +105,9 @@ class LoopProcess {
       const sink = this.proc.stdin as Bun.FileSink;
       void sink.write(`${JSON.stringify({ id, args })}\n`);
       void sink.flush();
-      return await answer;
+      const result = await answer;
+      if (cancel.aborted) throw engineAbortError();
+      return result;
     } catch (err) {
       if (cancel.aborted) throw engineAbortError();
       throw err;

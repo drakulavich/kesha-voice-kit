@@ -5,7 +5,7 @@ import { describeJson } from "./fake-engine";
 /**
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
  * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
- * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer. A file that is not RIFF fails as the real Engine does.
+ * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and prints `текст <tag>`.
  */
@@ -46,9 +46,13 @@ for await (const chunk of Bun.stdin.stream()) {
     appendFileSync(${JSON.stringify(calls)}, "req " + process.pid + " " + tag + "\\n");
     console.error(JSON.stringify({ kind: "debug", t_ms: 7, message: "loop " + tag }));
     console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
-    if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
+    if (["hang", "slow", "parting"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
     if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
     if (tag === "slow") await Bun.sleep(400);
+    if (tag === "parting") {
+      await new Promise((resolve) => process.on("SIGTERM", resolve));
+      setTimeout(() => process.exit(0), 300);
+    }
     if (tag === "stray") console.log(JSON.stringify({ stray: true }));
     console.log(JSON.stringify({ id, ok: true, text: "текст " + tag, asr, warnings: [] }));
   }

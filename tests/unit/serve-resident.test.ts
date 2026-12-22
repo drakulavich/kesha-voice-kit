@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Clock, ResidentEngine } from "../../src/serve/resident";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
@@ -128,6 +128,20 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     gone.abort();
     await expect(request).rejects.toMatchObject({ code: "E_INTERRUPTED" });
     expect(spawned()).toHaveLength(1);
+  });
+
+  test("an answer that arrives after its client left does not leave the dying Engine to the next request", async () => {
+    const { engine, dir, audio, write, spawned } = await setup(60_000, testClock(0));
+    const gone = new AbortController();
+    const request = engine.transcribe(await write("parting"), gone.signal);
+    const settled = expect(request).rejects.toMatchObject({ code: "E_INTERRUPTED" });
+    while (!existsSync(join(dir, "calls.log")) || !existsSync(join(dir, `${spawned()[0]}.parting`))) await Bun.sleep(10);
+    await Bun.sleep(50);
+    gone.abort();
+    await settled;
+    expect((await engine.transcribe(audio, new AbortController().signal)).text).toBe("текст one");
+    expect(spawned()).toHaveLength(2);
+    await engine.shutdown();
   });
 
   test("a stray stdout line fails its request and stops the Engine, so the next request gets its own answer", async () => {
