@@ -26,9 +26,10 @@ platform. No voice list SHALL name one.
 
 ### Requirement: Native-script Japanese and Hindi are refused, never spoken
 
-Without `--voice`, text mostly in Devanagari, kana or kanji that is Hindi or Japanese SHALL fail with `E_SCRIPT_UNSUPPORTED`
-on every platform, and no voice SHALL speak them. The same languages in Latin letters SHALL go to their Kokoro
-voice where the platform has one.
+Text that is mostly in Devanagari, kana or kanji and routes as Hindi or Japanese SHALL NOT be spoken by any
+voice. A published Engine SHALL refuse it with `E_SCRIPT_UNSUPPORTED`, or with `E_MODEL_MISSING` where the
+route's voice is looked up on disk first and is not installed. The same languages in Latin letters SHALL go to
+their Kokoro voice where the platform has one.
 
 #### Scenario: Maks pastes Hindi in Devanagari
 
@@ -45,8 +46,10 @@ voice where the platform has one.
 
 #### Scenario: Ira pipes Japanese on Linux
 
-- WHEN Ira runs `kesha say --lang ja "こんにちは"` on her Linux runner
+- GIVEN `kesha install --tts en` has run on Ira's Linux runner
+- WHEN Ira runs `kesha say --lang ja "こんにちは"`
 - THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming the Default voice `en-am_michael` and exits 4
+- AND without the English model it fails with `E_MODEL_MISSING` and exits 1
 
 #### Scenario: Romanized Hindi speaks
 
@@ -355,8 +358,8 @@ normalisation, before inference on every arm that phonemizes the text itself
 (ONNX Kokoro, FluidAudio Kokoro and GigaEdge). When more than half of the
 letters are in scripts the chosen voice's G2P cannot pronounce, the run SHALL
 fail before any model loads with `E_SCRIPT_UNSUPPORTED` naming the largest such
-script and the voice. The hint SHALL name Kesha's voices for that script, or say
-that there is none.
+script (of two equal ones, the first in the text) and the voice. The hint SHALL
+name Kesha's voices that speak the whole text, or say that there is none.
 
 #### Scenario: Maks synthesizes Mandarin on Apple Silicon
 
@@ -373,7 +376,8 @@ that there is none.
 #### Scenario: Kanji and kana in equal parts
 
 - WHEN Sona runs `kesha say --voice ja-jm_kumo "水を飲む"`, two kanji and two kana
-- THEN the run fails with `E_SCRIPT_UNSUPPORTED` and exits 4
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming Han and exits 4
+- AND the hint names no voice, since `zh-zm_050` cannot read the kana
 
 #### Scenario: Romanized Hindi passes the gate
 

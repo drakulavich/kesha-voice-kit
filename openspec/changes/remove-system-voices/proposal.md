@@ -13,10 +13,10 @@ Consult: none: the user decided to remove the feature
 | 4 | `kesha say --list-voices` | 181 `macos-*` ids among the rest | Kokoro and GigaEdge voices only |
 | 5 | `kesha say "नमस्ते दुनिया"` | the system voice Lekha speaks | `E_SCRIPT_UNSUPPORTED`, exit 4: `fluid-kokoro: the text is mostly Devanagari script, which voice 'hi-hm_omega' cannot phonemize (it handles Latin). Transliterate the text into Latin script; no Kesha voice speaks it as written. See …/issues/492` |
 | 6 | `kesha say "こんにちは世界"` | the system voice Kyoko speaks | as row 5, with `Japanese kana` and `ja-jm_kumo` |
-| 7 | `kesha say "水を飲む"`, two kanji and two kana | Kyoko speaks | `E_SCRIPT_UNSUPPORTED`, exit 4 |
+| 7 | `kesha say "水を飲む"`, two kanji and two kana | Kyoko speaks | as row 5, with `Han (Chinese characters)` and `ja-jm_kumo` |
 | 8 | `kesha say --voice ja-jm_kumo "水を飲む"` | warns that both words cannot be pronounced, then goes on to synthesis | as row 7 |
 | 9 | `kesha say --voice ja-jm_kumo "東京都庁"` | `E_SCRIPT_UNSUPPORTED`; the hint names `zh-zm_050` and five system voices | the same code; the hint names `zh-zm_050` |
-| 10 | `kesha say --lang ja "こんにちは"` on Linux | `E_SCRIPT_UNSUPPORTED` about `en-am_michael`, exit 4 | the same, with the hint of row 5 |
+| 10 | `kesha say --lang ja "こんにちは"` on Linux after `kesha install --tts en` | `E_SCRIPT_UNSUPPORTED` about `en-am_michael`, exit 4 | the same, with the hint of row 5; without the English model `E_MODEL_MISSING`, exit 1, as today |
 | 11 | `kesha say --lang hi "Namaste dost"` | `hi-hm_omega`, or `E_MODEL_MISSING` without its model | the same |
 | 12 | `kesha install` over 2.12.0 | keeps `say-avspeech` beside the Engine | deletes it: `Removed retired sidecars: say-avspeech, say-avspeech.signed-sha256.` |
 | 13 | `kesha say "Привет"` without the Russian model | `E_MODEL_MISSING` in main (#1852) | the same |
@@ -28,7 +28,7 @@ Kesha is the ears and the voice of an agent, and that voice is one of Kesha's ow
 ## What Changes
 
 - **BREAKING**: `--voice macos-*` is an error on every platform, and no voice list has a system voice.
-- **BREAKING**: Hindi in Devanagari and Japanese in kana or kanji are refused with `E_SCRIPT_UNSUPPORTED`. In Latin letters they speak as before.
+- **BREAKING**: text that is mostly in Devanagari, kana or kanji and routes as Hindi or Japanese is refused with `E_SCRIPT_UNSUPPORTED`. In Latin letters it speaks as before.
 - **BREAKING**: the Error codes `E_SIDECAR_MISSING` and `E_SSML_UNSUPPORTED`, which only system voices raised, leave the describe document. The MCP `list_voices` tool loses the `avspeech` model id.
 - The script gate counts every letter the voice cannot pronounce together, so text half in kanji and half in kana is refused (rows 7 and 8).
 - The release has no `say-avspeech-darwin-arm64`, and the next `kesha install` deletes the installed copy.

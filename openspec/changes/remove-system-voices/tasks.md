@@ -18,7 +18,7 @@ What each prints today is in brackets.
 
 - [ ] 3.1 `cargo run -- say --voice macos-ru-RU "Привет"` in `rust/` prints the error of D1 and exits 1 (`E_UNSUPPORTED_PLATFORM`, exit 1)
 - [ ] 3.2 On a Mac, `kesha-engine say --voice auto --lang ja "水を飲む"` of a `darwin` build exits 4 with `E_SCRIPT_UNSUPPORTED` and empty stdout (Kyoko speaks, exit 0)
-- [ ] 3.3 Tests assert the code and the text of rows 1, 5, 7 and 10 and the two deleted files of row 12, and go red under `just mutate` of the `macos` arm, the hint, the gate's sum and the retired list (no such tests)
+- [ ] 3.3 Tests assert the code and the text of rows 1, 5, 7 and 10 and the two deleted files of row 12, and go red under `just mutate` of the `macos` arm, the hint, the gate's sum, the filter on the hint's voices and the retired list (no such tests)
 - [ ] 3.4 `git grep -il avspeech -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the removal of D3, its test and its spec (61 files)
 - [ ] 3.5 `git grep -nE 'macos-[a-zA-Z*]' -- ':!openspec/changes' ':!CHANGELOG.md' | grep -v macos-latest` lists only the error of D1, its tests, its spec and prose where `macos-` is no voice id (121 lines)
 - [ ] 3.6 `cargo clippy --all-targets -- -D warnings` in `rust/` and `just verify-darwin-full` pass with no `system_tts` in `Cargo.toml` (the feature is there)
