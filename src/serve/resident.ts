@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import { fileIdentity, getEngineBinPath } from "../engine";
 import { type AsrEvent, KeshaError, readEvents } from "../engine/events";
 import { engineExitCause, spawnEngineProcess } from "../engine/spawn";
+import { log } from "../log";
 import { abortOnSignal, engineAbortError, registerProcessTree } from "../process-tree";
 
 interface LoopAnswer {
@@ -54,8 +55,8 @@ class LoopProcess {
   ) {
     this.proc = spawnEngineProcess(binPath, ["transcribe", "--stdin-loop"], ["pipe", "pipe", "pipe"]);
     this.tree = registerProcessTree(this.proc);
-    // No-op sinks keep readEvents from buffering every progress line for the life of the Engine.
-    void readEvents(this.proc.stderr as ReadableStream<Uint8Array>, { onProgress: () => {}, onWarn: () => {} });
+    // Without both sinks readEvents would buffer those lines for the life of the Engine.
+    void readEvents(this.proc.stderr as ReadableStream<Uint8Array>, { onProgress: () => {}, onWarn: (line) => log.debug(line) });
     this.exited = this.proc.exited.finally(() => this.tree.dispose());
     void this.readAnswers();
     void this.exited.then((code) => {

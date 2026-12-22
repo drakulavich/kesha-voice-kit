@@ -6,7 +6,7 @@ import { describeJson } from "./fake-engine";
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
  * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
  * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer. A file that is not RIFF fails as the real Engine does.
- * Each request writes a debug event `loop <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
+ * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and prints `текст <tag>`.
  */
 export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.stdin_loop"]): string {
@@ -45,6 +45,7 @@ for await (const chunk of Bun.stdin.stream()) {
     const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
     appendFileSync(${JSON.stringify(calls)}, "req " + process.pid + " " + tag + "\\n");
     console.error(JSON.stringify({ kind: "debug", t_ms: 7, message: "loop " + tag }));
+    console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
     if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
     if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
     if (tag === "slow") await Bun.sleep(400);

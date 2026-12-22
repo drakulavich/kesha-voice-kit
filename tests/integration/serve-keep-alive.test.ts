@@ -294,7 +294,10 @@ const rows: Row[] = [
     async () => {
       const serve = await startServe([], { KESHA_DEBUG: "1" });
       expect(await post(serve, wav(1, "one"))).toEqual({ status: 200, json: { text: "текст one" } });
-      expect(await stderrHas(serve, "[debug/engine +7ms] loop one")).toContain("[debug/engine +7ms] loop one");
+      const err = await stderrHas(serve, "library one");
+      expect(err).toContain("[debug/engine +7ms] loop one");
+      expect(err).toMatch(/\[debug \+\d+ms\] library one/);
+      expect(err).not.toContain("warnings=");
     },
   ],
   [
