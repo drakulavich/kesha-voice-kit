@@ -234,7 +234,7 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 - WHEN Orca uploads after the wake
 - THEN the upload gets its text from a new Engine process
 
-> *Technical Note — the timer and the deadline in `src/serve/`; durations as Ollama's `keep_alive` (design D2). The cold path is today's `transcribeWithSegments` call in `src/serve/server.ts`.*
+> *Technical Note — the timer and the deadline in `src/serve/`; durations as Ollama's `keep_alive` (design D2). The cold path is the `transcribeRouted` call in `src/serve/server.ts`.*
 
 ### Requirement: A failed request on the Resident Engine fails alone
 
@@ -374,7 +374,7 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 - WHEN Maks presses Ctrl-C
 - THEN `kesha` exits 130 without starting an Engine, and the server keeps listening
 
-> *Technical Note — `src/engine.ts::transcribeEngine` and `transcribeEngineWithSegments` share the function that tries the server (design D5).*
+> *Technical Note — `src/engine.ts::transcribeEngine` tries the server first, in `runOnServer` (design D5).*
 
 ### Requirement: The server refuses a file from `kesha` when it is busy or not the same
 

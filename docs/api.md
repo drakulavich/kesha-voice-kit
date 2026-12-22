@@ -14,7 +14,7 @@ const { features } = await capabilities();              // the engine's describe
 
 | Export | What it does |
 |--------|--------------|
-| `transcribe(path, opts?)` | Resolves to a `TranscribeResult`: `file`, `text`, `lang`, `sttTimeMs`, `asr` (the speech model that ran and [why](stt.md#the-speech-model-in-json-and-toon)), `textLanguage` when detected, and `segments` only with `opts.timestamps`. |
+| `transcribe(path, opts?)` | Resolves to a `TranscribeResult`: `file`, `text`, `lang`, `sttTimeMs`, `asr` (the speech model that ran and [why](stt.md#the-speech-model-in-json-and-toon)), and `textLanguage` when detected. |
 | `say(opts)` | Resolves to the audio bytes, or to an empty array when `opts.out` names a file. |
 | `install(opts?)` | The one call that downloads. With no options it does what `kesha install` does; each option is one of its flags (below). |
 | `capabilities()` | Resolves to a copy of the installed engine's describe document (`EngineDescription`): `backend`, `profile`, `features`, per-command flags, TTS languages. |
@@ -23,8 +23,8 @@ const { features } = await capabilities();              // the engine's describe
 | `KeshaError` | The only rejection type (below). |
 
 The exported types are `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`,
-`TranscribeJsonOutput`, `TranscriptionSegment`, `WordTiming`, `SayOptions`,
-`InstallOptions`, `EngineDescription` and `VadMode`; all of them are typed in
+`TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription` and
+`VadMode`; all of them are typed in
 [`src/lib.ts`](../src/lib.ts).
 
 `transcribe`'s `lang` and `textLanguage` come from the same text detector as
@@ -88,13 +88,12 @@ try {
 
 ## Migrating to 2.0.0
 
-2.0.0 removes every name below. Each has one replacement:
+2.0.0 removes every name below. Each has one replacement, but the timed Segments two of them returned are gone since 2.13.0:
 
 | Removed (1.x) | Use instead (2.0.0) |
 |---------------|---------------------|
 | `const text = await transcribe(p, o)` | `const { text } = await transcribe(p, o)` |
-| `transcribeWithTimestamps(p, o)` | `transcribe(p, { ...o, timestamps: true })` |
-| `transcribeWithSegments(p, o)` | `transcribe(p, { ...o, timestamps: true })` |
+| `transcribeWithTimestamps(p, o)`, `transcribeWithSegments(p, o)` | `transcribe(p, o)`, the text alone |
 | `downloadModel()` | `install()` |
 | `downloadModel(noCache, backend)` | `install({ noCache, backend })` |
 | `downloadModel(noCache, backend, { ttsLangs, vad })` | `install({ noCache, backend, tts: ttsLangs, vad })` |
@@ -103,7 +102,7 @@ try {
 | `downloadTts()` | `install({ tts: ["en"] })` |
 | `downloadTts(noCache, langs)` | `install({ noCache, tts: langs })` |
 | `SayError` | `KeshaError`: `code`, `exitCode` and `stderr` are unchanged, so `err instanceof SayError` becomes `err instanceof KeshaError` |
-| type `TranscriptionOutput` | type `TranscribeResult` (its `text` and `segments`) |
+| type `TranscriptionOutput` | type `TranscribeResult` (its `text`) |
 
 The 1.x `transcribe` returned the text of the plain transcription path; 2.0.0 returns
-the same text in `.text`. Segments are still requested with `timestamps: true`.
+the same text in `.text`.

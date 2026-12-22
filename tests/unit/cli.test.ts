@@ -18,13 +18,11 @@ import {
   formatToonOutput,
   detectLanguage,
   detectTextLanguageFallback,
-  estimateTranscriptDurationSeconds,
   isDirectoryPath,
   noRecordingBackendMessage,
   resolveOutputFormat,
   resolveRecordArgs,
   shouldReportTranscribeProgress,
-  shouldRunAudioLanguageDetection,
   validateTranscribeArgs,
 } from "../../src/cli";
 import type { ResolvedOutputFormat, TranscribeResult } from "../../src/cli";
@@ -64,7 +62,6 @@ function defaultMainArgs(overrides: Partial<MainCommandArgs> = {}): MainCommandA
     debug: false,
     vad: false,
     "no-vad": false,
-    timestamps: false,
     itn: false,
     "include-errors": false,
     quiet: false,
@@ -168,45 +165,6 @@ describe("transcription progress reporting", () => {
         debugEnabled: true,
       }),
     ).toBe(false);
-  });
-});
-
-describe("audio language detection routing", () => {
-  test("estimates transcript duration from segment ends", () => {
-    expect(
-      estimateTranscriptDurationSeconds([
-        { start: 0, end: 2.5, text: "short" },
-        { start: 2.5, end: 601, text: "long" },
-      ]),
-    ).toBe(601);
-    expect(estimateTranscriptDurationSeconds([])).toBeNull();
-  });
-
-  test("skips whole-file audio language detection for long ASR timelines", () => {
-    expect(
-      shouldRunAudioLanguageDetection({
-        wantsLangId: true,
-        transcriptDurationSeconds: 600,
-      }),
-    ).toBe(true);
-    expect(
-      shouldRunAudioLanguageDetection({
-        wantsLangId: true,
-        transcriptDurationSeconds: 601,
-      }),
-    ).toBe(false);
-    expect(
-      shouldRunAudioLanguageDetection({
-        wantsLangId: false,
-        transcriptDurationSeconds: 601,
-      }),
-    ).toBe(false);
-    expect(
-      shouldRunAudioLanguageDetection({
-        wantsLangId: true,
-        transcriptDurationSeconds: null,
-      }),
-    ).toBe(true);
   });
 });
 
@@ -320,7 +278,6 @@ OPTIONS
 
              --json    Output results as JSON (Default: false)
              --toon    Output results as TOON (compact, LLM-friendly encoding of the same data as --json) (Default: false)
-       --timestamps    Include timestamped transcript segments in JSON/TOON output (Default: false)
               --itn    Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged. (Default: false)
    --include-errors    With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr (Default: false)
           --verbose    Show the speech model, the time, the language of the text and, without --lang, of the audio (Default: false)
@@ -435,19 +392,6 @@ describe("output formatting", () => {
       errors: [],
     });
   });
-
-  test("JSON output preserves timestamped segments", () => {
-    const output = formatJsonOutput([
-      {
-        file: "a.ogg",
-        text: "Hello",
-        lang: "en",
-        segments: [{ start: 0, end: 1.25, text: "Hello" }],
-      },
-    ]);
-    const parsed = JSON.parse(output);
-    expect(parsed[0].segments).toEqual([{ start: 0, end: 1.25, text: "Hello" }]);
-  });
 });
 
 describe("TOON output (#138)", () => {
@@ -480,13 +424,10 @@ describe("TOON output (#138)", () => {
   test("decodes to the same data as --json for every mix of optional fields (#1366)", () => {
     const audioLanguage = [{}, { audioLanguage: undefined }, { audioLanguage: { code: "ru", confidence: 0.99 } }];
     const textLanguage = [{}, { textLanguage: undefined }, { textLanguage: { code: "ru", confidence: 0.98, source: "engine" as const } }];
-    const segments = [{}, { segments: [] }, { segments: [{ start: 0, end: 1.2, text: "Привет" }] }];
     const rows: TranscribeResult[] = [];
     for (const a of audioLanguage) {
       for (const t of textLanguage) {
-        for (const s of segments) {
-          rows.push({ file: `${rows.length}.wav`, text: "", lang: "", ...a, ...t, asr: { model: "gigaam", reason: "text" }, sttTimeMs: 16, ...s });
-        }
+        rows.push({ file: `${rows.length}.wav`, text: "", lang: "", ...a, ...t, asr: { model: "gigaam", reason: "text" }, sttTimeMs: 16 });
       }
     }
     const errors = [{ file: "missing.wav", code: "E_INPUT_NOT_FOUND", message: "File not found" }];
@@ -742,14 +683,6 @@ describe("validateTranscribeArgs guards", () => {
   test("--asr passes with any --lang; the Engine checks the language", () => {
     expectAccepted({ asr: "cohere", lang: "ja" }, ["--asr", "cohere", "--lang", "ja"], okFmt());
     expectAccepted({ asr: "parakeet", lang: "ru" }, ["--asr", "parakeet", "--lang", "ru"], okFmt());
-  });
-
-  test("--timestamps without machine-readable output is rejected", () => {
-    expect(expectRejected({ timestamps: true }, ["--timestamps"], okFmt())).toContain("--timestamps requires --json");
-  });
-
-  test("--timestamps with --json is accepted", () => {
-    expect(expectAccepted({ timestamps: true, json: true }, ["--timestamps", "--json"], okFmt("json")).outputFormat).toBe("json");
   });
 
   test("--include-errors without a machine-readable format is rejected", () => {

@@ -241,7 +241,6 @@ pub fn route(
 /// One `transcribe` request, as its flags give it.
 pub struct Request {
     pub audio_path: String,
-    pub json: bool,
     pub vad: bool,
     pub no_vad: bool,
     pub itn: bool,
@@ -298,7 +297,6 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
     };
     let stdout = run(
         audio_path.clone(),
-        req.json,
         req.vad,
         req.no_vad,
         req.itn,
@@ -329,7 +327,6 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
 /// The stdout payload of one run, newline included.
 pub fn run(
     audio_path: String,
-    json: bool,
     vad: bool,
     no_vad: bool,
     itn: bool,
@@ -337,16 +334,11 @@ pub fn run(
 ) -> Result<String> {
     let opts = TranscribeOptions {
         mode: VadMode::from_flags(vad, no_vad),
-        with_segments: json,
         itn,
         asr,
     };
-    let output = transcribe::transcribe_with_options(&audio_path, &opts)?;
-    Ok(if json {
-        format!("{}\n", serde_json::to_string(&output)?)
-    } else {
-        format!("{}\n", output.text)
-    })
+    let text = transcribe::transcribe_with_options(&audio_path, &opts)?;
+    Ok(format!("{text}\n"))
 }
 
 #[cfg(test)]

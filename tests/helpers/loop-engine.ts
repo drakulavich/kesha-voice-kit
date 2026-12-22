@@ -8,7 +8,7 @@ import { describeJson } from "./fake-engine";
  * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
  * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; other answers have no `loaded`. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
- * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text, `warns` a warning, and `--json` one segment.
+ * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text and `warns` a warning.
  */
 export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.itn", "transcribe.stdin_loop"]): string {
   const path = join(dir, "kesha-engine");
@@ -23,10 +23,7 @@ if (args[0] === "describe") {
   process.exit(0);
 }
 if (args[0] !== "transcribe") process.exit(2);
-const transcript = (tag, flags) => {
-  const text = tag === "flags" ? flags.join(" ") : "текст " + tag;
-  return flags.includes("--json") ? JSON.stringify({ text, segments: [{ start: 0, end: 1, text }] }) : text;
-};
+const transcript = (tag, flags) => (tag === "flags" ? flags.join(" ") : "текст " + tag);
 const warnings = (tag) => (tag === "warns" ? [{ code: "W_GENERIC", message: "the audio is quiet" }] : []);
 const asr = (flags) => ({
   kind: "asr", model: "gigaam", cohere: "unsupported",

@@ -176,6 +176,3 @@ Publishing the plugin to the OpenClaw registry SHALL be its own deliberate step,
 - `openclaw.plugin.json` advertises "25 languages" and "~19x faster than
   Whisper" independently of the README and `server.json`. Nothing keeps those
   claims in sync when the supported-language set changes.
-- The documented `--timestamps` variant in `docs/openclaw.md` is a user-side
-  configuration of the `type: "cli"` path — it is selected by the user's
-  `models` entry, not by the plugin.

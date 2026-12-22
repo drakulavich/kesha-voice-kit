@@ -36,7 +36,6 @@ fn run_command(command: Option<Commands>) -> Result<()> {
     match command {
         Some(Commands::Transcribe {
             audio_path,
-            json,
             vad,
             no_vad,
             itn,
@@ -51,7 +50,6 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             kesha_engine::parent_watch::exit_when_parent_exits();
             let request = cli::transcribe::Request {
                 audio_path: audio_path.expect("clap requires it without --stdin-loop"),
-                json,
                 vad,
                 no_vad,
                 itn,

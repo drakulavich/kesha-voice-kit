@@ -224,7 +224,7 @@ describe("collectStatus + renderStatus", () => {
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ backend: "fake-coreml", features: ["transcribe.segments", "transcribe.cohere"] })}'
+  printf '%s\\n' '${describeJson({ backend: "fake-coreml", features: ["transcribe.itn", "transcribe.cohere"] })}'
   exit 0
 fi
 exit 2
@@ -253,7 +253,7 @@ exit 2
       const output = lines.join("\n");
       expect(output).toContain("Backend: fake-coreml");
       expect(output).toContain("Protocol: v4");
-      expect(output).toContain("Features: transcribe.segments, transcribe.cohere");
+      expect(output).toContain("Features: transcribe.itn, transcribe.cohere");
       expect(output).toContain("Mirror: https://mirror.example.com/kesha");
       expect(output).toContain("TTS voices:");
       expect(output).toContain("en-am_michael");

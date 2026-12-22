@@ -7,7 +7,7 @@ use fluidaudio_rs::{CohereTranscriptMode, FluidAudio};
 
 use crate::fluid_stdout::with_silenced_stdout;
 
-use super::{TranscribeBackend, TranscriptionChunk};
+use super::TranscribeBackend;
 
 /// The loaded Cohere pipeline; each request brings its own language.
 pub struct CohereModel {
@@ -17,8 +17,7 @@ pub struct CohereModel {
     _stderr: crate::fluid_stderr::StderrRelay,
 }
 
-/// Cohere Transcribe 2.0 Nano through FluidAudio's `CoherePipeline`. It keeps no
-/// word timings, so every chunk's `words` is `None` (FluidInference/FluidAudio#1237).
+/// Cohere Transcribe 2.0 Nano through FluidAudio's `CoherePipeline`.
 pub struct CohereBackend {
     model: Rc<RefCell<CohereModel>>,
     /// ISO 639-1; `None` lets the model detect the language.
@@ -60,7 +59,7 @@ impl CohereModel {
 }
 
 impl TranscribeBackend for CohereBackend {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
         let model = &mut *self.model.borrow_mut();
         let result = with_silenced_stdout(model.sink.fd(), || {
             model.audio.transcribe_cohere_file(
@@ -73,11 +72,10 @@ impl TranscribeBackend for CohereBackend {
         Ok(result
             .context("Cohere transcription failed")?
             .trim()
-            .to_string()
-            .into())
+            .to_string())
     }
 
-    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
         let model = &mut *self.model.borrow_mut();
         let result = with_silenced_stdout(model.sink.fd(), || {
             model.audio.transcribe_cohere_samples(
@@ -90,7 +88,6 @@ impl TranscribeBackend for CohereBackend {
         Ok(result
             .context("Cohere transcription failed")?
             .trim()
-            .to_string()
-            .into())
+            .to_string())
     }
 }

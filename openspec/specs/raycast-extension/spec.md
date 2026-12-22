@@ -18,8 +18,8 @@ Engine underneath it.
 - The extension does not bundle, download, or update the CLI, the Engine, or any
   model. The Never-auto-download rule holds unchanged: missing pieces surface as
   an actionable error pointing at `bun add -g` or `kesha install`.
-- It exposes no transcription options — no language, VAD, Output format
-  or Segment controls. Those stay on the CLI.
+- It exposes no transcription options — no language, VAD or Output format
+  controls. Those stay on the CLI.
 - It does not offer TTS, file transcription, or batch work. One command, one
   microphone, one clipboard write.
 - It does not implement microphone capture itself; recording is delegated to

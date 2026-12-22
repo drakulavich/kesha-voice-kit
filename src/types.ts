@@ -1,5 +1,5 @@
 import type { RanAsr } from "./asr-routing";
-import type { LangDetectResult, TranscriptionSegment } from "./engine";
+import type { LangDetectResult } from "./engine";
 
 /**
  * Which detector produced a text-language result: the Engine's
@@ -22,7 +22,6 @@ export type TranscribeResult = {
   lang: string;
   audioLanguage?: LangDetectResult;
   textLanguage?: TextLangDetectResult;
-  segments?: TranscriptionSegment[];
   /** The speech model that ran and why (#1784). */
   asr?: RanAsr;
   /** Wall-clock time around the engine subprocess calls for this file, ms. See #139. */
@@ -53,5 +52,3 @@ export type TranscribeJsonOutput =
 export function hasErrorRecords(output: TranscribeJsonOutput): output is { results: TranscribeResult[]; errors: TranscribeErrorRecord[] } {
   return !Array.isArray(output);
 }
-
-export type { TranscriptionSegment };

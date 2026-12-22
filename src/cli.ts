@@ -21,10 +21,8 @@ export {
   mainCommand,
   detectLanguage,
   detectTextLanguageFallback,
-  estimateTranscriptDurationSeconds,
   isDirectoryPath,
   resolveOutputFormat,
-  shouldRunAudioLanguageDetection,
   shouldReportTranscribeProgress,
   validateTranscribeArgs,
 } from "./cli/main";

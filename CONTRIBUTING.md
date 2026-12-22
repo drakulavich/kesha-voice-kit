@@ -107,7 +107,7 @@ kesha-voice-kit/
 │   ├── lib.ts                  # public API at @drakulavich/kesha-voice-kit/core
 │   ├── engine.ts               # subprocess wrapper, capability cache, IPC types
 │   ├── engine-install.ts       # engine binary download, verified against the injected pin
-│   ├── transcribe.ts           # thin forwarder to the engine; segments shape
+│   ├── transcribe.ts           # thin forwarder to the engine
 │   ├── synth.ts                # TTS forwarder
 │   ├── status.ts               # `kesha status` (cache disk usage)
 │   └── log.ts                  # KESHA_DEBUG-aware logger
@@ -117,7 +117,7 @@ kesha-voice-kit/
 │   ├── src/
 │   │   ├── main.rs             # clap: transcribe / detect-lang / say / install / ...
 │   │   ├── cli/transcribe.rs   # `transcribe` subcommand entry
-│   │   ├── transcribe/         # ASR pipeline + VAD routing + timestamped segments
+│   │   ├── transcribe/         # ASR pipeline + VAD routing
 │   │   ├── audio.rs            # symphonia decode + rubato resample
 │   │   ├── lang_id.rs          # ONNX speechbrain audio language detection
 │   │   ├── text_lang.rs        # macOS NLLanguageRecognizer (macOS only)

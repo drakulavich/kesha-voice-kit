@@ -15,15 +15,13 @@ use crate::errors::{CodedContext, ErrorCode};
 use crate::util::argmax;
 
 use super::onnx::{
-    detokenize, extract_encoder_frame, group_words_at, load_session, load_vocab, preprocess,
-    transducer_search, TokenTiming,
+    detokenize, extract_encoder_frame, load_session, load_vocab, preprocess, transducer_search,
 };
-use super::{TranscribeBackend, TranscriptionChunk};
+use super::TranscribeBackend;
 
 const MELS: usize = 64;
 const PREDICTION_HIDDEN: usize = 320;
 const MAX_TOKENS_PER_STEP: usize = 3;
-const SECONDS_PER_ENCODER_FRAME: f32 = 0.04;
 
 const LANGUAGE_VECTOR_SIZE: usize = 32;
 /// The `language_slots` of the model's config.json that `route` can ask for.
@@ -148,7 +146,7 @@ impl GigaAmBackend {
         })
     }
 
-    fn recognize(&mut self, samples: &[f32]) -> Result<Vec<TokenTiming>> {
+    fn recognize(&mut self, samples: &[f32]) -> Result<Vec<usize>> {
         let mut models = self.models.borrow_mut();
         let (features, lengths) = preprocess(&mut models.preprocessor, samples)?;
         let length = valid_length(lengths.first().map(|&l| l as i64), features.len() / MELS)
@@ -652,7 +650,7 @@ fn rnnt_search<S>(
     blank_id: usize,
     mut predict: impl FnMut(usize, Option<&S>) -> Result<S>,
     mut join: impl FnMut(usize, &S) -> Result<usize>,
-) -> Result<Vec<TokenTiming>> {
+) -> Result<Vec<usize>> {
     let mut state = predict(blank_id, None)?;
     transducer_search(encoder_length, blank_id, MAX_TOKENS_PER_STEP, |t| {
         let token = join(t, &state)?;
@@ -664,22 +662,14 @@ fn rnnt_search<S>(
 }
 
 impl TranscribeBackend for GigaAmBackend {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
         self.transcribe_samples(&audio::load_audio(audio_path)?)
     }
 
-    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
         super::ensure_transcribable(samples)?;
-        let timings = self.recognize(samples).coded(ErrorCode::TranscribeFailed)?;
-        let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
-        Ok(TranscriptionChunk {
-            text: detokenize(&self.models.borrow().vocab, &ids),
-            words: Some(group_words_at(
-                SECONDS_PER_ENCODER_FRAME,
-                &self.models.borrow().vocab,
-                &timings,
-            )),
-        })
+        let ids = self.recognize(samples).coded(ErrorCode::TranscribeFailed)?;
+        Ok(detokenize(&self.models.borrow().vocab, &ids))
     }
 
     fn expect_long_audio(&mut self) {
@@ -747,33 +737,48 @@ mod tests {
     const BLANK: usize = 9;
 
     /// Runs the search over scripted frames; the fake prediction state is the list of tokens it was fed.
-    fn search(frames: &[&[usize]]) -> Vec<(usize, usize)> {
+    fn search(frames: &[&[usize]]) -> Vec<usize> {
         let mut left: Vec<_> = frames.iter().map(|f| f.iter().copied()).collect();
-        let timings = rnnt_search(
+        rnnt_search(
             frames.len(),
             BLANK,
             |_, _: Option<&()>| Ok(()),
             |t, ()| Ok(left[t].next().unwrap_or(BLANK)),
         )
-        .unwrap();
-        timings.iter().map(|t| (t.id, t.start_frame)).collect()
+        .unwrap()
     }
 
     #[test]
     fn a_frame_emits_tokens_until_its_blank() {
         assert_eq!(
             search(&[&[4, 5], &[], &[6]]),
-            [(4, 0), (5, 0), (6, 2)],
+            [4, 5, 6],
             "two tokens on frame 0, none on 1, one on 2"
         );
     }
 
     #[test]
     fn a_frame_emits_at_most_three_tokens() {
-        assert_eq!(
-            search(&[&[1, 2, 3, 4, 5], &[6]]),
-            [(1, 0), (2, 0), (3, 0), (6, 1)]
-        );
+        assert_eq!(search(&[&[1, 2, 3, 4, 5], &[6]]), [1, 2, 3, 6]);
+    }
+
+    #[test]
+    fn each_token_is_predicted_from_the_one_before_it() {
+        let tokens = rnnt_search(
+            30,
+            BLANK,
+            |token, _| Ok(token),
+            |t, last| {
+                Ok(match (t, *last) {
+                    (5, BLANK) => 0,
+                    (10, 0) => 1,
+                    (25, 1) => 2,
+                    _ => BLANK,
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(tokens, [0, 1, 2]);
     }
 
     #[test]
@@ -801,37 +806,6 @@ mod tests {
                 (1, vec![BLANK, 4]),
                 (2, vec![BLANK, 4]),
             ]
-        );
-    }
-
-    #[test]
-    fn a_word_ends_one_40_ms_frame_after_its_last_token_starts() {
-        let vocab = ["\u{2581}при", "вет", "\u{2581}мир"].map(String::from);
-        let timings = rnnt_search(
-            30,
-            BLANK,
-            |token, _| Ok(token),
-            |t, last| {
-                Ok(match (t, *last) {
-                    (5, BLANK) => 0,
-                    (10, 0) => 1,
-                    (25, 1) => 2,
-                    _ => BLANK,
-                })
-            },
-        )
-        .unwrap();
-        let spans: Vec<(String, i32, i32)> =
-            group_words_at(SECONDS_PER_ENCODER_FRAME, &vocab, &timings)
-                .into_iter()
-                .map(|w| {
-                    let ms = |s: f32| (s * 1000.0).round() as i32;
-                    (w.word, ms(w.start), ms(w.end))
-                })
-                .collect();
-        assert_eq!(
-            spans,
-            [("привет".into(), 200, 440), ("мир".into(), 1000, 1040)]
         );
     }
 }

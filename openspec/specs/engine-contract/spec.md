@@ -115,9 +115,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | Feature | Gate |
 > |---|---|
 > | `"transcribe"` | always |
-> | `"transcribe.segments"` | always |
 > | `"transcribe.itn"` | always |
-> | `"transcribe.words"` | any ASR Backend |
 > | `"detect-lang"` | always |
 > | `"vad"` | always |
 > | `"detect-text-lang"` | `target_os = "macos"` |
@@ -361,7 +359,7 @@ The Engine's `transcribe` command SHALL emit protocol-4 `progress` events while 
 - THEN a `progress` event is emitted for each segment as it is processed
 
 > *Technical Note — `rust/src/transcribe/mod.rs::create_timed_backend` emits the model-load
-> event on every backend-loading path (plain, chunked, VAD), and `build_vad_output_segments`
+> event on every backend-loading path (plain, chunked, VAD), and `transcribe_spans`
 > emits `transcribing segment N of M`; both go through `protocol::events::progress`.*
 
 ### Requirement: The CLI validates flags against the describe document before a spawn
@@ -370,8 +368,8 @@ Before spawning the Engine the CLI SHALL validate the full argv against the `com
 
 #### Scenario: A valid argv reaches the Engine unchanged
 
-- GIVEN the Engine's schema lists `--json` and `--itn` under `transcribe` with no absent gate
-- WHEN Ira runs `kesha meeting.ogg --json --itn`
+- GIVEN the Engine's schema lists `--vad` and `--itn` under `transcribe` with no absent gate
+- WHEN Ira runs `kesha meeting.ogg --vad --itn`
 - THEN the CLI passes both flags through to the Engine subprocess unchanged
 - AND no validation error is reported
 
@@ -519,7 +517,7 @@ The CLI SHALL cache the describe document in-process, keyed by the Engine binary
 
 The describe document SHALL advertise the Engine's support for the written-form Transcription pass in `features`, and the CLI SHALL validate the request against that document before spawning the Engine.
 
-An Engine that does not advertise it SHALL cause the request to fail with the action that resolves it, on every Transcription path — not only the timestamped one — as a `KeshaError` whose `code` is `E_INVALID_ARG`.
+An Engine that does not advertise it SHALL cause the request to fail with the action that resolves it, on every Transcription path, as a `KeshaError` whose `code` is `E_INVALID_ARG`.
 
 #### Scenario: Sona inspects a current Engine
 
@@ -646,6 +644,24 @@ Every Engine binary published on a release SHALL have been built from exactly on
 - THEN the answer has `ok: false` and `loaded` `["parakeet"]`
 
 > *Technical Note — the flag is hidden, as `say --stdin-loop` (`rust/src/say_loop.rs`, #213), which also puts its errors in the stdout frame. Stderr carries only `progress` and `debug` events, and FluidAudio's own log lines as `warn` events that `warnings` leaves out: no answer depends on them, since stdout and stderr are separate pipes with no order between them. `loaded` lists the filled slots of `rust/src/backend/resident.rs::Models` as `parakeet`, `gigaam`, `cohere`, `lang-id`, in that order; `rust/src/transcribe_loop.rs::write_answer` adds it to every line. The VAD model is opened per request and not listed (#1835). The backend cache wraps `create_timed_backend` in `rust/src/transcribe/mod.rs`; GigaAM and Cohere take their language per request (`rust/src/backend/cohere.rs` `CohereBackend::language`; GigaAM's Core ML `lang` row and portable `Encoder::language_vector`), and GigaAM keys its opened Core ML stages by function and compute units (`rust/src/backend/gigaam.rs`); lang-id keeps its session (`rust/src/lang_id.rs::detect_audio_language`).*
+
+### Requirement: `kesha-engine transcribe` prints the text and nothing else
+
+`kesha-engine transcribe <file>` SHALL print the transcript and a newline to stdout. It SHALL have no option for another form of the payload, and the describe document SHALL list neither `json` under `transcribe` nor a feature for Segments or word timings. The CLI builds `--json` and `--toon` itself.
+
+#### Scenario: Ira asks for JSON
+
+- WHEN Ira runs `kesha --json note.ogg`
+- THEN the Engine's argv has no `--json`, and the CLI prints the JSON result
+
+#### Scenario: A CLI of 2.12 asks a newer Engine for timestamps
+
+- GIVEN the CLI is 2.12.0 and the Engine 2.13.0
+- WHEN Sona runs `kesha --json --timestamps note.ogg`
+- THEN it fails with `E_INVALID_ARG`, `kesha-engine transcribe does not accept --json`, and no Transcription starts
+- AND `kesha --json note.ogg` works
+
+> *Technical Note — `rust/src/cli/args.rs::Commands::Transcribe`, `rust/src/capabilities.rs`. The protocol version stays 4 and `MIN_ENGINE_VERSION` stays 1.26.0: `describe` lists what an Engine takes.*
 
 ## Open Issues
 

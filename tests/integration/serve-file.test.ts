@@ -60,7 +60,7 @@ const rows: Row[] = [
     },
   ],
   ...[
-    { flags: ["--json", "--timestamps"], sent: "--json --asr auto" },
+    { flags: ["--json"], sent: "--asr auto" },
     { flags: ["--json", "--itn", "--vad", "--asr", "parakeet", "--lang", "ru"], sent: "--vad --itn --asr parakeet --lang ru" },
   ].map(({ flags, sent }): Row => [
     `kesha ${flags.join(" ")} <file>`,

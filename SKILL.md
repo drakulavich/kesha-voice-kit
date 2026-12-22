@@ -61,13 +61,6 @@ JSON5
 
 Use Kesha's default output for OpenClaw's normal voice-message path: stdout is the bare transcript text, while progress and errors stay off the transcript payload. The default setup echoes each transcript back to chat as `🦜 "{transcript}"` before the agent responds.
 
-For agents that need timestamped segments, switch the model entry to JSON output and allow a longer timeout. `config set` replaces the whole `tools.media.models` list, so add any other entries you keep there:
-
-```bash
-openclaw config set tools.media.models \
-  '[{"type":"cli","command":"kesha","args":["--json","--timestamps","{{AttachmentPath}}"],"timeoutSeconds":30,"capabilities":["audio"]}]'
-```
-
 Verification checklist:
 
 ```bash
@@ -140,21 +133,11 @@ Use `lang` (or the more detailed `textLanguage`) to decide how to respond. `audi
 
 **Read `textLanguage.source` before you compare its `confidence` to a threshold.** `"engine"` (macOS `NLLanguageRecognizer`) and `"tinyld"` (the CLI fallback used on Linux/Windows) score on different scales — the same correct detection reads ~0.98 from the engine and ~0.2 from `tinyld`, so a fixed `> 0.5` gate discards every correct fallback result. `audioLanguage` has one detector and carries no `source`.
 
-Need timestamped transcript segments for navigation, chapters, or downstream editing:
-
-```bash
-kesha --json --timestamps voice.ogg > voice.timestamps.json
-jq '.[0].segments' voice.timestamps.json
-```
-
-Each segment has `start`, `end`, and `text` fields. `--timestamps` is available for machine-readable output (`--json`, `--toon`, or `--format json`).
-
 **Formats:** .ogg, .opus, .mp3, .m4a, .wav, .flac, .webm — decoded via symphonia, no ffmpeg required.
 
 **Other output modes:**
 - `kesha audio.ogg` — plain transcript on stdout
 - `kesha --format transcript audio.ogg` — transcript + `[lang: ru, confidence: 0.99]` footer
-- `kesha --json --timestamps audio.ogg` — JSON with timestamped `segments`
 - `kesha --toon audio.ogg` — TOON (compact, LLM-friendly JSON encoding); preferred when piping multi-file results to an LLM/agent
 - `kesha --verbose audio.ogg` — the transcript, with the speech model and the text and audio languages on stderr
 - `kesha --lang kk audio.ogg` — name the language: it picks the model with no detection, and fails when no installed model transcribes it (`E_MODEL_MISSING` with the install command)

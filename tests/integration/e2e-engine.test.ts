@@ -1,14 +1,9 @@
 import { describe, test, expect } from "bun:test";
 import { join, resolve } from "node:path";
-import { engineGate, modelsRequired } from "../helpers/model-gate";
+import { engineGate } from "../helpers/model-gate";
 import { getEngineBinPath } from "../../src/engine";
 import { parseDescribe } from "../../src/engine/describe";
-import { describeDocument, withoutSpeakerFlags } from "../helpers/fake-engine";
-import type { WordTiming } from "../../src/engine";
-
-// These predate protocol 4's describe schema; TS no longer keeps its own copy (Task 4, protocol-v4).
-const TRANSCRIBE_SEGMENTS_FEATURE = "transcribe.segments";
-const TRANSCRIBE_WORDS_FEATURE = "transcribe.words";
+import { describeDocument, withoutRemovedFlags } from "../helpers/fake-engine";
 
 const CWD = `${import.meta.dir}/../..`;
 const FIXTURE_RU = "tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg";
@@ -21,11 +16,6 @@ if (engineGateResult.requiredFailure) {
   test("this lane must ship a functional engine (#741)", () => {
     throw new Error(engineGateResult.requiredFailure!);
   });
-}
-
-function skipUnlessRequired(reason: string): void {
-  if (modelsRequired()) throw new Error(`${reason}, while KESHA_REQUIRE_MODEL_TESTS is set (#741)`);
-  console.warn(reason);
 }
 
 async function runCli(args: string[]): Promise<{ stdout: string; stderr: string; exitCode: number }> {
@@ -104,7 +94,7 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
     const live = parseDescribe(JSON.parse(stdout));
     expect(live).not.toBeNull();
     expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(
-      withoutSpeakerFlags(live!),
+      withoutRemovedFlags(live!),
     );
   });
 
@@ -114,103 +104,13 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
     expect(stdout).toContain("динозавры");
   }, 60_000);
 
-  test("engine transcribe --json returns text and segments", async () => {
-    const capsRun = await runEngine(["describe"]);
-    const caps = JSON.parse(capsRun.stdout);
-    if (!caps.features.includes(TRANSCRIBE_SEGMENTS_FEATURE)) {
-      skipUnlessRequired(`engine lacks ${TRANSCRIBE_SEGMENTS_FEATURE}; skipping timestamp e2e`);
-      return;
-    }
-
-    const { stdout, exitCode } = await runEngine(["transcribe", FIXTURE_EN, "--json"]);
-    expect(exitCode).toBe(0);
-    const parsed = JSON.parse(stdout);
-    expect(parsed.text.toLowerCase()).toContain("email");
-    expect(Array.isArray(parsed.segments)).toBe(true);
-    expect(parsed.segments.length).toBeGreaterThan(0);
-    expect(parsed.segments[0].start).toBeGreaterThanOrEqual(0);
-    expect(parsed.segments[0].end).toBeGreaterThan(parsed.segments[0].start);
-    expect(parsed.segments[0].text.length).toBeGreaterThan(0);
-  }, 60_000);
-
-  test("word timings track real speech and stay inside their segment (#720)", async () => {
-    const capsRun = await runEngine(["describe"]);
-    const caps = JSON.parse(capsRun.stdout);
-    const advertises = caps.features.includes(TRANSCRIBE_WORDS_FEATURE);
-    // The flag is backend-gated, so an engine without one must omit the key too.
-    if (!advertises) {
-      const { stdout } = await runEngine(["transcribe", FIXTURE_EN, "--json"]);
-      expect(JSON.parse(stdout).segments[0]?.words).toBeUndefined();
-      console.warn(`engine lacks ${TRANSCRIBE_WORDS_FEATURE}; skipping word-timing e2e`);
-      return;
-    }
-
-    const { stdout, exitCode } = await runEngine(["transcribe", FIXTURE_EN, "--json"]);
-    expect(exitCode).toBe(0);
-    const segment = JSON.parse(stdout).segments[0];
-    const words: WordTiming[] = segment.words;
-    expect(words.length).toBe(segment.text.split(/\s+/).length);
-
-    for (const w of words) {
-      // `end >= start`: a word clipped at the segment boundary can be zero-width.
-      expect(w.end).toBeGreaterThanOrEqual(w.start);
-      expect(w.start).toBeGreaterThanOrEqual(segment.start);
-      expect(w.end).toBeLessThanOrEqual(segment.end);
-    }
-    for (let i = 1; i < words.length; i++) {
-      expect(words[i]!.start).toBeGreaterThanOrEqual(words[i - 1]!.start);
-    }
-    // Interpolating across the segment would put every word the same distance
-    // apart; real per-word durations do not.
-    const gaps = words.slice(1).map((w, i) => w.start - words[i]!.start);
-    expect(new Set(gaps.map((g) => g.toFixed(2))).size).toBeGreaterThan(1);
-  }, 120_000);
-
-  /** The engine-direct case above cannot see the TS parser, which rebuilds every
-   * segment field by field — this walks the path a user actually types (#720). */
-  test("kesha --json --timestamps carries word timings through the CLI (#720)", async () => {
-    const capsRun = await runEngine(["describe"]);
-    const caps = JSON.parse(capsRun.stdout);
-
-    const { stdout, exitCode } = await runCli(["--json", "--timestamps", FIXTURE_EN]);
-    expect(exitCode).toBe(0);
-    const segment = JSON.parse(stdout)[0].segments[0];
-
-    if (!caps.features.includes(TRANSCRIBE_WORDS_FEATURE)) {
-      expect(segment.words).toBeUndefined();
-      console.warn(`engine lacks ${TRANSCRIBE_WORDS_FEATURE}; skipping CLI word-timing e2e`);
-      return;
-    }
-
-    const words: WordTiming[] = segment.words;
-    expect(words.length).toBe(segment.text.split(/\s+/).length);
-    expect(words.map((w) => w.word).join(" ")).toBe(segment.text);
-    for (const w of words) {
-      expect(w.start).toBeGreaterThanOrEqual(segment.start);
-      expect(w.end).toBeLessThanOrEqual(segment.end);
-    }
-  }, 120_000);
-
-  test("--itn keeps --json --timestamps output well-formed (#710)", async () => {
-    const plain = await runEngine(["transcribe", FIXTURE_EN, "--json"]);
-    const itn = await runEngine(["transcribe", FIXTURE_EN, "--json", "--itn"]);
+  test("--itn keeps the words of an English transcript (#710)", async () => {
+    const plain = await runEngine(["transcribe", FIXTURE_EN]);
+    const itn = await runEngine(["transcribe", FIXTURE_EN, "--itn"]);
     expect(plain.exitCode).toBe(0);
     expect(itn.exitCode).toBe(0);
-
-    const before = JSON.parse(plain.stdout);
-    const after = JSON.parse(itn.stdout);
-    expect(Array.isArray(after.segments)).toBe(true);
-    expect(after.text.length).toBeGreaterThan(0);
-    // The pass rewrites text inside a segment and never its timing.
-    expect(after.segments.length).toBe(before.segments.length);
-    for (let i = 0; i < after.segments.length; i++) {
-      expect(after.segments[i].start).toBe(before.segments[i].start);
-      expect(after.segments[i].end).toBe(before.segments[i].end);
-      expect(after.segments[i].text.length).toBeGreaterThan(0);
-    }
-    if (after.segments.length > 0) {
-      expect(after.text).toBe(after.segments.map((s: { text: string }) => s.text).join(" "));
-    }
+    expect(plain.stdout.toLowerCase()).toContain("email");
+    expect(itn.stdout.toLowerCase()).toContain("email");
   }, 120_000);
 
   test("--itn leaves Russian transcripts unchanged (#710)", async () => {
@@ -263,28 +163,6 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
     expect(parsed[0].textLanguage.code).toBe("ru");
     expect(parsed[0].textLanguage.confidence).toBeGreaterThan(0.5);
     expect(parsed[0].textLanguage.confidence).toBeLessThanOrEqual(1);
-  }, 60_000);
-
-  test("kesha --json --timestamps includes transcript segments", async () => {
-    const capsRun = await runEngine(["describe"]);
-    const caps = JSON.parse(capsRun.stdout);
-    if (!caps.features.includes(TRANSCRIBE_SEGMENTS_FEATURE)) {
-      console.warn(`engine lacks ${TRANSCRIBE_SEGMENTS_FEATURE}; skipping timestamp e2e`);
-      return;
-    }
-
-    const { stdout, exitCode } = await runCli(["--json", "--timestamps", FIXTURE_EN]);
-    expect(exitCode).toBe(0);
-    const parsed = JSON.parse(stdout);
-    expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].text).toContain("email");
-    expect(Array.isArray(parsed[0].segments)).toBe(true);
-    if (parsed[0].segments.length > 0) {
-      expect(parsed[0].segments[0].start).toBeGreaterThanOrEqual(0);
-      expect(parsed[0].segments[0].end).toBeGreaterThan(parsed[0].segments[0].start);
-      // The segment texts must reconstruct the transcript, not merely be non-empty.
-      expect(parsed[0].segments.map((s: { text: string }) => s.text).join(" ")).toBe(parsed[0].text);
-    }
   }, 60_000);
 
   test("kesha --verbose shows language info on stderr and leaves stdout to the transcript", async () => {

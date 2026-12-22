@@ -67,7 +67,6 @@ const fn row(command: &'static str, flag: &'static str, gate: Gate) -> GateRow {
 /// The only place a flag's feature gate is written down; `every_clap_flag_has_a_gate_row_and_vice_versa` keeps it equal to clap.
 pub fn gate_rows() -> Vec<GateRow> {
     let mut rows = vec![
-        row("transcribe", "json", Gate::None),
         GateRow {
             conflicts: &["no-vad"],
             ..row("transcribe", "vad", Gate::None)

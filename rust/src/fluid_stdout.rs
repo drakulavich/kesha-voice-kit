@@ -3,7 +3,7 @@
 //! FluidAudio's CoreML pipeline occasionally writes diagnostics to stdout — via
 //! Swift `print(...)` (`Transcribe error: invalidAudioData`, #259) or the
 //! Espresso runtime (`E5RT encountered an STL exception...`).
-//! When `kesha-engine` is emitting WAV bytes or `--json` to stdout, that noise
+//! When `kesha-engine` is emitting WAV bytes or a transcript to stdout, that noise
 //! corrupts the output. Two strategies live here:
 //!
 //! - [`with_silenced_stdout`] / [`with_silenced_stdout_oneshot`] redirect fd 1

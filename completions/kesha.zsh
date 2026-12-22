@@ -30,7 +30,6 @@ _kesha() {
       '-v[Show version]' \
       '--json[Output results as JSON]' \
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
-      '--timestamps[Include timestamped transcript segments in JSON/TOON output]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
       '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
@@ -172,7 +171,6 @@ _kesha() {
       '-v[Show version]' \
       '--json[Output results as JSON]' \
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
-      '--timestamps[Include timestamped transcript segments in JSON/TOON output]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
       '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
