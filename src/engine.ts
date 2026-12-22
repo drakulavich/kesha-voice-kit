@@ -8,7 +8,7 @@ import { log } from "./log";
 import { createLiveStatus } from "./progress";
 import { defaultEngineBinPath, keshaCacheDir } from "./paths";
 import { packageVersion } from "./package-info";
-import { engineAbortError, interruptedRun, pendingInterruption } from "./process-tree";
+import { engineAbortError, interruptedRun } from "./process-tree";
 import type { Answered } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
@@ -429,8 +429,6 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   form.append("args", JSON.stringify(args.slice(1, args.indexOf("--"))));
   form.append("identity", installationIdentity());
   const answer = (await askServer(socket, SERVER_FILE_ROUTE, "POST", form)) as Answered | null;
-  const interrupted = pendingInterruption();
-  if (interrupted) throw interrupted;
   if (!answer) return null;
   for (const warning of answer.warnings) opts.onWarning?.(warning.message);
   if (answer.asr) opts.onAsr?.(answer.asr);
