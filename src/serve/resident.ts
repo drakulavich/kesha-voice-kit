@@ -205,6 +205,7 @@ export class ResidentEngine {
     if (!this.engine || this.busy) return;
     if (this.keepAliveMs === 0) return void this.shutdown();
     if (this.keepAliveMs === Infinity) return;
+    this.cancelTimer?.();
     this.deadline = this.clock.now() + this.keepAliveMs;
     this.cancelTimer = this.clock.after(this.keepAliveMs, () => void this.shutdown());
   }

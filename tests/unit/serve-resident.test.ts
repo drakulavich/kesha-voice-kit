@@ -6,19 +6,29 @@ import { wav, writeLoopEngine } from "../helpers/loop-engine";
 import { waitForPidExit } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
-/** A clock the test moves; a timer fires only when the test calls `fire`. */
+/** A clock the test moves; `fire` runs the timers due by `at`. */
 function testClock(start: number): Clock & { at: number; timers: number[]; fire: () => void } {
-  const pending: (() => void)[] = [];
+  const pending: { due: number; fn: () => void }[] = [];
   const clock = {
     at: start,
     timers: [] as number[],
     now: () => clock.at,
     after(ms: number, fn: () => void) {
       clock.timers.push(ms);
-      pending.push(fn);
-      return () => void pending.splice(pending.indexOf(fn), 1);
+      const timer = { due: clock.at + ms, fn };
+      pending.push(timer);
+      return () => {
+        const i = pending.indexOf(timer);
+        if (i >= 0) pending.splice(i, 1);
+      };
     },
-    fire: () => pending.splice(0).forEach((fn) => fn()),
+    fire: () => {
+      const due = pending.filter((timer) => timer.due <= clock.at);
+      for (const timer of due) {
+        pending.splice(pending.indexOf(timer), 1);
+        timer.fn();
+      }
+    },
   };
   return clock;
 }
@@ -59,9 +69,26 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     const { engine, audio, spawned } = await setup(60_000, clock);
     await engine.transcribe(audio, new AbortController().signal);
     engine.idle();
+    clock.at = 60_000;
     clock.fire();
     expect(await waitForPidExit(spawned()[0]!)).toBe(true);
     expect(engine.ps()).toBeNull();
+  });
+
+  test("a queue that empties again without a request on the Engine restarts the keep-alive", async () => {
+    const clock = testClock(0);
+    const { engine, audio, spawned } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    clock.at = 50_000;
+    engine.idle();
+    clock.at = 60_000;
+    clock.fire();
+    expect(engine.ps()?.until).toBe(110_000);
+    clock.at = 110_000;
+    clock.fire();
+    expect(engine.ps()).toBeNull();
+    expect(await waitForPidExit(spawned()[0]!)).toBe(true);
   });
 
   test("after a sleep past the deadline, the expired Engine stops before a new one spawns", async () => {
