@@ -46,6 +46,7 @@ async function transcribeOnce(
     const { text, warnings, asr } = await resident.transcribe(path, signal);
     return { text, warnings, model: asr?.model ?? "parakeet", reason: asr?.reason, lang: asr?.language?.code };
   }
+  await resident.shutdown();
   let warnings = 0;
   const out = await transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => void warnings++ });
   return { text: out.text, warnings, model: out.asr.model, reason: out.asr.reason, lang: out.audioLanguage?.code };

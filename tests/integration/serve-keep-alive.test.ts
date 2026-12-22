@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
 import { pidIsAlive, trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
@@ -271,10 +271,23 @@ const rows: Row[] = [
       await post(serve, wav(1, "one"));
       const bin = serve.env.KESHA_ENGINE_BIN!;
       const before = statSync(bin);
-      writeFileSync(bin, readFileSync(bin, "utf8") + "\n// replaced\n");
+      writeFileSync(bin, readFileSync(bin, "utf8").replace("process.exit(2)", "process.exit(3)"));
       utimesSync(bin, before.atime, before.mtime);
+      expect(statSync(bin)).toMatchObject({ ino: before.ino, size: before.size });
       expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
       expect(spawned(serve.dir)).toHaveLength(2);
+    },
+  ],
+  [
+    "an Engine without transcribe.stdin_loop replaces the binary under an idle Engine, --keep-alive -1",
+    async () => {
+      const serve = await startServe(["--keep-alive", "-1"]);
+      await post(serve, wav(1, "one"));
+      const [old] = spawned(serve.dir);
+      rmSync(serve.env.KESHA_ENGINE_BIN!);
+      writeLoopEngine(serve.dir, ["transcribe.gigaam", "transcribe.lang_id"]);
+      expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
+      expect(calls(serve.dir)).toEqual([`spawn ${old}`, `req ${old} one`, `exit ${old}`, "cold next"]);
     },
   ],
   [

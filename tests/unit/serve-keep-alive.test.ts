@@ -13,7 +13,7 @@ describe("resolveKeepAlive", () => {
     ["-0", 0],
     ["-1", Infinity],
     ["-5m", Infinity],
-    ["596h", 2_145_600_000],
+    ["2147483647ms", 2_147_483_647],
   ])("--keep-alive %s is %d ms", (flag, ms) => {
     expect(resolveKeepAlive(flag, {})).toBe(ms);
   });
@@ -29,7 +29,7 @@ describe("resolveKeepAlive", () => {
     ["5x", undefined, "--keep-alive 5x is not a duration"],
     ["", undefined, "--keep-alive  is not a duration"],
     [undefined, "soon", "KESHA_KEEP_ALIVE soon is not a duration"],
-    ["597h", undefined, "--keep-alive 597h is over 24 days: use -1"],
+    ["2147483648ms", undefined, "--keep-alive 2147483648ms is over 24 days: use -1"],
   ])("--keep-alive %p with KESHA_KEEP_ALIVE %p fails naming its source", (flag, env, message) => {
     expect(() => resolveKeepAlive(flag, { KESHA_KEEP_ALIVE: env })).toThrow(
       expect.objectContaining({ code: "E_INVALID_ARG", message: expect.stringContaining(message) }),

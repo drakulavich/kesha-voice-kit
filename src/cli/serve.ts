@@ -29,12 +29,12 @@ export const serveCommand = defineCommand({
   },
   async run({ args }) {
     const port = parsePort(String(args.port));
+    if (args.install && args.uninstall) throw new KeshaError("E_INVALID_ARG", "--install and --uninstall cannot be used together");
+    if (args.uninstall) return uninstallService();
     const keepAlive = args["keep-alive"] === undefined ? undefined : String(args["keep-alive"]);
     const keepAliveMs = resolveKeepAlive(keepAlive);
-    if (args.install && args.uninstall) throw new KeshaError("E_INVALID_ARG", "--install and --uninstall cannot be used together");
     if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
     if (args.install) return installService(port, keepAlive);
-    if (args.uninstall) return uninstallService();
     await validateTranscribeRequest();
     let server: ReturnType<typeof startServer>;
     try {

@@ -36,7 +36,7 @@ const systemClock: Clock = {
 export interface Ps {
   models: string[];
   memoryBytes: number | null;
-  until: "running" | "forever" | number;
+  until: "running" | "stopping" | "forever" | number;
 }
 
 const EXIT_GRACE_MS = 1_000;
@@ -145,7 +145,7 @@ export class ResidentEngine {
   private busy = false;
   private deadline: number | null = null;
   private cancelTimer: (() => void) | null = null;
-  private closing: Promise<void> = Promise.resolve();
+  private closing: Promise<void> | null = null;
 
   constructor(
     private readonly keepAliveMs: number,
@@ -163,9 +163,8 @@ export class ResidentEngine {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const expired = this.deadline !== null && this.clock.now() >= this.deadline;
-    if (this.engine && (expired || this.engine.identity !== this.identity())) await this.shutdown();
+    if (this.engine && (this.closing || expired || this.engine.identity !== this.identity())) await this.shutdown();
     this.deadline = null;
-    await this.closing;
     if (signal.aborted) throw engineAbortError();
     this.engine ??= this.spawn();
     const engine = this.engine;
@@ -203,7 +202,7 @@ export class ResidentEngine {
 
   /** The queue is empty: the keep-alive starts now. */
   idle(): void {
-    if (!this.engine || this.busy) return;
+    if (!this.engine || this.busy || this.closing) return;
     if (this.keepAliveMs === 0) return void this.shutdown();
     if (this.keepAliveMs === Infinity) return;
     this.cancelTimer?.();
@@ -214,22 +213,25 @@ export class ResidentEngine {
   ps(): Ps | null {
     const engine = this.engine;
     if (!engine) return null;
-    const until = this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
+    const until = this.closing ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
     return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until };
   }
 
   private forget(): void {
     this.engine = null;
+    this.closing = null;
     this.deadline = null;
     this.cancelTimer?.();
     this.cancelTimer = null;
   }
 
-  /** A request that comes while the Engine exits waits for it, so two never hold the models at once. */
+  /** The Engine stays `this.engine` until it exits, so `ps` shows it and no second one spawns beside it. */
   async shutdown(): Promise<void> {
     const engine = this.engine;
-    this.forget();
-    if (engine) this.closing = engine.close();
+    if (!engine) return;
+    this.cancelTimer?.();
+    this.closing ??= engine.close();
     await this.closing;
+    if (this.engine === engine) this.forget();
   }
 }

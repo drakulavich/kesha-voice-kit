@@ -56,6 +56,13 @@ describe("serveProgram", () => {
   });
 });
 
+test.if(process.platform === "darwin")("macOS: --uninstall ignores an invalid KESHA_KEEP_ALIVE", () => {
+  const home = fakeHome();
+  expect(kesha(home, ["--install"]).exitCode).toBe(0);
+  expect(kesha(home, ["--uninstall"], { KESHA_KEEP_ALIVE: "soon" }).exitCode).toBe(0);
+  expect(existsSync(join(home, PLIST))).toBe(false);
+});
+
 describe("quoteSystemd", () => {
   test("a line break stays inside the value instead of starting a directive", () => {
     expect(quoteSystemd("1\nExecStartPost=/tmp/x\r")).toBe('"1\\nExecStartPost=/tmp/x\\r"');

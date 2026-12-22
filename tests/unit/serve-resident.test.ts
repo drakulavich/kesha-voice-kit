@@ -71,8 +71,10 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     engine.idle();
     clock.at = 60_000;
     clock.fire();
-    expect(await waitForPidExit(spawned()[0]!)).toBe(true);
+    expect(engine.ps()?.until).toBe("stopping");
+    await engine.shutdown();
     expect(engine.ps()).toBeNull();
+    expect(await waitForPidExit(spawned()[0]!)).toBe(true);
   });
 
   test("a queue that empties again without a request on the Engine restarts the keep-alive", async () => {
@@ -87,7 +89,8 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     expect(engine.ps()?.until).toBe(110_000);
     clock.at = 110_000;
     clock.fire();
-    expect(engine.ps()).toBeNull();
+    expect(engine.ps()?.until).toBe("stopping");
+    await engine.shutdown();
     expect(await waitForPidExit(spawned()[0]!)).toBe(true);
   });
 
