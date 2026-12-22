@@ -2,7 +2,7 @@
 
 ### Requirement: `kesha <file>` runs on a running `kesha serve`
 
-While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output and exit code of a run without the server. It SHALL use an Engine of its own when the server does not answer with a success, and for `--no-server`, `--speakers`, debug output and files over 2 MB.
+While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, `--speakers`, debug output and files over 2 MB SHALL not use the server.
 
 #### Scenario: Maks transcribes a voice note
 
@@ -11,11 +11,17 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 - THEN stdout holds the text a run with `--no-server` prints
 - AND the Resident Engine answered it
 
-#### Scenario: Ira asks for segments
+#### Scenario: Not audio
 
 - GIVEN `kesha serve` runs
-- WHEN Ira runs `kesha --json --timestamps note.ogg`
-- THEN the JSON equals that of a `--no-server` run except `sttTimeMs`
+- WHEN Ira runs `kesha notes.txt`
+- THEN stderr shows `E_BAD_AUDIO` naming `notes.txt` and the exit code is 1, as without the server
+
+#### Scenario: The Engine dies mid-run
+
+- GIVEN `kesha note.ogg` runs in the Resident Engine
+- WHEN that Engine is killed by SIGKILL
+- THEN an Engine of its own transcribes the file, and the exit code is 0
 
 #### Scenario: Ira keeps a run off the server
 
@@ -23,64 +29,40 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 - WHEN Ira runs `kesha --no-server note.ogg`
 - THEN an Engine of its own transcribes it, and the server logs nothing
 
-#### Scenario: A long recording
-
-- GIVEN `kesha serve` runs
-- WHEN Maks runs `kesha lecture.m4a` on a file over 2 MB
-- THEN an Engine of its own transcribes it, and a dictation posted meanwhile does not wait for it
-
-#### Scenario: Not audio
-
-- GIVEN `kesha serve` runs
-- WHEN Ira runs `kesha notes.txt`
-- THEN stderr shows `E_BAD_AUDIO` naming `notes.txt` and the exit code is 1, as without the server
-
-#### Scenario: The server dies mid-run
-
-- GIVEN `kesha note.ogg` runs in the Resident Engine
-- WHEN `kesha serve` is killed by SIGKILL
-- THEN an Engine of its own transcribes the file, and the exit code is 0
-
 #### Scenario: Ctrl-C
 
 - GIVEN `kesha note.ogg` runs in the Resident Engine
 - WHEN Maks presses Ctrl-C
 - THEN `kesha` exits 130 without starting an Engine, and the server keeps listening
 
-> *Technical Note — `src/engine.ts::transcribeEngine` and `transcribeEngineWithSegments` share the function that tries the server (design D7); `--speakers` is refused by `rust/src/transcribe_loop.rs::parse`.*
+> *Technical Note — `src/engine.ts::transcribeEngine` and `transcribeEngineWithSegments` share the function that tries the server (design D5).*
 
-### Requirement: The server takes a file from `kesha` only when it is free and runs the same Engine
+### Requirement: The server refuses a file from `kesha` when it is busy or not the same
 
-On the Unix socket only, `kesha serve` SHALL take a file of up to 2 MB from `kesha <file>` when no request runs or waits and both sides have the same CLI version, Engine binary, Model cache and home directory. Otherwise it SHALL refuse it at once instead of queueing it. `kesha <file>` SHALL send the file only after the server has shown within 1 s that these are the same.
+On the Unix socket only, `kesha serve` SHALL transcribe a file for `kesha <file>`. It SHALL refuse it at once, without queueing it, while another request has no answer yet, and when the CLI version, Engine binary, Model cache or home directory differ from its own.
 
 #### Scenario: A dictation is running
 
 - GIVEN Orca's upload runs in the Resident Engine
 - WHEN Maks runs `kesha note.ogg`
-- THEN the server refuses it, an Engine of its own transcribes it, and Orca's upload gets its text
+- THEN an Engine of its own transcribes it, and Orca's upload gets its text
 
 #### Scenario: Another Model cache
 
 - GIVEN `kesha serve` runs with the default Model cache
 - WHEN Ira runs `KESHA_CACHE_DIR=/tmp/other kesha note.ogg`
-- THEN no file reaches the server and the run uses `/tmp/other`
-
-#### Scenario: A server that hangs
-
-- GIVEN a program listens on `serve.sock` and answers nothing
-- WHEN Maks runs `kesha note.ogg`
-- THEN after 1 s an Engine of its own transcribes the file
+- THEN the run uses `/tmp/other`
 
 #### Scenario: The route stays off TCP
 
 - WHEN Sona posts to `http://127.0.0.1:9950/api/transcribe`
 - THEN the answer is 404
 
-> *Technical Note — a route beside `/api/ps` in `src/serve/server.ts::handle`; the identity is in the answer of `/api/ps` and adds the CLI version, the home directory and `src/paths.ts::keshaCacheDir` to `src/engine.ts::fileIdentity` (design D5).*
+> *Technical Note — a route beside `/api/ps` in `src/serve/server.ts::handle`; the identity adds to `src/engine.ts::fileIdentity` (design Data).*
 
 ### Requirement: `kesha install` frees the models a running server holds
 
-After it changed the Engine or a model, `kesha install` SHALL stop the Resident Engine of a running `kesha serve` as `kesha stop` does, so the next request loads what is on disk. Without a server, or with one that does not answer within 1 s, it SHALL finish as it does today.
+After it changed the Engine or a model, `kesha install` SHALL stop the Resident Engine of a running `kesha serve` as `kesha stop` does. Without a server it SHALL finish as it does today.
 
 #### Scenario: Maks adds GigaAM
 
