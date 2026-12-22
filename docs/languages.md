@@ -118,7 +118,7 @@ If you only speak these languages, name the model and Kesha skips the detection:
 
 ## Text-to-speech
 
-Mostly Cyrillic text gets the Russian voice on every platform (`ru-giga-m01`, or Milena on a Mac where `kesha install --tts ru` has not run). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
+Mostly Cyrillic text gets the Russian voice on every platform (`ru-giga-m01`; `E_MODEL_MISSING` until `kesha install --tts ru`). On macOS, Kesha auto-picks a voice for other text from its language; pass `--voice <id>` to choose. On Linux and Windows, for other languages, pass `--lang <code>` for the language's default voice or `--voice <id>` for a specific one. Run `kesha say --list-voices` to see the installed voices; `kesha install --tts <lang>` adds a language. Full voice catalogue and SSML details: [tts.md](tts.md).
 
 TTS models are installed per-language via `kesha install --tts <codes>`. Bare `--tts` defaults to English only. Re-running adds to what is installed. `kesha init` presents a multi-select of available languages.
 
@@ -133,7 +133,7 @@ Languages marked **darwin-arm64** below require a darwin-arm64 engine build (Flu
 | # | Language | Code | | Engine (voice prefix) | Platform | Notes |
 |---:|----------|------|---|------------------------|----------|-------|
 | 1 | English | `en` | 🇬🇧 | Kokoro (`en-*`) | all | default `en-am_michael` |
-| 2 | Russian | `ru` | 🇷🇺 | GigaEdge (`ru-*`) | all | default `ru-giga-m01`, also `ru-giga-f01`; on a Mac without the model the default is the AVSpeech voice Milena (`macos-*`, no model download) |
+| 2 | Russian | `ru` | 🇷🇺 | GigaEdge (`ru-*`) | all | default `ru-giga-m01`, also `ru-giga-f01` |
 | 3 | Spanish | `es` | 🇪🇸 | Kokoro (`es-*`) | all | FluidAudio CoreML on darwin-arm64, CharsiuG2P ONNX elsewhere |
 | 4 | French | `fr` | 🇫🇷 | Kokoro (`fr-*`) | all | female voice only (`fr-ff_siwis`) |
 | 5 | Italian | `it` | 🇮🇹 | Kokoro (`it-*`) | all | FluidAudio CoreML on darwin-arm64, CharsiuG2P ONNX elsewhere |

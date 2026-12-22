@@ -23,7 +23,7 @@ Local voice toolkit: transcribe voice messages to text, synthesize speech, detec
 
 - **Voice memo arrived** (Telegram, WhatsApp, Slack, Signal .ogg/.opus/.m4a): transcribe with `kesha --json <path>` and branch on the detected language.
 - **Need to send a voice note (Telegram, WhatsApp, Signal, Discord)**: synthesize directly into messenger-native OGG/Opus with `kesha say --format ogg-opus --out reply.ogg "<text>"`. Default is mono 24 kHz @ 32 kbps - what Telegram `sendVoice` expects. No WAV redirect and no `ffmpeg` round-trip.
-- **Need local file playback/debug output**: WAV is still available with `kesha say --out reply.wav "<text>"`, but do not use WAV for Telegram voice replies. With no `--voice` the Engine picks the voice from `--lang` or the detected language: Kokoro-82M for en/es/fr/it/pt (plus hi/ja/zh on darwin-arm64), and GigaEdge `ru-giga-m01` for Russian (Milena on a Mac until `kesha install --tts ru`). On darwin-arm64, English Kokoro uses FluidAudio CoreML instead of ONNX. For other languages and ~180 more voices use `--voice macos-*` on macOS (zero model download).
+- **Need local file playback/debug output**: WAV is still available with `kesha say --out reply.wav "<text>"`, but do not use WAV for Telegram voice replies. With no `--voice` the Engine picks the voice from `--lang` or the detected language: Kokoro-82M for en/es/fr/it/pt (plus hi/ja/zh on darwin-arm64), and GigaEdge `ru-giga-m01` for Russian (`E_MODEL_MISSING` until `kesha install --tts ru`). On darwin-arm64, English Kokoro uses FluidAudio CoreML instead of ONNX. For other languages and ~180 more voices use `--voice macos-*` on macOS (zero model download).
 - **Need to detect what language a file is in** before choosing a pipeline: `kesha --json audio.ogg` returns both audio-based and text-based language detection with confidence scores.
 - **Need to capture your own voice** for transcription or as a voice-note source: `kesha record --out clip.wav` records up to 120s (override with `--max-seconds`) of mono 16 kHz WAV from the default microphone. Pipe straight into `kesha --json clip.wav` to close the loop.
 
@@ -176,7 +176,7 @@ Each `segment.speaker` is a number (cluster id, stable within one file). `--spea
 
 ```bash
 kesha say "Hello, world" > hello.wav               # auto-routes en → Kokoro-82M
-kesha say "Привет, мир" > privet.wav              # auto-routes ru → ru-giga-m01 (Milena on a Mac without it)
+kesha say "Привет, мир" > privet.wav              # auto-routes ru → ru-giga-m01
 kesha say --voice macos-de-DE "Guten Tag" > de.wav # any macOS system voice — German, French, Italian, ...
 kesha say --list-voices                            # Kokoro + GigaEdge + ~180 macos-* voices
 ```

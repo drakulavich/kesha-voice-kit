@@ -4,7 +4,7 @@ Kesha speaks back via Kokoro-82M (English, Spanish, French, Italian and Portugue
 
 ```bash
 kesha say "Hello, world" > hello.wav
-kesha say "Привет, мир" > privet.wav    # auto-routes to ru-giga-m01 (Milena on a Mac without it)
+kesha say "Привет, мир" > privet.wav    # auto-routes to ru-giga-m01
 echo "long text" | kesha say > reply.wav
 kesha say --out reply.wav "text"
 kesha say --out - "text" > reply.wav   # - means stdout; a file named - is ./-
@@ -54,7 +54,7 @@ Grapheme-to-phoneme:
 - **Russian** text is prepared by the voice's own code from the [GigaEdge SDK](https://github.com/salute-developers/giga-edge-sdk), compiled into the engine: numbers, Latin words, stress and homographs, with dictionaries and small ONNX models that come with the voice.
 - **Other languages**: not supported by the on-disk engines we ship today — tracked per-language in [#212](https://github.com/drakulavich/kesha-voice-kit/issues/212).
 
-Default voices are **male**, because Kesha is a male name: `en-am_michael` for English Kokoro, `ru-giga-m01` for Russian. On a Mac where `kesha install --tts ru` has not run, Russian falls back to `Milena` (AVSpeech, female), which needs no install.
+Default voices are **male**, because Kesha is a male name: `en-am_michael` for English Kokoro, `ru-giga-m01` for Russian. Until `kesha install --tts ru` has run, Russian fails with `E_MODEL_MISSING`; on a Mac, `--voice macos-ru-RU` picks Apple's voice instead.
 
 **Supported voices:**
 - English: `en-am_michael` (default). Darwin FluidAudio builds expose the supported FluidAudio Kokoro English voices via `kesha say --list-voices`; ONNX builds also see any `.bin` voice you add under `~/.cache/kesha/models/kokoro-82m/voices/`.

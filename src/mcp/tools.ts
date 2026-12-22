@@ -45,7 +45,7 @@ export function registerTools(server: McpServer): void {
       title: "Synthesize speech",
       description:
         "Synthesize speech from text into an audio file and return a resource link. " +
-        "Omit voice (or pass an empty string) to auto-route by language (en-am_michael; Russian: ru-giga-m01, or Milena on macOS without it).",
+        "Omit voice (or pass an empty string) to auto-route by language (en-am_michael; Russian: ru-giga-m01).",
       inputSchema: {
         text: z.string().min(1).describe("Text to speak"),
         voice: z.string().optional().describe("Voice id, e.g. en-am_michael"),

@@ -247,9 +247,9 @@ placeholder.
 - AND a follow-up call passing that `voice` succeeds with the same voice
 
 > *Technical Note — auto-routing is `rust/src/tts/voices.rs::route_voice` in the Engine,
-> which defaults English to `en-am_michael` and Russian to `ru-giga-m01` (Milena
-> on a Mac without the Russian model). `src/synth.ts::sayRouted` reports the id the Engine's
-> `voice` event names, so the reported id is the one that spoke (#942).*
+> which defaults English to `en-am_michael` and Russian to `ru-giga-m01`.
+> `src/synth.ts::sayRouted` reports the id the Engine's `voice` event names, so the reported
+> id is the one that spoke (#942).*
 
 ### Requirement: `list_voices` returns installed voice metadata
 

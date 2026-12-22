@@ -201,17 +201,23 @@ fn russian_text_takes_the_gigaedge_voice_on_every_platform_once_it_is_installed(
     }
 }
 
-/// The macOS build of the `portable` profile has no system voices, so it names the routed one in its refusal.
-#[cfg(all(target_os = "macos", not(system_tts)))]
 #[test]
-fn russian_text_takes_milena_on_a_mac_without_the_model() {
+fn russian_text_without_the_model_fails_with_the_install_command_on_every_platform() {
     let tmp = tempfile::tempdir().unwrap();
-    for text in ["Привет, это Кеша", "Да"] {
-        let out = say(&["--voice", "auto", text], tmp.path());
+    for args in [
+        &["Привет, это Кеша"][..],
+        &["Да"],
+        &["--lang", "ru", "Hello"],
+    ] {
+        let out = say(&[&["--voice", "auto"], args].concat(), tmp.path());
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
         let v = common::sole_error_event(&out);
-        assert_eq!(v["code"], "E_UNSUPPORTED_PLATFORM", "{v}");
-        let milena = "'macos-com.apple.voice.compact.ru-RU.Milena'";
-        assert!(v["message"].as_str().unwrap().contains(milena), "{v}");
+        assert_eq!(v["code"], "E_MODEL_MISSING", "{v}");
+        assert_eq!(
+            v["message"],
+            "voice 'ru-giga-m01' not installed. run: kesha install --tts ru"
+        );
     }
 }
 

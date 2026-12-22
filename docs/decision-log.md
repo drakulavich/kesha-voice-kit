@@ -111,9 +111,8 @@ issue/PR that drove it). Newest concerns first within each section.
 
 ### Default voices must be male
 - **Decision:** every language's default voice is male (`en-am_michael`,
-  `ru-giga-m01`), except three deliberate female routes: `fr-ff_siwis`, AVSpeech
-  Milena for `ru` on darwin without the Russian model, and Lekha for Devanagari `hi` on darwin. Female voices
-  remain selectable via explicit `--voice`.
+  `ru-giga-m01`), except two deliberate female routes: `fr-ff_siwis`, and AVSpeech
+  Lekha for Devanagari `hi` on darwin. Female voices remain selectable via explicit `--voice`.
 - **Rationale:** Kesha (Кеша) is a male name — this is the brand voice. New defaults
   are chosen by ear from the `m_*` set, not alphabetically.
 - **Status:** active (hard rule).

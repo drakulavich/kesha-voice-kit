@@ -144,8 +144,7 @@ being spoken. The apostrophe `’` SHALL reach the voice unchanged.
 
 #### Scenario: A company name in guillemets
 
-- WHEN Maks runs `kesha say "Офис «Ромашка»." --out o.wav` and the macOS
-  Russian voice speaks
+- WHEN Maks runs `kesha say --voice macos-ru-RU "Офис «Ромашка»." --out o.wav`
 - THEN the voice speaks "Офис Ромашка" and nothing for the guillemets
 
 #### Scenario: An apostrophe inside a French word
@@ -177,20 +176,21 @@ Engine process besides the cached `describe`.
 - THEN the voice resolves to `ru-giga-m01` without any detection call
 - AND the process exits 0
 
-#### Scenario: Auto-detection routes Russian to AVSpeech on macOS
+#### Scenario: Russian on a Mac without the Russian model
 
-- GIVEN Maks's Mac without the Russian voice model, and no `--voice` or `--lang` given
-- WHEN Maks runs `kesha say "Привет, это Кеша"`
-- THEN no text-language detection runs, because most of the words are Cyrillic
-- AND the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena`
-  (zero-install AVSpeech path)
-- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
+- GIVEN Maks's Mac without the Russian voice model
+- WHEN Maks runs `kesha say "Привет, это Кеша"`, `kesha say "Да"` or `kesha say --lang ru "Привет"` with no `--voice`
+- THEN the voice resolves to `ru-giga-m01`, as on Linux and Windows, never to a `macos-*` voice
+- AND the run fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
+- AND stdout is empty and the process exits 1
 
 #### Scenario: Russian on a Mac with the Russian model
 
 - GIVEN Maks's Mac after `kesha install --tts ru`
 - WHEN Maks runs `kesha say "Привет, это Кеша"` with no `--voice` or `--lang`
-- THEN the voice resolves to `ru-giga-m01`
+- THEN no text-language detection runs, because most of the words are Cyrillic
+- AND the voice resolves to `ru-giga-m01`
+- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
 
 #### Scenario: Low-confidence detection falls back to the engine default
 
@@ -203,14 +203,14 @@ Engine process besides the cached `describe`.
 - GIVEN Ira's Linux runner with no `--voice` or `--lang` given
 - WHEN Ira runs `kesha say "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."`
 - THEN the voice resolves to `ru-giga-m01`, because most of the words are Cyrillic
-  (#1387); on a Mac without the Russian model the same text resolves to Milena
+  (#1387)
 
 #### Scenario: A short Cyrillic word speaks Russian on macOS
 
-- GIVEN Maks's Mac without the Russian voice model and with no `--voice` or `--lang` given
+- GIVEN Maks's Mac after `kesha install --tts ru`, and no `--voice` or `--lang` given
 - WHEN Maks runs `kesha say "Привет"` or `kesha say "Да"`, which macOS text-language detection
   calls Bulgarian
-- THEN the voice resolves to `macos-com.apple.voice.compact.ru-RU.Milena` and the process exits 0
+- THEN the voice resolves to `ru-giga-m01` and the process exits 0
 
 #### Scenario: Other Cyrillic languages speak with the Russian voice
 
@@ -257,8 +257,7 @@ Engine process besides the cached `describe`.
 > | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
 > |---|---|---|---|
 > | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
-> | `ru`, model installed | `ru-giga-m01` | `ru-giga-m01` | `ru-giga-m01` |
-> | `ru`, model not installed | `macos-com.apple.voice.compact.ru-RU.Milena` | `macos-com.apple.voice.compact.ru-RU.Milena` | `ru-giga-m01`, which fails with `E_MODEL_MISSING` |
+> | `ru` | `ru-giga-m01` | `ru-giga-m01` | `ru-giga-m01` |
 > | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
 > | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
 > | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
@@ -267,7 +266,8 @@ Engine process besides the cached `describe`.
 > | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
 > | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
 >
-> *`*(unmapped)*` means the Engine's Default voice applies. Engine-side
+> *`*(unmapped)*` means the Engine's Default voice applies. The map does not look at which
+> models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
@@ -322,11 +322,9 @@ the Kokoro voice.
 ### Requirement: Default voices are male
 
 Every Default voice SHALL be male: `en-am_michael`, `ru-giga-m01`,
-`es-em_alex`, `it-im_nicola` and `pt-pm_alex`. There are three documented
+`es-em_alex`, `it-im_nicola` and `pt-pm_alex`. There are two documented
 female exceptions: `fr` defaults to `fr-ff_siwis` until a male French voice
-exists; on macOS without the Russian model, `ru` with no `--voice` routes to AVSpeech
-`macos-com.apple.voice.compact.ru-RU.Milena`, and Hindi in Devanagari routes to
-the AVSpeech voice `Lekha`.
+exists, and on macOS Hindi in Devanagari routes to the AVSpeech voice `Lekha`.
 
 #### Scenario: Default English voice is male
 
@@ -340,20 +338,18 @@ the AVSpeech voice `Lekha`.
 - THEN the Engine resolves the empty name to the language default `ff_siwis`
 - AND this is the documented brand-rule exception, not a regression
 
-#### Scenario: The three documented exceptions are the only female defaults
+#### Scenario: The documented exceptions are the only female defaults
 
-- GIVEN a darwin-arm64 Mac without the Russian model
+- GIVEN a darwin-arm64 Mac, with or without the Russian model
 - WHEN Ira lists the default voice of every routed language
-- THEN every default is male except `fr-ff_siwis`, the darwin `ru` route to Milena and the darwin Devanagari `hi` route to Lekha
+- THEN every default is male except `fr-ff_siwis` and the darwin Devanagari `hi` route to Lekha
 
 > *Technical Note — per-language defaults:
 > `rust/src/tts/voices.rs::default_voice_for_lang`, with the brand-rule
 > exception comment inline.
 > The female voice `ru-giga-f01` is selectable via explicit
 > `--voice`. Male because Kesha is a male brand voice. Why each exception:
-> Kokoro v1.0 ships no male French voice; Milena is the zero-install Russian
-> path, used only until `kesha install --tts ru`; macOS ships no
-> male `hi-IN` voice, so `Lekha` is the only one.*
+> Kokoro v1.0 ships no male French voice; macOS ships no male `hi-IN` voice, so `Lekha` is the only one.*
 
 ### Requirement: TTS models are never auto-downloaded
 
