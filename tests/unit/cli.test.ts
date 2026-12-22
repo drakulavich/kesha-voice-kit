@@ -781,6 +781,11 @@ describe("validateTranscribeArgs guards", () => {
     for (const lang of ["en", "EN", "en-US", "en_US", "yue"]) expectAccepted({ lang }, ["--lang", lang], okFmt());
   });
 
+  test("--asr passes with any --lang; the Engine checks the language", () => {
+    expectAccepted({ asr: "cohere", lang: "ja" }, ["--asr", "cohere", "--lang", "ja"], okFmt());
+    expectAccepted({ asr: "parakeet", lang: "ru" }, ["--asr", "parakeet", "--lang", "ru"], okFmt());
+  });
+
   test("--timestamps without machine-readable output is rejected", () => {
     expect(expectRejected({ timestamps: true }, ["--timestamps"], okFmt())).toContain("--timestamps requires --json");
   });
@@ -870,7 +875,10 @@ printf '%s\\n' "$*" >> '${log}'
 case "$1" in
   describe) printf '%s\\n' '${describeJson(engine)}' ;;
   transcribe)
-    case " $* " in *" --lang-id "*) printf '%s\\n' '${asrEvent}' >&2 ;; esac
+    case " $* " in
+      *" --lang-id "*) printf '%s\\n' '${asrEvent}' >&2 ;;
+      *" --asr gigaam "*) printf '%s\\n' '{"kind":"asr","model":"gigaam","cohere":"unsupported","reason":"asked"}' >&2 ;;
+    esac
     printf 'dobry dzien\\n' ;;
   detect-lang) printf '%s\\n' '{"code":"be","confidence":0.99}' ;;
   detect-text-lang) cat > /dev/null; printf '%s\\n' '{"code":"ru","confidence":0.4}' ;;
@@ -928,8 +936,16 @@ esac
     expect(run.exitCode).toBe(0);
     expect(run.spawns.filter((argv) => !argv.startsWith("detect-text-lang"))).toEqual([expect.stringMatching(new RegExp(`^transcribe ${sent} -- `))]);
     const [result] = JSON.parse(run.stdout);
+    expect(result.asr).toEqual({ model: "gigaam", reason: "asked" });
+    expect(result.lang).toBe("ru");
     expect(result.audioLanguage).toBeUndefined();
-    expect(result.textLanguage).toMatchObject({ code: "ru" });
+  });
+
+  posixTest("--asr gigaam --lang en on Russian speech warns from the text", async () => {
+    const run = await runKesha(["--asr", "gigaam", "--lang", "en"], { features: optional, asr: parakeet(["en", "ru"]) });
+    expect(run).toMatchObject({ exitCode: 0, stdout: "dobry dzien\n" });
+    expect(run.stderr).toContain('expected language "en" but detected "ru"');
+    expect(run.stderr).not.toContain("(from audio)");
   });
 
   posixTest.each([

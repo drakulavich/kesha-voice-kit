@@ -11,6 +11,7 @@ import {
   firstSpawn,
   killServers,
   post,
+  ps,
   REPO,
   runKesha,
   type Serve,
@@ -74,6 +75,8 @@ const rows: Row[] = [
     async () => {
       const serve = await startServe([], { KESHA_ASR: "gigaam" });
       expect(await post(serve, wav(1, "flags"))).toEqual({ status: 200, json: { text: "--asr gigaam" } });
+      expect(serve.stderr()).toMatch(/serve: http model=gigaam reason=asked audio=1\.0s/);
+      expect(await ps(serve)).toMatch(/\ngigaam {2}/);
       expect((await runKesha([await audioFile(serve, "flags")], { ...serve.env, KESHA_ASR: undefined })).out).toBe("--asr auto");
       expect(cold(serve)).toEqual([]);
     },
