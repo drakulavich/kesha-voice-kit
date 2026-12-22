@@ -354,8 +354,7 @@ exists.
 ### Requirement: Script gates — unsupported writing systems fail fast
 
 The Engine SHALL classify the input's letters by writing system, after NFKC
-normalisation, before inference on every arm that phonemizes the text itself
-(ONNX Kokoro, FluidAudio Kokoro and GigaEdge). When more than half of the
+normalisation, before inference on every voice. When more than half of the
 letters are in scripts the chosen voice's G2P cannot pronounce, the run SHALL
 fail before any model loads with `E_SCRIPT_UNSUPPORTED` naming the largest such
 script (of two equal ones, the first in the text) and the voice. The hint SHALL

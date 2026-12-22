@@ -42,9 +42,8 @@
         # Platform detection
         isLinux = lib.hasSuffix "linux" system;
         isDarwin = lib.hasSuffix "darwin" system;
-        isAarch64 = lib.hasPrefix "aarch64" system;
 
-        # Rust features per platform
+        # Rust features, one profile on every platform
         # Note: --no-default-features disables download-binaries from ort/ort-sys
         #
         # darwin-arm64 deliberately uses the `portable` profile rather than
@@ -54,15 +53,10 @@
         # a sandboxed, offline environment, so the SwiftPM clone fails. The
         # canonical darwin release (`release.yml`, pinned Xcode 16.2)
         # still ships the CoreML backend; this flake lane validates the
-        # ONNX path + Swift toolchain + Apple SDK frameworks + the
-        # `say-avspeech` sidecar postInstall on darwin.
-        rustFeatures = if isDarwin && isAarch64
-          then "portable,system_tts"
-          else "portable";
+        # ONNX path + Apple SDK frameworks.
+        rustFeatures = "portable";
 
-        # Build-time dependencies (tools needed to compile).
-        # `swift` drives `rust/build.rs` for the `system_tts` feature on
-        # darwin and is a build-host toolchain, so it stays here. Apple SDK
+        # Build-time dependencies (tools needed to compile). Apple SDK
         # frameworks are link-time inputs and live in `buildInputs` below,
         # where the nixpkgs Darwin linker hook picks them up via `-F`.
         nativeBuildInputs = with pkgs; [
@@ -71,15 +65,6 @@
           pkg-config
           cmake
           makeWrapper
-        ] ++ lib.optionals isDarwin [
-          # `swift` is the compiler (swiftc); `swiftpm` is the package manager
-          # that exposes `swift build` / `swift run` / `swift test`. They live
-          # in separate nixpkgs derivations — including only `swift` leaves
-          # the swift wrapper failing at `exec: swift-build: not found` when
-          # fluidaudio-rs's build.rs shells out to `swift build` to compile
-          # its FluidAudioBridge Swift package.
-          pkgs.swift
-          pkgs.swiftpm
         ];
 
         # Runtime / link-time dependencies. `protobuf` is in `nativeBuildInputs`.
@@ -161,22 +146,8 @@
           # falls into the re-download branch of `installEngine`, and
           # EROFS-fails against the read-only `/nix/store` path. Written from
           # package.json#version, the one version the CLI and the Engine share.
-          #
-          # On darwin-arm64 we also need to stage the `say-avspeech` Swift
-          # sidecar next to the engine. `rust/build.rs` writes it to
-          # `target/.../build/kesha-engine-<hash>/out/say-avspeech`; runtime
-          # lookup (rust/src/tts/avspeech.rs::helper_path) tries sibling-of-exe
-          # first. Without this step, `macos-*` voices fail under Nix because
-          # the build-time `$OUT_DIR` no longer exists at install time.
           postInstall = ''
             echo "${cliPkg.version}" > $out/bin/kesha-engine.version
-          '' + lib.optionalString (isDarwin && isAarch64) ''
-            sidecar=$(find . -path '*/build/*/out/say-avspeech' -type f -print -quit 2>/dev/null)
-            if [ -z "$sidecar" ]; then
-              echo "error: say-avspeech sidecar not found — system_tts may not have compiled" >&2
-              exit 1
-            fi
-            install -Dm755 "$sidecar" "$out/bin/say-avspeech"
           '';
         } // ortEnv // linuxEnv // darwinEnv);
 

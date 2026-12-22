@@ -337,7 +337,7 @@ export const sayCommand = defineCommand({
       type: "boolean",
       description:
         "Disable acronym auto-expansion for English on ONNX engine builds " +
-        "(FBI → 'ef bee eye'). No effect on macOS arm64 FluidAudio, macos-* or non-English voices, which spell " +
+        "(FBI → 'ef bee eye'). No effect on macOS arm64 FluidAudio or non-English voices, which spell " +
         "initialisms in their own G2P; the engine warns when the flag is ignored. " +
         "<say-as interpret-as='characters'> still works.",
     },

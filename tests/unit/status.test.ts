@@ -825,12 +825,12 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an overridden engine counts itself and its sidecars, never its prefix (#1313)", async () => {
+  posixEngineTest("an overridden engine counts itself and its sidecar, never its prefix (#1313)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-prefix-"));
     const cache = join(dir, ".cache", "kesha");
     const prefix = join(dir, "usr", "local");
     const binPath = writeFakeEngine(join(prefix, "bin"));
-    writeFileSync(join(prefix, "bin", "say-avspeech"), "x".repeat(16));
+    writeFileSync(join(prefix, "bin", "kesha-textlang"), "x".repeat(16));
     writeFileSync(join(prefix, "bin", "unrelated-tool"), "x".repeat(1000));
     mkdirSync(join(prefix, "share", "big"), { recursive: true });
     writeFileSync(join(prefix, "share", "big", "blob"), "x".repeat(4096));
@@ -858,9 +858,7 @@ describe("collectStatus disk accounting (#647)", () => {
     const binPath = writeFakeEngine(join(prefix, "bin"));
     mkdirSync(join(prefix, "share"), { recursive: true });
     writeFileSync(join(prefix, "share", "blob"), "x".repeat(4096));
-    symlinkSync(join(prefix, "share"), join(prefix, "bin", "say-avspeech"));
-    mkdirSync(join(prefix, "bin", "kesha-textlang"));
-    writeFileSync(join(prefix, "bin", "kesha-textlang", "blob"), "x".repeat(2048));
+    symlinkSync(join(prefix, "share"), join(prefix, "bin", "kesha-textlang"));
 
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
@@ -1372,14 +1370,14 @@ describe("human status output is a load-bearing contract (#647)", () => {
   );
 });
 
-// T2-6: the cache scan sees neither the ANE packs nor AVSpeech, so status advertised 6 of 214.
+// T2-6: the cache scan does not see the ANE packs.
 describe("collectStatus reports what the engine can speak with", () => {
   const restoreEnv = saveEngineEnv();
 
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  const ENGINE_VOICES = ["en-am_michael", "es-em_alex", "macos-com.apple.voice.compact.ru-RU.Milena", "ru-giga-m01"];
+  const ENGINE_VOICES = ["en-am_michael", "es-em_alex", "ru-giga-m01"];
 
   posixEngineTest("an installed engine's --list-voices union is the inventory", async () => {
     const home = stageEngineHome("kesha-status-engine-voices-");

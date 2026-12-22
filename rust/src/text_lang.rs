@@ -5,9 +5,8 @@
 //! - **Sidecar path** (`feature = "system_text_lang"`): spawns a precompiled
 //!   `kesha-textlang` Swift binary built by `rust/build.rs`. ~30-50 ms per
 //!   call, no Swift JIT cost. Source at `rust/swift/kesha-textlang.swift`.
-//!   Default in the release matrix; runtime resolution mirrors
-//!   `tts::avspeech::helper_path` (sibling-of-exe first, then build-time
-//!   `OUT_DIR` fallback).
+//!   Default in the release matrix; resolved sibling-of-exe first, then the
+//!   build-time `OUT_DIR` fallback.
 //!
 //! - **Legacy `swift -e` fallback** (no feature): shells out to `swift -e`
 //!   with inline NaturalLanguage source. ~200 ms warm, up to ~35 s on cold
@@ -29,8 +28,7 @@ pub struct TextLangResult {
 pub fn detect_text_language(text: &str) -> anyhow::Result<TextLangResult> {
     use std::path::PathBuf;
 
-    /// Sibling-of-current-exe first, then build-time fallback. Matches
-    /// `tts::avspeech::helper_path` so all Swift sidecars resolve identically.
+    /// Sibling-of-current-exe first, then build-time fallback.
     fn helper_path() -> PathBuf {
         if let Ok(exe) = std::env::current_exe() {
             if let Some(parent) = exe.parent() {
@@ -128,7 +126,6 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
 
-    /// Same pattern as `tts::avspeech::tests::fake_helper`.
     fn fake_helper(script: &str) -> (tempfile::NamedTempFile, PathBuf) {
         let tmp = tempfile::Builder::new()
             .prefix("kesha-textlang-test-")

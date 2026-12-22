@@ -109,7 +109,7 @@ other platform is unsupported and fails.
 it at a path the CLI can spawn, and complete the same install flow as linux-x64, with no
 platform-specific refusal. The Install plan SHALL describe that platform in the same
 terms it uses for the platforms it installs on. Windows receives the ONNX capability set;
-CoreML, `macos-*` Voice ids, Diarization, and Language detection (text) SHALL keep
+CoreML, Diarization, and Language detection (text) SHALL keep
 failing there with their existing platform errors.
 
 #### Scenario: Installing on a Windows build agent
@@ -186,7 +186,7 @@ The release pipeline SHALL verify that each stable-Channel platform's built Engi
 - THEN it resolves the stable Engine
 - AND the alpha does not affect that lane's outcome
 
-> *Technical Note — verification downloads the just-built asset as a workflow artifact and runs `describe`, `kesha say` and a transcription of the result. A successful `kesha install` does not count because the install-time ASR warm-up is non-fatal by design. Sources: `.github/workflows/release.yml::build` (every row runs `describe`; linux-x64 and windows-x64 synthesise and transcribe back before upload), `.github/workflows/release.yml::roundtrip-smoke` (`.github/scripts/release-install-smoke.sh::run_artifact`: version, `describe`, ASR warm-up, a fixture transcript, a synthesis round trip) and `.github/workflows/release.yml::darwin-synthesis-smoke` (Kokoro and the AVSpeech Sidecar; hosted macOS runners have no Neural Engine, so darwin-arm64 is documented as unverified for Transcription, #678, #742). Two earlier scenarios were retired because verification moved ahead of publication: "Smoke on the published asset" and "Warm-up fails but install reports success" described a cold install of an already-published asset.*
+> *Technical Note — verification downloads the just-built asset as a workflow artifact and runs `describe`, `kesha say` and a transcription of the result. A successful `kesha install` does not count because the install-time ASR warm-up is non-fatal by design. Sources: `.github/workflows/release.yml::build` (every row runs `describe`; linux-x64 and windows-x64 synthesise and transcribe back before upload), `.github/workflows/release.yml::roundtrip-smoke` (`.github/scripts/release-install-smoke.sh::run_artifact`: version, `describe`, ASR warm-up, a fixture transcript, a synthesis round trip) and `.github/workflows/release.yml::darwin-synthesis-smoke` (Kokoro; hosted macOS runners have no Neural Engine, so darwin-arm64 is documented as unverified for Transcription, #678, #742). Two earlier scenarios were retired because verification moved ahead of publication: "Smoke on the published asset" and "Warm-up fails but install reports success" described a cold install of an already-published asset.*
 
 ### Requirement: Linux packages ship only from a release that publishes the same CLI version
 
@@ -696,7 +696,7 @@ Sequoia.
 > independent fixes run in sequence: `codesign --force --sign - <path>` re-applies
 > the ad-hoc signature; `xattr -d com.apple.provenance <path>` strips the download
 > quarantine marker. The xattr step treats exit 1 + "No such xattr" as success.
-> darwin-arm64 Sidecars: `say-avspeech` (AVSpeech) and `kesha-textlang` (text
+> The darwin-arm64 Sidecar is `kesha-textlang` (text
 > language detection), downloaded concurrently with the Engine binary.*
 
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
@@ -1412,6 +1412,27 @@ A successful `kesha install --gigaam` SHALL end with one line on stderr: `If you
 - THEN the output has the error and does not name `KESHA_ASR`
 
 > *Technical Note — `src/cli/install.ts::performInstall`, which `kesha init` installs through.*
+
+### Requirement: An install removes the system-voice Sidecar
+
+`kesha install` SHALL delete the `say-avspeech` Sidecar that an earlier version left beside the Engine, with
+its signature record, and name it on stderr. A file it cannot delete SHALL be a warning, and the install SHALL
+still succeed.
+
+#### Scenario: Maks updates from 2.12.0
+
+- GIVEN `say-avspeech` and `say-avspeech.signed-sha256` sit beside the Engine binary
+- WHEN Maks runs `kesha install` with the new CLI
+- THEN both files are gone, and stderr reads `Removed retired sidecars: say-avspeech, say-avspeech.signed-sha256.`
+- AND `kesha-textlang` stays and the process exits 0
+
+#### Scenario: Nothing to remove
+
+- WHEN Ira runs `kesha install` on a fresh machine
+- THEN stderr has no such line, and the install plan names one Sidecar, `kesha-textlang`, on darwin-arm64
+
+> *Technical Note — `src/engine-install.ts::cleanupRetiredSidecars` (#438). `kesha uninstall` removes the
+> whole `engine` directory of the Model cache, so it needs no change.*
 
 ## Open Issues
 

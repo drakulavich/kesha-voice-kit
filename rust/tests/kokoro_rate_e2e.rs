@@ -23,7 +23,7 @@
 //!
 //! ```sh
 //! cd rust && cargo nextest run --features \
-//!   coreml,tts,system_tts,system_kokoro,system_diarize,system_text_lang \
+//!   coreml,tts,system_kokoro,system_diarize,system_text_lang \
 //!   kokoro_rate_changes_duration --no-capture
 //! ```
 //!

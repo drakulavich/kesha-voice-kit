@@ -66,4 +66,4 @@ When reporting, please include:
   binary).
 - Speech-to-text or text-to-speech model output quality. Bias and
   hallucination concerns belong to the model authors (NVIDIA Parakeet TDT,
-  Hexgrad Kokoro-82M, Sber GigaEdge TTS, Apple AVSpeechSynthesizer).
+  Hexgrad Kokoro-82M, Sber GigaEdge TTS).

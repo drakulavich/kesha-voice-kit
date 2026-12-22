@@ -533,9 +533,9 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
   });
 
   skipOnWin32("--verbose names the voice the Engine's voice event reported", async () => {
-    routingEngine(["tts", "tts.voice_routing"], "macos-com.apple.voice.compact.ja-JP.Otoya");
-    const { exitCode, stderr } = await runSay({ text: "こんにちは世界", rate: "1.0", verbose: true });
+    routingEngine(["tts", "tts.voice_routing"], "ja-jm_kumo");
+    const { exitCode, stderr } = await runSay({ text: "konnichiwa sekai", rate: "1.0", verbose: true });
     expect(exitCode).toBe(0);
-    expect(stderr).toContain("Voice: macos-com.apple.voice.compact.ja-JP.Otoya\n");
+    expect(stderr).toContain("Voice: ja-jm_kumo\n");
   });
 });

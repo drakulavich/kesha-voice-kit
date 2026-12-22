@@ -430,6 +430,7 @@ describe("engineCrashMessage", () => {
   it("explains the ANE-less CoreML crash for a darwin SIGBUS (#742)", () => {
     const msg = engineCrashMessage(138, "SIGBUS", "darwin");
     expect(msg).toContain("Neural Engine");
+    expect(msg).toContain("crashes on some inputs; shorter text avoids it there. On a physical Mac");
     expect(msg).toContain("742");
   });
 

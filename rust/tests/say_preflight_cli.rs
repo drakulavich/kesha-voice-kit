@@ -268,23 +268,35 @@ fn a_refused_run_neither_truncates_nor_creates_the_out_file() {
     );
 }
 
-#[cfg(system_tts)]
 #[test]
-fn a_macos_voice_this_mac_has_not_downloaded_exits_1_as_voice_unknown() {
+fn a_macos_voice_exits_1_and_says_the_system_voices_were_removed() {
     let tmp = tempfile::tempdir().unwrap();
-    let out = say(
-        &[
-            "Hello there",
-            "--voice",
-            "macos-com.apple.voice.premium.en-US.NoSuchVoice",
-        ],
-        tmp.path(),
-    );
+    let out = say(&["Привет", "--voice", "macos-ru-RU"], tmp.path());
     assert_eq!(out.status.code(), Some(1), "{:?}", out.status);
+    assert!(out.stdout.is_empty());
     let v = common::sole_error_event(&out);
     assert_eq!(v["code"], "E_VOICE_UNKNOWN", "{v}");
+    assert_eq!(
+        v["message"],
+        "macOS system voices were removed in 2.13.0 (got 'macos-ru-RU'). run: kesha say --list-voices"
+    );
+}
+
+#[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+#[test]
+fn native_script_text_that_falls_to_the_default_voice_exits_4_and_writes_no_audio() {
+    let tmp = tempfile::tempdir().unwrap();
+    let voices = tmp.path().join("models/kokoro-82m/voices");
+    std::fs::create_dir_all(&voices).unwrap();
+    std::fs::write(voices.join("am_michael.bin"), b"").unwrap();
+    std::fs::write(tmp.path().join("models/kokoro-82m/model.onnx"), b"").unwrap();
+    let out = say(&["水を飲む", "--voice", "auto", "--lang", "de"], tmp.path());
+    assert_eq!(out.status.code(), Some(4), "{:?}", out.status);
+    assert!(out.stdout.is_empty());
+    let v = common::sole_error_event(&out);
+    assert_eq!(v["code"], "E_SCRIPT_UNSUPPORTED", "{v}");
     assert!(
-        v["message"].as_str().unwrap().contains("System Settings"),
+        v["message"].as_str().unwrap().contains("'en-am_michael'"),
         "{v}"
     );
 }

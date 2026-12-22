@@ -51,7 +51,7 @@ pub struct SayArgs {
     #[arg(long = "stdin-loop", hide = true)]
     pub stdin_loop: bool,
     /// Disable acronym auto-expansion for English on ONNX Kokoro builds
-    /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro, `macos-*` or
+    /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro or
     /// non-English voices, which spell initialisms on their own; those paths
     /// warn on stderr instead (#842).
     /// `<say-as interpret-as="characters">` in SSML remains honored.
@@ -161,12 +161,7 @@ fn list_gigaedge_voices(cache: &std::path::Path) -> Vec<String> {
 fn exit_code_for_tts_err(e: &tts::TtsError) -> i32 {
     use crate::errors::ErrorCode as C;
     match e.code() {
-        C::ModelMissing
-        | C::ModelDownload
-        | C::CacheCorrupt
-        | C::ModelLoad
-        | C::SidecarMissing
-        | C::VoiceUnknown => 1,
+        C::ModelMissing | C::ModelDownload | C::CacheCorrupt | C::ModelLoad | C::VoiceUnknown => 1,
         C::InvalidArg | C::SsmlInvalid | C::TextEmpty => 2,
         C::TextTooLong => 5,
         _ => 4,
@@ -251,19 +246,8 @@ fn resolve_voice(
     }
 }
 
-fn avspeech_voices() -> Vec<String> {
-    #[cfg(system_tts)]
-    {
-        return tts::avspeech::list_voices(None);
-    }
-    #[allow(unreachable_code)]
-    {
-        Vec::new()
-    }
-}
-
 /// `--voice auto`: the stated `--lang`, else Russian for mostly Cyrillic text, else the detected language, routed by [`tts::voices::route_voice`].
-fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
+fn route_auto_voice(lang: Option<&str>, text: &str) -> &'static str {
     route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
 }
 
@@ -271,7 +255,7 @@ fn route_auto_voice_with(
     lang: Option<&str>,
     text: &str,
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
-) -> String {
+) -> &'static str {
     let (code, confidence) = match lang {
         Some(code) => (code.to_string(), 1.0),
         // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
@@ -296,12 +280,10 @@ fn route_auto_voice_with(
     tts::voices::route_voice(
         &code,
         confidence,
-        text,
         std::env::consts::OS,
         std::env::consts::ARCH,
-        avspeech_voices,
     )
-    .unwrap_or_else(|| tts::voices::DEFAULT_VOICE_ID.to_string())
+    .unwrap_or(tts::voices::DEFAULT_VOICE_ID)
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -332,11 +314,6 @@ fn engine_choice<'a>(
             voice_id,
             model_dir,
             voice: *voice,
-            speed: rate,
-        },
-        #[cfg(system_tts)]
-        tts::voices::ResolvedVoice::AVSpeech { voice_id } => tts::EngineChoice::AVSpeech {
-            voice_id,
             speed: rate,
         },
     }
@@ -443,11 +420,6 @@ pub fn run(a: SayArgs) -> i32 {
             .into_iter()
             .chain(list_gigaedge_voices(&cache))
             .collect();
-        // macos-* voices live in the OS, not the cache — enumerate them via
-        // the AVSpeech helper (#141). Best-effort: if the helper is absent or
-        // errors out, we still show Kokoro/GigaEdge voices.
-        #[cfg(system_tts)]
-        voice_ids.extend(tts::avspeech::list_voices(None));
         voice_ids.sort();
         // Stdout is the list: a sentence there is a voice id to the MCP list_voices tool (#1168).
         if voice_ids.is_empty() {
@@ -504,7 +476,7 @@ pub fn run(a: SayArgs) -> i32 {
     let overridden = a.model.is_some() || a.voice_file.is_some();
     let routed = (a.voice.as_deref() == Some("auto") && !overridden)
         .then(|| route_auto_voice(a.lang.as_deref(), &text));
-    let voice_id = routed.as_deref().or(a.voice.as_deref());
+    let voice_id = routed.or(a.voice.as_deref());
 
     let resolved = match resolve_voice(a.model, a.voice_file, voice_id) {
         Ok(r) => r,
@@ -541,7 +513,7 @@ pub fn run(a: SayArgs) -> i32 {
         return code;
     }
     // Only for `auto`: an older CLI rejects an event kind it does not know.
-    if let Some(voice) = routed.as_deref() {
+    if let Some(voice) = routed {
         events::Event::voice(voice).emit();
     }
     0
@@ -693,14 +665,12 @@ mod tests {
             (C::ModelDownload, 1),
             (C::CacheCorrupt, 1),
             (C::ModelLoad, 1),
-            (C::SidecarMissing, 1),
             (C::VoiceUnknown, 1),
             (C::InvalidArg, 2),
             (C::SsmlInvalid, 2),
             (C::TextEmpty, 2),
             (C::TextTooLong, 5),
             (C::ScriptUnsupported, 4),
-            (C::SsmlUnsupported, 4),
             (C::Internal, 4),
         ] {
             assert_eq!(
