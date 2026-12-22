@@ -7,6 +7,7 @@ use ort::value::Value;
 
 #[cfg(portable)]
 use crate::audio;
+use crate::debug::stage;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::transcribe::WordTiming;
 #[cfg(portable)]
@@ -209,13 +210,14 @@ pub(super) fn preprocess(
     let waveforms_lens_value =
         Value::from_array(waveforms_lens).context("Failed to create waveforms_lens Value")?;
 
-    let outputs = preprocessor
-        .run(ort::inputs![
+    let outputs = stage("mel", || {
+        preprocessor.run(ort::inputs![
             "waveforms" => waveforms_value,
             "waveforms_lens" => waveforms_lens_value,
         ])
-        .context("Preprocessor inference failed")
-        .coded(ErrorCode::TranscribeFailed)?;
+    })
+    .context("Preprocessor inference failed")
+    .coded(ErrorCode::TranscribeFailed)?;
 
     let (_, features_data) = outputs[0]
         .try_extract_tensor::<f32>()
@@ -242,13 +244,15 @@ impl TranscribeBackend for OnnxBackend {
 
         let (features_data, features_lens) = preprocess(&mut self.preprocessor, audio_samples)?;
         let (logits_data, logits_shape, encoded_lengths) =
-            self.encode(&features_data, &features_lens)?;
+            stage("encoder", || self.encode(&features_data, &features_lens))?;
 
         // logits_shape: [1, D, T']
         let encoder_dim = logits_shape[1];
         let encoder_length = encoded_lengths[0].min(logits_shape[2]);
 
-        let timings = self.greedy_decode(&logits_data, encoder_dim, encoder_length)?;
+        let timings = stage("decoder", || {
+            self.greedy_decode(&logits_data, encoder_dim, encoder_length)
+        })?;
         let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
         let text = self.detokenize(&ids);
         let words = group_words(&self.vocab, &timings);

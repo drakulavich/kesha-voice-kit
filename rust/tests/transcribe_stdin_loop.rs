@@ -27,8 +27,13 @@ struct Loop {
 
 impl Loop {
     fn spawn() -> Self {
+        Self::spawn_with(&[])
+    }
+
+    fn spawn_with(env: &[(&str, &str)]) -> Self {
         let mut child = Command::new(common::engine_bin())
             .args(["transcribe", "--stdin-loop"])
+            .envs(env.iter().copied())
             .current_dir(fixtures())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -314,4 +319,18 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
         assert_eq!(refused["loaded"], serde_json::json!([]), "{refused}");
     }
     resident.close();
+}
+
+#[test]
+fn a_traced_loop_times_each_request() {
+    let mut resident = Loop::spawn_with(&[("KESHA_DEBUG", "1")]);
+    resident.send_line("not json");
+    resident.send_line("");
+    let requests = resident
+        .close()
+        .iter()
+        .filter_map(|event| event["message"].as_str())
+        .filter(|message| message.starts_with("stage::request dt=") && message.ends_with("ms"))
+        .count();
+    assert_eq!(requests, 2);
 }
