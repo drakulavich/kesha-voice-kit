@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use crate::coded_bail;
-use crate::errors::ErrorCode;
+use crate::errors::{CodedContext, ErrorCode};
 
 pub const VOICE_ROWS: usize = 510;
 /// Dimensions per row (voice embedding width).
@@ -60,6 +60,9 @@ fn base_lang(code: &str) -> String {
         .to_string()
 }
 
+/// Every language [`voice_for_lang`] maps on some platform.
+const VOICED_LANGS: &[&str] = &["en", "es", "fr", "hi", "it", "ja", "pt", "ru", "zh"];
+
 /// One cell of the `tts-synthesis` routing table. `os`/`arch` are `std::env::consts` values;
 /// `hi`, `ja` and `zh` have a voice only on the darwin-arm64 FluidAudio pack.
 fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
@@ -80,12 +83,35 @@ fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
 }
 
 /// The voice `say --voice auto` speaks with, `None` for the Default voice. `lang` is the
-/// stated or detected language (`""` for none) at `confidence`; a stated one counts as 1.0.
+/// detected language (`""` for none) at `confidence`.
 pub fn route_voice(lang: &str, confidence: f64, os: &str, arch: &str) -> Option<&'static str> {
     if confidence < 0.5 {
         return None;
     }
     voice_for_lang(lang, os, arch)
+}
+
+/// The voice of a language stated by `--lang`, or a refusal that says where one is.
+pub fn stated_voice(lang: &str, os: &str, arch: &str) -> anyhow::Result<&'static str> {
+    if let Some(voice) = voice_for_lang(lang, os, arch) {
+        return Ok(voice);
+    }
+    let code = base_lang(lang);
+    let voiced: Vec<_> = VOICED_LANGS
+        .iter()
+        .copied()
+        .filter(|lang| voice_for_lang(lang, os, arch).is_some())
+        .collect();
+    let hint = if VOICED_LANGS.contains(&code.as_str()) {
+        format!("The \"{code}\" voice needs an Apple Silicon Mac.")
+    } else {
+        "To read the text with another language's voice, pass --voice with an id from `kesha say --list-voices`.".to_string()
+    };
+    Err(anyhow::anyhow!(
+        "no voice here speaks \"{code}\"; the languages with one are {}",
+        voiced.join(", ")
+    ))
+    .coded_with_hint(ErrorCode::VoiceUnknown, hint)
 }
 
 /// Resolved engine + paths for a given voice id.
@@ -280,6 +306,7 @@ fn resolve_gigaedge(cache_dir: &Path, voice_id: &str, name: &str) -> anyhow::Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::{code_of, hint_of};
     use crate::tts::gigaedge::Voice;
     use std::io::Write;
     use std::path::PathBuf;
@@ -688,6 +715,32 @@ mod tests {
         assert_eq!(route_stated("ko", DARWIN_ARM64), None);
         assert_eq!(route_stated("xx", DARWIN_ARM64), None);
         assert_eq!(route_stated("", DARWIN_ARM64), None);
+    }
+
+    #[test]
+    fn stated_voice_refuses_a_language_without_one_and_says_where_to_find_it() {
+        let refusal = |lang, (os, arch)| {
+            let err = stated_voice(lang, os, arch).unwrap_err();
+            assert_eq!(code_of(&err), ErrorCode::VoiceUnknown, "{lang}: {err:#}");
+            let hint = hint_of(&err).expect("a hint").to_string();
+            (format!("{err:#}"), hint)
+        };
+        for lang in ["de", "uk"] {
+            let (message, hint) = refusal(lang, DARWIN_ARM64);
+            assert!(
+                message.contains(&format!("\"{lang}\""))
+                    && message.contains("en, es, fr, hi, it, ja, pt, ru, zh"),
+                "{message}"
+            );
+            assert!(hint.contains("kesha say --list-voices"), "{hint}");
+        }
+        for lang in ["hi", "ja-JP", "zh"] {
+            let (message, hint) = refusal(lang, LINUX);
+            assert!(message.contains("en, es, fr, it, pt, ru"), "{message}");
+            assert!(hint.contains("Apple Silicon Mac"), "{hint}");
+        }
+        let (os, arch) = DARWIN_ARM64;
+        assert_eq!(stated_voice("ja", os, arch).unwrap(), "ja-jm_kumo");
     }
 
     #[test]

@@ -855,8 +855,9 @@ platform. No voice list SHALL name one.
 ### Requirement: Native-script Japanese and Hindi are refused, never spoken
 
 Text that is mostly in Devanagari, kana or kanji and routes as Hindi or Japanese SHALL NOT be spoken by any
-voice. A published Engine SHALL refuse it with `E_SCRIPT_UNSUPPORTED`, or with `E_MODEL_MISSING` where the
-route's voice is looked up on disk first and is not installed. The same languages in Latin letters SHALL go to
+voice. A published Engine SHALL refuse it with `E_SCRIPT_UNSUPPORTED`, with `E_MODEL_MISSING` where the
+route's voice is looked up on disk first and is not installed, or with `E_VOICE_UNKNOWN` where `--lang` names the
+language and the platform has no voice for it. The same languages in Latin letters SHALL go to
 their Kokoro voice where the platform has one.
 
 #### Scenario: Maks pastes Hindi in Devanagari
@@ -876,8 +877,8 @@ their Kokoro voice where the platform has one.
 
 - GIVEN `kesha install --tts en` has run on Ira's Linux runner
 - WHEN Ira runs `kesha say --lang ja "こんにちは"`
-- THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming the Default voice `en-am_michael` and exits 4
-- AND without the English model it fails with `E_MODEL_MISSING` and exits 1
+- THEN the run fails with `E_VOICE_UNKNOWN` and exits 1, since `ja` has no voice there, and the hint says that the Japanese voice needs an Apple Silicon Mac
+- AND `kesha say "こんにちは"` without `--lang` fails with `E_SCRIPT_UNSUPPORTED` naming the Default voice `en-am_michael` and exits 4, or with `E_MODEL_MISSING` and exit 1 without the English model
 
 #### Scenario: Romanized Hindi speaks
 
@@ -891,9 +892,9 @@ their Kokoro voice where the platform has one.
 ### Requirement: Voice routing takes --voice, then --lang, then Cyrillic text, then the detected language, then the Default voice
 
 Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
-to its language default voice without Language detection (text), the Engine default if unmapped;
+to its language default voice without Language detection (text), or refused with `E_VOICE_UNKNOWN` if unmapped;
 `ru` when most words are Cyrillic, without Language detection (text); a detection result at confidence 0.5
-or more, mapped the same way; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
+or more, mapped to its voice; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
 Engine process besides the cached `describe`.
 
 #### Scenario: Explicit voice beats explicit language
@@ -949,7 +950,19 @@ Engine process besides the cached `describe`.
 
 - WHEN Ira runs `kesha say "Привіт, як справи у вас сьогодні?"` (Ukrainian) with no `--voice` or `--lang`
 - THEN the Russian voice reads it
-- AND `kesha say --lang uk "Привіт"` still takes the `--lang` path: `uk` has no voice, so the Engine default applies
+- AND `kesha say --lang uk "Привіт"` takes the `--lang` path and is refused, since no voice is mapped to `uk`
+
+#### Scenario: Maks states a language without a voice
+
+- WHEN Maks runs `kesha say --lang de "Guten Tag"` on his Mac
+- THEN the run fails with `E_VOICE_UNKNOWN`, a message naming `de` and the languages that have a voice here, and a hint to pass `--voice` with an id from `kesha say --list-voices`
+- AND stdout is empty and the process exits 1
+
+#### Scenario: Ira states a language that has a voice on another platform
+
+- WHEN Ira runs `kesha say --lang hi "namaste"` on Linux
+- THEN the run fails with `E_VOICE_UNKNOWN` and the hint says that the Hindi voice needs an Apple Silicon Mac
+- AND the process exits 1
 
 #### Scenario: The MCP tool reports the voice the Engine chose
 
@@ -990,7 +1003,7 @@ Engine process besides the cached `describe`.
 > | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
 > | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
 >
-> *`*(unmapped)*` means the Engine's Default voice applies. The map does not look at which
+> *`*(unmapped)*`, like a language without a row, is refused when stated by `--lang` and gives the Engine's Default voice when detected. The map does not look at which
 > models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on

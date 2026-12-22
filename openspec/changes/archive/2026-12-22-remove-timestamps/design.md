@@ -20,7 +20,7 @@ Rejected: `"segments": []`, which reads as "no speech". Rejected: `isError` for 
 Rejected: `transcribe --json` that prints `{"text"}`. An older CLI would then fail with `E_INTERNAL`, `Invalid transcription JSON`, and nobody else reads it. Rejected: protocol 5.
 
 **D4. Nothing takes over from Segments.** Two readers were left.
-- The 10-minute limit on Language detection (audio), for an Engine without `transcribe.lang_id`: `estimateTranscriptDurationSeconds` returns null without Segments, and null means "run it". So today the limit works only with `--timestamps`, and every other run already asks at any length. The guard goes. The detector hears 10 seconds, and the decoder stops a second after them, so the length hardly matters.
+- The 10-minute limit on Language detection (audio), for an Engine without `transcribe.lang_id`: `estimateTranscriptDurationSeconds` returns null without Segments, and null means "run it". So today the limit works only with `--timestamps`, and every other run that asks (`--verbose` since #1860) already does so at any length. The guard goes; the `detect-lang` run stays, since the minimum Engine, 1.26.0, has no `transcribe.lang_id`. The detector hears 10 seconds, and the decoder stops a second after them, so the length hardly matters.
 - `segmentCount` in the diagnostic log: goes.
 Rejected: the length from the container's header, which would start to skip a detection that runs today.
 
@@ -42,7 +42,7 @@ On Engine 2.12.0 (CoreML, Parakeet) the path with Segments and the path without 
 | `kesha --speakers x.wav` | as today: `(speaker labels were removed in 2.13.0)` |
 | `kesha --json x.wav`, `kesha --toon x.wav` | as today: no `segments` key |
 | `kesha --format transcript x.wav` | as today: the text and the `[lang: …]` line |
-| `kesha --json x.wav`, an Engine without `transcribe.lang_id` | one `detect-lang` run, whatever the length; `audioLanguage` in the result |
+| `kesha --json --verbose x.wav`, an Engine without `transcribe.lang_id` | one `detect-lang` run, whatever the length; `audioLanguage` in the result |
 | `transcribe("x.wav", { timestamps: true })` from JavaScript | resolves; no `segments` |
 | MCP `transcribe_audio` with `{ path }` or `{ path, timestamps: true }` | `structuredContent` is `{ text }` |
 | `kesha-engine transcribe --json x.wav` | `E_INVALID_ARG` from clap, exit 2 |

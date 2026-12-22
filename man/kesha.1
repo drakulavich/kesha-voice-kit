@@ -73,13 +73,13 @@ Rewrite spoken\-form numbers, money, dates and times to written form ("two hundr
 With \-\-json or \-\-toon, output { results, errors } so scripts can read per\-file failures without parsing stderr
 .TP
 .B \-\-verbose
-Show language detection details
+Show the speech model, the time, the language of the text and, without \-\-lang, of the audio
 .TP
 .B \-\-format
 Output format: transcript | json | toon (long\-form alias for \-\-json / \-\-toon)
 .TP
 .B \-\-lang
-Expected language code, e.g. en or en\-us (see docs/languages.md); warn if mismatch
+Language of the audio, e.g. ru or en\-us (see docs/languages.md); an error when no installed model transcribes it
 .TP
 .B \-\-asr
 Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install \-\-<model>)

@@ -33,12 +33,13 @@ the CLI-side `tinyld` (`"tinyld"`). The result has no `audioLanguage`, and `lang
 can differ from what `kesha --json` reports when the CLI falls back to the audio language.
 With Cohere installed (`cohere: true`, darwin-arm64), the engine picks the speech model:
 without `expectedLang` it detects the audio language itself and sends Arabic, Chinese,
-Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. With GigaAM
+Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead, and `transcribe`
+rejects with `E_MODEL_MISSING`, `E_UNSUPPORTED_PLATFORM` or `E_INVALID_ARG` when no installed model transcribes it. With GigaAM
 installed (`gigaam: true`) it sends [GigaAM's twelve
 languages](languages.md#russian-and-eleven-more-languages) there, by detection or, when detection is
 unsure, by Russian letters in a short Parakeet transcript. Without either,
 speech in a language outside the [speech-to-text set](languages.md) gives unreliable
-`lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
+`lang` and `text` with no signal from the API; `kesha --json --verbose` warns and reports the audio language.
 
 A WAV whose header declares more audio than the file holds is transcribed as far as
 the data goes, and `transcribe` writes the same warning the CLI prints to stderr:

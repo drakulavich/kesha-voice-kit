@@ -100,7 +100,7 @@ export interface TranscribeOptions {
   onWarning?: (message: string) => void;
   /** Force a speech model; without it the Engine picks one by language. */
   asr?: AsrModel;
-  /** The caller's expected language (`--lang`); it also picks the speech model. */
+  /** The language of the audio (`--lang`), which picks the speech model. */
   expectedLang?: string;
 }
 

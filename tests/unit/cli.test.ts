@@ -18,7 +18,6 @@ import {
   formatToonOutput,
   detectLanguage,
   detectTextLanguageFallback,
-  checkLanguageMismatch,
   isDirectoryPath,
   noRecordingBackendMessage,
   resolveOutputFormat,
@@ -281,9 +280,9 @@ OPTIONS
              --toon    Output results as TOON (compact, LLM-friendly encoding of the same data as --json) (Default: false)
               --itn    Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged. (Default: false)
    --include-errors    With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr (Default: false)
-          --verbose    Show language detection details (Default: false)
+          --verbose    Show the speech model, the time, the language of the text and, without --lang, of the audio (Default: false)
   --format=<format>    Output format: transcript | json | toon (long-form alias for --json / --toon)
-      --lang=<lang>    Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch
+      --lang=<lang>    Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it
         --asr=<asr>    Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)
             --debug    Trace engine subprocess calls on stderr (or KESHA_DEBUG=1) (Default: false)
               --vad    Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s. (Default: false)
@@ -485,43 +484,6 @@ describe("language detection", () => {
 
   test("fallback detection returns undefined for empty text", () => {
     expect(detectTextLanguageFallback("")).toBeUndefined();
-  });
-
-  test("checkLanguageMismatch returns null when no expected lang", () => {
-    const warning = checkLanguageMismatch(undefined, "en");
-    expect(warning).toBeNull();
-  });
-
-  test("checkLanguageMismatch returns null when languages match", () => {
-    const warning = checkLanguageMismatch("en", "en");
-    expect(warning).toBeNull();
-  });
-
-  test("checkLanguageMismatch returns warning when languages differ", () => {
-    const warning = checkLanguageMismatch("ru", "en");
-    expect(warning).toContain("expected language");
-    expect(warning).toContain("ru");
-    expect(warning).toContain("en");
-  });
-
-  test("checkLanguageMismatch returns null when detected is empty", () => {
-    const warning = checkLanguageMismatch("en", "");
-    expect(warning).toBeNull();
-  });
-
-  test("--lang matches case-insensitively and ignores the region subtag (Exploratory S11-1)", () => {
-    for (const expected of ["en-us", "EN", "en_US", "en-GB"]) {
-      expect(checkLanguageMismatch(expected, "en")).toBeNull();
-    }
-    expect(checkLanguageMismatch("en", "EN-us")).toBeNull();
-  });
-
-  test("--lang still warns on a different primary language, quoting the code as typed", () => {
-    expect(checkLanguageMismatch("en-US", "ru")).toBe('warning: expected language "en-US" but detected "ru"');
-  });
-
-  test("a three-letter code is compared as a whole subtag, not as a prefix", () => {
-    expect(checkLanguageMismatch("eng", "en")).not.toBeNull();
   });
 });
 
@@ -827,8 +789,8 @@ esac
 
   const parakeet = (languages: string[]) => ({ models: [{ name: "parakeet", languages }] });
 
-  posixTest("kesha --json note.ogg asks the Engine for the language and starts no detect-lang process", async () => {
-    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
+  posixTest("kesha --json --verbose note.ogg asks the Engine for the language and starts no detect-lang process", async () => {
+    const run = await runKesha(["--json", "--verbose"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
     expect(run.exitCode).toBe(0);
     expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.stringContaining("--lang-id")]);
     expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
@@ -838,7 +800,7 @@ esac
     expect(run.stderr).toContain('audio language "be" is not one kesha can transcribe');
   });
 
-  // The rows of the Examples table in openspec/changes/force-gigaam/design.md that need no server.
+  // The rows of the Examples table in openspec/changes/archive/2026-12-22-force-gigaam/design.md that need no server.
   const optional = ["transcribe", "transcribe.gigaam", "transcribe.lang_id"];
   posixTest.each([
     ["--asr gigaam", ["--json", "--asr", "gigaam"], {}, optional, "--asr gigaam"],
@@ -854,25 +816,37 @@ esac
     expect(result.audioLanguage).toBeUndefined();
   });
 
-  posixTest("--asr gigaam --lang en on Russian speech warns from the text", async () => {
-    const run = await runKesha(["--asr", "gigaam", "--lang", "en"], { features: optional, asr: parakeet(["en", "ru"]) });
-    expect(run).toMatchObject({ exitCode: 0, stdout: "dobry dzien\n" });
-    expect(run.stderr).toContain('expected language "en" but detected "ru"');
-    expect(run.stderr).not.toContain("(from audio)");
+  posixTest.each([
+    [[], "--asr auto"],
+    [["--json"], "--asr auto"],
+    [["--toon"], "--asr auto"],
+    [["--format", "transcript"], "--asr auto"],
+    [["--json", "--asr", "parakeet"], "--asr parakeet"],
+    [["--lang", "en"], "--asr auto --lang en"],
+    [["--json", "--verbose", "--lang", "ru"], "--asr auto --lang ru"],
+  ])("kesha %j asks for no audio language and warns about none", async (args, sent) => {
+    const run = await runKesha(args, { features: optional, asr: parakeet(["en", "ru"]) });
+    expect(run.exitCode).toBe(0);
+    expect(run.spawns.filter((argv) => !argv.startsWith("detect-text-lang"))).toEqual([expect.stringMatching(new RegExp(`^transcribe ${sent} -- `))]);
+    expect(run.stdout).not.toContain("audioLanguage");
+    expect(run.stderr).not.toContain("Audio language");
+    expect(run.stderr).not.toContain("warning");
   });
 
   posixTest.each([
-    ["--asr parakeet over KESHA_ASR=gigaam", ["--json", "--asr", "parakeet"], "gigaam", "--asr parakeet --lang-id"],
-    ["an empty KESHA_ASR", ["--json"], "", "--asr auto --lang-id"],
-  ])("%s still reports the audio language", async (_, args, KESHA_ASR, sent) => {
-    const run = await runKesha(args, { features: optional, asr: parakeet(["en", "ru"]) }, BE_EVENT, { KESHA_ASR });
+    ["--asr parakeet over KESHA_ASR=gigaam", ["--asr", "parakeet"], "gigaam", "--asr parakeet --lang-id"],
+    ["KESHA_ASR=gigaam", [], "gigaam", "--asr gigaam --lang-id"],
+    ["an empty KESHA_ASR", [], "", "--asr auto --lang-id"],
+  ])("--verbose asks for the audio language with %s", async (_, args, KESHA_ASR, sent) => {
+    const run = await runKesha(["--json", "--verbose", ...args], { features: optional, asr: parakeet(["en", "ru"]) }, BE_EVENT, { KESHA_ASR });
     expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.stringMatching(new RegExp(`^transcribe ${sent} -- `))]);
+    expect(run.stderr).toContain("Audio language: be (confidence: 0.99)");
     expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "be", confidence: 0.99 });
   });
 
   posixTest("an Engine whose lang-id found nothing gets no detect-lang process either", async () => {
     const run = await runKesha(
-      ["--json"],
+      ["--json", "--verbose"],
       { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) },
       '{"kind":"asr","model":"parakeet","cohere":"unsupported"}',
     );
@@ -882,7 +856,7 @@ esac
   });
 
   posixTest("a language the Engine's describe adds gets no unsupported-language warning", async () => {
-    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["be", "en", "ru"]) });
+    const run = await runKesha(["--json", "--verbose"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["be", "en", "ru"]) });
     expect(run.exitCode).toBe(0);
     expect(run.stderr).not.toContain("is not one kesha can transcribe");
     expect(JSON.parse(run.stdout)[0].lang).toBe("ru");
@@ -894,7 +868,7 @@ esac
       code: "W_GENERIC",
       message: "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
     });
-    const run = await runKesha(["--json"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) }, warning);
+    const run = await runKesha(["--json", "--verbose"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) }, warning);
     expect(run.exitCode).toBe(0);
     expect(run.stderr).toContain("Audio language detection failed: lang-id model not installed");
     expect(JSON.parse(run.stdout)[0].warnings).toContain(
@@ -904,7 +878,7 @@ esac
 
   posixTest("Japanese audio on a Mac without Cohere names kesha install --cohere", async () => {
     const run = await runKesha(
-      ["--json"],
+      ["--json", "--verbose"],
       {
         features: ["transcribe", "transcribe.lang_id", "transcribe.cohere"],
         asr: {
@@ -924,7 +898,7 @@ esac
   posixTest("Kazakh audio without GigaAM names kesha install --gigaam, and with it draws no warning", async () => {
     const onGigaam = (model: "parakeet" | "gigaam", state: "missing" | "installed") =>
       runKesha(
-        ["--json"],
+        ["--json", "--verbose"],
         {
           features: ["transcribe", "transcribe.lang_id", "transcribe.gigaam"],
           asr: {
@@ -945,16 +919,12 @@ esac
     expect(installed.stderr).not.toContain("is not one kesha can transcribe");
   });
 
-  posixTest("a plain kesha note.ogg runs no lang-id", async () => {
-    const run = await runKesha([], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) });
-    expect(run.exitCode).toBe(0);
-    expect(run.spawns).toEqual([expect.not.stringContaining("--lang-id")]);
-  });
-
-  posixTest("an Engine without transcribe.lang_id keeps the detect-lang process", async () => {
-    const run = await runKesha(["--json"], { features: ["transcribe"] });
+  posixTest("--verbose on an Engine without transcribe.lang_id keeps the detect-lang process, and --json alone starts none", async () => {
+    const run = await runKesha(["--json", "--verbose"], { features: ["transcribe"] });
     expect(run.exitCode).toBe(0);
     expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.not.stringContaining("--lang-id")]);
     expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toHaveLength(1);
+    const plain = await runKesha(["--json"], { features: ["transcribe"] });
+    expect(plain.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
   });
 });

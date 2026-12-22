@@ -1622,7 +1622,6 @@ process.exit(99);
       file: mediaPath,
       text: "Привет с воркшопа",
       lang: "ru",
-      audioLanguage: { code: "ru", confidence: 0.99 },
       textLanguage: { code: "ru", confidence: 0.98, source: "engine" },
     });
     expect(parsed[0]).not.toHaveProperty("segments");
@@ -1686,7 +1685,7 @@ process.exit(99);
     expect(events[2]).toMatchObject({
       command: "transcribe",
       status: "success",
-      ranAudioLangId: true,
+      ranAudioLangId: false,
       ranTxtLangId: true,
     });
   });
@@ -2058,7 +2057,7 @@ process.exit(99);
     const marker = join(dir, "detect-lang-called");
     const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: createFakeEngine(dir), KESHA_FAKE_DETECT_LANG_MARKER: marker };
 
-    const run = await runCli(["--json", mediaPath], { env });
+    const run = await runCli(["--json", "--verbose", mediaPath], { env });
 
     expectContract(run, { exitCode: 0 });
     expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "ru", confidence: 0.99 });
@@ -2112,11 +2111,13 @@ process.exit(99);
       const { mediaPath, marker, env } = cohereRun("missing", {
         KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
       });
-      const run = await runCli(["--json", mediaPath], { env });
-      expectContract(run, {
-        exitCode: 0,
-        stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
-      });
+      for (const flags of [["--json"], []]) {
+        const run = await runCli([...flags, mediaPath], { env });
+        expectContract(run, {
+          exitCode: 0,
+          stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
+        });
+      }
       expect(existsSync(marker)).toBe(false);
     });
 
@@ -2150,7 +2151,7 @@ process.exit(99);
       KESHA_FAKE_DETECT_LANG_ERROR: "lang-id model not installed",
     };
 
-    const run = await runCli(["--json", mediaPath], { env });
+    const run = await runCli(["--json", "--verbose", mediaPath], { env });
 
     const warning =
       "Audio language detection failed: error [E_MODEL_MISSING]: lang-id model not installed\n" +
@@ -3168,19 +3169,20 @@ exit 0
   }, 30000);
 
   describe("language flags", () => {
-    /** Exploratory S1-3: quiet drops progress, not warnings; the mismatch used to ride on the progress bar and vanish with it. */
-    test("--quiet keeps the language-mismatch warning on stderr", async () => {
+    /** Exploratory S1-3: quiet drops progress, not warnings. */
+    test("--quiet keeps an Engine warning on stderr", async () => {
       const dir = makeTempDir("kesha-cli-contract-quiet-lang-warn-");
       const enginePath = createFakeEngine(dir);
       const mediaPath = join(dir, "workshop.mp4");
       writeFileSync(mediaPath, "fake media");
 
-      const run = await runCli(["-q", "--lang", "en", mediaPath], {
-        env: { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath },
+      const warning = '{"kind":"warn","code":"W_GENERIC","message":"Audio language detection failed: the audio is too short"}';
+      const run = await runCli(["-q", mediaPath], {
+        env: { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_ASR_EVENT: warning },
       });
       expectContract(run, {
         exitCode: 0,
-        stderrContains: [`${mediaPath}: warning: expected language "en" but detected "ru"`],
+        stderrContains: ["Audio language detection failed: the audio is too short"],
         stderrNotContains: ["Transcribing", "Transcribed"],
       });
       expect(run.stdout).not.toBe("");
@@ -3216,44 +3218,24 @@ exit 0
       expect(parsed.lang).toBe("");
     });
 
-    /** Exploratory S11-4: confident audio is the fallback when the text guess was too weak, and it warns once, not twice. */
-    test("confident audio names lang when tinyld could not, with a single mismatch warning", async () => {
+    /** Exploratory S11-4: confident audio is the fallback when the text guess was too weak. */
+    test("confident audio names lang when tinyld could not, and without it lang is empty", async () => {
       const dir = makeTempDir("kesha-cli-contract-audio-fallback-");
       const enginePath = createFakeEngine(dir);
       const mediaPath = join(dir, "workshop.mp4");
       writeFileSync(mediaPath, "fake media");
       const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_TEXT_LANG_UNSUPPORTED: "1" };
 
-      const run = await runCli(["--json", "--lang", "en", mediaPath], { env });
-      expectContract(run, {
-        exitCode: 0,
-        stderrContains: [`${mediaPath}: warning: expected language "en" but detected "ru" (from audio)`],
-      });
-      expect(run.stderr.split("warning:")).toHaveLength(2);
+      const heard = await runCli(["--json", "--verbose", mediaPath], { env });
+      expectContract(heard, { exitCode: 0 });
+      expect(JSON.parse(heard.stdout)[0].lang).toBe("ru");
+
+      const run = await runCli(["--json", mediaPath], { env });
+      expectContract(run, { exitCode: 0 });
       const [parsed] = JSON.parse(run.stdout);
-      expect(parsed.lang).toBe("ru");
+      expect(parsed.lang).toBe("");
       expect(parsed.textLanguage).toEqual({ code: "ru", confidence: 0.2, source: "tinyld" });
     });
-
-    for (const [expected, detected, warns] of [
-      ["ru", "be", false],
-      ["ru-RU", "be", false],
-      ["ru", "uk", true],
-      ["en", "be", true],
-    ] as const) {
-      test(`--lang ${expected} ${warns ? "warns" : "does not warn"} when the audio is detected as ${detected}`, async () => {
-        const dir = makeTempDir("kesha-cli-contract-ru-be-");
-        const enginePath = createFakeEngine(dir);
-        const mediaPath = join(dir, "workshop.mp4");
-        writeFileSync(mediaPath, "fake media");
-        const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_DETECT_LANG_CODE: detected };
-
-        const run = await runCli(["--json", "--lang", expected, mediaPath], { env });
-        expectContract(run, { exitCode: 0 });
-        expect(run.stderr.includes(`warning: expected language "${expected}" but detected "${detected}" (from audio)`)).toBe(warns);
-        expect(JSON.parse(run.stdout)[0].audioLanguage.code).toBe(detected);
-      });
-    }
   });
 
   describe("--verbose", () => {

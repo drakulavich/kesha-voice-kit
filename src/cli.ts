@@ -21,7 +21,6 @@ export {
   mainCommand,
   detectLanguage,
   detectTextLanguageFallback,
-  checkLanguageMismatch,
   isDirectoryPath,
   resolveOutputFormat,
   shouldReportTranscribeProgress,

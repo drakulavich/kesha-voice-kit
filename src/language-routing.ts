@@ -2,11 +2,6 @@ import { detectAll } from "tinyld";
 import type { LangDetectResult } from "./engine";
 import type { TextLangDetectResult } from "./types";
 
-/** Case-folded primary subtag: `en-US`, `EN` and `en_us` all reduce to `en`; a three-letter `eng` stays `eng`. */
-export function primaryLanguageSubtag(code: string): string {
-  return code.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
-}
-
 /** A guess scoring below this is kept in its raw field but never names the top-level `lang` (Exploratory S11-2, S11-4). */
 export const LANG_CONFIDENCE_FLOOR = 0.5;
 
@@ -25,11 +20,8 @@ export function unsupportedAudioLanguageWarning(
   return `warning: audio language "${audioLanguage.code}" is not one kesha can transcribe; the text is unreliable (supported: docs/languages.md)`;
 }
 
-type LangRouteSource = "engine" | "tinyld" | "audio";
-
 export interface LanguageRoute {
   lang: string;
-  source: LangRouteSource | null;
   belowFloor: { audio: boolean; text: boolean };
 }
 
@@ -48,15 +40,15 @@ export function routeLanguage(input: {
   const audioBelowFloor = audioLanguage !== undefined && audioLanguage.confidence < LANG_CONFIDENCE_FLOOR;
   const belowFloor = { audio: audioBelowFloor, text: textBelowFloor };
   if (audioLanguage && unsupportedAudioLanguageWarning(audioLanguage, textLanguage, transcribable)) {
-    return { lang: audioLanguage.code, source: "audio", belowFloor };
+    return { lang: audioLanguage.code, belowFloor };
   }
   if (textLanguage?.code && !textBelowFloor) {
-    return { lang: textLanguage.code, source: textLanguage.source, belowFloor };
+    return { lang: textLanguage.code, belowFloor };
   }
   if (audioLanguage?.code && !audioBelowFloor) {
-    return { lang: audioLanguage.code, source: "audio", belowFloor };
+    return { lang: audioLanguage.code, belowFloor };
   }
-  return { lang: "", source: null, belowFloor };
+  return { lang: "", belowFloor };
 }
 
 export const TINYLD_FALLBACK = "the bundled tinyld guess";

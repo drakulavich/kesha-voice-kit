@@ -25,7 +25,7 @@ code never needs sanitizing.
 | `E_MIC_UNAVAILABLE` | platform | no | `kesha record` could not use a microphone: macOS reports no default input device, or the default input device failed to open or start. Exits `1`. | Connect a microphone and select it in System Settings > Sound > Input; allow your terminal in System Settings > Privacy & Security > Microphone. |
 | `E_TEXT_EMPTY` | tts | no | Synthesis text was empty. | Pass non-empty text. |
 | `E_TEXT_TOO_LONG` | tts | no | Text exceeded the maximum length. | Split into shorter requests. |
-| `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, or it is a `macos-*` one: the system voices were removed in 2.13.0. | `kesha say --list-voices` |
+| `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, it is a `macos-*` one (the system voices were removed in 2.13.0), or `kesha say --lang` names a language with no voice on this platform. | `kesha say --list-voices` |
 | `E_SSML_INVALID` | tts | no | SSML was malformed (missing `<speak>` root, a second root or text after `</speak>`, an unclosed tag, DOCTYPE, or unsupported relative rate). | Fix the SSML; see [docs/tts.md](tts.md). |
 | `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic or Latin for `ru-giga-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
 | `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, or a fixed window of a long file failed. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so). |
@@ -178,7 +178,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). A `--lang` that no speech model transcribes, or not the one `--asr` or `KESHA_ASR` names, is refused before any model loads and exits `2`; one whose model is not installed (`E_MODEL_MISSING`) or runs on another platform only (`E_UNSUPPORTED_PLATFORM`) exits `1`.
 
 ### Exit 4
 

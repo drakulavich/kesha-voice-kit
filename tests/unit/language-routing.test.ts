@@ -29,7 +29,7 @@ describe("routeLanguage (Exploratory S11-2)", () => {
   });
 
   test("no detection at all routes to an empty lang with nothing ignored", () => {
-    expect(routeLanguage({})).toEqual({ lang: "", source: null, belowFloor: { audio: false, text: false } });
+    expect(routeLanguage({})).toEqual({ lang: "", belowFloor: { audio: false, text: false } });
   });
 });
 
@@ -40,7 +40,6 @@ describe("routeLanguage audio floor (Exploratory S11-4)", () => {
       textLanguage: { code: "ber", confidence: 0.333, source: "tinyld" },
     });
     expect(route.lang).toBe("en");
-    expect(route.source).toBe("audio");
     expect(route.belowFloor).toEqual({ audio: false, text: true });
   });
 
@@ -50,7 +49,6 @@ describe("routeLanguage audio floor (Exploratory S11-4)", () => {
       textLanguage: { code: "ru", confidence: 0.9, source: "engine" },
     });
     expect(route.lang).toBe("ru");
-    expect(route.source).toBe("engine");
   });
 
   test("silence's no-signal prior does not become a language", () => {
@@ -67,7 +65,6 @@ describe("audio language outside the ASR set (#1463)", () => {
   test("confident zh audio names lang instead of a text guess on the romanized transcript", () => {
     const route = routeLanguage({ audioLanguage: zhAudio, textLanguage: viFromGibberish, transcribable: parakeet });
     expect(route.lang).toBe("zh");
-    expect(route.source).toBe("audio");
   });
 
   test("confident zh audio gets a warning naming the language", () => {

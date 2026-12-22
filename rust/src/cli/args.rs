@@ -44,8 +44,8 @@ pub enum Commands {
         #[arg(long, value_enum)]
         asr: Option<AsrArg>,
         /// ISO 639-1 language of the audio. Cohere is told it, and `--asr auto` routes
-        /// by it and tells GigaAM; omitted, the engine detects the language. `--asr parakeet`
-        /// and `--asr gigaam` ignore it.
+        /// by it and tells GigaAM; omitted, the engine detects the language if the choice
+        /// needs it. A language that no installed model, or not the one `--asr` names, transcribes is refused.
         #[arg(long)]
         lang: Option<String>,
         /// Detect the audio language and report it in the `asr` event, which this

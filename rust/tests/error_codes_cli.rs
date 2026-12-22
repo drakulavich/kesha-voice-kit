@@ -74,6 +74,29 @@ fn a_missing_asr_model_is_reported_as_model_missing() {
     );
 }
 
+#[test]
+fn a_stated_language_without_a_model_is_refused_before_any_model_is_needed() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("short.wav");
+    common::write_pcm16_wav(&wav, 16_000, 16_000, 32_000);
+    for (asr, lang, exit, code) in [
+        ("auto", "kk", 1, "E_MODEL_MISSING"),
+        ("auto", "hi", 2, "E_INVALID_ARG"),
+        ("parakeet", "ja", 2, "E_INVALID_ARG"),
+    ] {
+        let out = Command::new(engine_bin())
+            .args(["transcribe", "--asr", asr, "--lang", lang])
+            .arg(&wav)
+            .env("KESHA_CACHE_DIR", dir.path().join("cache"))
+            .output()
+            .expect("spawn engine");
+        assert_eq!(out.status.code(), Some(exit), "--asr {asr} --lang {lang}");
+        assert!(out.stdout.is_empty(), "--asr {asr} --lang {lang}");
+        let v = common::sole_error_event(&out);
+        assert_eq!(v["code"], code, "{v}");
+    }
+}
+
 // #1467: stub ASR files pass the presence-only ASR gate, so the --vad gate is the one that answers.
 #[cfg(not(feature = "coreml"))]
 #[test]

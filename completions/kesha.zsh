@@ -32,9 +32,9 @@ _kesha() {
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
-      '--verbose[Show language detection details]' \
+      '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
       '--format=[Output format: transcript | json | toon (long-form alias for --json / --toon)]:format:' \
-      '--lang=[Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch]:lang:' \
+      '--lang=[Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it]:lang:' \
       '--asr=[Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)]:asr:' \
       '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]' \
       '--vad[Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s.]' \
@@ -173,9 +173,9 @@ _kesha() {
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
-      '--verbose[Show language detection details]' \
+      '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
       '--format=[Output format: transcript | json | toon (long-form alias for --json / --toon)]:format:' \
-      '--lang=[Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch]:lang:' \
+      '--lang=[Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it]:lang:' \
       '--asr=[Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)]:asr:' \
       '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]' \
       '--vad[Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s.]' \
