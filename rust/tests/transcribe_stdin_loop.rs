@@ -130,7 +130,11 @@ fn write_wav(path: &Path, samples: &[f32]) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// GigaAM, VAD, Parakeet and lang-id: every model `--asr auto --lang-id` opens.
 fn gigaam_or_skip() -> bool {
+    if !lang_id_or_skip() {
+        return false;
+    }
     if kesha_engine::models::gigaam_installed() && common::asr_model_or_skip("the loop oracle") {
         return true;
     }
@@ -150,7 +154,7 @@ fn lang_id_or_skip() -> bool {
         std::env::var_os("KESHA_REQUIRE_GIGAAM_TESTS").is_none(),
         "the lang-id model is not staged while KESHA_REQUIRE_GIGAAM_TESTS is set"
     );
-    eprintln!("the lang-id model is not installed — skipping the loaded list");
+    eprintln!("the lang-id model is not installed — skipping the loop's lang-id requests");
     false
 }
 
@@ -220,7 +224,7 @@ const AUTO: [&str; 3] = ["--asr", "auto", "--lang-id"];
 
 #[test]
 fn an_unsure_file_leaves_the_parakeet_that_read_its_opening_loaded() {
-    if !gigaam_or_skip() || !lang_id_or_skip() {
+    if !gigaam_or_skip() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
