@@ -1,5 +1,6 @@
 use crate::audio;
 use crate::coded_bail;
+use crate::debug::stage;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::models;
 use anyhow::{Context, Result};
@@ -93,7 +94,9 @@ pub fn detect_audio_language(audio_path: &str) -> Result<Detection> {
     let waveform =
         ort::value::Value::from_array(ndarray::Array2::from_shape_vec((1, input_len), samples)?)?;
 
-    let outputs = session.run(ort::inputs!["waveform" => waveform])?;
+    let outputs = stage("lang-id", || {
+        session.run(ort::inputs!["waveform" => waveform])
+    })?;
 
     // Extract probs - same pattern as onnx.rs: try_extract_tensor returns (&Shape, &[T])
     let (_, probs_data) = outputs[0]

@@ -19,6 +19,7 @@ use crate::coded_bail;
 
 // Keep in step with the symphonia features in rust/Cargo.toml.
 const SUPPORTED_AUDIO: &str = "ogg, opus, mp3, m4a, aac, wav, flac, aiff and webm";
+use crate::debug::stage;
 use crate::errors::{CodedContext, ErrorCode};
 
 pub(crate) const TARGET_SAMPLE_RATE: u32 = 16000;
@@ -326,32 +327,36 @@ pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Re
 /// Takes `&Path` rather than `&str`: the sole call site that needed to
 /// express an arbitrary OS path without a lossy round-trip (#958).
 pub fn load_audio(path: &Path) -> Result<Vec<f32>> {
-    let (interleaved, sample_rate, channels) = decode_audio(path)?;
-    let mono = mix_to_mono(&interleaved, channels);
-    resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)
+    stage("audio", || {
+        let (interleaved, sample_rate, channels) = decode_audio(path)?;
+        let mono = mix_to_mono(&interleaved, channels);
+        resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)
+    })
 }
 
 /// Decodes only what the first `max_seconds` need, so a long recording is not decoded whole.
 pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
-    let path = Path::new(path);
-    let params = open_format(path)?.codec_params;
-    let rate = params.sample_rate.unwrap_or(TARGET_SAMPLE_RATE);
-    let channels = params.channels.as_ref().map_or(1, |c| c.count());
-    // A second past the window keeps the resampler's zero-padded flush out of it.
-    let keep = ((max_seconds + 1.0) * rate as f32) as usize * channels;
-    let mut interleaved: Vec<f32> = Vec::new();
-    let (sample_rate, channels) = decode_packets(path, |samples| {
-        interleaved.extend_from_slice(samples);
-        if interleaved.len() >= keep {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    })?;
-    let mono = mix_to_mono(&interleaved, channels);
-    let samples = resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)?;
-    let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
-    Ok(samples.into_iter().take(max_samples).collect())
+    stage("audio", || {
+        let path = Path::new(path);
+        let params = open_format(path)?.codec_params;
+        let rate = params.sample_rate.unwrap_or(TARGET_SAMPLE_RATE);
+        let channels = params.channels.as_ref().map_or(1, |c| c.count());
+        // A second past the window keeps the resampler's zero-padded flush out of it.
+        let keep = ((max_seconds + 1.0) * rate as f32) as usize * channels;
+        let mut interleaved: Vec<f32> = Vec::new();
+        let (sample_rate, channels) = decode_packets(path, |samples| {
+            interleaved.extend_from_slice(samples);
+            if interleaved.len() >= keep {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        })?;
+        let mono = mix_to_mono(&interleaved, channels);
+        let samples = resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)?;
+        let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
+        Ok(samples.into_iter().take(max_samples).collect())
+    })
 }
 
 /// Probe audio duration in seconds without decoding. Returns `None` when the

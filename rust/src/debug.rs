@@ -85,6 +85,17 @@ macro_rules! dtrace {
     };
 }
 
+/// Runs one stage of a request and traces its time as `stage::<name> dt=<ms>ms`, which `scripts/serve-latency.ts` adds up.
+pub fn stage<T>(name: &str, run: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let out = run();
+    dtrace!(
+        "stage::{name} dt={:.1}ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    out
+}
+
 /// Emit a structured `debug` event carrying `fields` under the reserved `event` name, when `KESHA_DEBUG` is on.
 pub fn trace_json(event: &str, fields: serde_json::Value) {
     if enabled() {

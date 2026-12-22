@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use crate::cli::args::{Cli, Commands};
 use crate::cli::transcribe::{self, Failed, Request, Transcribed};
+use crate::debug::stage;
 use crate::errors::{self, ErrorCode};
 use crate::protocol::events;
 
@@ -46,7 +47,7 @@ pub fn run() -> i32 {
                 refused(0, "the request line is over 64 KB")
             }
             Ok(_) => match std::str::from_utf8(&buf) {
-                Ok(line) => answer(line),
+                Ok(line) => stage("request", || answer(line)),
                 Err(_) => refused(0, "the request is not UTF-8"),
             },
             Err(err) => {

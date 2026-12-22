@@ -570,11 +570,11 @@ jobs:
 
       - name: ⏱️ Parakeet, English dictation
         shell: bash
-        run: bun scripts/serve-latency.ts tests/fixtures/benchmark-en
+        run: bun scripts/serve-latency.ts tests/fixtures/benchmark-en --runs 100 --limit 1100 --stages
 
       - name: ⏱️ GigaAM, Russian dictation
         shell: bash
-        run: bun scripts/serve-latency.ts tests/fixtures/benchmark
+        run: bun scripts/serve-latency.ts tests/fixtures/benchmark --runs 100 --limit 1100 --stages
 
   # The PR lanes run rust/tests/properties.rs on a fixed seed; this one draws a new seed each night (#1479).
   property-tests:

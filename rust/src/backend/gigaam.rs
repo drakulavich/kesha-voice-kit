@@ -10,6 +10,7 @@ use ort::session::{Session, SessionOutputs};
 use ort::value::{DynValue, Value};
 
 use crate::audio;
+use crate::debug::stage;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::util::argmax;
 
@@ -152,25 +153,28 @@ impl GigaAmBackend {
         let (features, lengths) = preprocess(&mut models.preprocessor, samples)?;
         let length = valid_length(lengths.first().map(|&l| l as i64), features.len() / MELS)
             .context("preprocessor")?;
-        let (encoded, dim, stride, length) =
+        let (encoded, dim, stride, length) = stage("encoder", || {
             models
                 .encoder
-                .encode(features, length, &self.language_vector, self.long_audio)?;
+                .encode(features, length, &self.language_vector, self.long_audio)
+        })?;
         let GigaAmModels {
             decoder,
             joint,
             vocab,
             ..
         } = &mut *models;
-        rnnt_search(
-            length,
-            vocab.len() - 1,
-            |token, state| predict(decoder, token, state),
-            |t, state| {
-                let frame = extract_encoder_frame(&encoded, dim, stride, t);
-                join(joint, frame, state, vocab.len())
-            },
-        )
+        stage("decoder", || {
+            rnnt_search(
+                length,
+                vocab.len() - 1,
+                |token, state| predict(decoder, token, state),
+                |t, state| {
+                    let frame = extract_encoder_frame(&encoded, dim, stride, t);
+                    join(joint, frame, state, vocab.len())
+                },
+            )
+        })
     }
 }
 
