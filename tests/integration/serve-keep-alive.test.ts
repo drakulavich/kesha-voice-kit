@@ -137,7 +137,7 @@ async function ps(serve: Serve): Promise<string> {
 
 type Row = [input: string, check: () => Promise<void>];
 
-// The rows of the Examples table in openspec/changes/archive/2026-12-22-serve-keep-alive/design.md; the late-abort row and the clock are in tests/unit/serve-resident.test.ts.
+// The rows of the Examples table in openspec/changes/archive/2026-12-22-serve-keep-alive/design.md and the CLI rows of loop-held-models/design.md; the late-abort row and the clock are in tests/unit/serve-resident.test.ts.
 const rows: Row[] = [
   [
     "kesha serve, then a 3 s Russian upload, then kesha ps",
@@ -145,6 +145,23 @@ const rows: Row[] = [
       const serve = await startServe();
       expect(await post(serve, wav(3, "ru"))).toEqual({ status: 200, json: { text: "текст ru" } });
       expect(await ps(serve)).toMatch(/^MODELS\s+MEMORY\s+UNTIL\ngigaam, lang-id\s+(\d+\.\d GB|\?)\s+(5m 0s|4m [45]\ds) from now$/);
+    },
+  ],
+  [
+    "answers whose loaded list grows, then kesha ps",
+    async () => {
+      const serve = await startServe();
+      await post(serve, wav(1, "holds_gigaam_lang-id"));
+      await post(serve, wav(1, "holds_parakeet_gigaam_lang-id"));
+      expect(await ps(serve)).toMatch(/\nparakeet, gigaam, lang-id {2}/);
+    },
+  ],
+  [
+    "a failed first answer with loaded, then kesha ps",
+    async () => {
+      const serve = await startServe();
+      expect((await post(serve, wav(1, "fails_parakeet"))).status).toBe(500);
+      expect(await ps(serve)).toMatch(/\nparakeet {2}/);
     },
   ],
   [

@@ -47,6 +47,25 @@ pub fn holds(asr: &AsrChoice) -> bool {
     })
 }
 
+/// The models kept so far, as `kesha ps` names them.
+pub fn loaded() -> Vec<&'static str> {
+    MODELS.with(|m| {
+        let m = m.borrow();
+        let Some(m) = m.as_ref() else { return vec![] };
+        [
+            ("parakeet", m.parakeet.is_some()),
+            #[cfg(any(portable, darwin_native))]
+            ("gigaam", m.gigaam.is_some()),
+            #[cfg(feature = "coreml")]
+            ("cohere", m.cohere.is_some()),
+            ("lang-id", m.lang_id.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, open)| open.then_some(name))
+        .collect()
+    })
+}
+
 fn enabled() -> bool {
     MODELS.with(|m| m.borrow().is_some())
 }

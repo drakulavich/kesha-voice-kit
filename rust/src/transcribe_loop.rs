@@ -1,8 +1,8 @@
 //! `kesha-engine transcribe --stdin-loop`: one request per stdin line, one answer per stdout line.
 //!
 //! Request: `{"id": 7, "args": ["--asr", "auto", "--lang-id", "/path/upload.ogg"]}`, `args` parsed as
-//! `transcribe` parses its own. Answer: `{"id":7,"ok":true,"text":…,"asr":{…},"warnings":[…]}` or
-//! `{"id":7,"ok":false,"error":{"code","message","hint"}}`. Everything the CLI needs is on that line:
+//! `transcribe` parses its own. Answer: `{"id":7,"ok":true,"text":…,"asr":{…},"warnings":[…],"loaded":[…]}` or
+//! `{"id":7,"ok":false,"error":{"code","message","hint"},"loaded":[…]}`. Everything the CLI needs is on that line:
 //! stdout and stderr have no order between them, so stderr carries only progress and debug events,
 //! and a library's log lines as warn events, which no answer waits for.
 //! Models stay loaded between requests (`backend::resident`); nothing of a request does.
@@ -50,17 +50,18 @@ pub fn run() -> i32 {
                 Err(_) => refused(0, "the request is not UTF-8"),
             },
             Err(err) => {
-                let _ = write_answer(&mut stdout, &refused(0, &format!("read: {err}")));
+                let _ = write_answer(&mut stdout, refused(0, &format!("read: {err}")));
                 return 1;
             }
         };
-        if write_answer(&mut stdout, &answer).is_err() {
+        if write_answer(&mut stdout, answer).is_err() {
             return 0;
         }
     }
 }
 
-fn write_answer(out: &mut impl Write, answer: &Value) -> std::io::Result<()> {
+fn write_answer(out: &mut impl Write, mut answer: Value) -> std::io::Result<()> {
+    answer["loaded"] = crate::backend::resident::loaded().into();
     events::write_line(out, &answer.to_string())?;
     out.flush()
 }
@@ -192,10 +193,13 @@ mod tests {
 
     #[test]
     fn a_request_that_panics_answers_with_the_panic_message() {
-        let answer = answer_with(7, || panic!("bad tensor"));
+        let mut line = Vec::new();
+        write_answer(&mut line, answer_with(7, || panic!("bad tensor"))).unwrap();
+        let answer: Value = serde_json::from_slice(&line).unwrap();
         assert_eq!(answer["id"], 7);
         assert_eq!(answer["ok"], false);
         assert_eq!(answer["error"]["code"], "E_INTERNAL");
         assert_eq!(answer["error"]["message"], "engine panicked: bad tensor");
+        assert_eq!(answer["loaded"], json!([]));
     }
 }

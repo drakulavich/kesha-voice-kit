@@ -46,7 +46,12 @@ impl Loop {
     }
 
     fn send_line(&mut self, line: &str) -> serde_json::Value {
-        writeln!(self.stdin, "{line}").unwrap();
+        self.send_bytes(line.as_bytes())
+    }
+
+    fn send_bytes(&mut self, line: &[u8]) -> serde_json::Value {
+        self.stdin.write_all(line).unwrap();
+        self.stdin.write_all(b"\n").unwrap();
         self.stdin.flush().unwrap();
         let mut answer = String::new();
         self.stdout.read_line(&mut answer).unwrap();
@@ -106,14 +111,17 @@ fn long_russian(dir: &Path) -> String {
             .unwrap();
         samples.extend(kesha_engine::audio::load_audio(&file).unwrap());
     }
-    let path = dir.join("russian-62s.wav");
+    write_wav(&dir.join("russian-62s.wav"), &samples)
+}
+
+fn write_wav(path: &Path, samples: &[f32]) -> String {
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: 16_000,
         bits_per_sample: 16,
         sample_format: hound::SampleFormat::Int,
     };
-    let mut wav = hound::WavWriter::create(&path, spec).unwrap();
+    let mut wav = hound::WavWriter::create(path, spec).unwrap();
     for s in samples {
         wav.write_sample((s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
             .unwrap();
@@ -122,7 +130,11 @@ fn long_russian(dir: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// GigaAM, VAD, Parakeet and lang-id: every model `--asr auto --lang-id` opens.
 fn gigaam_or_skip() -> bool {
+    if !lang_id_or_skip() {
+        return false;
+    }
     if kesha_engine::models::gigaam_installed() && common::asr_model_or_skip("the loop oracle") {
         return true;
     }
@@ -131,6 +143,18 @@ fn gigaam_or_skip() -> bool {
         "GigaAM or the VAD model is not staged while KESHA_REQUIRE_GIGAAM_TESTS is set"
     );
     eprintln!("GigaAM is not installed — skipping the loop oracle");
+    false
+}
+
+fn lang_id_or_skip() -> bool {
+    if kesha_engine::models::is_cached(kesha_engine::models::ModelKind::LangId) {
+        return true;
+    }
+    assert!(
+        std::env::var_os("KESHA_REQUIRE_GIGAAM_TESTS").is_none(),
+        "the lang-id model is not staged while KESHA_REQUIRE_GIGAAM_TESTS is set"
+    );
+    eprintln!("the lang-id model is not installed — skipping the loop's lang-id requests");
     false
 }
 
@@ -161,6 +185,10 @@ fn each_loop_text_equals_a_cold_run_of_the_same_file_and_flags() {
         .map(|args| {
             let answer = resident.ask(args);
             assert_eq!(answer["ok"], true, "{args:?}: {answer}");
+            if args[1] == "cohere" {
+                let all = serde_json::json!(["parakeet", "gigaam", "cohere", "lang-id"]);
+                assert_eq!(answer["loaded"], all, "{answer}");
+            }
             answer["text"].as_str().unwrap().to_owned()
         })
         .collect();
@@ -192,6 +220,75 @@ fn models_stay_loaded_and_a_failed_request_ends_nothing() {
     assert_eq!(loads, 1);
 }
 
+const AUTO: [&str; 3] = ["--asr", "auto", "--lang-id"];
+
+#[test]
+fn an_unsure_file_leaves_the_parakeet_that_read_its_opening_loaded() {
+    if !gigaam_or_skip() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sure = fixtures().join(RU_7_5S);
+    let sure = sure.to_str().unwrap();
+    let opening = kesha_engine::audio::load_audio_truncated(sure, 1.2).unwrap();
+    let unsure = write_wav(&dir.path().join("unsure.wav"), &opening);
+
+    let mut resident = Loop::spawn();
+    let refused = resident.send_line("not json");
+    assert_eq!(refused["loaded"], serde_json::json!([]), "{refused}");
+    let heard = resident.ask(&[&AUTO[..], &[sure]].concat());
+    assert_eq!(
+        heard["loaded"],
+        serde_json::json!(["gigaam", "lang-id"]),
+        "{heard}"
+    );
+    let probed = resident.ask(&[&AUTO[..], &[&unsure]].concat());
+    assert_eq!(probed["ok"], true, "{probed}");
+    assert_eq!(probed["asr"]["model"], "gigaam", "{probed}");
+    assert_eq!(probed["asr"]["reason"], "text", "{probed}");
+    assert_eq!(
+        probed["loaded"],
+        serde_json::json!(["parakeet", "gigaam", "lang-id"]),
+        "{probed}"
+    );
+    resident.close();
+}
+
+#[test]
+fn a_failed_request_and_a_failed_detection_name_the_loaded_models() {
+    if !common::asr_model_or_skip("a_failed_request_and_a_failed_detection_name_the_loaded_models")
+        || !lang_id_or_skip()
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ten_ms = write_wav(&dir.path().join("ten-ms.wav"), &[0.0; 160]);
+
+    let mut resident = Loop::spawn();
+    let english = resident.ask(&["--asr", "parakeet", EN_4_2S]);
+    assert_eq!(
+        english["loaded"],
+        serde_json::json!(["parakeet"]),
+        "{english}"
+    );
+    let failed = resident.ask(&["--asr", "parakeet", "benchmark/README.md"]);
+    assert_eq!(failed["error"]["code"], "E_BAD_AUDIO", "{failed}");
+    assert_eq!(
+        failed["loaded"],
+        serde_json::json!(["parakeet"]),
+        "{failed}"
+    );
+    let undetected = resident.ask(&[&AUTO[..], &[&ten_ms]].concat());
+    assert_eq!(undetected["ok"], true, "{undetected}");
+    assert_eq!(undetected["asr"]["model"], "parakeet", "{undetected}");
+    assert!(undetected["asr"].get("language").is_none(), "{undetected}");
+    let both = serde_json::json!(["parakeet", "lang-id"]);
+    assert_eq!(undetected["loaded"], both, "{undetected}");
+    let refused = resident.send_line("not json");
+    assert_eq!(refused["loaded"], both, "{refused}");
+    resident.close();
+}
+
 #[test]
 fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
     let mut resident = Loop::spawn();
@@ -208,5 +305,13 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
     );
     let blank = resident.send_line("");
     assert_eq!(blank["error"]["code"], "E_INVALID_ARG", "{blank}");
+    let bytes = resident.send_bytes(&[0xff]);
+    assert_eq!(
+        bytes["error"]["message"], "the request is not UTF-8",
+        "{bytes}"
+    );
+    for refused in [answer, speakers, long, blank, bytes] {
+        assert_eq!(refused["loaded"], serde_json::json!([]), "{refused}");
+    }
     resident.close();
 }
