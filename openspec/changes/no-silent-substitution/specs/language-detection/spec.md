@@ -33,12 +33,6 @@ Without `--lang`, `kesha <file>` and `kesha serve` SHALL run Language detection 
 - WHEN Ira runs `kesha --json --verbose --lang ru note.ogg`
 - THEN no Language detection (audio) runs, and stderr has no `Audio language` line
 
-#### Scenario: An upload
-
-- GIVEN `kesha serve` runs with Parakeet as the only speech model
-- WHEN Orca uploads a WAV
-- THEN no Language detection (audio) runs, as for `kesha <file>`
-
 > *Technical Note — `kesha <file>` sends `--lang-id` for `--verbose` without `--lang` (`src/cli/main.ts`); `uploadFlags` in `src/serve/resident.ts` never does; the routing's own detection is `route` in `rust/src/cli/transcribe.rs`.*
 
 ### Requirement: A requested audio language detection has a length limit only on an older Engine
