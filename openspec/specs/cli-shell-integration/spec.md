@@ -18,7 +18,9 @@ terminal experience on his Mac.
   the diagnostics spec.
 - Color/quiet semantics inside the Engine subprocess are the Engine contract's
   concern; this spec covers propagation from the CLI.
+
 ## Requirements
+
 ### Requirement: `--quiet` / `-q` suppresses progress output globally
 
 The CLI SHALL strip `--quiet` and `-q` (and `--quiet=<value>`) from `rawArgs`
@@ -43,9 +45,9 @@ regardless of quiet.
 
 #### Scenario: Warnings still appear under quiet
 
-- GIVEN a language mismatch warning would normally be emitted
-- WHEN Ira runs `kesha --quiet --lang en ru.ogg`
-- THEN the language-mismatch warning still appears on stderr
+- GIVEN GigaAM is installed and the lang-id model fails on `note.ogg`
+- WHEN Ira runs `kesha --quiet note.ogg`
+- THEN the warning that Audio language detection failed still appears on stderr
 - AND the process exits 0
 
 > *Technical Note — `src/cli/context.ts::resolveQuietMode` strips

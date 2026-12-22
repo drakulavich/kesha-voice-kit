@@ -867,7 +867,7 @@ esac
     expect(run.stderr).toContain('audio language "be" is not one kesha can transcribe');
   });
 
-  // The rows of the Examples table in openspec/changes/force-gigaam/design.md that need no server.
+  // The rows of the Examples table in openspec/changes/archive/2026-12-22-force-gigaam/design.md that need no server.
   const optional = ["transcribe", "transcribe.gigaam", "transcribe.lang_id"];
   posixTest.each([
     ["--asr gigaam", ["--json", "--asr", "gigaam"], {}, optional, "--asr gigaam"],
