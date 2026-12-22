@@ -241,8 +241,10 @@ const RETIRED_SIDECAR_FILENAMES = [
   // Historical installed filenames.
   "kesha-kokoro",
   "kesha-diarize",
-  // Historical release-asset filenames. Keep these explicit: AVSpeech and
-  // text-lang helpers are still active and must not be swept up by a glob.
+  "say-avspeech",
+  "say-avspeech.signed-sha256",
+  // Historical release-asset filenames. Keep these explicit: the text-lang
+  // helper is still active and must not be swept up by a glob.
   "kesha-kokoro-darwin-arm64",
   "kesha-diarize-darwin-arm64",
 ];

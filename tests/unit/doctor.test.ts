@@ -1085,7 +1085,6 @@ describe("doctor separates corrupt components from missing ones", () => {
     mkdirSync(binDir, { recursive: true });
     writeEngineStub(join(binDir, "kesha-engine"), engineBody);
     if (sidecarBody !== null) {
-      writeEngineStub(join(binDir, "say-avspeech"), sidecarBody);
       writeEngineStub(join(binDir, "kesha-textlang"), sidecarBody);
     }
     process.env.HOME = dir;
@@ -1103,13 +1102,9 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-corrupt-sidecar-", "#!/bin/sh\nexit 0\n", TRUNCATED);
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: true, runnable: false },
-        { name: "Text language sidecar", exists: true, runnable: false },
-      ]);
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: false }]);
 
       const output = formatDoctorReport(report);
-      expect(output).toContain("AVSpeech sidecar: installed but not executable (corrupt)");
       expect(output).toContain("Text language sidecar: installed but not executable (corrupt)");
       expect(output).toContain("re-run `kesha install`");
     } finally {
@@ -1122,10 +1117,7 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-ok-sidecar-", "#!/bin/sh\nexit 0\n", "#!/bin/sh\nexit 1\n");
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: true, runnable: true },
-        { name: "Text language sidecar", exists: true, runnable: true },
-      ]);
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: true }]);
       expect(formatDoctorReport(report)).not.toContain("corrupt");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1136,11 +1128,8 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-no-sidecar-", "#!/bin/sh\nexit 0\n", null);
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: false, runnable: undefined },
-        { name: "Text language sidecar", exists: false, runnable: undefined },
-      ]);
-      expect(formatDoctorReport(report)).toContain("AVSpeech sidecar: missing");
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: false, runnable: undefined }]);
+      expect(formatDoctorReport(report)).toContain("Text language sidecar: missing");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1331,7 +1320,7 @@ describe("doctor reports the TTS voices and languages", () => {
 
   darwinArmTest("names the languages whose voice packs are staged and those absent", async () => {
     const home = stageEngineHome("kesha-doctor-tts-languages-");
-    writeVoiceListingEngine(home.binDir, ["en-am_michael", "macos-com.apple.voice.compact.ru-RU.Milena"]);
+    writeVoiceListingEngine(home.binDir, ["en-am_michael", "ru-giga-m01"]);
     const ane = join(home.cache, "fluidaudio", "kokoro-82m-coreml", "ANE");
     mkdirSync(ane, { recursive: true });
     writeFileSync(join(ane, "am_michael.bin"), "pack");
@@ -1339,7 +1328,7 @@ describe("doctor reports the TTS voices and languages", () => {
 
     const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
 
-    expect(report.tts.voices).toEqual(["en-am_michael", "macos-com.apple.voice.compact.ru-RU.Milena"]);
+    expect(report.tts.voices).toEqual(["en-am_michael", "ru-giga-m01"]);
     expect(report.tts.languagesStaged).toEqual(["en", "es"]);
     expect(report.tts.languagesMissing).toEqual(["fr", "hi", "it", "ja", "pt", "zh"]);
     expect(formatDoctorReport(report)).toContain("Languages staged: en, es");

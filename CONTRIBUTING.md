@@ -112,8 +112,8 @@ kesha-voice-kit/
 │   ├── status.ts               # `kesha status` (cache disk usage)
 │   └── log.ts                  # KESHA_DEBUG-aware logger
 ├── rust/                       # kesha-engine Rust binary
-│   ├── Cargo.toml              # `onnx` (default) / `coreml` / `tts` / `system_tts` features
-│   ├── build.rs                # Swift rpath under `coreml`; AVSpeech sidecar bake-in
+│   ├── Cargo.toml              # `onnx` (default) / `coreml` / `tts` features
+│   ├── build.rs                # Swift rpath under `coreml`; text-lang sidecar bake-in
 │   ├── src/
 │   │   ├── main.rs             # clap: transcribe / detect-lang / say / install / ...
 │   │   ├── cli/transcribe.rs   # `transcribe` subcommand entry
@@ -123,10 +123,9 @@ kesha-voice-kit/
 │   │   ├── text_lang.rs        # macOS NLLanguageRecognizer (macOS only)
 │   │   ├── vad.rs              # Silero VAD v5 (576-sample rolling context)
 │   │   ├── capabilities.rs     # feature list `describe` serves
-│   │   ├── tts/                # Kokoro + GigaEdge + AVSpeech + SSML
+│   │   ├── tts/                # Kokoro + GigaEdge + SSML
 │   │   │   ├── kokoro.rs       # ONNX Kokoro-82M
 │   │   │   ├── gigaedge.rs     # Russian voice; its C++ text code is vendor/gigaedge-text
-│   │   │   ├── avspeech.rs     # macOS AVSpeechSynthesizer Swift sidecar
 │   │   │   ├── ssml/           # ssml-parser → Segment { Text, Spell, Emphasis, Break, Ipa }
 │   │   │   ├── en/             # English acronym auto-expansion (#244)
 │   │   │   ├── ru/             # <say-as characters> and <emphasis> for Russian

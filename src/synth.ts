@@ -81,7 +81,7 @@ export function engineCrashMessage(exitCode: number, signalCode: string | null, 
     return (
       `${base}. This is commonly a virtualised macOS host with no Apple Neural Engine — a ` +
       `GitHub-hosted CI runner — where CoreML falls back to the CPU for Kokoro synthesis and ` +
-      `crashes on some inputs; shorter text or a \`macos-*\` AVSpeech voice avoids it there. ` +
+      `crashes on some inputs; shorter text avoids it there. ` +
       `On a physical Mac the cause is something else, so please report it: ` +
       `https://github.com/drakulavich/kesha-voice-kit/issues/742`
     );

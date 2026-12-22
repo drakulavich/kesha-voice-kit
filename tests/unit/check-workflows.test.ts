@@ -30,7 +30,7 @@ import {
   requirePipefailShell,
   forbidReusableWorkflows,
   requireRestoreOnlyCachesHaveAWriter,
-  requireDarwinSmokeCoversBothEngines,
+  requireDarwinSynthesisSmoke,
   requireOfflineBeforeOnlineSpeech,
   requireSynthesisSourcesInOfflineFilter,
   requireDepsBeforeBunTest,
@@ -114,65 +114,30 @@ describe("requirePreUploadSynthesisSmoke", () => {
   });
 });
 
-describe("requireDarwinSmokeCoversBothEngines", () => {
+describe("requireDarwinSynthesisSmoke", () => {
   const DARWIN = "darwin-synthesis-smoke";
   const KOKORO = {
     name: "kokoro",
     run: 'bun .github/scripts/smoke-synthesis.ts --no-roundtrip --text "Kesha speaks." out',
   };
-  const AVSPEECH = {
-    name: "avspeech",
-    if: "${{ !cancelled() }}",
-    run: "bun .github/scripts/smoke-synthesis.ts --no-roundtrip --voice macos-en-US av",
-  };
 
   test("passes on the real release.yml", () => {
-    expect(requireDarwinSmokeCoversBothEngines(PATH, parseRepoYaml(PATH))).toEqual([]);
+    expect(requireDarwinSynthesisSmoke(PATH, parseRepoYaml(PATH))).toEqual([]);
   });
 
   test("ignores every other workflow", () => {
-    expect(requireDarwinSmokeCoversBothEngines(CI, job(DARWIN, [KOKORO]))).toEqual([]);
+    expect(requireDarwinSynthesisSmoke(CI, job(DARWIN, []))).toEqual([]);
   });
 
-  test("fails when only Kokoro is exercised", () => {
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [KOKORO]));
+  // No other release lane exercises darwin CoreML.
+  test.each([[[]], [[{ ...KOKORO, if: "false" }]]])("fails when the smoke is deleted or switched off", (steps) => {
+    const errors = requireDarwinSynthesisSmoke(PATH, job(DARWIN, steps));
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("macos-*");
-  });
-
-  // The Kokoro arm is the one #742 shrank; losing it would leave darwin CoreML unexercised.
-  test("fails when only AVSpeech is exercised", () => {
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [AVSPEECH]));
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("Kokoro");
-  });
-
-  test("fails when an arm is switched off rather than deleted", () => {
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [KOKORO, { ...AVSPEECH, if: "false" }]));
-    expect(errors[0]).toContain("macos-*");
-  });
-
-  test("passes when both arms run", () => {
-    expect(requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [KOKORO, AVSPEECH]))).toEqual([]);
-  });
-
-  // AVSpeech is the only arm carrying the full pangram, and `--text` shrinks it back silently.
-  test("fails when the AVSpeech arm overrides the sentence", () => {
-    const shortened = { ...AVSPEECH, run: `${AVSPEECH.run} --text "Kesha speaks."` };
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [KOKORO, shortened]));
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("--text");
-  });
-
-  test("fails when the AVSpeech arm stops running after a red Kokoro arm", () => {
-    const { if: _guard, ...unguarded } = AVSPEECH;
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, job(DARWIN, [KOKORO, unguarded]));
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("!cancelled()");
+    expect(errors[0]).toContain("must run smoke-synthesis.ts");
   });
 
   test("fails when the lane is gone", () => {
-    const errors = requireDarwinSmokeCoversBothEngines(PATH, { jobs: { build: {} } });
+    const errors = requireDarwinSynthesisSmoke(PATH, { jobs: { build: {} } });
     expect(errors[0]).toContain(`expected a \`${DARWIN}\` job`);
   });
 });
@@ -260,7 +225,7 @@ describe("forbidFindPipedToHead", () => {
   });
 
   test.each([
-    'sidecar=$(find "rust/target/x/release/build" -name say-avspeech -type f | head -1)',
+    'sidecar=$(find "rust/target/x/release/build" -name kesha-textlang -type f | head -1)',
     "path=$(find . -name '*.so' | head -n1)",
     "path=$(find . -name '*.so' | head -n 1)",
   ])("catches %s", (line) => {
@@ -290,7 +255,7 @@ describe("forbidFindPipedToHead", () => {
   });
 
   test("accepts the -print -quit replacement", () => {
-    const line = '          sidecar=$(find "rust/target/x/release/build" -name say-avspeech -type f -print -quit)';
+    const line = '          sidecar=$(find "rust/target/x/release/build" -name kesha-textlang -type f -print -quit)';
     expect(forbidFindPipedToHead(PATH, line)).toEqual([]);
   });
 
@@ -323,13 +288,13 @@ describe("checkFlakeNix", () => {
 
   test("catches find piped to head", () => {
     const path = join(dir(), "flake.nix");
-    writeFileSync(path, "sidecar=$(find . -path '*/out/say-avspeech' -type f | head -1)\n");
+    writeFileSync(path, "sidecar=$(find . -path '*/out/kesha-textlang' -type f | head -1)\n");
     expect(checkFlakeNix(path)).toHaveLength(1);
   });
 
   test("accepts the -print -quit replacement", () => {
     const path = join(dir(), "flake.nix");
-    writeFileSync(path, "sidecar=$(find . -path '*/out/say-avspeech' -type f -print -quit)\n");
+    writeFileSync(path, "sidecar=$(find . -path '*/out/kesha-textlang' -type f -print -quit)\n");
     expect(checkFlakeNix(path)).toEqual([]);
   });
 
@@ -885,7 +850,7 @@ describe("requireReleaseRowsNameOneProfile", () => {
   });
 
   test("fails a row that names a profile plus a feature, or no features at all", () => {
-    expect(requireReleaseRowsNameOneProfile(PATH, rows("portable,system_tts", "darwin portable", undefined))).toHaveLength(3);
+    expect(requireReleaseRowsNameOneProfile(PATH, rows("portable,system_kokoro", "darwin portable", undefined))).toHaveLength(3);
   });
 
   test("fails when the build matrix is gone", () => {
@@ -1914,7 +1879,7 @@ describe("release.yml carries the Engine release guards", () => {
     const doc = real();
     expect([
       ...requirePreUploadSynthesisSmoke(RELEASE, doc),
-      ...requireDarwinSmokeCoversBothEngines(RELEASE, doc),
+      ...requireDarwinSynthesisSmoke(RELEASE, doc),
       ...requireReleaseRowsNameOneProfile(RELEASE, doc),
       ...requireReleaseVerifiesTagIsCurrent(RELEASE, doc),
       ...requireReleaseQueue(RELEASE, doc),

@@ -13,7 +13,7 @@ kesha say --lang es "Hola, mundo" > hola.wav   # route by stated language, skip 
 kesha say --list-voices
 ```
 
-Voice selection precedence: `--voice <id>` (explicit) → `--lang <code>` (route to that language's default voice, skipping detection — also the way to route on Linux/Windows, where text-language detection is macOS-only) → Russian when most words are Cyrillic, without detection, so Ukrainian or Bulgarian text is read by the Russian voice too ([#1387](https://github.com/drakulavich/kesha-voice-kit/issues/1387)) → macOS text-language auto-detection → engine default (`en-am_michael`). The Engine does this routing itself: with no `--voice` the CLI passes `--voice auto` and reads back the voice that spoke. On macOS, text that is mostly Devanagari or kana/kanji goes to an installed AVSpeech `hi-IN` / `ja-JP` voice ([languages.md](languages.md#text-to-speech)). A `--lang` whose language has no mapped voice on the current platform (e.g. `hi` on Linux) falls to the engine default rather than re-detecting.
+Voice selection precedence: `--voice <id>` (explicit) → `--lang <code>` (route to that language's default voice, skipping detection — also the way to route on Linux/Windows, where text-language detection is macOS-only) → Russian when most words are Cyrillic, without detection, so Ukrainian or Bulgarian text is read by the Russian voice too ([#1387](https://github.com/drakulavich/kesha-voice-kit/issues/1387)) → macOS text-language auto-detection → engine default (`en-am_michael`). The Engine does this routing itself: with no `--voice` the CLI passes `--voice auto` and reads back the voice that spoke. Text that is mostly Devanagari, and Japanese in kana or kanji, is refused with `E_SCRIPT_UNSUPPORTED` ([languages.md](languages.md#text-to-speech)). A `--lang` whose language has no mapped voice on the current platform (e.g. `hi` on Linux) falls to the engine default rather than re-detecting.
 
 Output format: WAV (default, mono float32 — 24 kHz for Kokoro and GigaEdge), OGG/Opus (`--format ogg-opus`), and FLAC (`--format flac`) are all supported. An `--out` extension other than `.wav`, `.ogg`, `.opus`, `.oga` or `.flac` (such as `.mp3`) is refused with `E_INVALID_ARG`; a name with no extension gets WAV. MP3/AAC output were evaluated and rejected on licensing/patent grounds — see [docs/decision-log.md](decision-log.md).
 
@@ -41,8 +41,6 @@ kesha install --tts es fr it pt  # Romance languages (shared ~100 MB CharsiuG2P 
 | Japanese | `ja` | | ✅ |
 | Chinese | `zh` | | ✅ |
 
-`macos-*` voices need no install; see [macOS system voices](#macos-system-voices).
-
 Requesting a language unavailable on the current platform (e.g. `hi` on Linux) is a hard error — nothing is downloaded.
 
 `kesha init` presents a multi-select checkbox of the languages available on your platform, with English pre-checked. Selecting none skips TTS entirely; Ctrl-C aborts init.
@@ -54,31 +52,16 @@ Grapheme-to-phoneme:
 - **Russian** text is prepared by the voice's own code from the [GigaEdge SDK](https://github.com/salute-developers/giga-edge-sdk), compiled into the engine: numbers, Latin words, stress and homographs, with dictionaries and small ONNX models that come with the voice.
 - **Other languages**: not supported by the on-disk engines we ship today — tracked per-language in [#212](https://github.com/drakulavich/kesha-voice-kit/issues/212).
 
-Default voices are **male**, because Kesha is a male name: `en-am_michael` for English Kokoro, `ru-giga-m01` for Russian. Until `kesha install --tts ru` has run, Russian fails with `E_MODEL_MISSING`; on a Mac, `--voice macos-ru-RU` picks Apple's voice instead.
+Default voices are **male**, because Kesha is a male name: `en-am_michael` for English Kokoro, `ru-giga-m01` for Russian. Until `kesha install --tts ru` has run, Russian fails with `E_MODEL_MISSING`.
 
 **Supported voices:**
 - English: `en-am_michael` (default). Darwin FluidAudio builds expose the supported FluidAudio Kokoro English voices via `kesha say --list-voices`; ONNX builds also see any `.bin` voice you add under `~/.cache/kesha/models/kokoro-82m/voices/`.
 - Apple Silicon Kokoro multilingual voices: `es-em_alex`, `hi-hm_omega`, `it-im_nicola`, `ja-jm_kumo`, `pt-pm_alex`, `zh-zm_050`, and `fr-ff_siwis`. The Spanish, Hindi, Italian, Japanese, Portuguese, and Chinese defaults are male; French auto-routes to `fr-ff_siwis` (female) because upstream Kokoro ships no native male French voice.
 - Russian: `ru-giga-m01` (default, male) and `ru-giga-f01` (female), from Sber's [GigaEdge](https://huggingface.co/ai-sage/GigaEdge-Models). 7–10 s of speech takes 1.2–1.7 s on an M2 Mac, model load included. The `ru-vosk-*` names of earlier releases fail with `E_VOICE_UNKNOWN`, which lists the new ones.
-- macOS system voices: `macos-<identifier-or-language>`, see [below](#macos-system-voices).
 
 ### Where the files live
 
 On Linux and Windows the TTS models land in Kesha's model cache. On darwin-arm64, `kesha install --tts` downloads the FluidAudio Kokoro files, checks each against its pinned SHA-256, and stages them where FluidAudio reads them, outside Kesha's model cache because FluidAudio resolves no other path. The first synthesis compiles them and downloads nothing ([#823](https://github.com/drakulavich/kesha-voice-kit/issues/823), [#856](https://github.com/drakulavich/kesha-voice-kit/issues/856)). The CoreML Kokoro bundles live under `<cache>/fluidaudio/kokoro-82m-coreml/`, or stay in FluidAudio's own `~/.cache/fluidaudio/Models/kokoro-82m-coreml/` on an install that already had them ([#688](https://github.com/drakulavich/kesha-voice-kit/issues/688)); the G2P assets beside them at `~/.cache/fluidaudio/Models/kokoro` never move, because upstream pins that path. `kesha install --plan --tts` prints the paths and sizes for your machine.
-
-## macOS system voices
-
-`kesha say --voice macos-*` routes through `AVSpeechSynthesizer` on macOS, so you get voice synthesis with no model download, from any of the 180+ voices already on your Mac. The sidecar binary ships alongside `kesha-engine` on darwin-arm64 releases ([#141](https://github.com/drakulavich/kesha-voice-kit/issues/141)); `kesha install` places both in `~/.cache/kesha/engine/bin/` (under `KESHA_CACHE_DIR` when it is set).
-
-```bash
-kesha say --list-voices | grep ^macos-                                       # discover installed voices
-kesha say --voice macos-com.apple.voice.compact.en-US.Samantha "Hello" > out.wav
-kesha say --voice macos-ru-RU "Привет, мир" > hello-ru.wav                   # language-code fallback
-```
-
-Voice id format: `macos-<id>` where `<id>` is either a full Apple identifier (`com.apple.voice.compact.en-US.Samantha`) or a language code (`en-US`, `ru-RU`) — the Swift helper tries the identifier first and falls back to the language. Output is mono float32, like the other engines'; the sample rate is whatever the chosen system voice renders at (22050 Hz for the legacy voices, 16000 Hz for the Eloquence set).
-
-macOS system voices are notification-grade. Use them when you want zero-install TTS on macOS; keep Kokoro/GigaEdge for anything that needs to sound good.
 
 ## English acronym auto-expansion
 
@@ -115,7 +98,6 @@ The flag is accepted on every voice, but only one path can act on it — the res
 | `es`/`fr`/`it`/`pt` on ONNX builds | ONNX Kokoro + CharsiuG2P | no-op — the Romance normalizer runs unconditionally inside G2P, before the segment pipeline that reads the flag |
 | `es`/`fr`/`it`/`pt`/`hi`/`ja`/`zh` on darwin-arm64 | FluidAudio Kokoro | no-op |
 | `ru-giga-*` (every build) | GigaEdge | no-op — the voice's own text preparation decides what to spell |
-| `macos-*` | AVSpeech | no-op — the Swift sidecar owns normalization |
 
 Because the released macOS binary compiles `system_kokoro`, the same `kesha say --voice en-am_michael --no-expand-abbrev` suppresses spelling on Linux and does not on an Apple Silicon Mac. The engine says so on stderr; audio is byte-identical either way there.
 
@@ -152,9 +134,9 @@ kesha say --ssml --voice ru-giga-m01 '<speak>Привет <break time="1s"/> м�
 | `<speak>` | ✅ required root: exactly one, closed, with every tag inside it closed and nothing but whitespace, comments, or processing instructions after `</speak>` (else `E_SSML_INVALID`) |
 | `<break time="Nms"\|"Ns"\|default>` | ✅ inserts silence of the given duration, at most 30 s per break (a longer one is capped with a warning) |
 | plain text inside `<speak>` | ✅ synthesized via the selected engine |
-| `<say-as interpret-as="characters">…</say-as>` | ✅ honored on `ru-giga-*` (#232) and ONNX `en-*` (#244) — letter-spells via the embedded table; read as plain text with a stderr warning on Darwin FluidAudio Kokoro; AVSpeech rejects every SSML request with `E_SSML_UNSUPPORTED` |
+| `<say-as interpret-as="characters">…</say-as>` | ✅ honored on `ru-giga-*` (#232) and ONNX `en-*` (#244) — letter-spells via the embedded table; read as plain text with a stderr warning on Darwin FluidAudio Kokoro |
 | `<say-as interpret-as="cardinal\|ordinal\|date\|telephone\|...">` | ⚠️ stripped with stderr warning (contained text still synthesized); separate concern |
-| `<emphasis>` | ✅ honored on `ru-giga-*` (#233) — `+vowel` markers shift stress; `level="none"` suppresses. Stripped + warned on Kokoro (no `+`-marker analog); AVSpeech rejects every SSML request with `E_SSML_UNSUPPORTED` |
+| `<emphasis>` | ✅ honored on `ru-giga-*` (#233) — `+vowel` markers shift stress; `level="none"` suppresses. Stripped + warned on Kokoro (no `+`-marker analog) |
 | `<phoneme alphabet="ipa" ph="…">` | ✅ honored on ONNX Kokoro — bypasses G2P, feeds IPA directly to inference (#193). Darwin FluidAudio Kokoro and `ru-giga-*` have no IPA input: the tag is stripped with one warning and the wrapped text is spoken. |
 | `<prosody rate>` | ✅ honored on `ru-giga-*`, ONNX Kokoro and Darwin FluidAudio Kokoro voices when wrapping the whole utterance — see [Speech rate](#speech-rate-prosody-rate) (#236). Mid-utterance / sibling-flanked: warned + stripped. |
 | `<prosody pitch/volume>` | ⚠️ stripped with stderr warning; tracked in [#236](https://github.com/drakulavich/kesha-voice-kit/issues/236) |
@@ -173,7 +155,7 @@ kesha say --voice ru-giga-m01 --ssml \
   '<speak><emphasis level="none">дом+а</emphasis></speak>'  # the + is removed, the voice decides
 ```
 
-Once-per-process stderr warning fires when `<emphasis>` content lacks any `+` marker. `<emphasis>` on Kokoro voices strips `+` and warns once (Kokoro has no `+`-marker analog); AVSpeech rejects every SSML request with `E_SSML_UNSUPPORTED`. Engine lists `tts.ru_emphasis_marker` in its `describe` features ([#233](https://github.com/drakulavich/kesha-voice-kit/issues/233)).
+Once-per-process stderr warning fires when `<emphasis>` content lacks any `+` marker. `<emphasis>` on Kokoro voices strips `+` and warns once (Kokoro has no `+`-marker analog). Engine lists `tts.ru_emphasis_marker` in its `describe` features ([#233](https://github.com/drakulavich/kesha-voice-kit/issues/233)).
 
 ## Speech rate (`<prosody rate>`)
 
@@ -200,7 +182,7 @@ Range clamped to 0.5×–2.0×; a value outside the range is clamped with a one-
 - Relative percent (`+25%` / `-25%`) is NOT supported. The upstream `ssml-parser` strips the sign on parse, so `+N%` would silently produce the absolute `N%` rate. `kesha say --ssml` rejects relative-percent input with a clear error pointing users at absolute percent or named values. Tracked in [#236](https://github.com/drakulavich/kesha-voice-kit/issues/236).
 - Mid-utterance prosody (`<speak>Hi <prosody rate="fast">there</prosody> bye</speak>`) emits a `prosody-mid-utterance` stderr warning and synthesizes the full text at default rate. A leading or trailing structural sibling (`<break/>`, `<say-as>`, `<phoneme>`) outside the `<prosody>` also triggers the mid-utterance path. Per-segment splitting first needs a check that boundary cuts don't click or pop ([#236](https://github.com/drakulavich/kesha-voice-kit/issues/236)).
 - Nested `<prosody>` warns once (`prosody-nested`) and drops the inner attributes; inner content flows at the outer rate.
-- AVSpeech (`macos-*`) voices don't accept SSML; `--ssml` errors out with `E_SSML_UNSUPPORTED` before any prosody handling runs. Darwin FluidAudio Kokoro (`en-*` and the other Kokoro languages on darwin-arm64) honours `<break>` and whole-utterance `<prosody rate>`; `<say-as characters>` and `<phoneme>` are read as their plain text there, with one warning each.
+- Darwin FluidAudio Kokoro (`en-*` and the other Kokoro languages on darwin-arm64) honours `<break>` and whole-utterance `<prosody rate>`; `<say-as characters>` and `<phoneme>` are read as their plain text there, with one warning each.
 - `<prosody pitch>` and `<prosody volume>` warn once and are stripped ([#236](https://github.com/drakulavich/kesha-voice-kit/issues/236)).
 
 Engine lists `tts.prosody_rate` in `describe` ([#236](https://github.com/drakulavich/kesha-voice-kit/issues/236)).

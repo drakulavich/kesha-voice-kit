@@ -47,7 +47,7 @@ to stdout.
 
 #### Scenario: Maks checks an install an interrupted download left behind
 
-- GIVEN the `say-avspeech` sidecar file exists but is truncated
+- GIVEN the `kesha-textlang` sidecar file exists but is truncated
 - WHEN Maks runs `kesha doctor`
 - THEN the report shows it as installed but not executable, with a `kesha install` hint
 - AND a sidecar that is simply absent is still shown as missing
@@ -346,7 +346,7 @@ otherwise) and exit 0.
 
 When an Engine is installed and answers, the Voice ids `kesha status` lists SHALL be
 the Engine's own inventory (the same list `kesha say --list-voices` prints, including
-FluidAudio Kokoro voices and `macos-*` system voices); when no Engine is installed or
+FluidAudio Kokoro voices); when no Engine is installed or
 its inventory probe fails, the list SHALL fall back to what the Model cache holds on
 disk.
 
@@ -397,7 +397,7 @@ report the FluidAudio Kokoro external cache separately when it exists.
 The Engine row SHALL size only what Kesha owns, in `kesha status --disk` and in
 `kesha doctor`'s cache components: the whole `<Model cache>/engine` directory for a
 managed install (the binary at `<Model cache>/engine/bin/`), and otherwise the binary
-itself plus the Sidecars beside it (`say-avspeech`, `kesha-textlang`). Neither command
+itself plus the Sidecar beside it (`kesha-textlang`). Neither command
 SHALL walk the binary's parent or grandparent directory, nor any directory reached
 through those names.
 
@@ -415,8 +415,8 @@ through those names.
 - GIVEN `KESHA_ENGINE_BIN` points at a read-only Nix store binary outside the Model
   cache, and a `kesha-textlang` entry beside it is a directory
 - WHEN Ira runs `kesha doctor`
-- THEN the Engine row's path is the binary itself and its size is the binary plus
-  `say-avspeech`, with the `kesha-textlang` directory counted as zero
+- THEN the Engine row's path is the binary itself and its size is the binary
+  alone, with the `kesha-textlang` directory counted as zero
 - AND the cache total adds the Engine bytes, since they lie outside the Model cache
 
 > *Technical Note — a Sidecar counts only when it is (or links to) a regular file. The

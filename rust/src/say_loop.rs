@@ -229,25 +229,6 @@ fn handle(req: &LoopRequest, state: &mut LoopState) -> Result<Vec<u8>, String> {
             req.expand_abbrev,
         )
         .map_err(loop_error_text),
-        #[cfg(system_tts)]
-        tts::voices::ResolvedVoice::AVSpeech { voice_id } => {
-            // AVSpeech is a Swift sidecar — no in-process state to cache.
-            if req.ssml {
-                return Err("SSML is not yet supported with macos-* voices (#141)".into());
-            }
-            tts::say(tts::SayOptions {
-                text: &req.text,
-                lang: espeak_lang,
-                engine: tts::EngineChoice::AVSpeech {
-                    voice_id: &voice_id,
-                    speed: req.rate,
-                },
-                ssml: false,
-                format,
-                expand_abbrev: req.expand_abbrev,
-            })
-            .map_err(|e| e.to_string())
-        }
     }
 }
 

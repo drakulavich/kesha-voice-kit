@@ -161,7 +161,8 @@ describe("capability pact — recordings", () => {
       t.pact.errors
         .filter((e) => {
           const row = rows.get(e.code);
-          return !row || row.category !== e.category || row.retryable !== e.retryable;
+          // A recording is of the last release, so it may hold a code removed since; rust/tests/error_codes_docs.rs checks that no current code lacks a row.
+          return row && (row.category !== e.category || row.retryable !== e.retryable);
         })
         .map((e) => `${t.key} ${e.code}`),
     );
