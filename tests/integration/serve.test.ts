@@ -4,6 +4,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import type { AsrEvent, EngineEvent, ErrorEvent } from "../../src/engine/events";
 import { describeJson } from "../helpers/fake-engine";
+import { wav } from "../helpers/loop-engine";
 import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -67,27 +68,6 @@ appendFileSync(${JSON.stringify(calls)}, "end " + tag + "\\n");
   return path;
 }
 
-/** 16 kHz mono 16-bit PCM of `seconds`, its data opening with `tag=<tag>;`. */
-function wav(seconds: number, tag: string): Blob {
-  const dataBytes = Math.round(seconds * 32_000);
-  const bytes = new Uint8Array(44 + dataBytes);
-  const buf = Buffer.from(bytes.buffer);
-  buf.write("RIFF", 0, "ascii");
-  buf.writeUInt32LE(36 + dataBytes, 4);
-  buf.write("WAVEfmt ", 8, "ascii");
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(16_000, 24);
-  buf.writeUInt32LE(32_000, 28);
-  buf.writeUInt16LE(2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write("data", 36, "ascii");
-  buf.writeUInt32LE(dataBytes, 40);
-  buf.write(`tag=${tag};`, 44, "latin1");
-  return new Blob([bytes]);
-}
-
 function form(fields: Record<string, string | Blob>): FormData {
   const body = new FormData();
   for (const [name, value] of Object.entries(fields)) {
@@ -116,7 +96,7 @@ afterEach(async () => {
 function spawnServe(args: string[], env: Record<string, string | undefined>, dir: string): Running {
   const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), "serve", ...args], {
     cwd: REPO,
-    env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", HOME: dir, KESHA_CACHE_DIR: join(dir, "cache"), ...env },
+    env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", HOME: dir, KESHA_HOME: dir, KESHA_CACHE_DIR: join(dir, "cache"), ...env },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "pipe",

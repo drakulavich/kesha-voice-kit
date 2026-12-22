@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { getDescribe } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
 import { transcribeWithSegments, wavSeconds } from "../transcribe";
+import { ResidentEngine } from "./resident";
 
 export const DEFAULT_PORT = 9950;
 /** OpenAI's own upload limit. */
@@ -12,8 +14,42 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 const ENDPOINT = "/v1/audio/transcriptions";
 const NO_FILE = "POST a form with the audio in `file`";
+const STDIN_LOOP_FEATURE = "transcribe.stdin_loop";
 
 type InTurn = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
+
+interface Serving {
+  inTurn: InTurn;
+  resident: ResidentEngine;
+}
+
+function counted(inTurn: InTurn, onEmpty: () => void): InTurn {
+  let inFlight = 0;
+  return async (signal, run) => {
+    inFlight++;
+    try {
+      return await inTurn(signal, run);
+    } finally {
+      if (--inFlight === 0) onEmpty();
+    }
+  };
+}
+
+/** The Resident Engine when the Engine has the loop; an older Engine gets a cold Engine per request, as before. */
+async function transcribeOnce(
+  path: string,
+  signal: AbortSignal,
+  resident: ResidentEngine,
+): Promise<{ text: string; warnings: number; model: string; reason?: string; lang?: string }> {
+  const doc = await getDescribe({ signal });
+  if (doc.features.includes(STDIN_LOOP_FEATURE)) {
+    const { text, warnings, asr } = await resident.transcribe(path, signal);
+    return { text, warnings, model: asr?.model ?? "parakeet", reason: asr?.reason, lang: asr?.language?.code };
+  }
+  let warnings = 0;
+  const out = await transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => void warnings++ });
+  return { text: out.text, warnings, model: out.asr.model, reason: out.asr.reason, lang: out.audioLanguage?.code };
+}
 
 /** Runs one job at a time in arrival order; a job whose signal aborts while it waits leaves the line. */
 function oneAtATime(): InTurn {
@@ -59,24 +95,23 @@ function logLine(fields: string[], audio: number | null, waitMs: number, runMs: 
   process.stderr.write(`serve: http ${fields.join(" ")} audio=${length} wait=${Math.round(waitMs)}ms run=${Math.round(runMs)}ms\n`);
 }
 
-async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, inTurn: InTurn): Promise<Response> {
+async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, { inTurn, resident }: Serving): Promise<Response> {
   const dir = mkdtempSync(join(tmpdir(), "kesha-serve-"));
   const path = join(dir, `upload${audioExtension(file.name ?? "")}`);
   const queuedAt = performance.now();
   let startedAt: number | undefined;
   let audio: number | null = null;
-  let warnings = 0;
   try {
     await Bun.write(path, file);
     audio = wavSeconds(path);
     const out = await inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => void warnings++ });
+      return transcribeOnce(path, signal, resident);
     });
-    const fields = [`model=${out.asr.model}`];
-    if (out.asr.reason) fields.push(`reason=${out.asr.reason}`);
-    if (out.audioLanguage) fields.push(`lang=${out.audioLanguage.code}`);
-    if (warnings > 0) fields.push(`warnings=${warnings}`);
+    const fields = [`model=${out.model}`];
+    if (out.reason) fields.push(`reason=${out.reason}`);
+    if (out.lang) fields.push(`lang=${out.lang}`);
+    if (out.warnings > 0) fields.push(`warnings=${out.warnings}`);
     logLine(fields, audio, startedAt! - queuedAt, performance.now() - startedAt!);
     return Response.json({ text: out.text });
   } catch (err) {
@@ -89,12 +124,13 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   }
 }
 
-async function handle(req: Request, port: number, inTurn: InTurn): Promise<Response> {
+async function handle(req: Request, port: number, serving: Serving): Promise<Response> {
   if (req.headers.has("origin")) return errorResponse(403, "kesha serve refuses requests from web pages");
   const host = req.headers.get("host");
   if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
     return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} or localhost:${port} only`);
-  if (req.method !== "POST" || new URL(req.url).pathname !== ENDPOINT) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
+  const pathname = new URL(req.url).pathname;
+  if (req.method !== "POST" || pathname !== ENDPOINT) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
   let form: FormData;
   try {
     form = await req.formData();
@@ -106,18 +142,22 @@ async function handle(req: Request, port: number, inTurn: InTurn): Promise<Respo
   const file = form.get("file");
   if (!(file instanceof Blob)) return errorResponse(400, NO_FILE);
   if (file.size > MAX_AUDIO_BYTES) return errorResponse(413, `the audio is over ${MAX_AUDIO_BYTES / 1024 / 1024} MB`);
-  return transcribeUpload(file, req.signal, inTurn);
+  return transcribeUpload(file, req.signal, serving);
 }
 
 /** Listens on 127.0.0.1:`port` (0 picks a free one); throws what `Bun.serve` throws when it cannot bind. */
-export function startServer(port: number): Bun.Server<undefined> {
-  const inTurn = oneAtATime();
+export function startServer(port: number, keepAliveMs: number): Bun.Server<undefined> {
+  const resident = new ResidentEngine(keepAliveMs);
+  return startTcp(port, { resident, inTurn: counted(oneAtATime(), () => resident.idle()) });
+}
+
+function startTcp(port: number, serving: Serving): Bun.Server<undefined> {
   return Bun.serve({
     hostname: "127.0.0.1",
     port,
     // A cold Core ML load takes up to 35 s with nothing sent; Bun's default 10 s would drop the connection.
     idleTimeout: 0,
     maxRequestBodySize: MAX_AUDIO_BYTES + FORM_OVERHEAD_BYTES,
-    fetch: (req, server) => handle(req, server.port!, inTurn),
+    fetch: (req, server) => handle(req, server.port!, serving),
   });
 }

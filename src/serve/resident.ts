@@ -1,0 +1,233 @@
+import { statSync } from "node:fs";
+import { fileIdentity, getEngineBinPath } from "../engine";
+import { type AsrEvent, KeshaError, readEvents } from "../engine/events";
+import { engineExitCause, spawnEngineProcess } from "../engine/spawn";
+import { abortOnSignal, engineAbortError, registerProcessTree } from "../process-tree";
+
+interface LoopAnswer {
+  id: number;
+  ok: boolean;
+  text?: string;
+  asr?: AsrEvent;
+  warnings?: { code: string; message: string }[];
+  error?: { code: string; message: string; hint?: string };
+}
+
+export interface Answered {
+  text: string;
+  asr?: AsrEvent;
+  warnings: number;
+}
+
+export interface Clock {
+  now(): number;
+  after(ms: number, fn: () => void): () => void;
+}
+
+const systemClock: Clock = {
+  now: () => Date.now(),
+  after: (ms, fn) => {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+export interface Ps {
+  models: string[];
+  memoryBytes: number | null;
+  until: "running" | "forever" | number;
+}
+
+const EXIT_GRACE_MS = 1_000;
+
+class LoopProcess {
+  readonly proc: ReturnType<typeof Bun.spawn>;
+  private readonly tree: ReturnType<typeof registerProcessTree>;
+  readonly models = new Set<string>();
+  readonly exited: Promise<number>;
+  private waiting: { id: number; resolve: (a: LoopAnswer) => void; reject: (e: Error) => void } | null = null;
+  private nextId = 1;
+
+  constructor(
+    binPath: string,
+    readonly identity: string,
+  ) {
+    this.proc = spawnEngineProcess(binPath, ["transcribe", "--stdin-loop"], ["pipe", "pipe", "pipe"]);
+    this.tree = registerProcessTree(this.proc);
+    // No-op sinks keep readEvents from buffering every progress line for the life of the Engine.
+    void readEvents(this.proc.stderr as ReadableStream<Uint8Array>, { onProgress: () => {}, onWarn: () => {} });
+    this.exited = this.proc.exited.finally(() => this.tree.dispose());
+    void this.readAnswers();
+    void this.exited.then((code) => {
+      const waiting = this.waiting;
+      this.waiting = null;
+      waiting?.reject(new KeshaError("E_INTERNAL", engineExitCause("transcribe --stdin-loop", code, this.proc.signalCode)));
+    });
+  }
+
+  private async readAnswers(): Promise<void> {
+    const decoder = new TextDecoder();
+    let pending = "";
+    for await (const chunk of this.proc.stdout as ReadableStream<Uint8Array>) {
+      pending += decoder.decode(chunk, { stream: true });
+      for (let newline = pending.indexOf("\n"); newline >= 0; newline = pending.indexOf("\n")) {
+        const line = pending.slice(0, newline);
+        pending = pending.slice(newline + 1);
+        const waiting = this.waiting;
+        this.waiting = null;
+        if (!waiting) continue;
+        let answer: LoopAnswer | null = null;
+        try {
+          answer = JSON.parse(line) as LoopAnswer;
+        } catch {
+          // Not JSON: the check below rejects it.
+        }
+        if (answer?.id === waiting.id) waiting.resolve(answer);
+        else
+          waiting.reject(
+            new KeshaError(
+              "E_ENGINE_PROTOCOL",
+              `kesha-engine transcribe --stdin-loop wrote a line that is not the answer to request ${waiting.id}: ${line.slice(0, 200)}`,
+            ),
+          );
+      }
+    }
+  }
+
+  /** Sends one request; `signal` kills the Engine while the request runs, and is released once it is answered. */
+  async ask(args: string[], signal: AbortSignal): Promise<LoopAnswer> {
+    if (signal.aborted) throw engineAbortError();
+    const id = this.nextId++;
+    const answer = new Promise<LoopAnswer>((resolve, reject) => (this.waiting = { id, resolve, reject }));
+    const cancel = abortOnSignal(this.tree, signal);
+    try {
+      const sink = this.proc.stdin as Bun.FileSink;
+      void sink.write(`${JSON.stringify({ id, args })}\n`);
+      void sink.flush();
+      return await answer;
+    } catch (err) {
+      if (cancel.aborted) throw engineAbortError();
+      throw err;
+    } finally {
+      cancel.dispose();
+    }
+  }
+
+  async close(): Promise<void> {
+    try {
+      void (this.proc.stdin as Bun.FileSink).end();
+    } catch {
+      // Already gone.
+    }
+    const timer = setTimeout(() => {
+      this.tree.terminate("SIGTERM");
+      this.tree.forceKillAfterGrace();
+    }, EXIT_GRACE_MS);
+    await this.exited;
+    clearTimeout(timer);
+  }
+
+  memoryBytes(): number | null {
+    if (process.platform === "win32") return null;
+    try {
+      const out = Bun.spawnSync(["ps", "-o", "rss=", "-p", String(this.proc.pid)], { stdout: "pipe", stderr: "ignore" });
+      const kb = Number(out.stdout.toString().trim());
+      return out.exitCode === 0 && Number.isFinite(kb) && kb > 0 ? kb * 1024 : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+export class ResidentEngine {
+  private engine: LoopProcess | null = null;
+  private busy = false;
+  private deadline: number | null = null;
+  private cancelTimer: (() => void) | null = null;
+  private closing: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly keepAliveMs: number,
+    private readonly clock: Clock = systemClock,
+    private readonly binPath: () => string = getEngineBinPath,
+  ) {}
+
+  private identity(): string {
+    const bin = this.binPath();
+    return fileIdentity(bin, statSync(bin));
+  }
+
+  /** Runs one request; the caller runs one at a time. */
+  async transcribe(audioPath: string, signal: AbortSignal): Promise<Answered> {
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+    const expired = this.deadline !== null && this.clock.now() >= this.deadline;
+    if (this.engine && (expired || this.engine.identity !== this.identity())) await this.shutdown();
+    this.deadline = null;
+    await this.closing;
+    if (signal.aborted) throw engineAbortError();
+    this.engine ??= this.spawn();
+    const engine = this.engine;
+    this.busy = true;
+    try {
+      const answer = await engine.ask(["--asr", "auto", "--lang-id", audioPath], signal);
+      if (!answer.ok) {
+        const e = answer.error;
+        throw new KeshaError(e?.code ?? "E_INTERNAL", e?.message ?? "kesha-engine failed the request", e?.hint ? { hint: e.hint } : {});
+      }
+      if (answer.asr) {
+        engine.models.add(answer.asr.model);
+        if (answer.asr.language) engine.models.add("lang-id");
+      }
+      return { text: answer.text ?? "", asr: answer.asr, warnings: answer.warnings?.length ?? 0 };
+    } catch (err) {
+      if (err instanceof KeshaError && (err.code === "E_INTERRUPTED" || err.code === "E_ENGINE_PROTOCOL" || this.engineGone(engine))) await this.shutdown();
+      throw err;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private engineGone(engine: LoopProcess): boolean {
+    return engine.proc.exitCode !== null || engine.proc.signalCode !== null;
+  }
+
+  private spawn(): LoopProcess {
+    const engine = new LoopProcess(this.binPath(), this.identity());
+    void engine.exited.then(() => {
+      if (this.engine === engine && !this.busy) this.forget();
+    });
+    return engine;
+  }
+
+  /** The queue is empty: the keep-alive starts now. */
+  idle(): void {
+    if (!this.engine || this.busy) return;
+    if (this.keepAliveMs === 0) return void this.shutdown();
+    if (this.keepAliveMs === Infinity) return;
+    this.deadline = this.clock.now() + this.keepAliveMs;
+    this.cancelTimer = this.clock.after(this.keepAliveMs, () => void this.shutdown());
+  }
+
+  ps(): Ps | null {
+    const engine = this.engine;
+    if (!engine) return null;
+    const until = this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
+    return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until };
+  }
+
+  private forget(): void {
+    this.engine = null;
+    this.deadline = null;
+    this.cancelTimer?.();
+    this.cancelTimer = null;
+  }
+
+  /** A request that comes while the Engine exits waits for it, so two never hold the models at once. */
+  async shutdown(): Promise<void> {
+    const engine = this.engine;
+    this.forget();
+    if (engine) this.closing = engine.close();
+    await this.closing;
+  }
+}

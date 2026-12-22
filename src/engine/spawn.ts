@@ -25,7 +25,7 @@ function withResolvedCacheDir(env: Record<string, string | undefined>): Record<s
 }
 
 /** `Bun.spawn` throws synchronously on ENOENT/EACCES; every launch failure becomes `E_ENGINE_SPAWN`. */
-function spawnEngineProcess(binPath: string, args: string[], stdio: SpawnStdio, env: Record<string, string | undefined> = process.env): EngineProcess {
+export function spawnEngineProcess(binPath: string, args: string[], stdio: SpawnStdio, env: Record<string, string | undefined> = process.env): EngineProcess {
   const interrupted = pendingInterruption();
   if (interrupted) throw interrupted;
   try {

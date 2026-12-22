@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Clock, ResidentEngine } from "../../src/serve/resident";
+import { wav, writeLoopEngine } from "../helpers/loop-engine";
+import { waitForPidExit } from "../helpers/process";
+import { tempDir } from "../helpers/temp-dir";
+
+/** A clock the test moves; a timer fires only when the test calls `fire`. */
+function testClock(start: number): Clock & { at: number; timers: number[]; fire: () => void } {
+  const pending: (() => void)[] = [];
+  const clock = {
+    at: start,
+    timers: [] as number[],
+    now: () => clock.at,
+    after(ms: number, fn: () => void) {
+      clock.timers.push(ms);
+      pending.push(fn);
+      return () => void pending.splice(pending.indexOf(fn), 1);
+    },
+    fire: () => pending.splice(0).forEach((fn) => fn()),
+  };
+  return clock;
+}
+
+async function setup(keepAliveMs: number, clock: Clock) {
+  const dir = tempDir("kesha-resident-");
+  const bin = writeLoopEngine(dir);
+  const write = async (tag: string) => {
+    const path = join(dir, `${tag}.wav`);
+    writeFileSync(path, Buffer.from(await wav(1, tag).arrayBuffer()));
+    return path;
+  };
+  const audio = await write("one");
+  const engine = new ResidentEngine(keepAliveMs, clock, () => bin);
+  const spawned = () =>
+    readFileSync(join(dir, "calls.log"), "utf8")
+      .split("\n")
+      .filter((line) => line.startsWith("spawn "))
+      .map((line) => Number(line.slice(6)));
+  const lines = () => readFileSync(join(dir, "calls.log"), "utf8").trim().split("\n");
+  return { engine, dir, audio, write, spawned, lines };
+}
+
+describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the test sets", () => {
+  test("the keep-alive timer starts when the queue empties, not when a request ends", async () => {
+    const clock = testClock(1_000);
+    const { engine, audio } = await setup(300_000, clock);
+    expect(await engine.transcribe(audio, new AbortController().signal)).toEqual({ text: "текст one", asr: expect.anything(), warnings: 0 });
+    expect(clock.timers).toEqual([]);
+    engine.idle();
+    expect(clock.timers).toEqual([300_000]);
+    expect(engine.ps()?.until).toBe(301_000);
+    await engine.shutdown();
+  });
+
+  test("the timer firing stops the Engine", async () => {
+    const clock = testClock(0);
+    const { engine, audio, spawned } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    clock.fire();
+    expect(await waitForPidExit(spawned()[0]!)).toBe(true);
+    expect(engine.ps()).toBeNull();
+  });
+
+  test("after a sleep past the deadline, the expired Engine stops before a new one spawns", async () => {
+    const clock = testClock(0);
+    const { engine, audio, spawned } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    clock.at = 60_000;
+    await engine.transcribe(audio, new AbortController().signal);
+    const [first, second] = spawned();
+    expect(await waitForPidExit(first!)).toBe(true);
+    expect(second).toBeNumber();
+    await engine.shutdown();
+  });
+
+  test("a request right after an idle stop waits for the old Engine to exit before it spawns", async () => {
+    const { engine, dir, audio, spawned, lines } = await setup(0, testClock(0));
+    writeFileSync(join(dir, "linger"), "");
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    await engine.transcribe(audio, new AbortController().signal);
+    const [first, second] = spawned();
+    expect(lines().filter((line) => /^(exit|spawn) /.test(line))).toEqual([`spawn ${first}`, `exit ${first}`, `spawn ${second}`]);
+    await engine.shutdown();
+  });
+
+  test("a client that leaves while the old Engine exits spawns no new one", async () => {
+    const { engine, dir, audio, spawned } = await setup(0, testClock(0));
+    writeFileSync(join(dir, "linger"), "");
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    const gone = new AbortController();
+    const request = engine.transcribe(audio, gone.signal);
+    gone.abort();
+    await expect(request).rejects.toMatchObject({ code: "E_INTERRUPTED" });
+    expect(spawned()).toHaveLength(1);
+  });
+
+  test("a stray stdout line fails its request and stops the Engine, so the next request gets its own answer", async () => {
+    const { engine, audio, write, spawned } = await setup(60_000, testClock(0));
+    await expect(engine.transcribe(await write("stray"), new AbortController().signal)).rejects.toMatchObject({ code: "E_ENGINE_PROTOCOL" });
+    expect((await engine.transcribe(audio, new AbortController().signal)).text).toBe("текст one");
+    expect(spawned()).toHaveLength(2);
+    await engine.shutdown();
+  });
+
+  test("client A disconnects just after its answer, while B runs in the same Engine", async () => {
+    const { engine, audio, write, spawned } = await setup(60_000, testClock(0));
+    const a = new AbortController();
+    await engine.transcribe(audio, a.signal);
+    const b = engine.transcribe(await write("slow"), new AbortController().signal);
+    a.abort();
+    expect((await b).text).toBe("текст slow");
+    expect(spawned()).toHaveLength(1);
+    await engine.shutdown();
+  });
+});

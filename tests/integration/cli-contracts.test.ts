@@ -3533,6 +3533,12 @@ const STDOUT_PURITY_SWEEP: Record<string, SweepEntry> = {
       extraArgument(() => ["serve", "extra"]),
       { name: "a port that is not a number", args: () => ["serve", "--port", "http"], exitCode: 2, stderr: "error [E_INVALID_ARG]: --port must be" },
       { name: "a port above 65535", args: () => ["serve", "--port", "65536"], exitCode: 2, stderr: "error [E_INVALID_ARG]: --port must be" },
+      {
+        name: "a keep-alive that is not a duration",
+        args: () => ["serve", "--keep-alive", "5x"],
+        exitCode: 2,
+        stderr: "error [E_INVALID_ARG]: --keep-alive 5x is not a duration",
+      },
     ],
     progress: [],
     unswept: "it listens until stopped; its stderr lines are covered by tests/integration/serve.test.ts",

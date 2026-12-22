@@ -1,5 +1,6 @@
 import { defineCommand } from "citty";
 import { KeshaError } from "../engine/events";
+import { DEFAULT_KEEP_ALIVE, resolveKeepAlive } from "../serve/keep-alive";
 import { DEFAULT_PORT, startServer } from "../serve/server";
 import { installService, uninstallService } from "../serve/service";
 import { validateTranscribeRequest } from "../transcribe";
@@ -21,17 +22,23 @@ export const serveCommand = defineCommand({
     install: { type: "boolean", description: "Keep it running: a login service (launchd on macOS, systemd --user on Linux) that restarts it", default: false },
     uninstall: { type: "boolean", description: "Stop and remove the service --install wrote", default: false },
     port: { type: "string", description: `Port on 127.0.0.1 (default ${DEFAULT_PORT}; 0 picks a free one)`, default: String(DEFAULT_PORT) },
+    "keep-alive": {
+      type: "string",
+      description: `How long the Engine keeps its models after the last request: 30s, 5m, 1h, 0 to free them at once, -1 to keep them (default ${DEFAULT_KEEP_ALIVE}, or KESHA_KEEP_ALIVE)`,
+    },
   },
   async run({ args }) {
     const port = parsePort(String(args.port));
+    const keepAlive = args["keep-alive"] === undefined ? undefined : String(args["keep-alive"]);
+    const keepAliveMs = resolveKeepAlive(keepAlive);
     if (args.install && args.uninstall) throw new KeshaError("E_INVALID_ARG", "--install and --uninstall cannot be used together");
     if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
-    if (args.install) return installService(port);
+    if (args.install) return installService(port, keepAlive);
     if (args.uninstall) return uninstallService();
     await validateTranscribeRequest();
     let server: ReturnType<typeof startServer>;
     try {
-      server = startServer(port);
+      server = startServer(port, keepAliveMs);
     } catch (err) {
       if ((err as { code?: string }).code !== "EADDRINUSE") throw err;
       throw new KeshaError("E_INVALID_ARG", `--port ${port}: 127.0.0.1:${port} is taken by another program`, { hint: "pick another port with --port" });

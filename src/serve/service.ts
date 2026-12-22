@@ -62,11 +62,17 @@ function unsupported(): never {
   });
 }
 
-/** Writes and starts a per-user login service that runs `kesha serve --port <port>` and restarts it when it exits. */
-export function installService(port: number): void {
+/** Writes and starts a per-user login service that runs `kesha serve --port <port> [--keep-alive <keepAlive>]` and restarts it when it exits. */
+export function installService(port: number, keepAlive?: string): void {
   const home = homedir();
   const url = `http://127.0.0.1:${port}/v1`;
-  const command = [...serveProgram(process.execPath, Bun.main), "serve", "--port", String(port)];
+  const command = [
+    ...serveProgram(process.execPath, Bun.main),
+    "serve",
+    "--port",
+    String(port),
+    ...(keepAlive === undefined ? [] : ["--keep-alive", keepAlive]),
+  ];
   const env = serviceEnvironment(process.env);
   if (process.platform === "darwin") {
     const { plist, log, domain } = launchAgent(home);
