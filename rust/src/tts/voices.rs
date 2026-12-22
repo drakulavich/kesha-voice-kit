@@ -51,10 +51,6 @@ pub fn select_style(voice: &[f32], token_count: usize) -> &[f32] {
 /// Default voice id used when neither `--voice` nor auto-routing resolves one.
 pub const DEFAULT_VOICE_ID: &str = "en-am_michael";
 
-/// Darwin's `ru` default without the Russian model: AVSpeech Milena, zero install. Female by design, like `fr-ff_siwis`.
-const RU_DARWIN_VOICE: &str = "macos-com.apple.voice.compact.ru-RU.Milena";
-const RU_GIGAEDGE_VOICE: &str = "ru-giga-m01";
-
 /// Base language of a BCP 47 tag: lowercased, cut at the first `-` or `_`.
 fn base_lang(code: &str) -> String {
     code.to_lowercase()
@@ -66,18 +62,12 @@ fn base_lang(code: &str) -> String {
 
 /// One cell of the `tts-synthesis` routing table. `os`/`arch` are `std::env::consts` values;
 /// `hi`, `ja` and `zh` have a voice only on the darwin-arm64 FluidAudio pack.
-fn voice_for_lang(
-    code: &str,
-    os: &str,
-    arch: &str,
-    russian_installed: bool,
-) -> Option<&'static str> {
+fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
     let darwin = os == "macos";
     let ane = darwin && arch == "aarch64";
     match base_lang(code).as_str() {
         "en" => Some(DEFAULT_VOICE_ID),
-        "ru" if darwin && !russian_installed => Some(RU_DARWIN_VOICE),
-        "ru" => Some(RU_GIGAEDGE_VOICE),
+        "ru" => Some("ru-giga-m01"),
         "es" => Some("es-em_alex"),
         "fr" => Some("fr-ff_siwis"),
         "it" => Some("it-im_nicola"),
@@ -108,7 +98,7 @@ struct NativeScriptRoute {
 
 fn native_script_route(base: &str) -> Option<NativeScriptRoute> {
     match base {
-        // macOS ships Lekha (female) as its only hi-IN voice: a documented exception, like Milena.
+        // macOS ships Lekha (female) as its only hi-IN voice: a documented exception, like `fr-ff_siwis`.
         "hi" => Some(NativeScriptRoute {
             locale: "hi-IN",
             preferred_name: None,
@@ -152,7 +142,6 @@ fn native_script_override(
 
 /// The voice `say --voice auto` speaks with, `None` for the Default voice. `lang` is the
 /// stated or detected language (`""` for none) at `confidence`; a stated one counts as 1.0.
-/// `russian_installed` tells whether the GigaEdge model is in the cache.
 /// `avspeech_voices` is called only for native-script `ja`/`hi` text on macOS, and an
 /// empty list keeps the Kokoro voice.
 pub fn route_voice(
@@ -161,14 +150,13 @@ pub fn route_voice(
     text: &str,
     os: &str,
     arch: &str,
-    russian_installed: bool,
     avspeech_voices: impl FnOnce() -> Vec<String>,
 ) -> Option<String> {
     if confidence < 0.5 {
         return None;
     }
     native_script_override(&base_lang(lang), text, os, avspeech_voices)
-        .or_else(|| voice_for_lang(lang, os, arch, russian_installed).map(str::to_string))
+        .or_else(|| voice_for_lang(lang, os, arch).map(str::to_string))
 }
 
 /// Resolved engine + paths for a given voice id.
@@ -774,7 +762,6 @@ mod tests {
         }
     }
 
-    const MILENA: &str = "macos-com.apple.voice.compact.ru-RU.Milena";
     const DARWIN_ARM64: (&str, &str) = ("macos", "aarch64");
     const DARWIN_X64: (&str, &str) = ("macos", "x86_64");
     const LINUX: (&str, &str) = ("linux", "x86_64");
@@ -785,35 +772,16 @@ mod tests {
     }
 
     fn route_stated(lang: &str, (os, arch): (&str, &str)) -> Option<String> {
-        route_voice(lang, 1.0, "text", os, arch, false, no_voices)
+        route_voice(lang, 1.0, "text", os, arch, no_voices)
     }
 
-    #[test]
-    fn route_voice_gives_russian_the_gigaedge_voice_wherever_its_model_is_installed() {
-        for (os, arch) in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS] {
-            assert_eq!(
-                route_voice("ru", 1.0, "Привет", os, arch, true, no_voices).as_deref(),
-                Some("ru-giga-m01"),
-                "{os} {arch}"
-            );
-        }
-    }
-
-    /// The `tts-synthesis` routing table without the Russian model, one row per language:
+    /// The `tts-synthesis` routing table, one row per language:
     /// darwin-arm64, darwin-x64, Linux, Windows.
     #[test]
     fn route_voice_maps_every_row_of_the_routing_table() {
         let rows: &[(&str, [Option<&str>; 4])] = &[
             ("en", [Some("en-am_michael"); 4]),
-            (
-                "ru",
-                [
-                    Some(MILENA),
-                    Some(MILENA),
-                    Some("ru-giga-m01"),
-                    Some("ru-giga-m01"),
-                ],
-            ),
+            ("ru", [Some("ru-giga-m01"); 4]),
             ("es", [Some("es-em_alex"); 4]),
             ("fr", [Some("fr-ff_siwis"); 4]),
             ("hi", [Some("hi-hm_omega"), None, None, None]),
@@ -865,12 +833,9 @@ mod tests {
     #[test]
     fn route_voice_ignores_a_detection_below_half_confidence() {
         let (os, arch) = DARWIN_ARM64;
+        assert_eq!(route_voice("es", 0.3, "Hola", os, arch, no_voices), None);
         assert_eq!(
-            route_voice("es", 0.3, "Hola", os, arch, false, no_voices),
-            None
-        );
-        assert_eq!(
-            route_voice("es", 0.5, "Hola", os, arch, false, no_voices).as_deref(),
+            route_voice("es", 0.5, "Hola", os, arch, no_voices).as_deref(),
             Some("es-em_alex")
         );
     }
@@ -885,7 +850,6 @@ mod tests {
                 "Привіт, як справи у вас сьогодні?",
                 os,
                 arch,
-                true,
                 no_voices
             ),
             None
@@ -912,7 +876,7 @@ mod tests {
 
     fn route_on_mac(lang: &str, text: &str, voices: Vec<String>) -> Option<String> {
         let (os, arch) = DARWIN_ARM64;
-        route_voice(lang, 1.0, text, os, arch, false, || voices)
+        route_voice(lang, 1.0, text, os, arch, || voices)
     }
 
     #[test]
@@ -969,12 +933,12 @@ mod tests {
         let (os, arch) = DARWIN_ARM64;
         let refuse = || -> Vec<String> { panic!("the AVSpeech list must not be read") };
         assert_eq!(
-            route_voice("es", 1.0, "Hola mundo", os, arch, false, refuse).as_deref(),
+            route_voice("es", 1.0, "Hola mundo", os, arch, refuse).as_deref(),
             Some("es-em_alex")
         );
         let (os, arch) = LINUX;
         assert_eq!(
-            route_voice("ja", 1.0, "こんにちは世界", os, arch, false, refuse),
+            route_voice("ja", 1.0, "こんにちは世界", os, arch, refuse),
             None
         );
     }
@@ -982,7 +946,7 @@ mod tests {
     /// The default for every language a build advertises is male, bar the documented exceptions (#791).
     #[test]
     fn route_voice_routes_every_language_to_a_male_voice_bar_the_documented_exceptions() {
-        let female_by_design = ["fr-ff_siwis", MILENA];
+        let female_by_design = "fr-ff_siwis";
         let male = |id: &str| {
             id.split_once('-').is_some_and(|(_, name)| {
                 name.starts_with("giga-m") || name.as_bytes().get(1) == Some(&b'm')
@@ -992,7 +956,7 @@ mod tests {
         for column in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS] {
             for lang in ["en", "ru", "es", "fr", "hi", "it", "ja", "pt", "zh"] {
                 if let Some(voice) = route_stated(lang, column) {
-                    if !male(&voice) && !female_by_design.contains(&voice.as_str()) {
+                    if !male(&voice) && voice != female_by_design {
                         offenders.push(format!("{column:?} {lang} -> {voice}"));
                     }
                 }

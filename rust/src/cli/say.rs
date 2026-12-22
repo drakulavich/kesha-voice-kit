@@ -299,7 +299,6 @@ fn route_auto_voice_with(
         text,
         std::env::consts::OS,
         std::env::consts::ARCH,
-        models::is_cached(models::ModelKind::GigaEdgeRu),
         avspeech_voices,
     )
     .unwrap_or_else(|| tts::voices::DEFAULT_VOICE_ID.to_string())
@@ -553,19 +552,6 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    fn russian_voice() -> String {
-        tts::voices::route_voice(
-            "ru",
-            1.0,
-            "",
-            std::env::consts::OS,
-            std::env::consts::ARCH,
-            models::is_cached(models::ModelKind::GigaEdgeRu),
-            Vec::new,
-        )
-        .expect("every platform maps ru")
-    }
-
     fn no_detection(text: &str) -> anyhow::Result<crate::text_lang::TextLangResult> {
         panic!("detection ran for {text:?}")
     }
@@ -580,7 +566,7 @@ mod tests {
         ] {
             assert_eq!(
                 route_auto_voice_with(None, text, no_detection),
-                russian_voice(),
+                "ru-giga-m01",
                 "{text}"
             );
         }
