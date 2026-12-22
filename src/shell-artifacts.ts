@@ -7,6 +7,7 @@ import { logsCommand } from "./cli/logs";
 import { createMainCommand } from "./cli/main";
 import { manpageCommand } from "./cli/manpage";
 import { mcpCommand } from "./cli/mcp";
+import { psCommand, stopCommand } from "./cli/ps";
 import { recordCommand } from "./cli/record";
 import { sayCommand } from "./cli/say";
 import { serveCommand } from "./cli/serve";
@@ -54,11 +55,13 @@ const CLI_COMMANDS: CliCommand[] = [
   { name: "logs", command: logsCommand },
   { name: "manpage", command: manpageCommand },
   { name: "mcp", command: mcpCommand },
+  { name: "ps", command: psCommand },
   { name: "record", command: recordCommand },
   { name: "say", command: sayCommand },
   { name: "serve", command: serveCommand },
   { name: "stats", command: statsCommand },
   { name: "status", command: statusCommand },
+  { name: "stop", command: stopCommand },
   { name: "support-bundle", command: supportBundleCommand },
   { name: "uninstall", command: uninstallCommand },
 ];

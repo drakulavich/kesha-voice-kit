@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { getDescribe } from "../engine";
@@ -7,6 +7,7 @@ import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
 import { transcribeWithSegments, wavSeconds } from "../transcribe";
 import { ResidentEngine } from "./resident";
+import { listenOnSocket } from "./socket";
 
 export const DEFAULT_PORT = 9950;
 /** OpenAI's own upload limit. */
@@ -125,12 +126,15 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   }
 }
 
-async function handle(req: Request, port: number, serving: Serving): Promise<Response> {
+/** `port` is null on the Unix socket, which has no host name to rebind and answers `/api/ps` and `/api/stop` too. */
+async function handle(req: Request, port: number | null, serving: Serving): Promise<Response> {
   if (req.headers.has("origin")) return errorResponse(403, "kesha serve refuses requests from web pages");
   const host = req.headers.get("host");
-  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
+  if (port !== null && host !== `127.0.0.1:${port}` && host !== `localhost:${port}`)
     return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} or localhost:${port} only`);
   const pathname = new URL(req.url).pathname;
+  if (port === null && req.method === "GET" && pathname === "/api/ps") return Response.json({ engine: serving.resident.ps() });
+  if (port === null && req.method === "POST" && pathname === "/api/stop") return Response.json({ result: serving.resident.stop() });
   if (req.method !== "POST" || pathname !== ENDPOINT) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
   let form: FormData;
   try {
@@ -146,10 +150,34 @@ async function handle(req: Request, port: number, serving: Serving): Promise<Res
   return transcribeUpload(file, req.signal, serving);
 }
 
-/** Listens on 127.0.0.1:`port` (0 picks a free one); throws what `Bun.serve` throws when it cannot bind. */
-export function startServer(port: number, keepAliveMs: number): Bun.Server<undefined> {
-  const resident = new ResidentEngine(keepAliveMs);
-  return startTcp(port, { resident, inTurn: counted(oneAtATime(), () => resident.idle()) });
+export interface ServeOptions {
+  keepAliveMs: number;
+  socketPath: string | null;
+}
+
+/** Listens on 127.0.0.1:`port` (0 picks a free one) and on the socket; throws what `Bun.serve` throws when it cannot bind. */
+export async function startServer(port: number, opts: ServeOptions): Promise<Bun.Server<undefined>> {
+  const resident = new ResidentEngine(opts.keepAliveMs);
+  const serving: Serving = { resident, inTurn: counted(oneAtATime(), () => resident.idle()) };
+  const tcp = startTcp(port, serving);
+  const socketPath = opts.socketPath;
+  let bound: number | null = null;
+  try {
+    if (socketPath !== null) {
+      await listenOnSocket(socketPath, (req) => handle(req, null, serving));
+      bound = lstatSync(socketPath).ino;
+    }
+  } catch (err) {
+    void tcp.stop(true);
+    throw err;
+  }
+  // The startup describe installed process-tree's SIGINT/SIGTERM handlers, which end in process.exit, so "exit" fires.
+  // Only the socket this server bound: another server may have replaced it at the same path.
+  const removeSocket = () => {
+    if (socketPath && bound !== null && lstatSync(socketPath, { throwIfNoEntry: false })?.ino === bound) rmSync(socketPath, { force: true });
+  };
+  process.once("exit", removeSocket);
+  return tcp;
 }
 
 function startTcp(port: number, serving: Serving): Bun.Server<undefined> {

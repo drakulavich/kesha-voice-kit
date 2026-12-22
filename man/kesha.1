@@ -32,6 +32,9 @@ Print the kesha(1) manpage
 .B mcp
 Run a Model Context Protocol server over stdio (transcribe_audio, synthesize_speech, list_voices, list_languages). Configure an MCP client with: { command: 'kesha', args: ['mcp'] }.
 .TP
+.B ps
+Show what the Engine of a running `kesha serve` holds, its memory and until when
+.TP
 .B record
 Record microphone audio to a WAV file, or transcribe it live
 .TP
@@ -46,6 +49,9 @@ Manage local anonymous Kesha Stats
 .TP
 .B status
 Show backend installation status
+.TP
+.B stop
+Free the models of a running `kesha serve`; the server keeps listening
 .TP
 .B support-bundle
 Create a redacted diagnostics archive for support

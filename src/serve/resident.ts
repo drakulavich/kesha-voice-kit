@@ -152,6 +152,7 @@ class LoopProcess {
 export class ResidentEngine {
   private engine: LoopProcess | null = null;
   private busy = false;
+  private stopAsked = false;
   private deadline: number | null = null;
   private cancelTimer: (() => void) | null = null;
   private closing: Promise<void> | null = null;
@@ -194,6 +195,7 @@ export class ResidentEngine {
       throw err;
     } finally {
       this.busy = false;
+      if (this.stopAsked && this.engine === engine) await this.shutdown();
     }
   }
 
@@ -212,23 +214,31 @@ export class ResidentEngine {
   /** The queue is empty: the keep-alive starts now. */
   idle(): void {
     if (!this.engine || this.busy || this.closing) return;
-    if (this.keepAliveMs === 0) return void this.shutdown();
+    if (this.stopAsked || this.keepAliveMs === 0) return void this.shutdown();
     if (this.keepAliveMs === Infinity) return;
     this.cancelTimer?.();
     this.deadline = this.clock.now() + this.keepAliveMs;
     this.cancelTimer = this.clock.after(this.keepAliveMs, () => void this.shutdown());
   }
 
+  stop(): "stopped" | "no model loaded" {
+    if (!this.engine) return "no model loaded";
+    if (this.busy) this.stopAsked = true;
+    else void this.shutdown();
+    return "stopped";
+  }
+
   ps(): Ps | null {
     const engine = this.engine;
     if (!engine) return null;
-    const until = this.closing ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
+    const until = this.closing || this.stopAsked ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
     return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until };
   }
 
   private forget(): void {
     this.engine = null;
     this.closing = null;
+    this.stopAsked = false;
     this.deadline = null;
     this.cancelTimer?.();
     this.cancelTimer = null;

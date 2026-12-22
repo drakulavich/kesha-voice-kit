@@ -2,6 +2,7 @@ import { defineCommand } from "citty";
 import { KeshaError } from "../engine/events";
 import { DEFAULT_KEEP_ALIVE, resolveKeepAlive } from "../serve/keep-alive";
 import { DEFAULT_PORT, startServer } from "../serve/server";
+import { serveSocketPath } from "../serve/socket";
 import { installService, uninstallService } from "../serve/service";
 import { validateTranscribeRequest } from "../transcribe";
 
@@ -36,9 +37,9 @@ export const serveCommand = defineCommand({
     if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
     if (args.install) return installService(port, keepAlive);
     await validateTranscribeRequest();
-    let server: ReturnType<typeof startServer>;
+    let server: Awaited<ReturnType<typeof startServer>>;
     try {
-      server = startServer(port, keepAliveMs);
+      server = await startServer(port, { keepAliveMs, socketPath: serveSocketPath() });
     } catch (err) {
       if ((err as { code?: string }).code !== "EADDRINUSE") throw err;
       throw new KeshaError("E_INVALID_ARG", `--port ${port}: 127.0.0.1:${port} is taken by another program`, { hint: "pick another port with --port" });

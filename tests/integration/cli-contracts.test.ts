@@ -17,6 +17,7 @@ setDefaultTimeout(DEFAULT_TIMEOUT_MS * 2);
 
 const tempDirs: string[] = [];
 const DEFAULT_CWD = `${import.meta.dir}/../..`;
+const NO_SERVER = process.platform === "win32" ? "kesha serve has no socket on Windows: stop kesha serve to free its models" : "kesha serve is not running";
 
 async function runCli(args: string[], opts: CliScenarioOptions = {}): Promise<CliScenarioResult> {
   return runCliScenario(args, opts);
@@ -3543,6 +3544,10 @@ const STDOUT_PURITY_SWEEP: Record<string, SweepEntry> = {
     progress: [],
     unswept: "it listens until stopped; its stderr lines are covered by tests/integration/serve.test.ts",
   },
+  ps: {
+    errors: [extraArgument(() => ["ps", "extra"])],
+    progress: [{ name: "no server", args: () => ["ps"], exitCode: 0, stdout: { exact: NO_SERVER } }],
+  },
   record: {
     errors: [
       { name: "no target", args: () => ["record"], exitCode: 2, stderr: "error [E_INVALID_ARG]: " },
@@ -3627,6 +3632,10 @@ const STDOUT_PURITY_SWEEP: Record<string, SweepEntry> = {
         stdout: "json",
       },
     ],
+  },
+  stop: {
+    errors: [extraArgument(() => ["stop", "extra"])],
+    progress: [{ name: "no server", args: () => ["stop"], exitCode: 0, stdout: { exact: NO_SERVER } }],
   },
   "support-bundle": {
     errors: [

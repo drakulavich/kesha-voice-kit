@@ -95,6 +95,7 @@ models, logs and Stats untouched. Nothing is moved when you set it: a fresh
 | Model cache: engine, models, `recordings/` | `~/.cache/kesha` everywhere | `<home>/cache` | `KESHA_CACHE_DIR` |
 | Diagnostic log directory | `~/Library/Logs/kesha` / `%LOCALAPPDATA%\kesha\logs` / `$XDG_STATE_HOME/kesha/logs` | `<home>/logs` | `KESHA_LOG_DIR` |
 | Stats DB | `~/Library/Application Support/kesha/stats.sqlite` / `%APPDATA%\kesha\stats.sqlite` / `$XDG_DATA_HOME/kesha/stats.sqlite` | `<home>/stats.sqlite` | `KESHA_STATS_DB` |
+| `kesha serve` socket | `serve.sock` beside the Stats DB; none on Windows | `<home>/serve.sock` | none |
 | MCP audio (`kesha mcp` synthesis output) | `<tmpdir>/kesha-mcp` | `<home>/mcp-audio` | none |
 
 On darwin-arm64, some FluidAudio files stay outside `KESHA_HOME`:
