@@ -650,9 +650,21 @@ describe("CLI contracts", () => {
     const cases: Array<{
       name: string;
       args: string[];
+      env?: Record<string, string>;
       exitCode: number;
       stderr: string[];
     }> = [
+      ...[
+        { args: ["--asr", "whisper", "a.wav"], source: "--asr" },
+        { args: ["a.wav"], env: { KESHA_ASR: "whisper" }, source: "KESHA_ASR" },
+        { args: ["serve", "--port", "0"], env: { KESHA_ASR: "whisper" }, source: "KESHA_ASR" },
+      ].map(({ args, env, source }) => ({
+        name: `unknown model in ${source}: ${args.join(" ")}`,
+        args,
+        env,
+        exitCode: 2,
+        stderr: [`error [E_INVALID_ARG]: ${source} "whisper" is not a speech model; use parakeet, cohere or gigaam.`],
+      })),
       {
         name: "json and toon mutex",
         args: ["--json", "--toon", "a.wav"],
@@ -692,7 +704,7 @@ describe("CLI contracts", () => {
     ];
 
     for (const entry of cases) {
-      const run = await runCli(entry.args, { env: isolatedEnv() });
+      const run = await runCli(entry.args, { env: { ...isolatedEnv(), ...entry.env } });
       expectContract(run, {
         exitCode: entry.exitCode,
         stdoutEmpty: true,

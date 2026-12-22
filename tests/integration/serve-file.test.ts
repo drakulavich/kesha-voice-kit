@@ -82,23 +82,6 @@ const rows: Row[] = [
     },
   ],
   [
-    "an unknown model in KESHA_ASR with kesha serve and kesha <file>, and in --asr",
-    async () => {
-      const serve = await startServe();
-      const file = await audioFile(serve, "note");
-      for (const { args, KESHA_ASR, source } of [
-        { args: ["serve", "--port", "0"], KESHA_ASR: "whisper", source: "KESHA_ASR" },
-        { args: [file], KESHA_ASR: "whisper", source: "KESHA_ASR" },
-        { args: ["--asr", "whisper", file], KESHA_ASR: undefined, source: "--asr" },
-      ]) {
-        const run = await runKesha(args, { ...serve.env, KESHA_ASR });
-        expect(run).toMatchObject({ code: 2, out: "" });
-        expect(run.err).toContain(`error [E_INVALID_ARG]: ${source} "whisper" is not a speech model; use parakeet, cohere or gigaam.`);
-      }
-      expect(calls(serve.dir)).toEqual([]);
-    },
-  ],
-  [
     "an answer that carries a warning",
     async () => {
       const serve = await startServe();
