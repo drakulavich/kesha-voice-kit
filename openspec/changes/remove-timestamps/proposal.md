@@ -19,7 +19,7 @@ The transcript text does not change for any input.
 - A deprecation period, a hidden flag or a replacement for timestamps.
 - How the Engine cuts long audio (VAD windows, fixed windows and the trim at their seams), `--vad`, `--no-vad`, `--itn`, `--format transcript`, `record --live`, `kesha serve`, the three routing steps.
 - When the audio language is asked for: #1860 changes that.
-- Rendering the README demo video again. Its source types the command without the flag; the rendered files need a release build of the video crate.
+- The README demo video, source and render: it types `kesha --json --timestamps`, and changing it takes a release build of the video crate. It is a follow-up.
 - The published Engines' recorded capabilities in `tests/fixtures/capabilities/`: the nightly job records them again after the release.
 
 ## Capabilities
@@ -39,4 +39,4 @@ Five requirements lose scenarios, which OpenSpec does not allow in a MODIFIED bl
 
 - Engine: `rust/src/transcribe/{mod,itn}.rs`, `rust/src/backend/{mod,onnx,gigaam,fluidaudio,cohere}.rs`, `rust/src/cli/{args,transcribe}.rs`, `rust/src/{capabilities,audio,main,transcribe_loop}.rs`.
 - CLI: `src/cli/{main,options}.ts`, `src/engine.ts`, `src/transcribe.ts`, `src/lib.ts`, `src/types.ts`, `src/mcp/tools.ts`, `src/serve/server.ts`, completions, the man page.
-- Docs: README, `SKILL.md`, `CONTRIBUTING.md`, `docs/{stt,api,openclaw,use-cases,errors}.md`, the bug report template, the demo video's source, CHANGELOG.
+- Docs: README, `SKILL.md`, `CONTRIBUTING.md`, `docs/{stt,api,openclaw,use-cases,errors}.md`, the bug report template, CHANGELOG.
