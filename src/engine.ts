@@ -402,11 +402,16 @@ function transcribeFailure(command: string, run: EngineRun): KeshaError {
   });
 }
 
-export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
-  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
+async function runTranscribe(audioPath: string, opts: TranscribeEngineOptions, json: boolean): Promise<string> {
+  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, json), { signal: opts.signal, onWarning: opts.onWarning });
+  if (json && opts.speakers) assertSpeakerModelsInstalled();
   const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr });
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;
+}
+
+export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
+  return runTranscribe(audioPath, opts, false);
 }
 
 /**
@@ -449,15 +454,12 @@ export function parseTranscriptionOutput(stdout: string): TranscriptionOutput {
 }
 
 export async function transcribeEngineWithSegments(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<TranscriptionOutput> {
-  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, true), { signal: opts.signal, onWarning: opts.onWarning });
-  if (opts.speakers) assertSpeakerModelsInstalled();
-  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr });
-  if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
+  const stdout = await runTranscribe(audioPath, opts, true);
   try {
-    return parseTranscriptionOutput(run.stdout);
+    return parseTranscriptionOutput(stdout);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    throw new KeshaError(err instanceof KeshaError ? err.code : "E_INTERNAL", `${message}: ${quoteInvalidLine(run.stdout)}`, {
+    throw new KeshaError(err instanceof KeshaError ? err.code : "E_INTERNAL", `${message}: ${quoteInvalidLine(stdout)}`, {
       hint: SUPPORT_BUNDLE_HINT,
     });
   }

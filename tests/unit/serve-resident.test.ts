@@ -56,7 +56,7 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
   test("the keep-alive timer starts when the queue empties, not when a request ends", async () => {
     const clock = testClock(1_000);
     const { engine, audio } = await setup(300_000, clock);
-    expect(await engine.transcribe(audio, new AbortController().signal)).toEqual({ text: "текст one", asr: expect.anything(), warnings: 0 });
+    expect(await engine.transcribe(audio, new AbortController().signal)).toEqual({ text: "текст one", asr: expect.anything(), warnings: [] });
     expect(clock.timers).toEqual([]);
     engine.idle();
     expect(clock.timers).toEqual([300_000]);

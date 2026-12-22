@@ -45,7 +45,7 @@ async function transcribeOnce(
   const doc = await getDescribe({ signal });
   if (doc.features.includes(STDIN_LOOP_FEATURE)) {
     const { text, warnings, asr } = await resident.transcribe(path, signal);
-    return { text, warnings, model: asr?.model ?? "parakeet", reason: asr?.reason, lang: asr?.language?.code };
+    return { text, warnings: warnings.length, model: asr?.model ?? "parakeet", reason: asr?.reason, lang: asr?.language?.code };
   }
   await resident.shutdown();
   let warnings = 0;

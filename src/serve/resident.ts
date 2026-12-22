@@ -6,12 +6,17 @@ import { errorMessage } from "../error-utils";
 import { log } from "../log";
 import { abortOnSignal, engineAbortError, registerProcessTree } from "../process-tree";
 
+interface Warning {
+  code: string;
+  message: string;
+}
+
 interface LoopAnswer {
   id: number;
   ok: boolean;
   text?: string;
   asr?: AsrEvent;
-  warnings?: { code: string; message: string }[];
+  warnings?: Warning[];
   error?: { code: string; message: string; hint?: string };
   loaded?: string[];
 }
@@ -19,8 +24,10 @@ interface LoopAnswer {
 export interface Answered {
   text: string;
   asr?: AsrEvent;
-  warnings: number;
+  warnings: Warning[];
 }
+
+const ROUTED = ["--asr", "auto", "--lang-id"];
 
 export interface Clock {
   now(): number;
@@ -170,7 +177,7 @@ export class ResidentEngine {
   }
 
   /** Runs one request; the caller runs one at a time. */
-  async transcribe(audioPath: string, signal: AbortSignal): Promise<Answered> {
+  async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = ROUTED): Promise<Answered> {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const expired = this.deadline !== null && this.clock.now() >= this.deadline;
@@ -181,7 +188,7 @@ export class ResidentEngine {
     const engine = this.engine;
     this.busy = true;
     try {
-      const answer = await engine.ask(["--asr", "auto", "--lang-id", audioPath], signal);
+      const answer = await engine.ask([...flags, "--", audioPath], signal);
       if (answer.loaded) engine.models = new Set(answer.loaded);
       else if (answer.asr) {
         engine.models.add(answer.asr.model);
@@ -191,7 +198,7 @@ export class ResidentEngine {
         const e = answer.error;
         throw new KeshaError(e?.code ?? "E_INTERNAL", e?.message ?? "kesha-engine failed the request", e?.hint ? { hint: e.hint } : {});
       }
-      return { text: answer.text ?? "", asr: answer.asr, warnings: answer.warnings?.length ?? 0 };
+      return { text: answer.text ?? "", asr: answer.asr, warnings: answer.warnings ?? [] };
     } catch (err) {
       if (err instanceof KeshaError && (err.code === "E_INTERRUPTED" || err.code === "E_ENGINE_PROTOCOL" || this.engineGone(engine))) await this.shutdown();
       throw err;
