@@ -1209,13 +1209,11 @@ mod tests {
     #[test]
     fn vad_output_segments_keep_the_order_of_the_spans() {
         let spans = vec![(0.5, 1.5), (2.0, 3.5), (4.0, 5.2)];
-        let samples = vec![0.0_f32; 16_000 * 6];
-        let mut call = 0;
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_slice| {
-            call += 1;
-            Ok(format!("utterance {call}"))
+        let samples = seconds_as_samples(16_000 * 6);
+        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |slice| {
+            Ok(format!("from {}", slice[0]))
         });
-        assert_eq!(segs, ["utterance 1", "utterance 2", "utterance 3"]);
+        assert_eq!(segs, ["from 0", "from 2", "from 4"]);
     }
 
     #[test]
@@ -1447,7 +1445,12 @@ mod tests {
         assert_eq!(for_asr(VadDecision::Vad, &cohere), VadDecision::Vad);
     }
 
-    /// Answers "piece 1", "piece 2"… and keeps the samples of each pass.
+    /// Every sample holds the second it is in, so a fake can say which audio it heard.
+    fn seconds_as_samples(count: usize) -> Vec<f32> {
+        (0..count).map(|i| (i / 16_000) as f32).collect()
+    }
+
+    /// Answers with the second its audio starts in and keeps the samples of each pass.
     struct RecordsPasses(std::rc::Rc<std::cell::RefCell<Vec<usize>>>);
 
     impl backend::TranscribeBackend for RecordsPasses {
@@ -1457,7 +1460,7 @@ mod tests {
 
         fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
             self.0.borrow_mut().push(samples.len());
-            Ok(format!("piece {}", self.0.borrow().len()))
+            Ok(format!("from {}", samples[0]))
         }
     }
 
@@ -1469,7 +1472,7 @@ mod tests {
     ) -> Result<(String, Vec<usize>)> {
         let passes = std::rc::Rc::default();
         let text = transcribe_gigaam(
-            &vec![0.1; samples],
+            &seconds_as_samples(samples),
             mode,
             |_| Ok(speech.expect("VAD must not run").to_vec()),
             || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
@@ -1494,7 +1497,7 @@ mod tests {
             },
             || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
         );
-        assert_eq!(text.unwrap(), "piece 1");
+        assert_eq!(text.unwrap(), "from 0");
         assert_eq!(searched.get(), 60 * 16_000);
         assert_eq!(*passes.borrow(), [10 * 16_000]);
     }
@@ -1525,7 +1528,7 @@ mod tests {
     fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {
         for mode in [VadMode::Auto, VadMode::Off] {
             let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, None).unwrap();
-            assert_eq!((text.as_str(), passes), ("piece 1", vec![THIRTY_SECONDS]));
+            assert_eq!((text.as_str(), passes), ("from 0", vec![THIRTY_SECONDS]));
         }
         let speech: &[_] = &[(1.0, 12.0), (14.0, 29.0)];
         for (samples, mode) in [
@@ -1533,7 +1536,7 @@ mod tests {
             (THIRTY_SECONDS, VadMode::On),
         ] {
             let (text, passes) = on_gigaam(samples, mode, Some(speech)).unwrap();
-            assert_eq!(text, "piece 1 piece 2", "{mode:?}");
+            assert_eq!(text, "from 1 from 13", "{mode:?}");
             assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
         }
     }
@@ -1589,18 +1592,17 @@ mod tests {
 
     #[test]
     fn a_piece_of_speech_over_30_s_goes_to_gigaam_in_equal_parts() {
-        let cases: [(f32, &[usize]); 3] = [
-            (69.0, &[368_000, 368_000, 368_000]),
-            (30.0, &[480_000]),
-            (30.5, &[244_000, 244_000]),
+        let cases: [(f32, &[usize], &str); 3] = [
+            (69.0, &[368_000, 368_000, 368_000], "from 0 from 23 from 46"),
+            (30.0, &[480_000], "from 0"),
+            (30.5, &[244_000, 244_000], "from 0 from 15"),
         ];
-        for (seconds, expected) in cases {
+        for (seconds, expected, heard) in cases {
             let samples = (seconds * 16_000.0) as usize + 16_000;
             let (text, passes) =
                 on_gigaam(samples, VadMode::Auto, Some(&[(0.0, seconds)])).unwrap();
             assert_eq!(passes, expected, "{seconds} s");
-            let texts: Vec<_> = (1..=expected.len()).map(|n| format!("piece {n}")).collect();
-            assert_eq!(text, texts.join(" "), "{seconds} s");
+            assert_eq!(text, heard, "{seconds} s");
         }
     }
 
@@ -2000,24 +2002,15 @@ mod tests {
     fn chunked_segments_stay_ordered_across_seams() {
         // Upstream FluidAudio #825/#830 reordered tokens at a seam. Kesha's
         // merge appends windows in time order, so this locks that in.
-        let samples = vec![0.0_f32; 16_000 * 40];
-        let mut call = 0usize;
-        let segs = build_chunked_output_segments(&samples, 16_000.0, 10.0, 5.0, |_slice| {
-            call += 1;
-            Ok(format!("alpha{call} beta{call} gamma{call} delta{call}"))
+        let samples = seconds_as_samples(16_000 * 40);
+        let segs = build_chunked_output_segments(&samples, 16_000.0, 10.0, 5.0, |slice| {
+            Ok(format!("from {}", slice[0]))
         })
         .unwrap();
-        assert!(
-            segs.len() >= 4,
-            "expected several windows, got {}",
-            segs.len()
+        assert_eq!(
+            segs,
+            ["from 0", "from 5", "from 10", "from 15", "from 20", "from 25", "from 30"]
         );
-        let joined = segs.join(" ");
-        let order: Vec<usize> = (1..=segs.len())
-            .filter_map(|i| joined.find(&format!("alpha{i} ")))
-            .collect();
-        assert_eq!(order.len(), segs.len(), "a window went missing: {joined}");
-        assert!(order.windows(2).all(|p| p[0] < p[1]), "reordered: {joined}");
     }
 
     #[test]
