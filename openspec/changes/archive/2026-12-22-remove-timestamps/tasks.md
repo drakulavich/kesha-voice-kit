@@ -16,14 +16,14 @@
 
 What each prints today is in brackets.
 
-- [ ] 3.1 `bun bin/kesha.js --json --timestamps x.wav` prints the error of D1 and exits 2 (`x.wav: error [E_INPUT_NOT_FOUND]`, exit 1)
-- [ ] 3.2 `git grep -n -- '--timestamps' -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the error's tests, the spec of D1 and the demo video in `docs/assets/demo-video/` (57 lines)
-- [ ] 3.3 `git grep -n 'transcribe\.words\|transcribe\.segments' -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the three recorded documents in `tests/fixtures/capabilities/` (52 lines)
-- [ ] 3.4 `git grep -nE 'WordTiming|TranscriptionSegment|WithSegments' -- rust src tests` finds nothing (it finds the code)
-- [ ] 3.5 The rows of design Examples pass as tests, and those of 1.1 to 1.3 go red under `just mutate`
-- [ ] 3.6 The built Engine's `describe` has no `json` under `transcribe` and neither feature (it has all three)
-- [ ] 3.7 The transcripts recorded before the change equal those after it, for the repo's fixtures, a 3-minute file and a 27-minute one, with and without `--itn` and `--no-vad`: Parakeet on CoreML on this Mac
+- [x] 3.1 `bun bin/kesha.js --json --timestamps x.wav` prints the error of D1 and exits 2 (`x.wav: error [E_INPUT_NOT_FOUND]`, exit 1)
+- [x] 3.2 `git grep -n -- '--timestamps' -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the error's tests, the spec of D1 and the demo video in `docs/assets/demo-video/` (57 lines)
+- [x] 3.3 `git grep -n 'transcribe\.words\|transcribe\.segments' -- ':!openspec/changes' ':!CHANGELOG.md'` lists only the three recorded documents in `tests/fixtures/capabilities/` (52 lines)
+- [x] 3.4 `git grep -nE 'WordTiming|TranscriptionSegment|WithSegments' -- rust src tests` finds nothing (it finds the code)
+- [x] 3.5 The rows of design Examples pass as tests, and those of 1.1 to 1.3 go red under `just mutate`
+- [x] 3.6 The built Engine's `describe` has no `json` under `transcribe` and neither feature (it has all three)
+- [x] 3.7 The transcripts recorded before the change equal those after it, for the repo's fixtures, a 3-minute file and a 27-minute one, with and without `--itn` and `--no-vad`: Parakeet on CoreML on this Mac
 - [ ] 3.8 GigaAM's text: `rust/tests/gigaam_e2e.rs`, its expected texts unedited, in the `real-model-canary` job dispatched on this branch. Cohere's `cohere_e2e.rs` runs only on `main`; its backend changes one field and not the text
 - [ ] 3.9 The Rust suite passes in CI on Windows and macOS, with every assertion on a text, a window or a seam kept
-- [ ] 3.10 `cargo clippy --all-targets -- -D warnings` in `rust/`, `just verify-darwin-full` and `just check` pass
-- [ ] 3.11 `bunx openspec validate remove-timestamps --strict` passes before the archive, `bun run check:specs` after it
+- [x] 3.10 `cargo clippy --all-targets -- -D warnings` in `rust/`, `just verify-darwin-full` and `just check` pass
+- [x] 3.11 `bunx openspec validate remove-timestamps --strict` passes before the archive, `bun run check:specs` after it
