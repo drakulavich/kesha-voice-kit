@@ -41,12 +41,11 @@ API.
 
 ### Requirement: `say(opts)` synthesizes speech and returns audio bytes
 
-`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>`
-containing the raw audio bytes (WAV IEEE-float mono by default, or the format
-specified by `opts.format`). When `opts.out` is set, the Engine writes to the
-file and the returned `Uint8Array` is empty. On any failure `say` SHALL throw a
-`KeshaError` with the codes the scenarios below name; missing `text` counts as empty. Without `opts.voice` the voice SHALL be the one `kesha say`
-picks for the same text and `lang` (tts-synthesis).
+`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>` of audio bytes, WAV
+IEEE-float mono unless `opts.format` names another format, and empty when `opts.out` is set.
+Without `opts.voice` the voice SHALL be the one `kesha say` picks for the same text and `lang`
+(tts-synthesis). On any failure `say` SHALL throw a `KeshaError` with the codes the scenarios
+below name; missing `text` counts as empty.
 
 #### Scenario: Sona synthesizes a Russian reply
 
