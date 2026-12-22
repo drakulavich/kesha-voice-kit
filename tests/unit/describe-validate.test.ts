@@ -71,7 +71,9 @@ describe("validateArgv", () => {
   test("requires and conflicts are enforced by name", () => {
     const withAutoStop = { ...DOC, features: [...DOC.features, "record.live.auto-stop"] };
     expect(failure(() => validateArgv(["record", "--auto-stop"], withAutoStop)).message).toBe("--auto-stop requires --live");
-    expect(failure(() => validateArgv(["transcribe", "a.wav", "--vad", "--no-vad"], DOC)).message).toBe("--vad cannot be combined with --no-vad");
+    const conflict = failure(() => validateArgv(["transcribe", "a.wav", "--vad", "--no-vad"], DOC));
+    expect(conflict.message).toBe("--vad cannot be combined with --no-vad");
+    expect(conflict.hint).toBeUndefined();
   });
 
   test("a flag whose gate the build lacks is E_INVALID_ARG naming the feature, the build and the remedy", () => {

@@ -23,6 +23,7 @@ describe("humanBytes", () => {
 
   test("drops decimals at 100+ of a unit", () => {
     expect(humanBytes(150 * 1000)).toBe("150 KB");
+    expect(humanBytes(245_386_674)).toBe("245 MB");
     expect(humanBytes(99.4 * 1000)).toBe("99.4 KB");
   });
 
