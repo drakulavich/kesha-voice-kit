@@ -22,7 +22,7 @@ Nothing is stored. The one new value travels in the argv the CLI already sends, 
 
 **D3. One predicate says whether to ask for the audio language (3A):** the model named is not GigaAM. `kesha <file>` uses it for `--lang-id` and for the `detect-lang` fallback; `kesha serve` for `--lang-id`. The text detection does not depend on it.
 
-**D4. The Engine makes every other refusal (4A).** `route` refuses `--asr gigaam` without GigaAM (`E_MODEL_MISSING`, as for Cohere) and with `--speakers` (`E_INVALID_ARG`). The CLI prints them as they come, and `kesha serve` starts and answers each request with them. An Engine older than this change refuses the value itself.
+**D4. The Engine makes every other refusal (4A).** `route` refuses `--asr gigaam` without GigaAM (`E_MODEL_MISSING`, as for Cohere) and with `--speakers` (`E_INVALID_ARG`). The CLI prints them as they come, and `kesha serve` starts and answers each request with them. An Engine from 2.11.0 on that is older than this change refuses the value itself; one before 2.11.0 cannot have GigaAM installed and runs Parakeet, as it does for every file, and the output names that model.
 
 **D5. `AsrModel` and `RanAsrModel` in `src/asr-routing.ts` become one type,** since `--asr` now takes every model that can run. `TranscribeEngineOptions.asr` in `src/engine.ts` is that type or `auto`, and `src/cli/main.ts` passes the resolved model instead of naming the two.
 

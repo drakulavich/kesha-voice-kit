@@ -2,12 +2,7 @@
 
 ### Requirement: Audio language detection is skipped for long transcripts
 
-With GigaAM named by `--asr` or `KESHA_ASR`, the CLI SHALL ask for no Language detection (audio), and the
-result SHALL have no `audioLanguage`. Otherwise, with an Engine that lacks `transcribe.lang_id`, the CLI SHALL skip the Language detection (audio)
-call and log a diagnostic when the estimated transcript duration exceeds
-10 minutes (600 s). With an Engine that has it, the CLI SHALL get the audio language from the
-transcribing Engine for any duration. Either way the transcription completes; without an audio result the language
-fields come from the text-language result or `tinyld`.
+With GigaAM named by `--asr` or `KESHA_ASR`, the CLI SHALL ask for no Language detection (audio), and the result has no `audioLanguage`. Otherwise an Engine with `transcribe.lang_id` reports the audio language for any duration, and without it the CLI skips the detection, with a diagnostic, when the transcript is over 10 minutes (600 s). The transcription completes either way; without an audio result the language fields come from the text.
 
 #### Scenario: Ira transcribes a 90-minute lecture with --json
 
