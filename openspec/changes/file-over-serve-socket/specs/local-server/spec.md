@@ -51,7 +51,7 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 
 ### Requirement: The server takes a file from `kesha` only when it is free and runs the same Engine
 
-On the Unix socket only, `kesha serve` SHALL take a file from `kesha <file>` when no request runs or waits, and the CLI version, the Engine binary and the Model cache are the same on both sides. Otherwise it SHALL refuse at once, before an Engine starts, and never queue it.
+On the Unix socket only, `kesha serve` SHALL take a file of up to 2 MB from `kesha <file>` when no request runs or waits, and otherwise refuse it at once instead of queueing it. `kesha <file>` SHALL send the file only after the server has shown, within 1 s, that it has the same CLI version, Engine binary, Model cache and home directory.
 
 #### Scenario: A dictation is running
 
@@ -63,14 +63,20 @@ On the Unix socket only, `kesha serve` SHALL take a file from `kesha <file>` whe
 
 - GIVEN `kesha serve` runs with the default Model cache
 - WHEN Ira runs `KESHA_CACHE_DIR=/tmp/other kesha note.ogg`
-- THEN the server refuses it and the run uses `/tmp/other`
+- THEN no file reaches the server and the run uses `/tmp/other`
+
+#### Scenario: A server that hangs
+
+- GIVEN a program listens on `serve.sock` and answers nothing
+- WHEN Maks runs `kesha note.ogg`
+- THEN after 1 s an Engine of its own transcribes the file
 
 #### Scenario: The route stays off TCP
 
 - WHEN Sona posts to `http://127.0.0.1:9950/api/transcribe`
 - THEN the answer is 404
 
-> *Technical Note — a route beside `/api/ps` in `src/serve/server.ts::handle`; the identity adds the CLI version and `src/paths.ts::keshaCacheDir` to `src/engine.ts::fileIdentity` (design D5).*
+> *Technical Note — a route beside `/api/ps` in `src/serve/server.ts::handle`; the identity is in the answer of `/api/ps` and adds the CLI version, the home directory and `src/paths.ts::keshaCacheDir` to `src/engine.ts::fileIdentity` (design D5).*
 
 ### Requirement: `kesha install` frees the models a running server holds
 
@@ -131,7 +137,7 @@ The server SHALL run one Transcription at a time in its Resident Engine and keep
 
 ### Requirement: Each request leaves one log line
 
-The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response carries its reason.
+The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
 
 #### Scenario: Maks checks how a note was routed
 

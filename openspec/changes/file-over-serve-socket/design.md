@@ -4,25 +4,25 @@
 flowchart TD
   F["kesha &lt;file&gt;"] --> Q{"--no-server, --speakers, debug,<br/>over 2 MB, or no serve.sock?"}
   Q -- yes --> O["an Engine of its own, as today"]
-  Q -- no --> S["POST /api/transcribe on serve.sock"]
-  S --> B{"server busy, or another<br/>CLI, Engine or Model cache?"}
-  B -- "yes: 409" --> O
-  B -- no --> R["Resident Engine"]
+  Q -- no --> I{"GET /api/ps: the same CLI,<br/>Engine and models, within 1 s?"}
+  I -- no --> O
+  I -- yes --> S["POST /api/transcribe"]
+  S -- "busy: 409" --> O
+  S -- free --> R["Resident Engine"]
   R -- success --> P["print the answer"]
   R -- anything else --> O
 ```
 
 ## Data
 
-One request, a multipart form on the socket:
+First `GET /api/ps`, whose answer gains `identity`: one string of the CLI version, the `fileIdentity` of the Engine binary, the resolved Model cache and the home directory, under 500 bytes. Then one request, a multipart form on the socket:
 
 | Field | Value | Size |
 |---|---|---|
 | `file` | the audio, with its file name for the extension | up to 2 MB |
 | `args` | a JSON array: the argv `buildTranscribeArgs` builds, without `transcribe`, `--` and the path | under 100 bytes |
-| `identity` | CLI version, `fileIdentity` of the Engine binary, resolved Model cache | under 400 bytes |
 
-A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the fields of the loop's answer. A refusal is 409 with an empty body. Nothing new is stored: the server writes the audio to the temp file every upload already gets and deletes it with the answer.
+A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the fields of the loop's answer. A refusal has the error shape every other refusal of the server has: 409 when a request runs or waits, 413 over 2 MB. Nothing new is stored: the server writes the audio to the temp file every upload already gets and deletes it with the answer.
 
 ## Decisions
 
@@ -32,9 +32,9 @@ A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the 
 
 **D3. A busy server refuses at once (c-d3b539e42bce).** A file that waited behind another request could take longer than it does today, and it would hold a place in the queue the dictation app uses. "Busy" means a request runs or waits. The check and the entry into the queue happen in one synchronous step, so two files cannot both find it free.
 
-**D4. Files over 2 MB stay off the server.** A dictation that arrives while a file runs waits for it, so the file has to be short. Loading the models costs the same for any length, so a long file gains little. 2 MB is 65 s of 16 kHz mono WAV or about 11 minutes of 24 kbit/s Opus. At the measured speeds of 60 s of audio, those 11 minutes take 3 to 7 s on Work Mac New and about 51 s on Linux CI. Codex preferred a limit in seconds. The CLI knows the length of WAV files only, so every OGG or M4A voice note would stay off the server.
+**D4. Files over 2 MB stay off the server.** A dictation that arrives while a file runs waits for it, so the file has to be short. The CLI checks the size before it asks, and the server refuses a larger file before the queue, so no client can put one there. Both read one constant; uploads to the OpenAI endpoint keep their 25 MB. Loading the models costs the same for any length, so a long file gains little. 2 MB is 65 s of 16 kHz mono WAV or about 11 minutes of 24 kbit/s Opus. At the measured speeds of 60 s of audio, those 11 minutes take 3 to 7 s on Work Mac New and about 51 s on Linux CI. Codex preferred a limit in seconds. The CLI knows the length of WAV files only, so every OGG or M4A voice note would stay off the server.
 
-**D5. The server compares identities before it takes the file.** The CLI and the server can run with a different `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR` or CLI version. Both build one string with the same function, and the server builds its own at each request, so a replaced Engine binary counts. An older `kesha serve` has no such route and answers 404. A server on an Engine without `transcribe.stdin_loop` answers 409, since a cold Engine there saves nothing.
+**D5. The CLI asks who answers before it sends the file.** The CLI and the server can run with a different `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR`, home directory or CLI version. The home directory counts because Parakeet's Core ML bundle may still sit in `~/Library/Application Support/FluidAudio` (`rust/src/models/paths.rs::fluidaudio_asr_location`). Both sides build the identity with one function, the server at each `/api/ps`, so a replaced Engine binary counts. The CLI sends the file only when the two are equal. An older server, another program on the socket and a server that does not answer within 1 s all fail this check. A server whose Engine lacks `transcribe.stdin_loop` gives no `identity`, since a cold Engine there saves nothing. An Engine replaced between the two requests is as unlikely, and as harmless, as one replaced between `describe` and the run today.
 
 **D6. `kesha install` stops the Resident Engine through `POST /api/stop`.** It closes the Open Issue of serve-keep-alive's D7: an Engine that keeps running weights `kesha install` has replaced. Codex preferred a snapshot of every model file at spawn. The Engine binary pins the weights by SHA-256, except Parakeet's Core ML build, so weights change with the binary, which is already checked, or through `kesha install`.
 
@@ -59,8 +59,9 @@ A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the 
 | `kesha en` while an upload runs | own Engine; the upload gets its text |
 | an upload posted while `kesha en` runs in the server | it waits and gets its text from the same Engine pid |
 | two `kesha en` at the same moment | one on the server, one on its own Engine; both print the text |
-| `KESHA_CACHE_DIR` or `KESHA_ENGINE_BIN` other than the server's | own Engine |
-| a `kesha serve` without the route (404), or another program on the socket | own Engine |
+| `KESHA_CACHE_DIR`, `KESHA_ENGINE_BIN` or `HOME` other than the server's | own Engine |
+| `/api/ps` without `identity` (an older `kesha serve`, or another program), or no answer to it within 1 s | own Engine; no file is sent |
+| 2,097,153 bytes posted to `/api/transcribe` on the socket | 413, and nothing enters the queue |
 | `kesha README.md` | the error and exit code of `--no-server`: `E_BAD_AUDIO`, exit 1 |
 | the Resident Engine is killed with SIGKILL while `kesha en` runs | own Engine; the text, exit 0 |
 | `kesha serve` is killed with SIGKILL while `kesha en` runs | own Engine; the text, exit 0 |
@@ -72,4 +73,5 @@ A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the 
 ## Open Issues
 
 - The "loading the speech model" line is not shown when the Resident Engine loads a model for `kesha <file>`: the server does not relay progress. The CLI's own progress bar still runs.
+- The hint that an old Parakeet bundle can be deleted is given once per Engine process, so with a Resident Engine it comes with the first file only.
 - FluidAudio's log lines, which a run of its own shows as warnings, stay in the server (serve-keep-alive D5).

@@ -1,10 +1,10 @@
 ## 1. Preparation
 
-- [ ] 1.1 `refactor:` one function in `src/engine.ts` runs `transcribe` for both `transcribeEngine` and `transcribeEngineWithSegments`; `ResidentEngine.transcribe` takes the argv and returns the warnings themselves. The tests pass unedited
+- [ ] 1.1 `refactor:` one function in `src/engine.ts` runs `transcribe` for both `transcribeEngine` and `transcribeEngineWithSegments`; `ResidentEngine.transcribe` takes the argv and returns the warnings themselves instead of their count. Only the test that asserts the count changes, to the warnings of an answer without any and of one with one
 
 ## 2. Server
 
-- [ ] 2.1 `POST /api/transcribe` on the socket: identity, busy check, the shared upload path, the `serve: file` log line
+- [ ] 2.1 `identity` in `/api/ps`; `POST /api/transcribe` on the socket: busy check, 2 MB limit, the shared upload path, the `serve: file` log line
 - [ ] 2.2 `kesha install` posts `/api/stop` when it is done
 
 ## 3. CLI
@@ -20,5 +20,5 @@ What each prints today is in brackets, measured on Work Mac New with 2.13.0-beta
 - [ ] 4.2 With a warm `kesha serve` on Work Mac New, the median of five `kesha <file>` runs is at most 300 ms for `en` (403 ms) and 450 ms for `ru` (558 ms)
 - [ ] 4.3 On Work Mac New, stdout and the exit code of the real-Engine rows of design Examples equal their `--no-server` runs, `sttTimeMs` aside
 - [ ] 4.4 The other rows of design Examples pass in `tests/integration/` on the fake Engine of `tests/helpers/loop-engine.ts`
-- [ ] 4.5 Those tests go red under `just mutate` of each: the busy check, the identity check, the size limit, the fall back after a failed answer, the stop in `kesha install`
+- [ ] 4.5 Those tests go red under `just mutate` of each: the busy check, the identity check, the 1 s limit on `/api/ps`, the size limit on each side, the fall back after a failed answer, the stop in `kesha install`
 - [ ] 4.6 `bunx openspec validate file-over-serve-socket --strict` passes, and the spec is synced and archived

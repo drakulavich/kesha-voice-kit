@@ -8,7 +8,7 @@ Consult: c-d3b539e42bce
 ## What Changes
 
 - When `kesha serve` runs, `kesha <file>` sends the audio over `serve.sock` and prints what the Resident Engine answers. The output is the one a run without the server gives.
-- The CLI takes only a success from the server. In every other case it runs an Engine of its own, as it does today: no server, a busy one, one on another Engine or Model cache, a failed request, a broken connection.
+- The CLI takes only a success from the server. In every other case it runs an Engine of its own, as it does today: no server, a busy one, one on another Engine, Model cache or CLI version, a failed request, a broken connection.
 - `--no-server` keeps a run off the server.
 - `kesha install` stops the Resident Engine when it is done, so the next request loads the models now on disk.
 
