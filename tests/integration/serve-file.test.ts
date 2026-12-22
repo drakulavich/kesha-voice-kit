@@ -89,9 +89,10 @@ const rows: Row[] = [
       writeFileSync(large, bytes.subarray(0, 2_097_153));
       writeFileSync(limit, bytes.subarray(0, 2_097_152));
       expect((await runKesha(["--no-server", file], serve.env)).out).toBe("текст note");
+      expect((await runKesha(["--noServer", file], serve.env)).out).toBe("текст note");
       expect((await runKesha(["--debug", file], serve.env)).out).toBe("текст note");
       expect((await runKesha([large], serve.env)).out).toBe("текст large");
-      expect(calls(serve.dir)).toEqual(["cold note", "cold note", "cold large"]);
+      expect(calls(serve.dir)).toEqual(["cold note", "cold note", "cold note", "cold large"]);
       await runKesha([limit], serve.env);
       expect(answeredBy(serve.dir)).toHaveLength(1);
     },

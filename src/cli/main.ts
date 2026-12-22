@@ -65,6 +65,7 @@ interface MainCommandArgs {
   debug: boolean;
   vad: boolean;
   "no-vad": boolean;
+  "no-server"?: boolean;
   timestamps: boolean;
   speakers: boolean;
   itn: boolean;
@@ -762,7 +763,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 expectedLang: args.lang,
                 asr: args.asr === "cohere" || args.asr === "parakeet" ? args.asr : undefined,
                 reportProgress,
-                server: !rawArgs.includes("--no-server"),
+                server: !rawArgs.includes("--no-server") && args["no-server"] !== true,
               },
               session,
             );
