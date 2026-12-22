@@ -44,7 +44,7 @@ const PATH_SETTINGS = new Set([
   "KESHA_DIARIZE_MODEL_PATH",
 ]);
 
-/** The KESHA_* settings of this shell and XDG_DATA_HOME, which places serve.sock on Linux, which a login service would not otherwise see; a relative path becomes absolute, since the service runs in the home directory. */
+/** The settings a login service would not see: KESHA_*, and XDG_DATA_HOME, which places serve.sock on Linux. A relative path becomes absolute, since the service runs in the home directory. */
 const serviceEnvironment = (env: Record<string, string | undefined>) =>
   Object.entries(env)
     .filter((entry): entry is [string, string] => (entry[0].startsWith("KESHA_") || entry[0] === "XDG_DATA_HOME") && entry[1] !== undefined)

@@ -118,6 +118,16 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     await engine.shutdown();
   });
 
+  test("a second stop while the Engine exits still says stopped", async () => {
+    const { engine, dir, audio } = await setup(60_000, testClock(0));
+    writeFileSync(join(dir, "linger"), "");
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    expect([engine.stop(), engine.ps()?.until, engine.stop()]).toEqual(["stopped", "stopping", "stopped"]);
+    await engine.shutdown();
+    expect(engine.stop()).toBe("no model loaded");
+  });
+
   test("a client that leaves while the old Engine exits spawns no new one", async () => {
     const { engine, dir, audio, spawned } = await setup(0, testClock(0));
     writeFileSync(join(dir, "linger"), "");

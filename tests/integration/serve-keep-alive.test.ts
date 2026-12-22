@@ -442,6 +442,15 @@ const rows: Row[] = [
     },
   ],
   [
+    "kesha ps and kesha stop when serve.sock belongs to a server that answers 404 in JSON",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      using _other = Bun.serve({ unix: join(dir, "serve.sock"), fetch: () => Response.json({ error: "no" }, { status: 404 }) });
+      expect(await kesha("ps", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+      expect(await kesha("stop", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+    },
+  ],
+  [
     "a regular file where serve.sock goes",
     async () => {
       const dir = tempDir("kesha-keep-");

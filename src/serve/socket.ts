@@ -16,7 +16,7 @@ export function serveSocketPath(): string | null {
 export async function askServer(path: string, route: string, method: "GET" | "POST" = "GET"): Promise<unknown> {
   try {
     const res = await fetch(`http://kesha${route}`, { unix: path, method });
-    return await res.json();
+    return res.ok ? await res.json() : null;
   } catch {
     return null;
   }

@@ -231,7 +231,8 @@ export class ResidentEngine {
   ps(): Ps | null {
     const engine = this.engine;
     if (!engine) return null;
-    const until = this.closing || this.stopAsked ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
+    const until =
+      this.closing || this.stopAsked ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
     return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until };
   }
 
