@@ -23,7 +23,7 @@ First `GET /api/ps`, whose answer gains `identity`: one string of the CLI versio
 | `args` | a JSON array: the argv `buildTranscribeArgs` builds, without `transcribe`, `--` and the path | under 100 bytes |
 | `identity` | the string the CLI compared | under 500 bytes |
 
-A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the fields of the loop's answer. A refusal has the error shape every other refusal of the server has: 409 when a request runs or waits or the `identity` is not the server's own, 413 over 2 MB. Nothing new is stored: the server writes the audio to the temp file every upload already gets and deletes it with the answer.
+A success is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`: the fields of the loop's answer. A refusal has the error shape every other refusal of the server has: 413 over 2 MB, checked first, then 409 when the `identity` is not the server's own or a request runs or waits. The CLI treats them alike and runs its own Engine. Nothing new is stored: the server writes the audio to the temp file every upload already gets and deletes it with the answer.
 
 ## Decisions
 
