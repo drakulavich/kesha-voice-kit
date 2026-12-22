@@ -311,6 +311,7 @@ type ProcessFileOptions = {
   expectedLang?: string;
   asr?: AsrModel;
   reportProgress: boolean;
+  server: boolean;
 };
 
 type ProcessFileSuccess = { ok: true; result: TranscribeResult; transcribable: ReadonlySet<string> | undefined };
@@ -332,7 +333,7 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress } = options;
+  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
 
   if (file === "-") {
@@ -431,6 +432,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         asr,
         expectedLang,
         langId: wantsLangId,
+        server,
         onProgressLine: showProgressLine,
         onWarning: warn,
       }),
@@ -654,6 +656,11 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         default: false,
       },
       ...MAIN_VAD_ARGS,
+      "no-server": {
+        type: "boolean",
+        description: "Transcribe in an Engine of its own even while `kesha serve` runs",
+        default: false,
+      },
       // quiet and no-color are resolved before citty in dispatch.ts (so they
       // apply to every command, not just transcribe); declared here only so they
       // appear in `kesha --help`.
@@ -755,6 +762,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 expectedLang: args.lang,
                 asr: args.asr === "cohere" || args.asr === "parakeet" ? args.asr : undefined,
                 reportProgress,
+                server: !rawArgs.includes("--no-server"),
               },
               session,
             );

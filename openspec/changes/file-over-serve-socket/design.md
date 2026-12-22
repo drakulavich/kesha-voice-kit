@@ -35,7 +35,7 @@ The answer is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`, the
 
 ## Examples
 
-`en` is `benchmark-en/01-check-email.ogg`, `ru` is `benchmark/01-poverkhnost-luny.ogg`. "Own Engine" means the server's log has no `serve: file` line for the run.
+`en` is `benchmark-en/01-check-email.ogg`, `ru` is `benchmark/01-poverkhnost-luny.ogg`. "Own Engine" means `kesha` started one: the fake Engine logs a cold `transcribe`.
 
 | Input | Expected |
 |---|---|

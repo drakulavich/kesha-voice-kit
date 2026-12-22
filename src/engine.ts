@@ -1,12 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync, type Stats } from "node:fs";
 import { errorMessage } from "./error-utils";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 import { installHint } from "./install-hint";
 import { log } from "./log";
 import { createLiveStatus } from "./progress";
 import { defaultEngineBinPath, keshaCacheDir } from "./paths";
-import { engineAbortError, interruptedRun } from "./process-tree";
+import { packageVersion } from "./package-info";
+import { engineAbortError, interruptedRun, pendingInterruption } from "./process-tree";
+import type { Answered } from "./serve/resident";
+import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
 import {
@@ -309,6 +313,8 @@ export interface TranscribeEngineOptions {
   langId?: boolean;
   /** Receives the model the Engine picked. */
   onAsr?: (event: AsrEvent) => void;
+  /** Let a running `kesha serve` transcribe the file; anything but a success, an Engine of its own does. */
+  server?: boolean;
 }
 
 function defaultDiarizeModelPath(): string {
@@ -402,10 +408,41 @@ function transcribeFailure(command: string, run: EngineRun): KeshaError {
   });
 }
 
+export const STDIN_LOOP_FEATURE = "transcribe.stdin_loop";
+export const SERVER_FILE_ROUTE = "/api/transcribe";
+/** A dictation that arrives while a file runs waits for it. */
+const MAX_SERVER_FILE_BYTES = 2 * 1024 * 1024;
+
+/** What decides a transcript besides the audio and the flags; `kesha serve` refuses a file from another one. */
+export function installationIdentity(): string {
+  return JSON.stringify([packageVersion, binaryIdentity(getEngineBinPath()), keshaCacheDir(), homedir()]);
+}
+
+/** The run a `kesha serve` on this machine made of the file; null for anything but a success. */
+async function runOnServer(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
+  const socket = serveSocketPath();
+  const audio = Bun.file(audioPath);
+  if (!opts.server || !socket || args.includes("--speakers") || log.isDebugEnabled() || audio.size > MAX_SERVER_FILE_BYTES) return null;
+  if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
+  const form = new FormData();
+  form.append("file", audio, basename(audioPath));
+  form.append("args", JSON.stringify(args.slice(1, args.indexOf("--"))));
+  form.append("identity", installationIdentity());
+  const answer = (await askServer(socket, SERVER_FILE_ROUTE, "POST", form)) as Answered | null;
+  const interrupted = pendingInterruption();
+  if (interrupted) throw interrupted;
+  if (!answer) return null;
+  for (const warning of answer.warnings) opts.onWarning?.(warning.message);
+  if (answer.asr) opts.onAsr?.(answer.asr);
+  return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
+}
+
 async function runTranscribe(audioPath: string, opts: TranscribeEngineOptions, json: boolean): Promise<string> {
   const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, json), { signal: opts.signal, onWarning: opts.onWarning });
   if (json && opts.speakers) assertSpeakerModelsInstalled();
-  const run = await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr });
+  const run =
+    (await runOnServer(args, audioPath, opts)) ??
+    (await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr }));
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;
 }

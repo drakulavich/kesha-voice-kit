@@ -161,8 +161,11 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
   if (opts.speakers) assertSpeakerModelsInstalled();
 }
 
-/** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. */
-export async function transcribeWithSegments(audioPath: string, opts: TranscribeOptions & { langId?: boolean } = {}): Promise<RoutedTranscription> {
+/** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. `server` lets a running `kesha serve` transcribe the file. */
+export async function transcribeWithSegments(
+  audioPath: string,
+  opts: TranscribeOptions & { langId?: boolean; server?: boolean } = {},
+): Promise<RoutedTranscription> {
   const doc = await getDescribe({ signal: opts.signal });
   const hasCohere = doc.features.includes("transcribe.cohere");
   const routes = hasCohere || doc.features.includes("transcribe.gigaam");
@@ -177,6 +180,7 @@ export async function transcribeWithSegments(audioPath: string, opts: Transcribe
     vad: opts.vad,
     signal: opts.signal,
     itn: opts.itn,
+    server: opts.server,
     onProgressLine: opts.onProgressLine,
     onWarning: opts.onWarning,
     onAsr: (event: AsrEvent) => {

@@ -10,7 +10,7 @@ _kesha_completion() {
 
   if [[ "$COMP_CWORD" -eq 1 ]]; then
     if [[ "$cur" == -* ]]; then
-      COMPREPLY=( $(compgen -W "--help -h --version -v --json --toon --timestamps --speakers --itn --include-errors --verbose --format --lang --asr --debug --vad --no-vad --quiet --no-color" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--help -h --version -v --json --toon --timestamps --speakers --itn --include-errors --verbose --format --lang --asr --debug --vad --no-vad --no-server --quiet --no-color" -- "$cur") )
     else
       COMPREPLY=( $(compgen -W "$commands" -- "$cur") )
     fi
@@ -34,7 +34,7 @@ _kesha_completion() {
     stop) opts="--help -h" ;;
     support-bundle) opts="--help -h --output --include-logs" ;;
     uninstall) opts="--help -h --yes" ;;
-    *) opts="--help -h --version -v --json --toon --timestamps --speakers --itn --include-errors --verbose --format --lang --asr --debug --vad --no-vad --quiet --no-color" ;;
+    *) opts="--help -h --version -v --json --toon --timestamps --speakers --itn --include-errors --verbose --format --lang --asr --debug --vad --no-vad --no-server --quiet --no-color" ;;
   esac
 
   if [[ "$cur" == -* ]]; then

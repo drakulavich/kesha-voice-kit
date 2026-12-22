@@ -1,12 +1,12 @@
 import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { getDescribe } from "../engine";
+import { getDescribe, installationIdentity, SERVER_FILE_ROUTE, STDIN_LOOP_FEATURE } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
 import { transcribeWithSegments, wavSeconds } from "../transcribe";
-import { ResidentEngine } from "./resident";
+import { type Answered, ResidentEngine } from "./resident";
 import { listenOnSocket } from "./socket";
 
 export const DEFAULT_PORT = 9950;
@@ -15,42 +15,25 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 const ENDPOINT = "/v1/audio/transcriptions";
 const NO_FILE = "POST a form with the audio in `file`";
-const STDIN_LOOP_FEATURE = "transcribe.stdin_loop";
 
 type InTurn = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
 
 interface Serving {
   inTurn: InTurn;
   resident: ResidentEngine;
-}
-
-function counted(inTurn: InTurn, onEmpty: () => void): InTurn {
-  let inFlight = 0;
-  return async (signal, run) => {
-    inFlight++;
-    try {
-      return await inTurn(signal, run);
-    } finally {
-      if (--inFlight === 0) onEmpty();
-    }
-  };
+  /** Requests that have arrived and have no answer yet, those still sending their audio included. */
+  open: number;
 }
 
 /** The Resident Engine when the Engine has the loop; an older Engine gets a cold Engine per request, as before. */
-async function transcribeOnce(
-  path: string,
-  signal: AbortSignal,
-  resident: ResidentEngine,
-): Promise<{ text: string; warnings: number; model: string; reason?: string; lang?: string }> {
+async function transcribeOnce(path: string, signal: AbortSignal, resident: ResidentEngine, flags?: string[]): Promise<Answered> {
   const doc = await getDescribe({ signal });
-  if (doc.features.includes(STDIN_LOOP_FEATURE)) {
-    const { text, warnings, asr } = await resident.transcribe(path, signal);
-    return { text, warnings: warnings.length, model: asr?.model ?? "parakeet", reason: asr?.reason, lang: asr?.language?.code };
-  }
+  if (doc.features.includes(STDIN_LOOP_FEATURE)) return resident.transcribe(path, signal, flags);
   await resident.shutdown();
-  let warnings = 0;
-  const out = await transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning: () => void warnings++ });
-  return { text: out.text, warnings, model: out.asr.model, reason: out.asr.reason, lang: out.audioLanguage?.code };
+  const warnings: Answered["warnings"] = [];
+  const onWarning = (message: string) => void warnings.push({ code: "W_GENERIC", message });
+  const out = await transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning });
+  return { text: out.text, warnings, asr: { kind: "asr", ...out.asr, language: out.audioLanguage, cohere: out.cohere ?? "unsupported" } };
 }
 
 /** Runs one job at a time in arrival order; a job whose signal aborts while it waits leaves the line. */
@@ -92,12 +75,14 @@ function audioExtension(name: string): string {
   return /^\.[a-z0-9]{1,5}$/i.test(ext) ? ext : "";
 }
 
-function logLine(fields: string[], audio: number | null, waitMs: number, runMs: number): void {
+function logLine(source: "http" | "file", fields: string[], audio: number | null, waitMs: number, runMs: number): void {
   const length = audio === null ? "?" : `${audio.toFixed(1)}s`;
-  process.stderr.write(`serve: http ${fields.join(" ")} audio=${length} wait=${Math.round(waitMs)}ms run=${Math.round(runMs)}ms\n`);
+  process.stderr.write(`serve: ${source} ${fields.join(" ")} audio=${length} wait=${Math.round(waitMs)}ms run=${Math.round(runMs)}ms\n`);
 }
 
-async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, { inTurn, resident }: Serving): Promise<Response> {
+/** `flags` come with a file from `kesha <file>`, which gets the Engine's whole answer; an upload gets OpenAI's. */
+async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, { inTurn, resident }: Serving, flags?: string[]): Promise<Response> {
+  const source = flags ? "file" : "http";
   const dir = mkdtempSync(join(tmpdir(), "kesha-serve-"));
   const path = join(dir, `upload${audioExtension(file.name ?? "")}`);
   const queuedAt = performance.now();
@@ -108,25 +93,25 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
     audio = wavSeconds(path);
     const out = await inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeOnce(path, signal, resident);
+      return transcribeOnce(path, signal, resident, flags);
     });
-    const fields = [`model=${out.model}`];
-    if (out.reason) fields.push(`reason=${out.reason}`);
-    if (out.lang) fields.push(`lang=${out.lang}`);
-    if (out.warnings > 0) fields.push(`warnings=${out.warnings}`);
-    logLine(fields, audio, startedAt! - queuedAt, performance.now() - startedAt!);
-    return Response.json({ text: out.text });
+    const fields = [`model=${out.asr?.model ?? "parakeet"}`];
+    if (out.asr?.reason) fields.push(`reason=${out.asr.reason}`);
+    if (out.asr?.language) fields.push(`lang=${out.asr.language.code}`);
+    if (out.warnings.length > 0) fields.push(`warnings=${out.warnings.length}`);
+    logLine(source, fields, audio, startedAt! - queuedAt, performance.now() - startedAt!);
+    return Response.json(flags ? out : { text: out.text });
   } catch (err) {
     const coded = err instanceof KeshaError ? err : new KeshaError("E_INTERNAL", errorMessage(err), { hint: SUPPORT_BUNDLE_HINT });
     const end = performance.now();
-    logLine([`error=${coded.code}`], audio, (startedAt ?? end) - queuedAt, end - (startedAt ?? end));
+    logLine(source, [`error=${coded.code}`], audio, (startedAt ?? end) - queuedAt, end - (startedAt ?? end));
     return errorResponse(coded.code === "E_BAD_AUDIO" ? 400 : 500, coded.message, coded.code);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** `port` is null on the Unix socket, which has no host name to rebind and answers `/api/ps` and `/api/stop` too. */
+/** `port` is null on the Unix socket, which has no host name to rebind and answers the `/api/` routes too. */
 async function handle(req: Request, port: number | null, serving: Serving): Promise<Response> {
   if (req.headers.has("origin")) return errorResponse(403, "kesha serve refuses requests from web pages");
   const host = req.headers.get("host");
@@ -135,7 +120,24 @@ async function handle(req: Request, port: number | null, serving: Serving): Prom
   const pathname = new URL(req.url).pathname;
   if (port === null && req.method === "GET" && pathname === "/api/ps") return Response.json({ engine: serving.resident.ps() });
   if (port === null && req.method === "POST" && pathname === "/api/stop") return Response.json({ result: serving.resident.stop() });
-  if (req.method !== "POST" || pathname !== ENDPOINT) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
+  const fromCli = port === null && pathname === SERVER_FILE_ROUTE;
+  if (req.method !== "POST" || !(fromCli || pathname === ENDPOINT)) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
+  if (fromCli && serving.open > 0) return errorResponse(409, "kesha serve is busy");
+  serving.open++;
+  try {
+    return await (fromCli ? transcribeFile(req, serving) : transcribeRequest(req, serving));
+  } finally {
+    if (--serving.open === 0) serving.resident.idle();
+  }
+}
+
+async function transcribeFile(req: Request, serving: Serving): Promise<Response> {
+  const form = await req.formData();
+  if (form.get("identity") !== installationIdentity()) return errorResponse(409, "kesha serve runs another Kesha, Engine or Model cache");
+  return transcribeUpload(form.get("file") as File, req.signal, serving, JSON.parse(form.get("args") as string) as string[]);
+}
+
+async function transcribeRequest(req: Request, serving: Serving): Promise<Response> {
   let form: FormData;
   try {
     form = await req.formData();
@@ -158,7 +160,7 @@ export interface ServeOptions {
 /** Listens on 127.0.0.1:`port` (0 picks a free one) and on the socket; throws what `Bun.serve` throws when it cannot bind. */
 export async function startServer(port: number, opts: ServeOptions): Promise<Bun.Server<undefined>> {
   const resident = new ResidentEngine(opts.keepAliveMs);
-  const serving: Serving = { resident, inTurn: counted(oneAtATime(), () => resident.idle()) };
+  const serving: Serving = { resident, inTurn: oneAtATime(), open: 0 };
   const tcp = startTcp(port, serving);
   const socketPath = opts.socketPath;
   let bound: number | null = null;

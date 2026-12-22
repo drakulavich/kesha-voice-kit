@@ -1,6 +1,6 @@
 ## 1. Preparation
 
-- [ ] 1.1 `refactor:` one function in `src/engine.ts` runs `transcribe` for `transcribeEngine` and `transcribeEngineWithSegments`; `ResidentEngine.transcribe` takes the argv and returns the warnings instead of their count, and only the test of that count changes
+- [ ] 1.1 `refactor:` one function in `src/engine.ts` runs `transcribe` for `transcribeEngine` and `transcribeEngineWithSegments`; `ResidentEngine.transcribe` takes the argv and returns the warnings instead of their count, and only the test of that count changes; the fake Engine of `tests/helpers/loop-engine.ts` answers `--json`, warnings and its flags alike in the loop and cold
 
 ## 2. The change
 
