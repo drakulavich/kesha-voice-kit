@@ -1,6 +1,6 @@
 ## 1. Preparation
 
-- [ ] 1.1 `refactor:` `AsrModel` and `RanAsrModel` become one type (D5)
+- [ ] 1.1 `refactor:` `AsrModel` and `RanAsrModel` become one type, the Engine options in `src/engine.ts` included (D5)
 
 ## 2. The change
 

@@ -24,7 +24,7 @@ Nothing is stored. The one new value travels in the argv the CLI already sends, 
 
 **D4. The Engine makes every other refusal (4A).** `route` refuses `--asr gigaam` without GigaAM (`E_MODEL_MISSING`, as for Cohere) and with `--speakers` (`E_INVALID_ARG`). The CLI prints them as they come, and `kesha serve` starts and answers each request with them. An Engine older than this change refuses the value itself.
 
-**D5. `AsrModel` and `RanAsrModel` in `src/asr-routing.ts` become one type,** since `--asr` now takes every model that can run.
+**D5. `AsrModel` and `RanAsrModel` in `src/asr-routing.ts` become one type,** since `--asr` now takes every model that can run. `TranscribeEngineOptions.asr` in `src/engine.ts` is that type or `auto`, and `src/cli/main.ts` passes the resolved model instead of naming the two.
 
 ## Examples
 
@@ -40,7 +40,7 @@ Nothing is stored. The one new value travels in the argv the CLI already sends, 
 | `kesha --asr gigaam --lang en ru` | the text; the mismatch warning from the text; exit 0 |
 | `kesha --json --asr gigaam --speakers ru` on darwin-arm64 with diarization | `E_INVALID_ARG` naming `--speakers`, hint `--asr parakeet`, exit 2 |
 | `kesha --asr gigaam ru`, GigaAM not installed | `E_MODEL_MISSING`, `kesha install --gigaam`, exit 1 |
-| `KESHA_ASR=gigaam kesha serve`, an upload | 200 with the text; the log line has `model=gigaam reason=asked` and no `lang=`; `kesha ps` lists `gigaam` without `lang-id` |
+| `KESHA_ASR=gigaam kesha serve`, an upload as the first request | 200 with the text; the log line has `model=gigaam reason=asked` and no `lang=`; `kesha ps` lists `gigaam` without `lang-id` |
 | `KESHA_ASR=gigaam kesha serve`, then `kesha ru` without the variable | routed by language: the file brings its own flags |
 
 ## Open Issues

@@ -57,4 +57,4 @@ fields come from the text-language result or `tinyld`.
 > lang-id: `transcribe --lang-id` in `rust/src/cli/transcribe.rs`, result in the
 > `asr` event (`rust/src/protocol/events.rs`). Audio lang-id is wanted when any of
 > `--lang`, `--verbose`, `--json`, `--toon`, or `--format transcript` is
-> active (`wantsLangId`, `src/cli/main.ts`).*
+> active (`wantsLangId`, `src/cli/main.ts`) and GigaAM is not named.*

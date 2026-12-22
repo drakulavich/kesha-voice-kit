@@ -14,7 +14,7 @@
 #### Scenario: Maks dictates only in Russian
 
 - GIVEN `KESHA_ASR=gigaam kesha serve` runs and GigaAM is installed
-- WHEN Orca uploads a 3 s Russian WAV
+- WHEN Orca uploads a 3 s Russian WAV as the first request
 - THEN the answer holds the Russian text, and the log line has `model=gigaam reason=asked` and no `lang=`
 - AND `kesha ps` lists `gigaam` without `lang-id`
 
@@ -33,4 +33,4 @@
 - WHEN Sona posts a form without `file`
 - THEN the answer is 400 with `{"error":{"message":"POST a form with the audio in \`file\`"}}` and no Engine starts
 
-> *Technical Note — the handler calls `transcribeWithSegments(path, { langId: true, signal })` (`src/transcribe.ts::transcribeWithSegments`) on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
+> *Technical Note — the handler sends the flags of the model `KESHA_ASR` names, or `--asr auto`, with `--lang-id` unless that model is GigaAM (design D3), to `src/serve/resident.ts::ResidentEngine` on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
