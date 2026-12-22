@@ -161,7 +161,7 @@ function assertEngineSupported(binPath: string): void {
 let cachedDescribe: { identity: string; doc: DescribeDocument } | null = null;
 
 /** ctime is part of it because utimes cannot set it back after a replacement that restores mtime (#1256, #1258). */
-function fileIdentity(binPath: string, st: Stats): string {
+export function fileIdentity(binPath: string, st: Stats): string {
   return `${binPath}:${st.ino}:${st.size}:${st.ctimeMs}`;
 }
 

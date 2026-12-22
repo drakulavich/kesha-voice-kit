@@ -131,7 +131,8 @@ _kesha() {
         '-h[Show help]' \
         '--install[Keep it running: a login service (launchd on macOS, systemd --user on Linux) that restarts it]' \
         '--uninstall[Stop and remove the service --install wrote]' \
-        '--port=[Port on 127.0.0.1 (default 9950; 0 picks a free one)]:port:'
+        '--port=[Port on 127.0.0.1 (default 9950; 0 picks a free one)]:port:' \
+        '--keep-alive=[How long the Engine keeps its models after the last request: 30s, 5m, 1h, 0 to free them at once, -1 to keep them (default 5m, or KESHA_KEEP_ALIVE)]:keep alive:'
       ;;
     stats)
       _arguments '--help[Show help]' \

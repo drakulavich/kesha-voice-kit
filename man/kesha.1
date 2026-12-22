@@ -238,6 +238,9 @@ Stop and remove the service \-\-install wrote
 .TP
 .B \-\-port
 Port on 127.0.0.1 (default 9950; 0 picks a free one)
+.TP
+.B \-\-keep\-alive
+How long the Engine keeps its models after the last request: 30s, 5m, 1h, 0 to free them at once, \-1 to keep them (default 5m, or KESHA_KEEP_ALIVE)
 .SS stats
 .TP
 .B \-\-format

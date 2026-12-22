@@ -1,0 +1,86 @@
+import { chmodSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describeJson } from "./fake-engine";
+
+/**
+ * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
+ * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
+ * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later. A file that is not RIFF fails as the real Engine does.
+ * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
+ * A cold `transcribe <file>` logs `cold <tag>` and prints `текст <tag>`.
+ */
+export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.stdin_loop"]): string {
+  const path = join(dir, "kesha-engine");
+  const calls = join(dir, "calls.log");
+  writeFileSync(
+    path,
+    `#!${process.execPath}
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+const args = Bun.argv.slice(2);
+if (args[0] === "describe") {
+  console.log(${JSON.stringify(describeJson({ features }))});
+  process.exit(0);
+}
+if (args[0] !== "transcribe") process.exit(2);
+if (args[1] !== "--stdin-loop") {
+  const tag = /tag=(\\w+);/.exec(readFileSync(args[args.length - 1]).toString("latin1", 44, 80))?.[1] ?? "none";
+  appendFileSync(${JSON.stringify(calls)}, "cold " + tag + "\\n");
+  console.log("текст " + tag);
+  process.exit(0);
+}
+appendFileSync(${JSON.stringify(calls)}, "spawn " + process.pid + "\\n");
+const asr = { kind: "asr", model: "gigaam", language: { code: "ru", confidence: 0.97 }, cohere: "unsupported", reason: "audio" };
+let pending = "";
+for await (const chunk of Bun.stdin.stream()) {
+  pending += new TextDecoder().decode(chunk);
+  let at;
+  while ((at = pending.indexOf("\\n")) >= 0) {
+    const { id, args: request } = JSON.parse(pending.slice(0, at));
+    pending = pending.slice(at + 1);
+    const audio = readFileSync(request[request.length - 1]);
+    if (audio.toString("latin1", 0, 4) !== "RIFF") {
+      console.log(JSON.stringify({ id, ok: false, error: { code: "E_BAD_AUDIO", message: "unsupported audio format" } }));
+      continue;
+    }
+    const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
+    appendFileSync(${JSON.stringify(calls)}, "req " + process.pid + " " + tag + "\\n");
+    console.error(JSON.stringify({ kind: "debug", t_ms: 7, message: "loop " + tag }));
+    console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
+    if (["hang", "slow", "parting"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
+    if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
+    if (tag === "slow") await Bun.sleep(400);
+    if (tag === "parting") {
+      await new Promise((resolve) => process.on("SIGTERM", resolve));
+      setTimeout(() => process.exit(0), 300);
+    }
+    if (tag === "stray") console.log(JSON.stringify({ stray: true }));
+    console.log(JSON.stringify({ id, ok: true, text: "текст " + tag, asr, warnings: [] }));
+  }
+}
+if (existsSync(${JSON.stringify(dir)} + "/linger")) await Bun.sleep(300);
+appendFileSync(${JSON.stringify(calls)}, "exit " + process.pid + "\\n");
+`,
+  );
+  chmodSync(path, 0o755);
+  return path;
+}
+
+/** 16 kHz mono 16-bit PCM of `seconds`, its data opening with `tag=<tag>;`. */
+export function wav(seconds: number, tag: string): Blob {
+  const dataBytes = Math.round(seconds * 32_000);
+  const buf = Buffer.alloc(44 + dataBytes);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(36 + dataBytes, 4);
+  buf.write("WAVEfmt ", 8, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(16_000, 24);
+  buf.writeUInt32LE(32_000, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataBytes, 40);
+  buf.write(`tag=${tag};`, 44, "latin1");
+  return new Blob([buf]);
+}
