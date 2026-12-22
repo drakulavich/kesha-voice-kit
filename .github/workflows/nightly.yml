@@ -31,6 +31,7 @@ on:
           - cargo-dependency-maintenance
           - raycast-schema-drift
           - quickstart-timing
+          - serve-latency
           - property-tests
       record:
         description: "capability-pact only: re-record the pacts and upload them as artifacts instead of verifying."
@@ -528,6 +529,52 @@ jobs:
           RUNNER_LABEL: ${{ matrix.os }}
         shell: bash
         run: bash .github/scripts/quickstart-timing.sh
+
+  # `kesha serve` latency on a Linux ONNX Engine built from the ref, with Parakeet and GigaAM (#1822); dispatch only.
+  serve-latency:
+    name: "⏱️ Serve Latency"
+    if: github.event_name == 'workflow_dispatch' && inputs.job == 'serve-latency'
+    concurrency:
+      group: nightly-serve-latency
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
+      KESHA_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/kesha-engine
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: 🦀 Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: 🔨 Build the Engine
+        shell: bash
+        run: cargo build --release --manifest-path rust/Cargo.toml
+
+      - name: 🔊 Install Parakeet and GigaAM
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        shell: bash
+        run: rust/target/release/kesha-engine install --gigaam --no-warmup
+
+      - name: 🎞️ Install ffmpeg
+        shell: bash
+        run: sudo apt-get install -y ffmpeg
+
+      - name: ⏱️ Parakeet, English dictation
+        shell: bash
+        run: bun scripts/serve-latency.ts tests/fixtures/benchmark-en
+
+      - name: ⏱️ GigaAM, Russian dictation
+        shell: bash
+        run: bun scripts/serve-latency.ts tests/fixtures/benchmark
 
   # The PR lanes run rust/tests/properties.rs on a fixed seed; this one draws a new seed each night (#1479).
   property-tests:
