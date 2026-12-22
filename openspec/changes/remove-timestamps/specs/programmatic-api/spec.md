@@ -2,7 +2,7 @@
 
 ### Requirement: Exported types cover the full public surface
 
-The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump.
+The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump, except that 2.13.0 removed the speaker, timestamp and Segment parts by the maintainer's decision (#1862, #1864).
 
 #### Scenario: Sona types her wrapper function
 

@@ -7,9 +7,10 @@
 ## 2. The removal
 
 - [ ] 2.1 CLI and Core API: the flag, `transcribeEngineWithSegments` and its parser, the types; `transcribeWithSegments` becomes `transcribeRouted`, the schema pact
-- [ ] 2.2 Engine: `transcribe --json`, the two features, `TranscriptionSegment`, `WordTiming`, the word grouping of each Backend, the two duration helpers
-- [ ] 2.3 Completions and the man page from their generators; README, `SKILL.md`, `CONTRIBUTING.md`, `docs/`, the bug report template; a BREAKING entry in CHANGELOG
-- [ ] 2.4 The delta synced and archived; GLOSSARY, the feature table and the Technical Notes and Open Issues that name the removed code
+- [ ] 2.2 `rust/tests/transcribe_stdin_loop.rs`: the unknown-flag request loses its `--json`, or it would pass for that flag alone
+- [ ] 2.3 Engine: `transcribe --json`, the two features, `TranscriptionSegment`, `WordTiming`, the word grouping of each Backend, the two duration helpers
+- [ ] 2.4 Completions and the man page from their generators; README, `SKILL.md`, `CONTRIBUTING.md`, `docs/`, the bug report template; a BREAKING entry in CHANGELOG
+- [ ] 2.5 The delta synced and archived; GLOSSARY, the feature table and the Technical Notes and Open Issues that name the removed code
 
 ## 3. Definition of Done
 
@@ -21,6 +22,8 @@ What each prints today is in brackets.
 - [ ] 3.4 `git grep -nE 'WordTiming|TranscriptionSegment|WithSegments' -- rust src tests` finds nothing (it finds the code)
 - [ ] 3.5 The rows of design Examples pass as tests, and those of 1.1 to 1.3 go red under `just mutate`
 - [ ] 3.6 The built Engine's `describe` has no `json` under `transcribe` and neither feature (it has all three)
-- [ ] 3.7 The transcripts recorded before the change equal those after it, for the repo's fixtures, a 3-minute file and a 27-minute one, with and without `--itn` and `--no-vad`
-- [ ] 3.8 `cargo clippy --all-targets -- -D warnings` in `rust/`, `just verify-darwin-full` and `just check` pass
-- [ ] 3.9 `bunx openspec validate remove-timestamps --strict` passes before the archive, `bun run check:specs` after it
+- [ ] 3.7 The transcripts recorded before the change equal those after it, for the repo's fixtures, a 3-minute file and a 27-minute one, with and without `--itn` and `--no-vad`: Parakeet on CoreML on this Mac
+- [ ] 3.8 GigaAM's text: `rust/tests/gigaam_e2e.rs`, its expected texts unedited, in the `real-model-canary` job dispatched on this branch. Cohere's `cohere_e2e.rs` runs only on `main`; its backend changes one field and not the text
+- [ ] 3.9 The Rust suite passes in CI on Windows and macOS, with every assertion on a text, a window or a seam kept
+- [ ] 3.10 `cargo clippy --all-targets -- -D warnings` in `rust/`, `just verify-darwin-full` and `just check` pass
+- [ ] 3.11 `bunx openspec validate remove-timestamps --strict` passes before the archive, `bun run check:specs` after it

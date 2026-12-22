@@ -42,8 +42,8 @@ With GigaAM named by `--asr` or `KESHA_ASR`, the CLI SHALL ask for no Language d
 - WHEN Ira runs `kesha --asr gigaam --lang en note.ogg` on Russian speech
 - THEN the transcript is printed, stderr carries the language-mismatch warning from the text, and the process exits 0
 
-> *Technical Note — the `detect-lang` fallback is in `src/cli/main.ts::detectLanguages`; the detector reads at most
-> 10 seconds (`rust/src/lang_id.rs::MAX_SECONDS`), so the length costs it nothing. In-process
+> *Technical Note — the `detect-lang` fallback is in `src/cli/main.ts::detectLanguages`; the detector hears
+> 10 seconds and the decoder stops a second later (`rust/src/audio.rs::load_audio_truncated`), so the length costs little. In-process
 > lang-id: `transcribe --lang-id` in `rust/src/cli/transcribe.rs`, result in the
 > `asr` event (`rust/src/protocol/events.rs`). Audio lang-id is wanted when any of
 > `--lang`, `--verbose`, `--json`, `--toon`, or `--format transcript` is
