@@ -429,6 +429,19 @@ const rows: Row[] = [
     },
   ],
   [
+    "another program that speaks no HTTP listens on serve.sock",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      const path = join(dir, "serve.sock");
+      using _other = Bun.listen({ unix: path, socket: { data: (socket) => void socket.end("hello\n") } });
+      const inode = statSync(path).ino;
+      const proc = launch([], cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir) }));
+      expect(await proc.exited).toBe(2);
+      expect(await new Response(proc.stderr).text()).toContain(`E_INVALID_ARG]: another server listens on ${path}`);
+      expect(statSync(path).ino).toBe(inode);
+    },
+  ],
+  [
     "a regular file where serve.sock goes",
     async () => {
       const dir = tempDir("kesha-keep-");

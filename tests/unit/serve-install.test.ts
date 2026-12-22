@@ -30,7 +30,9 @@ function fakeHome(): string {
 
 const refuse = (home: string, tool: string, subcommand: string, exitCode: number) => writeFileSync(join(home, `${tool}.refuse`), `${subcommand} ${exitCode}\n`);
 
-const SHELL_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("KESHA_") && key !== "XDG_CONFIG_HOME"));
+const SHELL_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith("KESHA_") && key !== "XDG_CONFIG_HOME" && key !== "XDG_DATA_HOME"),
+);
 
 function kesha(home: string, args: string[], env: Record<string, string> = {}, cwd = home) {
   const proc = Bun.spawnSync([process.execPath, "run", ENTRY, "serve", ...args], {
@@ -200,13 +202,14 @@ describe("kesha serve --install", () => {
     expect(run.stderr).toContain("kesha serve: installed kesha-serve.service, starting on http://127.0.0.1:9951/v1; log: journalctl --user -u kesha-serve");
   });
 
-  test.if(process.platform === "linux")("Linux: the unit goes under XDG_CONFIG_HOME and keeps KESHA_ settings, quoted for systemd", () => {
+  test.if(process.platform === "linux")("Linux: the unit goes under XDG_CONFIG_HOME and keeps XDG_DATA_HOME and KESHA_ settings, quoted for systemd", () => {
     const home = fakeHome();
     const config = join(home, "xdg");
-    const run = kesha(home, ["--install"], { XDG_CONFIG_HOME: config, KESHA_CACHE_DIR: "/srv/kesha 100%" });
+    const run = kesha(home, ["--install"], { XDG_CONFIG_HOME: config, XDG_DATA_HOME: "/srv/data", KESHA_CACHE_DIR: "/srv/kesha 100%" });
     expect(run.exitCode).toBe(0);
     const unit = readFileSync(join(config, "systemd/user/kesha-serve.service"), "utf8");
     expect(unit).toContain('Environment="KESHA_CACHE_DIR=/srv/kesha 100%%"\n');
+    expect(unit).toContain('Environment="XDG_DATA_HOME=/srv/data"\n');
     expect(unit).toContain(`WorkingDirectory=${home}\n`);
     expect(kesha(home, ["--uninstall"], { XDG_CONFIG_HOME: config }).exitCode).toBe(0);
     expect(existsSync(join(config, "systemd/user/kesha-serve.service"))).toBe(false);

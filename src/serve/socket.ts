@@ -22,6 +22,16 @@ export async function askServer(path: string, route: string, method: "GET" | "PO
   }
 }
 
+/** Whether a program accepts connections on the socket, whatever it speaks. */
+async function isLive(path: string): Promise<boolean> {
+  try {
+    (await Bun.connect({ unix: path, socket: { data() {} } })).end();
+    return true;
+  } catch (err) {
+    return (err as { code?: string }).code !== "ECONNREFUSED";
+  }
+}
+
 /** Listens on `path`: a live socket there is another server, a dead one is removed, anything else is left alone. */
 export async function listenOnSocket(path: string, fetchHandler: (req: Request) => Response | Promise<Response>): Promise<Bun.Server<undefined>> {
   if (Buffer.byteLength(path) > MAX_SOCKET_PATH_BYTES) {
@@ -46,9 +56,13 @@ export async function listenOnSocket(path: string, fetchHandler: (req: Request) 
   if (!found.isSocket()) {
     throw new KeshaError("E_INVALID_ARG", `${path} is not a socket`, { hint: "move that file away, or set KESHA_HOME to another directory" });
   }
-  if ((await askServer(path, "/api/ps")) !== null) {
-    throw new KeshaError("E_INVALID_ARG", `another kesha serve listens on ${path}`, { hint: "stop it first, or run `kesha ps` to see it" });
-  }
+  const taken = () =>
+    new KeshaError("E_INVALID_ARG", `another server listens on ${path}`, { hint: "stop it first; `kesha ps` shows whether it is kesha serve" });
+  if (await isLive(path)) throw taken();
   rmSync(path, { force: true });
-  return bind();
+  try {
+    return bind();
+  } catch (err) {
+    throw (err as { code?: string }).code === "EADDRINUSE" ? taken() : err;
+  }
 }

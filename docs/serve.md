@@ -96,6 +96,6 @@ output.
 |---|---|
 | `error [E_ENGINE_SPAWN]` with a `kesha install` hint, exit 1 | The Engine is not installed. |
 | `error [E_INVALID_ARG]: --port 9950: 127.0.0.1:9950 is taken by another program`, exit 2 | Another program, or another `kesha serve`, has the port. |
-| `error [E_INVALID_ARG]: another kesha serve listens on …/serve.sock`, exit 2 | Another `kesha serve` runs for the same user and `KESHA_HOME`. A socket left by a server that was killed is removed. |
+| `error [E_INVALID_ARG]: another server listens on …/serve.sock`, exit 2 | Another `kesha serve` runs for the same user and `KESHA_HOME`, or another program holds the socket. A socket left by a server that was killed is removed. |
 | `error [E_INVALID_ARG]: the socket path … is over 103 bytes`, exit 2 | `KESHA_HOME` is too deep for a Unix socket; set a shorter one. |
 | `error [E_INVALID_ARG]: --keep-alive 5x is not a duration`, exit 2 | Use `30s`, `5m`, `1h`, seconds, `0` or `-1`; the same for `KESHA_KEEP_ALIVE`. |
