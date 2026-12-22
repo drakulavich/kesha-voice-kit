@@ -61,9 +61,8 @@ fn build_text_lang_helper() {
     );
 
     // Expose the path to runtime code via env!("KESHA_TEXTLANG_HELPER").
-    // $OUT_DIR is ephemeral and machine-specific, so the
-    // runtime resolver in `text_lang::helper_path` tries sibling-of-exe first
-    // and falls back to this baked path only for `cargo run` / `cargo test`.
+    // $OUT_DIR is ephemeral and machine-specific, so the runtime resolver in
+    // `text_lang::helper_path` tries sibling-of-exe first and falls back to this baked path only for `cargo run` / `cargo test`.
     println!(
         "cargo:rustc-env=KESHA_TEXTLANG_HELPER={}",
         out_bin.display()

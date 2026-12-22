@@ -120,12 +120,12 @@ impl ResolvedVoice {
 }
 
 /// The prefixes this build's [`resolve_voice`] actually routes, so the unknown-language hint cannot drift from it (T2-2).
-fn supported_prefixes() -> String {
+fn supported_prefixes() -> &'static str {
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
-    let kokoro = "'en-*', 'es-*', 'fr-*', 'hi-*', 'it-*', 'ja-*', 'pt-*', 'zh-*'";
+    let prefixes = "'en-*', 'es-*', 'fr-*', 'hi-*', 'it-*', 'ja-*', 'pt-*', 'zh-*', 'ru-*'";
     #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
-    let kokoro = "'en-*', 'es-*', 'fr-*', 'it-*', 'pt-*'";
-    format!("{kokoro}, 'ru-*'")
+    let prefixes = "'en-*', 'es-*', 'fr-*', 'it-*', 'pt-*', 'ru-*'";
+    prefixes
 }
 
 /// Parse a voice id like `en-am_michael` or `ru-giga-m01` into engine + paths.
