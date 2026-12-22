@@ -41,7 +41,7 @@ export const serveCommand = defineCommand({
     if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
     if (args.install) {
       installService(port, keepAlive);
-      const models = (await getEngineCapabilities())?.asr?.models;
+      const models = (await getEngineCapabilities().catch(() => null))?.asr?.models;
       if (models?.some((m) => m.name === "gigaam" && m.state === "installed")) log.progress(`kesha serve: speech model: ${asr ?? "picked by language"}`);
       return;
     }

@@ -264,7 +264,12 @@ describe("kesha serve --install names the speech model when GigaAM is installed 
 
   function engine(home: string, gigaam: "installed" | "missing"): Record<string, string> {
     const path = join(home, "bin/kesha-engine");
-    const asr = { models: [{ name: "gigaam", languages: ["ru"], state: gigaam }] };
+    const asr = {
+      models: [
+        { name: "cohere", languages: ["ja"], state: "installed" as const },
+        { name: "gigaam", languages: ["ru"], state: gigaam },
+      ],
+    };
     writeFileSync(path, `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ features: ["transcribe.gigaam"], asr })}'\n`);
     chmodSync(path, 0o755);
     return { KESHA_ENGINE_BIN: path };
@@ -295,13 +300,15 @@ describe("kesha serve --install names the speech model when GigaAM is installed 
     expect(run.stderr).not.toContain(MODEL_LINE);
   });
 
-  posixTest("an Engine that does not answer leaves the service installed, with no model line", () => {
-    const home = fakeHome();
-    const run = kesha(home, ["--install"], { KESHA_ENGINE_BIN: join(home, "no-engine") });
-    expect(run.exitCode).toBe(0);
-    expect(run.stderr).toStartWith("kesha serve: installed ");
-    expect(run.stderr).not.toContain(MODEL_LINE);
-  });
+  for (const path of ["no-engine", "bin/launchctl/kesha-engine"]) {
+    posixTest(`no Engine at ${path}: the service is installed, with no model line`, () => {
+      const home = fakeHome();
+      const run = kesha(home, ["--install"], { KESHA_ENGINE_BIN: join(home, path) });
+      expect(run.exitCode).toBe(0);
+      expect(run.stderr).toStartWith("kesha serve: installed ");
+      expect(run.stderr).not.toContain(MODEL_LINE);
+    });
+  }
 
   posixTest("--quiet leaves out the model line", () => {
     const home = fakeHome();
