@@ -139,7 +139,7 @@ fn ensure_audio_track_accepts_isomp4_aac_fixture() {
 }
 
 #[test]
-fn the_probe_reports_an_ogg_without_an_end_as_unknown_duration() {
+fn an_ogg_without_an_end_has_no_length_in_the_probe_and_decodes_whole() {
     // #767: an Ogg whose last page carries no end-of-stream flag declares no
     // frame count, so the probe reports unknown — the shape of every Russian
     // benchmark fixture. Regenerate it with `fixtures/regen-tone-no-eos.py`.
@@ -153,6 +153,9 @@ fn the_probe_reports_an_ogg_without_an_end_as_unknown_duration() {
         audio::probe_duration_seconds(path).expect("probe should open the container"),
         None
     );
+    // The 0.5 s source decodes to 0.5135 s: libopus pads the tail to a whole frame.
+    let decoded = audio::load_audio(&fixture).unwrap().len() as f32 / 16_000.0;
+    assert!((0.48..0.55).contains(&decoded), "decoded {decoded} s");
 }
 
 #[test]

@@ -1332,12 +1332,18 @@ mod tests {
 
     #[test]
     fn itn_reads_a_number_split_across_two_windows_as_one() {
-        let samples = vec![0.0_f32; 32_000];
-        let mut words = ["twenty", "one"].into_iter();
-        let pieces =
-            build_vad_output_segments(&[(0.0, 1.0), (1.0, 2.0)], &samples, 16_000.0, |_| {
-                Ok(words.next().unwrap().to_string())
-            });
+        let mut samples = vec![0.0_f32; 32_000];
+        samples[8_000..16_000].fill(0.1);
+        samples[17_600..25_600].fill(0.2);
+        let windows = [(0.5, 1.0), (1.1, 1.6)];
+        let pieces = build_vad_output_segments(&windows, &samples, 16_000.0, |slice| {
+            let heard = [(0.1, "twenty"), (0.2, "one")]
+                .iter()
+                .filter(|(level, _)| slice.contains(level))
+                .map(|&(_, word)| word)
+                .collect::<Vec<_>>();
+            Ok(heard.join(" "))
+        });
         assert_eq!(pieces, ["twenty", "one"]);
         assert_eq!(finalize_output(pieces.join(" "), true), "21");
         assert_eq!(finalize_output(pieces.join(" "), false), "twenty one");

@@ -548,10 +548,14 @@ mod tests {
     #[test]
     #[cfg(portable)]
     fn greedy_search_caps_tokens_per_frame_at_duration_zero() {
-        let encoder = vec![0.0f32; 2];
-        let step = fixed_step(vec![0.0, 10.0, 0.0, 0.0], vec![10.0, 0.0]);
-        let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
-        assert_eq!(out, [1; 20], "ten on each of the two frames");
+        let step = |frame: &[f32], _: i32, s1: &[f32], s2: &[f32]| {
+            let mut joint = vec![0.0; 6];
+            joint[frame[0] as usize] = 10.0;
+            joint[4] = 10.0;
+            Ok((joint, s1.to_vec(), s2.to_vec()))
+        };
+        let out = greedy_search(&[1.0, 2.0], 1, 2, 0, 4, step).unwrap();
+        assert_eq!(out, [[1; 10], [2; 10]].concat());
     }
 
     #[test]
