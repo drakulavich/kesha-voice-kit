@@ -177,7 +177,7 @@ Engine process besides the cached `describe`.
 - THEN the voice resolves to `ru-giga-m01` without any detection call
 - AND the process exits 0
 
-#### Scenario: Auto-detection routes Russian to AVSpeech on macOS
+#### Scenario: Russian on a Mac without the Russian model
 
 - GIVEN Maks's Mac without the Russian voice model, and no `--voice` or `--lang` given
 - WHEN Maks runs `kesha say "Привет, это Кеша"`
@@ -340,7 +340,7 @@ the AVSpeech voice `Lekha`.
 - THEN the Engine resolves the empty name to the language default `ff_siwis`
 - AND this is the documented brand-rule exception, not a regression
 
-#### Scenario: The three documented exceptions are the only female defaults
+#### Scenario: The documented exceptions are the only female defaults
 
 - GIVEN a darwin-arm64 Mac without the Russian model
 - WHEN Ira lists the default voice of every routed language
