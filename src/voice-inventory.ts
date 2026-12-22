@@ -11,7 +11,7 @@ const LIST_VOICES_TIMEOUT_MS = 15_000;
 
 /**
  * Voice ids the engine's own `say --list-voices` union reports, which is the set `say` will
- * accept — the cache scan below sees neither the FluidAudio ANE packs nor AVSpeech (T2-6).
+ * accept — the cache scan below does not see the FluidAudio ANE packs (T2-6).
  *
  * Falls back to the scan whenever no engine can answer, so a diagnostic still says something
  * useful on a machine with no engine or a build without tts.

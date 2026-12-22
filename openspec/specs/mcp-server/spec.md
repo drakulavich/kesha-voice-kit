@@ -255,7 +255,7 @@ placeholder.
 
 The `list_voices` tool SHALL invoke the Engine's `say --list-voices` and return
 `structuredContent.voices` — an array of objects each containing `voiceId`,
-`modelId` (`"kokoro"` | `"gigaedge"` | `"avspeech"` | `"unknown"`), `modelName`,
+`modelId` (`"kokoro"` | `"gigaedge"` | `"unknown"`), `modelName`,
 `languageCode`, `languageName`, and `gender` (`"male"` | `"female"` | `null`).
 `annotations.readOnlyHint` is `true`.
 

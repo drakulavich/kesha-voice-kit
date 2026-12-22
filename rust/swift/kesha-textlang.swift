@@ -15,9 +15,8 @@
 // Exit codes: 0 success, 1 empty stdin, 2 internal error (recognition failed,
 // JSON marshal failed, etc.).
 //
-// Invoked by `rust/src/text_lang.rs::detect_text_language` via the same
-// sidecar-resolution pattern as say-avspeech and kesha-diarize: sibling-of-exe
-// first, then build-time `$OUT_DIR/kesha-textlang` baked by build.rs.
+// Invoked by `rust/src/text_lang.rs::detect_text_language` from
+// the engine's own directory, else from the build-time `$OUT_DIR/kesha-textlang` baked by build.rs.
 
 import Foundation
 import NaturalLanguage

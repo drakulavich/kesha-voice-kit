@@ -148,7 +148,7 @@ describe("installEngine --engine-version (#738)", () => {
 
       await installEngine({ version: OVERRIDE });
 
-      const sidecarUrls = urls.filter((u) => u.includes("say-avspeech") || u.includes("kesha-textlang"));
+      const sidecarUrls = urls.filter((u) => u.includes("kesha-textlang"));
       expect(sidecarUrls.length).toBeGreaterThan(0);
       for (const url of sidecarUrls) expect(url).toContain(`/download/v${OVERRIDE}/`);
     },
@@ -159,12 +159,11 @@ describe("installEngine --engine-version (#738)", () => {
     "the cache-hit sidecar top-up follows the override, not the pin",
     async () => {
       if (!(process.platform === "darwin" && process.arch === "arm64")) return;
-      const binPath = stageEngineDir("kesha-engine-override-topup-");
+      stageEngineDir("kesha-engine-override-topup-");
       const urls = stubReleases([OVERRIDE]);
 
       await installEngine({ version: OVERRIDE });
-      // Sidecars 404 above, so nothing was staged; write one and drop the other to force a top-up.
-      writeFileSync(join(binPath, "..", "say-avspeech"), "sidecar");
+      // The sidecar answered 404 above, so nothing was staged and this run tops it up.
       urls.length = 0;
 
       await installEngine({ version: OVERRIDE });

@@ -233,7 +233,7 @@ The published container image SHALL run the CLI as a non-root user, resolve the 
 
 ### Requirement: The Nix flake is an alternate build path, and never a release gate
 
-The Nix flake SHALL define a from-source Engine build for `aarch64-darwin` and `x86_64-linux` from the `portable` profile, adding `system_tts` on darwin, and MAY define the CLI pointed at the Engine the same flake built. Only the Engine derivation (`.#kesha-engine`) SHALL be presented as a usable Nix path; the CLI derivation (`.#kesha`) SHALL NOT be documented as a working install method while its dependency derivation's output hash is an unpopulated placeholder.
+The Nix flake SHALL define a from-source Engine build for `aarch64-darwin` and `x86_64-linux` from the `portable` profile, and MAY define the CLI pointed at the Engine the same flake built. Only the Engine derivation (`.#kesha-engine`) SHALL be presented as a usable Nix path; the CLI derivation (`.#kesha`) SHALL NOT be documented as a working install method while its dependency derivation's output hash is an unpopulated placeholder.
 
 #### Scenario: Maks builds the Engine through Nix
 
@@ -241,7 +241,7 @@ The Nix flake SHALL define a from-source Engine build for `aarch64-darwin` and `
 - WHEN Maks runs `nix build .#kesha-engine`
 - THEN the Engine is built from source from the `portable` profile, carrying the
   Pinned Engine version in a file beside the binary
-- AND the `say-avspeech` Sidecar is present beside it
+- AND no Sidecar is beside it: Language detection (text) falls back to `swift -e`
 
 #### Scenario: The CLI Nix path is not presented as an install method
 
@@ -259,8 +259,7 @@ The Nix flake SHALL define a from-source Engine build for `aarch64-darwin` and `
 > `packages.kesha-engine`; `kesha-engine` is built with naersk and records
 > `package.json#version`, the one version the CLI and the Engine share, into `bin/kesha-engine.version`
 > (`flake.nix::kesha-engine`), and the `kesha` wrapper sets `KESHA_ENGINE_BIN`
-> to it (`flake.nix::kesha`). `rustFeatures` in `flake.nix` is `portable,system_tts` on
-> darwin-arm64 and `portable` elsewhere; the comment above it records why the
+> to it (`flake.nix::kesha`). The comment above `rustFeatures` in `flake.nix` records why the
 > flake cannot build the `darwin` profile (SwiftPM clones offline). `flake.nix::keshaNodeModules` has
 > `outputHash = lib.fakeHash`, and the comment above it states
 > plainly that `packages.default`, `apps.default`, and any `nix run` /
@@ -269,8 +268,7 @@ The Nix flake SHALL define a from-source Engine build for `aarch64-darwin` and `
 > `nix build .#kesha-engine` as usable and mark the CLI path as not yet
 > available (#946). CLAUDE.md states the flake is not a CI gate; `nix-build.yml`
 > builds `.#kesha-engine` only, on a pull request that touches the flake and
-> weekly, and stays a standalone workflow outside the required checks.
-> `system_tts` is added on darwin so the AVSpeech Sidecar is exercised.*
+> weekly, and stays a standalone workflow outside the required checks.*
 
 ### Requirement: No published artifact depends on the Nix flake
 

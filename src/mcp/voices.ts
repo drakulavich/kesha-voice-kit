@@ -2,7 +2,7 @@ import { listVoiceIds } from "../synth";
 
 export interface VoiceInfo {
   voiceId: string;
-  modelId: "kokoro" | "gigaedge" | "avspeech" | "unknown";
+  modelId: "kokoro" | "gigaedge" | "unknown";
   modelName: string;
   languageCode: string;
   languageName: string;
@@ -72,19 +72,6 @@ export function parseVoiceInfo(id: string): VoiceInfo {
       languageCode,
       languageName: langNameFor(languageCode),
       gender,
-    };
-  }
-
-  if (id.startsWith("macos-")) {
-    const m = id.match(/[a-z]{2}-[A-Z]{2}/);
-    const languageCode = m ? m[0] : "";
-    return {
-      voiceId: id,
-      modelId: "avspeech",
-      modelName: "macOS AVSpeech",
-      languageCode,
-      languageName: langNameFor(languageCode),
-      gender: null,
     };
   }
 

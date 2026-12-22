@@ -37,12 +37,8 @@ const ENGINE_ASSETS = [
 ];
 
 // Kokoro (#207) and diarization (#199) run in-engine now (native fluidaudio-rs),
-// so only AVSpeech and text-lang ship as separate Swift-sidecar assets.
+// so only text-lang ships as a separate Swift-sidecar asset.
 const DARWIN_SIDECARS = [
-  {
-    name: "say-avspeech-darwin-arm64",
-    install: { directory: "engine/bin", filename: "say-avspeech" },
-  },
   {
     name: "kesha-textlang-darwin-arm64",
     install: { directory: "engine/bin", filename: "kesha-textlang" },

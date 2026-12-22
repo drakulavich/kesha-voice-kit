@@ -29,9 +29,9 @@ describe("buildEnginePin", () => {
 
   test("refuses SHA256SUMS missing an asset, naming it", () => {
     const partial = SUMS.split("\n")
-      .filter((line) => !line.includes("say-avspeech"))
+      .filter((line) => !line.includes("kesha-textlang"))
       .join("\n");
-    expect(() => buildEnginePin("2.0.0", partial, ASSETS)).toThrow("say-avspeech-darwin-arm64");
+    expect(() => buildEnginePin("2.0.0", partial, ASSETS)).toThrow("kesha-textlang-darwin-arm64");
   });
 
   test("refuses an asset list with no size for an asset, naming it", () => {

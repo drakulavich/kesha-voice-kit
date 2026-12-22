@@ -52,17 +52,6 @@ describe("parseVoiceInfo", () => {
     });
   });
 
-  test("maps a macos- id to AVSpeech with the embedded locale", () => {
-    expect(parseVoiceInfo("macos-com.apple.eloquence.de-DE.Eddy")).toEqual({
-      voiceId: "macos-com.apple.eloquence.de-DE.Eddy",
-      modelId: "avspeech",
-      modelName: "macOS AVSpeech",
-      languageCode: "de-DE",
-      languageName: "German (Germany)",
-      gender: null,
-    });
-  });
-
   test("malformed en- id falls through to unknown", () => {
     const v = parseVoiceInfo("en-zzz");
     expect(v.modelId).toBe("unknown");
@@ -141,7 +130,7 @@ describe("aggregateLanguages", () => {
   });
 
   test("leaves out voices without a language, which no client can pass anywhere (#1473)", () => {
-    const voices = ["en-am_michael", "macos-com.apple.speech.synthesis.voice.Zarvox", "macos-com.apple.speech.synthesis.voice.Bells"].map(parseVoiceInfo);
+    const voices = ["en-am_michael", "zz-unknown", "en-zzz"].map(parseVoiceInfo);
     expect(aggregateLanguages(voices)).toEqual([{ languageCode: "en-US", languageName: "American English", voiceCount: 1 }]);
   });
 

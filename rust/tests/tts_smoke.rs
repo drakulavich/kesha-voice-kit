@@ -315,12 +315,9 @@ fn list_voices_omits_romance_packs_without_their_g2p() {
     }
     let out = say_with_models(&["--list-voices"], tmp.path());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let kokoro: Vec<&str> = stdout
-        .lines()
-        .filter(|id| !id.starts_with("macos-"))
-        .collect();
+    let voices: Vec<&str> = stdout.lines().collect();
     assert_eq!(
-        kokoro,
+        voices,
         ["en-am_michael"],
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)

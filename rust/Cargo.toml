@@ -22,15 +22,11 @@ default = ["portable"]
 # Every release.yml build row names exactly one profile (check-workflows.ts requireReleaseRowsNameOneProfile).
 portable = ["onnx", "tts"]
 # Needs a macos-15 runner with Xcode 16.2 and MACOSX_DEPLOYMENT_TARGET=15.0, or the binary depends on @rpath/libswift_Concurrency.dylib.
-darwin = ["coreml", "tts", "system_tts", "system_kokoro", "system_diarize", "system_text_lang"]
+darwin = ["coreml", "tts", "system_kokoro", "system_diarize", "system_text_lang"]
 # ASR backend selection. Language detection always uses ONNX regardless.
 coreml = ["dep:fluidaudio-rs", "dep:objc2", "dep:block2", "dep:objc2-foundation", "dep:objc2-core-ml"]
 onnx = []
 tts = ["dep:thiserror", "dep:ssml-parser", "dep:quick-xml", "dep:opusic-sys", "dep:ogg", "dep:flacenc", "dep:gigaedge_text"]
-# macOS-only AVSpeechSynthesizer backend for `macos-*` voices (#141).
-# Opt-in — builds a Swift sidecar via swiftc in build.rs. Silently no-op on
-# non-macOS targets even when enabled.
-system_tts = ["tts"]
 # macOS arm64 Kokoro via FluidAudio (native fluidaudio-rs binding). Keeps
 # Linux/Windows on the existing ONNX Kokoro path; darwin-arm64 release builds
 # use the ANE for English TTS.
@@ -81,7 +77,6 @@ audioadapter-buffers = "5"
 text-processing-rs = "0.3.5"
 
 # TTS (Kokoro + SSML parser; G2P via ONNX ByT5 at runtime, see #123)
-hound = "3.5"
 thiserror = { version = "2", optional = true }
 sha2 = "0.11"
 ssml-parser = { version = "0.3", optional = true }
@@ -115,6 +110,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-core-ml = { version = "0.3.2", default-features = false, features = ["std", "block2", "MLDictionaryFeatureProvider", "MLFeatureDescription", "MLFeatureProvider", "MLFeatureValue", "MLModel", "MLModelConfiguration", "MLModelDescription", "MLMultiArray"], optional = true }
 
 [dev-dependencies]
+hound = "3.5"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 tempfile = "3"
 

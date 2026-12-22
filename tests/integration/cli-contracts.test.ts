@@ -190,7 +190,7 @@ function createWedgedGh(dir: string): string {
 function markFakeEngineInstalled(enginePath: string): void {
   writeFileSync(`${enginePath}.version`, `${engineVersion}\n`);
   if (process.platform === "darwin" && process.arch === "arm64") {
-    for (const sidecar of ["say-avspeech", "kesha-textlang"]) {
+    for (const sidecar of ["kesha-textlang"]) {
       const path = join(dirname(enginePath), sidecar);
       // Must actually run: install re-downloads a sidecar it cannot spawn (#770).
       writeFileSync(path, "#!/bin/sh\nexit 0\n");

@@ -349,7 +349,6 @@ pub fn asr_languages() -> &'static [&'static str] {
 /// `tts.languages` capabilities rows. `es/fr/it/pt` exist on both the ONNX
 /// (CharsiuG2P) and darwin ANE builds; `hi/ja/zh` exist only on the
 /// `system_kokoro` feature (darwin arm64 ANE).
-/// `macos-*` AVSpeech is NOT listed — it needs no install.
 #[cfg(feature = "tts")]
 pub fn tts_languages() -> Vec<&'static str> {
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
