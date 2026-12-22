@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import { fileIdentity, getEngineBinPath } from "../engine";
 import { type AsrEvent, KeshaError, readEvents } from "../engine/events";
 import { engineExitCause, spawnEngineProcess } from "../engine/spawn";
+import { errorMessage } from "../error-utils";
 import { log } from "../log";
 import { abortOnSignal, engineAbortError, registerProcessTree } from "../process-tree";
 
@@ -102,9 +103,10 @@ class LoopProcess {
     const answer = new Promise<LoopAnswer>((resolve, reject) => (this.waiting = { id, resolve, reject }));
     const cancel = abortOnSignal(this.tree, signal);
     try {
-      const sink = this.proc.stdin as Bun.FileSink;
-      void sink.write(`${JSON.stringify({ id, args })}\n`);
-      void sink.flush();
+      void this.stdin((sink) => {
+        void sink.write(`${JSON.stringify({ id, args })}\n`);
+        return sink.flush();
+      });
       const result = await answer;
       if (cancel.aborted) throw engineAbortError();
       return result;
@@ -116,12 +118,17 @@ class LoopProcess {
     }
   }
 
-  async close(): Promise<void> {
+  /** A dead Engine's pipe throws EPIPE; its exit is what fails the request. */
+  private async stdin(use: (sink: Bun.FileSink) => unknown): Promise<void> {
     try {
-      void (this.proc.stdin as Bun.FileSink).end();
-    } catch {
-      // Already gone.
+      await use(this.proc.stdin as Bun.FileSink);
+    } catch (err) {
+      log.debug(`stdin write failed: ${errorMessage(err)}`);
     }
+  }
+
+  async close(): Promise<void> {
+    void this.stdin((sink) => sink.end());
     const timer = setTimeout(() => {
       this.tree.terminate("SIGTERM");
       this.tree.forceKillAfterGrace();

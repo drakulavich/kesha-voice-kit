@@ -144,6 +144,20 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     await engine.shutdown();
   });
 
+  test("an Engine that died unseen fails its request with the signal, and the next request gets a new one", async () => {
+    const { engine, audio, spawned } = await setup(60_000, testClock(0));
+    await engine.transcribe(audio, new AbortController().signal);
+    process.kill(spawned()[0]!, "SIGKILL");
+    Bun.sleepSync(50);
+    await expect(engine.transcribe(audio, new AbortController().signal)).rejects.toMatchObject({
+      code: "E_INTERNAL",
+      message: expect.stringContaining("SIGKILL"),
+    });
+    expect((await engine.transcribe(audio, new AbortController().signal)).text).toBe("текст one");
+    expect(spawned()).toHaveLength(2);
+    await engine.shutdown();
+  });
+
   test("a stray stdout line fails its request and stops the Engine, so the next request gets its own answer", async () => {
     const { engine, audio, write, spawned } = await setup(60_000, testClock(0));
     await expect(engine.transcribe(await write("stray"), new AbortController().signal)).rejects.toMatchObject({ code: "E_ENGINE_PROTOCOL" });
