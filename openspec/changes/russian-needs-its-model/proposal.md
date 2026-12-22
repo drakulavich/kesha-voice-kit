@@ -23,7 +23,7 @@ On a Mac without the Russian model, `kesha say` speaks Russian with Apple's Mile
 ## What Changes
 
 - **BREAKING (Mac):** Russian routed without `--voice` always takes `ru-giga-m01`. Without its model the run fails with `E_MODEL_MISSING` and `kesha install --tts ru`, as on Linux and Windows.
-- Voice routing no longer looks at what is installed.
+- Voice routing no longer looks at whether the Russian model is installed.
 - Milena leaves the list of female default voices.
 
 ## Non-goals

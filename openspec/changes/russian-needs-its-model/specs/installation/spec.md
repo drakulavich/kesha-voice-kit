@@ -16,7 +16,7 @@ before it downloads anything, and SHALL print the freed size. A failed deletion 
 
 - GIVEN the Vosk files were just deleted
 - WHEN the download of the GigaEdge files fails
-- THEN the install exits nonzero, and `kesha say --voice ru-giga-m01` fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
+- THEN the install exits nonzero, and `kesha say --voice ru-giga-m01 "Привет"` fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
 - AND Russian with no `--voice` fails the same way on every platform
 
 > *Technical Note — `rust/src/models/download.rs::download_tts`. An older Engine has no such step, so nothing checks versions.*

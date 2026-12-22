@@ -129,8 +129,8 @@ Engine process besides the cached `describe`.
 > | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
 > | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
 >
-> *`*(unmapped)*` means the Engine's Default voice applies. The map does not look at what is
-> installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
+> *`*(unmapped)*` means the Engine's Default voice applies. The map does not look at which
+> models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
