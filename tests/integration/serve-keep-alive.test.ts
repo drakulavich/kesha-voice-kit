@@ -153,7 +153,7 @@ const rows: Row[] = [
       const serve = await startServe();
       await post(serve, wav(1, "holds_gigaam_lang-id"));
       await post(serve, wav(1, "holds_parakeet_gigaam_lang-id"));
-      expect(await ps(serve)).toMatch(/\nparakeet, gigaam, lang-id  /);
+      expect(await ps(serve)).toMatch(/\nparakeet, gigaam, lang-id {2}/);
     },
   ],
   [
@@ -161,7 +161,7 @@ const rows: Row[] = [
     async () => {
       const serve = await startServe();
       expect((await post(serve, wav(1, "fails_parakeet"))).status).toBe(500);
-      expect(await ps(serve)).toMatch(/\nparakeet  /);
+      expect(await ps(serve)).toMatch(/\nparakeet {2}/);
     },
   ],
   [
