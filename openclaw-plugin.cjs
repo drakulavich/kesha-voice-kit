@@ -2,8 +2,9 @@
 //
 // Declares the locally-installed `kesha` CLI as an audio media-understanding
 // provider so it is discoverable in `openclaw plugins inspect`
-// (Shape: plain-capability) — Parakeet TDT via CoreML on Apple Silicon, ONNX
-// elsewhere, 25 languages, no cloud.
+// (Shape: plain-capability). Kesha picks the speech model by the language it
+// hears: Parakeet (25 languages), or GigaAM and Cohere once installed. The
+// default model below is the one every install has.
 //
 // This registration is declaration-only and does NOT transcribe. OpenClaw only
 // routes audio to a media-understanding provider once model auth resolves for it
@@ -22,7 +23,7 @@
 // Prerequisite: the `kesha` binary must be on PATH. Install it with:
 //   bun add -g @drakulavich/kesha-voice-kit
 //   kesha install            # ASR models
-//   kesha install --tts      # TTS models (Kokoro + GigaEdge), only if you use `kesha say`
+//   kesha install --tts en ru   # voices, one code per language, only if you use `kesha say`
 //
 // Editing note: OpenClaw's `dangerous-exec` scanner is a naive per-file regex
 // that also reads comments. Do not name the forbidden Node runtime module or a

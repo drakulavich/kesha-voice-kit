@@ -1,5 +1,9 @@
 # Kesha Voice Kit Changelog
 
+## [Which speech model dictation uses] - {PR_MERGE_DATE}
+
+- Say in the README that live dictation uses Parakeet and its 25 languages, and that the GigaAM and Cohere models of the CLI do not change it.
+
 ## [Transcribe while you speak on Apple Silicon] - 2026-09-01
 
 - Transcribe during recording on Macs whose engine supports it, so the transcript is ready the moment you stop instead of after a separate wait. The session now runs one process rather than two, and no audio file is written or cleaned up.
