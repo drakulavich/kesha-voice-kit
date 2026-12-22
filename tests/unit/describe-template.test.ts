@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseDescribe } from "../../src/engine/describe";
-import { describeDocument, withoutSpeakerFlags } from "../helpers/fake-engine";
+import { describeDocument, withoutRemovedFlags } from "../helpers/fake-engine";
 import { readRepoFile } from "../helpers/repo";
 
 describe("the fake engine's describe template", () => {
@@ -17,7 +17,7 @@ describe("the fake engine's describe template", () => {
           tts: recorded.tts,
           asr: recorded.asr,
         }),
-      ).toEqual(withoutSpeakerFlags(recorded));
+      ).toEqual(withoutRemovedFlags(recorded));
     });
   }
 

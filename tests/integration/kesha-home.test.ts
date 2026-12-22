@@ -43,11 +43,7 @@ describe("KESHA_HOME isolates a whole run (openspec state-directories)", () => {
     async () => {
       const dir = tempDir("kesha-home-scenario-");
       const home = join(dir, "state");
-      const enginePath = writeTranscribingEngine(
-        "kesha-home-engine-",
-        ["transcribe"],
-        `  printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok"}]}'`,
-      );
+      const enginePath = writeTranscribingEngine("kesha-home-engine-", ["transcribe"], `  printf '%s\\n' ok`);
       const audio = join(dir, "note.ogg");
       writeFileSync(audio, "OggS");
       const defaults = scenarioDefaults(dir);

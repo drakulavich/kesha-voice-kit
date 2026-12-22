@@ -22,10 +22,8 @@ export {
   detectLanguage,
   detectTextLanguageFallback,
   checkLanguageMismatch,
-  estimateTranscriptDurationSeconds,
   isDirectoryPath,
   resolveOutputFormat,
-  shouldRunAudioLanguageDetection,
   shouldReportTranscribeProgress,
   validateTranscribeArgs,
 } from "./cli/main";

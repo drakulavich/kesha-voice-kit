@@ -15,14 +15,13 @@ import {
   recordEngine,
   textLangFailureWarning,
   transcribeEngine,
-  transcribeEngineWithSegments,
   validateRecordRequest,
 } from "../../src/engine";
 import { KeshaError } from "../../src/engine/events";
 import { runEngineProcess } from "../../src/engine/spawn";
 import { log } from "../../src/log";
 import { errorMessage } from "../../src/error-utils";
-import { transcribeWithSegments, validateTranscribeRequest } from "../../src/transcribe";
+import { transcribeRouted, validateTranscribeRequest } from "../../src/transcribe";
 import { tempDir } from "../helpers/temp-dir";
 
 /** The thrown KeshaError, so a test can assert on code and hint rather than on prose. */
@@ -37,7 +36,7 @@ async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
 }
 
 function fakeEngine(features: string[]): string {
-  return writeTranscribingEngine("kesha-engine-test-", features, `  printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok"}]}'`);
+  return writeTranscribingEngine("kesha-engine-test-", features, "  printf '%s\\n' 'ok'");
 }
 
 const fakeEngineTest = process.platform === "win32" ? test.skip : test;
@@ -182,30 +181,19 @@ describe("engine", () => {
     expect(parseLangResult('{"confidence":0.94}')).toBeNull();
   });
 
-  /** Answers "itn" when the pass was requested and "plain" otherwise, as text or as JSON. */
+  /** Answers "itn" when the pass was requested and "plain" otherwise. */
   function itnEngine(): string {
     return writeTranscribingEngine(
       "kesha-engine-itn-",
-      ["transcribe.segments", "transcribe.itn"],
-      `  case " $* " in *" --itn "*) t=itn ;; *) t=plain ;; esac
-  case " $* " in
-    *" --json "*) printf '{"text":"%s","segments":[{"start":0,"end":1,"text":"%s"}]}\\n' "$t" "$t" ;;
-    *) printf '%s\\n' "$t" ;;
-  esac`,
+      ["transcribe.itn"],
+      `  case " $* " in *" --itn "*) printf '%s\\n' itn ;; *) printf '%s\\n' plain ;; esac`,
     );
   }
 
-  fakeEngineTest("--itn forwards to the engine on the plain-text path", async () => {
+  fakeEngineTest("--itn forwards to the engine", async () => {
     await withEngineEnv(itnEngine(), async () => {
       expect(await transcribeEngine("audio.wav", { itn: true })).toBe("itn");
       expect(await transcribeEngine("audio.wav", {})).toBe("plain");
-    });
-  });
-
-  fakeEngineTest("--itn forwards to the engine on the --json path", async () => {
-    await withEngineEnv(itnEngine(), async () => {
-      expect((await transcribeEngineWithSegments("audio.wav", { itn: true })).text).toBe("itn");
-      expect((await transcribeEngineWithSegments("audio.wav", {})).text).toBe("plain");
     });
   });
 
@@ -234,11 +222,11 @@ describe("engine", () => {
   });
 
   fakeEngineTest("validateTranscribeRequest refuses a flag the build lacks before any spawn", async () => {
-    await withEngineEnv(fakeEngine(["transcribe", "transcribe.segments"]), async () => {
+    await withEngineEnv(fakeEngine(["transcribe"]), async () => {
       const err = await failure(() => validateTranscribeRequest({ itn: true }));
       expect(err.code).toBe("E_INVALID_ARG");
       expect(err.message).toContain("--itn");
-      const engineErr = await failure(() => transcribeEngineWithSegments("audio.wav", { itn: true }));
+      const engineErr = await failure(() => transcribeEngine("audio.wav", { itn: true }));
       expect(engineErr.code).toBe("E_INVALID_ARG");
     });
   });
@@ -246,7 +234,7 @@ describe("engine", () => {
   fakeEngineTest("a library call with no engine is E_ENGINE_SPAWN from the engine layer", async () => {
     const empty = tempDir("kesha-engine-absent-lib-");
     await withEngineEnv(join(empty, "kesha-engine"), async () => {
-      const err = await failure(() => transcribeWithSegments("audio.wav"));
+      const err = await failure(() => transcribeRouted("audio.wav"));
       expect(err.code).toBe("E_ENGINE_SPAWN");
       expect(err.hint).toContain("kesha install");
     });
@@ -296,67 +284,6 @@ describe("engine", () => {
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
       expect(err.hint).toContain("bun add -g @drakulavich/kesha-voice-kit@latest");
     });
-  });
-
-  /** #720: the parser rebuilds each segment field by field, so a new key is lost unless
-   * it is copied — and every user path (`--json --timestamps`, `--toon`,
-   * `transcribeWithSegments`, MCP) reads the transcript through here. */
-  fakeEngineTest("transcribeEngineWithSegments forwards word timings", async () => {
-    const payload = JSON.stringify({
-      text: "hello world",
-      segments: [
-        {
-          start: 0,
-          end: 1,
-          text: "hello world",
-          words: [
-            { word: "hello", start: 0, end: 0.4 },
-            { word: "world", start: 0.4, end: 0.96 },
-          ],
-        },
-      ],
-    });
-    const engine = writeTranscribingEngine("kesha-engine-words-", ["transcribe.segments", "transcribe.words"], `  printf '%s\\n' '${payload}'`);
-    await withEngineEnv(engine, async () => {
-      const out = await transcribeEngineWithSegments("audio.wav");
-      expect(out.segments[0]!.words).toEqual([
-        { word: "hello", start: 0, end: 0.4 },
-        { word: "world", start: 0.4, end: 0.96 },
-      ]);
-    });
-  });
-
-  /** An engine without the capability sends no key; the parser must not invent one — a
-   * `words: undefined` still counts as a column to TOON, which prints it as `words` / `null`. */
-  fakeEngineTest("transcribeEngineWithSegments leaves words absent, not undefined", async () => {
-    const payload = JSON.stringify({ text: "ok", segments: [{ start: 0, end: 1, text: "ok" }] });
-    const engine = writeTranscribingEngine("kesha-engine-nowords-", ["transcribe.segments"], `  printf '%s\\n' '${payload}'`);
-    await withEngineEnv(engine, async () => {
-      const out = await transcribeEngineWithSegments("audio.wav");
-      expect(out.segments[0]).toStrictEqual({ start: 0, end: 1, text: "ok" });
-    });
-  });
-
-  /** A malformed `words` is a bad enrichment, not a bad transcript: drop it, keep the text.
-   * Throwing would make a garbled optional field cost the user their transcription. Each
-   * of `word`/`start`/`end` is checked on its own, so each gets its own broken payload. */
-  fakeEngineTest("transcribeEngineWithSegments drops malformed word timings", async () => {
-    for (const words of [
-      '"not-an-array"',
-      '[{"word":7,"start":0,"end":1}]',
-      '[{"word":"hi","start":"0","end":1}]',
-      '[{"word":"hi","start":0,"end":"1"}]',
-      "[{}]",
-      "[null]",
-    ]) {
-      const payload = `{"text":"hi","segments":[{"start":0,"end":1,"text":"hi","words":${words}}]}`;
-      const engine = writeTranscribingEngine("kesha-engine-badwords-", ["transcribe.segments", "transcribe.words"], `  printf '%s\\n' '${payload}'`);
-      await withEngineEnv(engine, async () => {
-        const out = await transcribeEngineWithSegments("audio.wav");
-        expect(out.text).toBe("hi");
-        expect(out.segments[0]).toStrictEqual({ start: 0, end: 1, text: "hi" });
-      });
-    }
   });
 
   fakeEngineTest("transcribeEngine surfaces E_ENGINE_SPAWN instead of a raw spawn exception", async () => {
@@ -666,23 +593,23 @@ exit 2
     const ack = join(tempDir("kesha-live-progress-"), "ack");
     const engine = writeTranscribingEngine(
       "kesha-engine-live-progress-",
-      ["transcribe.segments"],
+      ["transcribe"],
       `  printf '%s\\n' '{"kind":"progress","phase":"download","message":"loading the CoreML model on all"}' >&2
   i=0
   while [ "$i" -lt 20 ]; do
     if [ -e '${ack}' ]; then
-      printf '%s\\n' '{"text":"streamed","segments":[]}'
+      printf '%s\\n' streamed
       exit 0
     fi
     sleep 0.05
     i=$((i + 1))
   done
-  printf '%s\\n' '{"text":"buffered","segments":[]}'`,
+  printf '%s\\n' buffered`,
     );
 
     const seen: string[] = [];
     const out = await withEngineEnv(engine, () =>
-      transcribeEngineWithSegments("audio.wav", {
+      transcribeEngine("audio.wav", {
         onProgressLine: (line) => {
           seen.push(line);
           writeFileSync(ack, "");
@@ -690,7 +617,7 @@ exit 2
       }),
     );
 
-    expect(out.text).toBe("streamed");
+    expect(out).toBe("streamed");
     expect(seen).toEqual(["download: loading the CoreML model on all"]);
   });
 
@@ -699,7 +626,7 @@ exit 2
   fakeEngineTest("a failure keeps its own report and does not repeat live progress", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-progress-failure-",
-      ["transcribe.segments"],
+      ["transcribe"],
       `  printf '%s\\n' '{"kind":"progress","phase":"download","message":"loading the CoreML model on all"}' >&2
   printf '%s\\n' '{"kind":"error","code":"E_MODEL_LOAD","message":"the model stalled while loading the model"}' >&2
   exit 1`,
@@ -708,7 +635,7 @@ exit 2
     const seen: string[] = [];
     const err = await withEngineEnv(engine, () =>
       failure(() =>
-        transcribeEngineWithSegments("audio.wav", {
+        transcribeEngine("audio.wav", {
           onProgressLine: (line) => seen.push(line),
         }),
       ),
@@ -724,12 +651,12 @@ exit 2
   fakeEngineTest("a stderr line that is not an event is E_INTERNAL quoting the line", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-prose-",
-      ["transcribe.segments"],
+      ["transcribe"],
       `  echo 'Segmentation fault (core dumped)' >&2
-  printf '%s\\n' '{"text":"ok","segments":[]}'`,
+  printf '%s\\n' ok`,
     );
     await withEngineEnv(engine, async () => {
-      const err = await failure(() => transcribeEngineWithSegments("audio.wav"));
+      const err = await failure(() => transcribeEngine("audio.wav"));
       expect(err.code).toBe("E_INTERNAL");
       expect(err.message).toContain("Segmentation fault (core dumped)");
       expect(errorMessage(err)).toMatch(
@@ -787,13 +714,13 @@ exit 2
   fakeEngineTest("CRLF-terminated events are accepted", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-crlf-",
-      ["transcribe.segments"],
+      ["transcribe"],
       `  printf '{"kind":"progress","message":"crlf"}\\r\\n' >&2
-  printf '%s\\n' '{"text":"ok","segments":[]}'`,
+  printf '%s\\n' ok`,
     );
     const seen: string[] = [];
     await withEngineEnv(engine, async () => {
-      await transcribeEngineWithSegments("audio.wav", { onProgressLine: (line) => seen.push(line) });
+      await transcribeEngine("audio.wav", { onProgressLine: (line) => seen.push(line) });
     });
     expect(seen).toEqual(["crlf"]);
   });
@@ -888,17 +815,15 @@ exit 2
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ features: ["transcribe.segments"] })}'
+  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'
   exit 0
 fi
 cmd=$1
 shift
 file=
-json=
 while [ $# -gt 0 ]; do
   case "$1" in
     --) file=$2; break ;;
-    --json) json=1 ;;
     --vad|--no-vad|--itn) ;;
     -*) printf '%s\\n' "{\\"kind\\":\\"error\\",\\"code\\":\\"E_INVALID_ARG\\",\\"message\\":\\"unexpected argument $1 found\\"}"; exit 2 ;;
     *) file=$1 ;;
@@ -906,10 +831,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$cmd" in
-  transcribe) case "$json" in
-    1) printf '{"text":"heard %s","segments":[]}\\n' "$file" ;;
-    *) printf 'heard %s\\n' "$file" ;;
-  esac ;;
+  transcribe) printf 'heard %s\\n' "$file" ;;
   detect-lang) [ -n "$file" ] || exit 2; printf '{"code":"en","confidence":0.9}\\n' ;;
 esac
 `,
@@ -921,7 +843,7 @@ esac
   fakeEngineTest("a file name starting with - reaches the engine as a file (#1464)", async () => {
     await withEngineEnv(dashStrictEngine(), async () => {
       expect(await transcribeEngine("-dash.wav")).toBe("heard -dash.wav");
-      expect((await transcribeEngineWithSegments("--help.wav")).text).toBe("heard --help.wav");
+      expect(await transcribeEngine("--help.wav")).toBe("heard --help.wav");
       expect(await detectAudioLanguageEngine("-dash.wav")).toEqual({ code: "en", confidence: 0.9 });
     });
   });
@@ -1099,75 +1021,12 @@ describe("engine subprocess env", () => {
 });
 
 describe("the engine boundary refuses to pass a malformed reply through", () => {
-  const HINT = "\n  hint: re-run with KESHA_DEBUG=1, then file a bug with the `kesha support-bundle` archive";
-
-  function transcribingEngine(payload: string): string {
-    return writeTranscribingEngine("kesha-engine-malformed-", ["transcribe.segments"], `  printf '%s\\n' '${payload}'`);
-  }
-
   function describingEngine(payload: string, exitCode = 0): string {
     const path = join(tempDir("kesha-engine-describe-"), "kesha-engine");
     writeFileSync(path, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${payload}'\n  exit ${exitCode}\nfi\nexit 2\n`);
     chmodSync(path, 0o755);
     return path;
   }
-
-  for (const [shape, payload] of [
-    ["no text field", '{"segments":[]}'],
-    ["a non-string text", '{"text":7,"segments":[]}'],
-    ["segments that are not an array", '{"text":"ok","segments":{}}'],
-    ["no segments field", '{"text":"ok"}'],
-    // A bare `null` has no fields to inspect; it must still read as a malformed reply
-    // rather than as whatever TypeError reading through it would produce.
-    ["a bare null", "null"],
-  ] as const) {
-    fakeEngineTest(`${shape} is rejected, with the payload named`, async () => {
-      await withEngineEnv(transcribingEngine(payload), async () => {
-        const err = await failure(() => transcribeEngineWithSegments("audio.wav"));
-        expect(err.code).toBe("E_INTERNAL");
-        expect(errorMessage(err)).toBe(`error [E_INTERNAL]: Invalid transcription JSON returned by kesha-engine: ${payload}${HINT}`);
-      });
-    });
-  }
-
-  for (const [field, payload] of [
-    ["start", '{"text":"ok","segments":[{"start":"0","end":1,"text":"ok"}]}'],
-    ["end", '{"text":"ok","segments":[{"start":0,"end":null,"text":"ok"}]}'],
-    ["text", '{"text":"ok","segments":[{"start":0,"end":1,"text":7}]}'],
-  ] as const) {
-    fakeEngineTest(`a segment whose ${field} has the wrong type is rejected`, async () => {
-      await withEngineEnv(transcribingEngine(payload), async () => {
-        const err = await failure(() => transcribeEngineWithSegments("audio.wav"));
-        expect(err.code).toBe("E_INTERNAL");
-        expect(errorMessage(err)).toBe(`error [E_INTERNAL]: Invalid transcription segment returned by kesha-engine: ${payload}${HINT}`);
-      });
-    });
-  }
-
-  fakeEngineTest("a reply that is not JSON at all is rejected, with the payload named", async () => {
-    await withEngineEnv(transcribingEngine("kesha-engine: segfault"), async () => {
-      const err = await failure(() => transcribeEngineWithSegments("audio.wav"));
-      expect(err.code).toBe("E_INTERNAL");
-      expect(errorMessage(err)).toMatch(/^error \[E_INTERNAL\]: .+: kesha-engine: segfault\n {2}hint: re-run with KESHA_DEBUG=1/);
-    });
-  });
-
-  fakeEngineTest("a long malformed reply is quoted up to 200 characters", async () => {
-    await withEngineEnv(transcribingEngine("x".repeat(5000)), async () => {
-      const err = await failure(() => transcribeEngineWithSegments("audio.wav"));
-      expect(err.message).toEndWith(`: ${"x".repeat(200)}…`);
-    });
-  });
-
-  fakeEngineTest("a well-formed reply still arrives intact", async () => {
-    const payload = '{"text":"ok","segments":[{"start":0,"end":1.5,"text":"ok"}]}';
-    await withEngineEnv(transcribingEngine(payload), async () => {
-      expect(await transcribeEngineWithSegments("audio.wav")).toEqual({
-        text: "ok",
-        segments: [{ start: 0, end: 1.5, text: "ok" }],
-      });
-    });
-  });
 
   // #647: a non-null return means "it described itself" — callers reach straight for .features.
   for (const [shape, payload] of [
@@ -1269,14 +1128,14 @@ describe("the capability probe stays in step with the installed binary", () => {
   // #248: `kesha install` overwrites the binary in place, so the path alone cannot key the cache.
   fakeEngineTest("an in-place reinstall is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-");
-    await withEngineEnv(capsEngine(dir, ["transcribe.segments"]), async () => {
-      expect((await getDescribe()).features).toEqual(["transcribe.segments"]);
+    await withEngineEnv(capsEngine(dir, ["transcribe"]), async () => {
+      expect((await getDescribe()).features).toEqual(["transcribe"]);
 
-      const path = capsEngine(dir, ["transcribe.segments", "transcribe.itn"]);
+      const path = capsEngine(dir, ["transcribe", "transcribe.itn"]);
       const later = new Date(Date.now() + 2000);
       utimesSync(path, later, later);
 
-      expect((await getDescribe()).features).toEqual(["transcribe.segments", "transcribe.itn"]);
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn"]);
     });
   });
 
@@ -1284,15 +1143,15 @@ describe("the capability probe stays in step with the installed binary", () => {
   fakeEngineTest("a binary replaced with its mtime restored is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-mtime-");
     const stamp = 1_700_000_000;
-    const path = capsEngine(dir, ["transcribe.segments"]);
+    const path = capsEngine(dir, ["transcribe"]);
     utimesSync(path, stamp, stamp);
     await withEngineEnv(path, async () => {
-      expect((await getDescribe()).features).toEqual(["transcribe.segments"]);
+      expect((await getDescribe()).features).toEqual(["transcribe"]);
 
-      capsEngine(dir, ["transcribe.segments", "transcribe.itn"]);
+      capsEngine(dir, ["transcribe", "transcribe.itn"]);
       utimesSync(path, stamp, stamp);
 
-      expect((await getDescribe()).features).toEqual(["transcribe.segments", "transcribe.itn"]);
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn"]);
     });
   });
 
@@ -1312,7 +1171,7 @@ describe("the capability probe stays in step with the installed binary", () => {
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
   printf '%s\\n' '{"kind":"error","code":"E_MODEL_MISSING","message":"the language-id model is missing"}' >&2
-  printf '%s\\n' '${describeJson({ features: ["transcribe.segments"] })}'
+  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'
   exit 0
 fi
 exit 2

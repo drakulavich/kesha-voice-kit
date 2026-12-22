@@ -18,7 +18,7 @@ describe("engine debug events reach the diagnostic log (Exploratory S9-F5)", () 
         ["transcribe"],
         [
           `  printf '%s\\n' '{"kind":"debug","t_ms":7,"event":"asr.backend_loaded","message":"asr::backend_loaded dt=12ms","fields":{"dt_ms":12}}' >&2`,
-          `  printf '%s\\n' '{"text":"ok","segments":[{"start":0,"end":1,"text":"ok"}]}'`,
+          `  printf '%s\\n' ok`,
         ].join("\n"),
       );
       const audio = join(dir, "note.ogg");

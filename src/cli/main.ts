@@ -6,7 +6,7 @@ import {
   isSpecialFilePath,
   missingFileHint,
   SPECIAL_FILE_HINT,
-  transcribeWithSegments,
+  transcribeRouted,
   truncatedWavWarning,
   validateTranscribeRequest,
 } from "../transcribe";
@@ -25,7 +25,6 @@ import { formatToonOutput } from "../toon";
 import { artifactFromFile, type StatsRecorder } from "../stats";
 import { createPercentProgress } from "../progress";
 import { getPendingSignalExitCode, pendingInterruption, waitForPendingSignalCleanup } from "../process-tree";
-import type { TranscriptionSegment } from "../types";
 import { diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
@@ -66,7 +65,6 @@ interface MainCommandArgs {
   vad: boolean;
   "no-vad": boolean;
   "no-server"?: boolean;
-  timestamps: boolean;
   itn: boolean;
   "include-errors": boolean;
   format?: string;
@@ -136,22 +134,6 @@ export function shouldReportTranscribeProgress(input: { stderrIsTty: boolean; st
   return input.stderrIsTty || !input.stdoutIsTty;
 }
 
-const AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS = 10 * 60;
-
-export function estimateTranscriptDurationSeconds(segments: TranscriptionSegment[]): number | null {
-  const duration = segments.reduce((max, segment) => {
-    const end = Number(segment.end);
-    return Number.isFinite(end) && end > max ? end : max;
-  }, 0);
-  return duration > 0 ? duration : null;
-}
-
-export function shouldRunAudioLanguageDetection(input: { wantsLangId: boolean; transcriptDurationSeconds: number | null }): boolean {
-  if (!input.wantsLangId) return false;
-  if (input.transcriptDurationSeconds === null) return true;
-  return input.transcriptDurationSeconds <= AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS;
-}
-
 export type ValidatedTranscribeArgs = {
   vadMode: "on" | "off" | "auto";
   outputFormat: "json" | "toon" | "transcript" | "text";
@@ -176,9 +158,6 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
 
   if (vad && noVad) {
     return { ok: false, error: "--vad and --no-vad are mutually exclusive." };
-  }
-  if (args.timestamps && fmt.format !== "json" && fmt.format !== "toon") {
-    return { ok: false, error: "--timestamps requires --json, --toon, or --format {json,toon}." };
   }
   if (args["include-errors"] && fmt.format !== "json" && fmt.format !== "toon") {
     return { ok: false, error: "--include-errors requires --json, --toon, or --format {json,toon}." };
@@ -207,7 +186,6 @@ async function detectLanguages(
     expectedLang?: string;
     warn: (message: string) => void;
     stats: StatsRecorder;
-    transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
     preDetected?: LangDetectResult;
     /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
@@ -223,8 +201,7 @@ async function detectLanguages(
   ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, wantsAudioLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } =
-    options;
+  const { wantsLangId, wantsAudioLangId, expectedLang, warn, stats, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
@@ -232,13 +209,8 @@ async function detectLanguages(
     audioResult = preDetected;
   } else if (engineRanLangId) {
     audioResult = null;
-  } else if (shouldRunAudioLanguageDetection({ wantsLangId: wantsAudioLangId, transcriptDurationSeconds })) {
-    audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   } else if (wantsAudioLangId) {
-    log.debug(
-      `skip lang_id_audio for ${file}: transcript duration ${transcriptDurationSeconds?.toFixed(1)}s exceeds ` +
-        `${AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS}s`,
-    );
+    audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   }
 
   let audioLanguage: LangDetectResult | undefined;
@@ -291,7 +263,6 @@ async function detectLanguages(
 
 type ProcessFileOptions = {
   vadMode: "on" | "off" | "auto";
-  timestamps: boolean;
   itn: boolean;
   wantsLangId: boolean;
   expectedLang?: string;
@@ -319,7 +290,7 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
+  const { vadMode, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
   const wantsAudioLangId = wantsLangId && wantsAudioLanguage(asr);
 
@@ -404,16 +375,15 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     else process.stderr.write(`${line}\n`);
   };
   try {
-    await validateTranscribeRequest({ vad: vadMode, timestamps, itn });
+    await validateTranscribeRequest({ vad: vadMode, itn });
     progress = reportProgress
       ? createPercentProgress(`Transcribing ${file}`, {
           estimatedTotalMs: 30 * 60 * 1000,
         })
       : null;
     const transcript = await stats.timeStage("transcribe", () =>
-      transcribeWithSegments(file, {
+      transcribeRouted(file, {
         vad: vadMode,
-        timestamps,
         itn,
         asr,
         expectedLang,
@@ -423,8 +393,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         onWarning: warn,
       }),
     );
-    const { text, segments } = transcript;
-    const transcriptDurationSeconds = estimateTranscriptDurationSeconds(segments);
+    const { text } = transcript;
 
     const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
@@ -432,7 +401,6 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       expectedLang,
       warn,
       stats,
-      transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
       engineRanLangId: transcript.langIdRan,
       asrModel: transcript.asr.model,
@@ -450,16 +418,12 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       asr: transcript.asr,
       sttTimeMs,
     };
-    if (timestamps) {
-      result.segments = segments;
-    }
     if (warnings.length > 0) result.warnings = warnings;
 
     diagnosticLog.event("engine.exit", {
       command: "transcribe",
       status: "success",
       durationMs: sttTimeMs,
-      segmentCount: segments.length,
       ranAudioLangId,
       ranTxtLangId: textLanguage !== undefined,
       asrModel: transcript.asr.model,
@@ -543,7 +507,6 @@ const BRIEF_HELP_ARGS: ArgsDef = {
   json: { type: "boolean", description: "Output results as JSON" },
   format: { type: "string", description: "transcript | json | toon" },
   lang: { type: "string", description: "Expected language code, e.g. en" },
-  timestamps: { type: "boolean", description: "Timestamped segments in JSON/TOON" },
   quiet: { type: "boolean", alias: "q", description: "Print only results and errors" },
 };
 
@@ -596,11 +559,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       toon: {
         type: "boolean",
         description: "Output results as TOON (compact, LLM-friendly encoding of the same data as --json)",
-        default: false,
-      },
-      timestamps: {
-        type: "boolean",
-        description: "Include timestamped transcript segments in JSON/TOON output",
         default: false,
       },
       itn: {
@@ -713,7 +671,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
           itemCount: files.length,
           outputFormat,
           vadMode,
-          timestamps: args.timestamps,
           itn: args.itn,
           includeErrors: args["include-errors"],
           hasExpectedLang: Boolean(args.lang),
@@ -735,7 +692,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
               file,
               {
                 vadMode,
-                timestamps: args.timestamps,
                 itn: args.itn,
                 wantsLangId,
                 expectedLang: args.lang,

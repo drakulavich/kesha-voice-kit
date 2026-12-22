@@ -138,7 +138,6 @@ fn parse(args: &[String]) -> Result<Request, String> {
     let cli = Cli::try_parse_from(argv).map_err(|err| err.to_string().trim_end().to_owned())?;
     let Some(Commands::Transcribe {
         audio_path: Some(audio_path),
-        json,
         vad,
         no_vad,
         itn,
@@ -152,7 +151,6 @@ fn parse(args: &[String]) -> Result<Request, String> {
     };
     Ok(Request {
         audio_path,
-        json,
         vad,
         no_vad,
         itn,

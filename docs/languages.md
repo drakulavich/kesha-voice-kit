@@ -64,7 +64,7 @@ When audio language detection is at least 0.95 sure the speech is in a language 
 
 ### Arabic, Chinese, Japanese, Korean and Vietnamese (Apple Silicon)
 
-On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (about 530 MB). It transcribes 14 languages, five of them missing from the table above. Once it is installed, Kesha sends speech in those five to Cohere and keeps everything else on Parakeet. The language comes from `--lang`, or from audio language detection when it is at least 0.8 sure. Cohere's transcripts carry no word timings.
+On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (about 530 MB). It transcribes 14 languages, five of them missing from the table above. Once it is installed, Kesha sends speech in those five to Cohere and keeps everything else on Parakeet. The language comes from `--lang`, or from audio language detection when it is at least 0.8 sure.
 
 | # | Language | Code | |
 |---:|----------|------|---|

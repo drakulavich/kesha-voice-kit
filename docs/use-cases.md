@@ -19,7 +19,7 @@ To get set up, see the [install guide](https://github.com/drakulavich/kesha-voic
 ## Tips for best results
 
 - **Keep voice messages short.** For audio under 2 minutes (120 s), KESHA uses a fast path with no silence detection overhead. Longer audio works — just expect a few extra seconds of VAD preprocessing.
-- **Use `--json` for automation.** Structured output with language detection, confidence scores, and optional timestamps is what scripts and agents need. Plain text is for humans.
+- **Use `--json` for automation.** Structured output with language detection and confidence scores is what scripts and agents need. Plain text is for humans.
 - **Match TTS voice language to text.** On macOS, `kesha say` routes supported languages from the text; on Linux/Windows pass `--lang <code>` or `--voice <id>`.
 - **Combine with other tools.** Pipe KESHA transcripts into `jq`, `grep`, your CRM, or an AI agent for multi-step workflows.
 
@@ -144,11 +144,10 @@ kesha --lang en voice.ogg
 
 ## Batch meeting transcription
 
-Transcribe meeting recordings with timestamps:
+Transcribe a meeting recording:
 
 ```bash
-kesha --json --timestamps meeting.m4a > meeting.json
-jq -r '.[0].segments[] | "\(.start | tostring | .[0:5])s: \(.text)"' meeting.json
+kesha meeting.m4a > meeting.txt
 ```
 
 **Skip silence in long recordings:**
@@ -163,7 +162,7 @@ kesha --vad lecture.m4a
 ```bash
 mkdir -p transcripts
 for f in meetings/*.m4a; do
-  kesha --json --timestamps "$f" > "transcripts/$(basename "$f" .m4a).json"
+  kesha --json "$f" > "transcripts/$(basename "$f" .m4a).json"
 done
 # → transcripts/standup.json, transcripts/retro.json, ...
 ```
@@ -171,7 +170,6 @@ done
 💡 **Tips:**
 
 - VAD (Voice Activity Detection) install: `kesha install --vad`. Once installed, it turns on automatically for audio of 120 s or more; skip for short voice messages on the fast path.
-- Combine with `--timestamps` for chapter markers in podcasts or YouTube transcripts.
 
 ## Offline privacy-first workflows
 
@@ -301,7 +299,6 @@ claude mcp add kesha -- kesha mcp
 
 - The OpenClaw integration is the primary agent path — voice messages arrive in Telegram/WhatsApp, KESHA transcribes them locally, the agent sees the text, and can reply with TTS.
 - `echoTranscript: true` shows the transcript in-chat before the agent responds — useful for debugging and trust.
-- For JSON output with timestamps in agent mode, use: `kesha --json --timestamps {{AttachmentPath}}` with a higher timeout.
 
 ## Content creation & voiceovers
 

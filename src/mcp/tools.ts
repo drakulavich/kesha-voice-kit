@@ -6,7 +6,7 @@ import { PATH_ERRNOS } from "../path-errnos";
 import { z } from "zod";
 import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { assertAudioFileArgument, transcribeWithSegments, truncatedWavWarning } from "../transcribe";
+import { assertAudioFileArgument, transcribeRouted, truncatedWavWarning } from "../transcribe";
 import { listVoices, aggregateLanguages } from "./voices";
 import { sayRouted, type SayFormat } from "../synth";
 import { allocAudioPath, audioDir } from "./audio-output";
@@ -116,31 +116,20 @@ export function registerTools(server: McpServer): void {
     "transcribe_audio",
     {
       title: "Transcribe audio",
-      description: "Transcribe a local audio file to text. Set timestamps for segment timings.",
+      description: "Transcribe a local audio file to text.",
       inputSchema: {
         path: z
           .string()
           .describe(
             "Absolute path to a local audio file. Relative paths resolve against the MCP server's own working directory, not the client's — pass an absolute path.",
           ),
-        timestamps: z.boolean().optional().describe("Return per-segment start/end times"),
       },
       outputSchema: {
         text: z.string(),
-        segments: z.array(
-          z.object({
-            text: z.string(),
-            start: z.number(),
-            end: z.number(),
-            // Absent on engines without `transcribe.words`, and on any segment
-            // `--itn` rewrote (#720).
-            words: z.array(z.object({ word: z.string(), start: z.number(), end: z.number() })).optional(),
-          }),
-        ),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ path, timestamps }, extra) => {
+    async ({ path }, extra) => {
       if (extra.signal?.aborted) {
         return {
           isError: true,
@@ -157,10 +146,10 @@ export function registerTools(server: McpServer): void {
       try {
         assertAudioFileArgument(path);
         const truncated = truncatedWavWarning(path);
-        const out = await transcribeWithSegments(path, { signal: extra.signal, timestamps });
+        const out = await transcribeRouted(path, { signal: extra.signal });
         return {
           content: [{ type: "text" as const, text: out.text }, ...(truncated ? [{ type: "text" as const, text: truncated }] : [])],
-          structuredContent: { text: out.text, segments: timestamps ? out.segments : [] },
+          structuredContent: { text: out.text },
         };
       } catch (err) {
         return { isError: true, content: [{ type: "text" as const, text: errorMessage(err) }] };

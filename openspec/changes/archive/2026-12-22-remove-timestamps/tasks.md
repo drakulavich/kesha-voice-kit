@@ -1,16 +1,16 @@
 ## 1. The new behaviour, test first
 
-- [ ] 1.1 `src/cli/options.ts`: the tail for `--timestamps` (D1)
-- [ ] 1.2 `src/mcp/tools.ts`, `src/lib.ts`: `segments` absent, `timestamps` ignored (D2)
-- [ ] 1.3 The audio language on an older Engine at any length (D4)
+- [x] 1.1 `src/cli/options.ts`: the tail for `--timestamps` (D1)
+- [x] 1.2 `src/mcp/tools.ts`, `src/lib.ts`: `segments` absent, `timestamps` ignored (D2)
+- [x] 1.3 The audio language on an older Engine at any length (D4)
 
 ## 2. The removal
 
-- [ ] 2.1 CLI and Core API: the flag, `transcribeEngineWithSegments` and its parser, the types; `transcribeWithSegments` becomes `transcribeRouted`, the schema pact
-- [ ] 2.2 `rust/tests/transcribe_stdin_loop.rs`: the unknown-flag request loses its `--json`, or it would pass for that flag alone
-- [ ] 2.3 Engine: `transcribe --json`, the two features, `TranscriptionSegment`, `WordTiming`, the word grouping of each Backend, the two duration helpers
-- [ ] 2.4 Completions and the man page from their generators; README, `SKILL.md`, `CONTRIBUTING.md`, `docs/`, the bug report template; a BREAKING entry in CHANGELOG
-- [ ] 2.5 The delta synced and archived; GLOSSARY, the feature table and the Technical Notes and Open Issues that name the removed code
+- [x] 2.1 CLI and Core API: the flag, `transcribeEngineWithSegments` and its parser, the types; `transcribeWithSegments` becomes `transcribeRouted`, the schema pact
+- [x] 2.2 `rust/tests/transcribe_stdin_loop.rs`: the unknown-flag request loses its `--json`, or it would pass for that flag alone
+- [x] 2.3 Engine: `transcribe --json`, the two features, `TranscriptionSegment`, `WordTiming`, the word grouping of each Backend, the two duration helpers
+- [x] 2.4 Completions and the man page from their generators; README, `SKILL.md`, `CONTRIBUTING.md`, `docs/`, the bug report template; a BREAKING entry in CHANGELOG
+- [x] 2.5 The delta synced and archived; GLOSSARY, the feature table and the Technical Notes and Open Issues that name the removed code
 
 ## 3. Definition of Done
 

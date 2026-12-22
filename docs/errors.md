@@ -55,7 +55,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 
 ### `E_INVALID_ARG`
 
-- an option the command does not declare (`unknown option --timestamp`, with the nearest real flag suggested);
+- an option the command does not declare (`unknown option --include-error`, with the nearest real flag suggested);
 - a directory or another non-regular file (a named pipe, `/dev/stdin` or `/dev/fd/*` whatever stdin holds, `<(...)`) passed where an audio file is expected, or `-` given for stdin;
 - `--no-vad` on audio past the single-pass ceiling, 24 minutes on CoreML and 5 on ONNX (drop the flag; VAD or fixed windows take over);
 - `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);

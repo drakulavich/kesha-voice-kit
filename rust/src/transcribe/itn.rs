@@ -1,31 +1,4 @@
-use super::{join_segment_texts, TranscriptionOutput};
-
 use crate::protocol::events;
-
-/// Rewrite spoken-form numbers, money, dates and times to written form.
-///
-/// Applies per segment so `--timestamps` survives: the pass changes token
-/// counts inside a segment's text but never its `start`/`end`, and the
-/// transcript is rebuilt from the segments so the two cannot drift. Segments
-/// whose text normalizes to nothing are kept as-is rather than dropped —
-/// callers rely on segment count matching the un-normalized run.
-pub fn normalize_output(mut output: TranscriptionOutput) -> TranscriptionOutput {
-    if output.segments.is_empty() {
-        output.text = normalize_text(&output.text);
-        return output;
-    }
-    for segment in &mut output.segments {
-        let normalized = normalize_text(&segment.text);
-        // Rewriting "thirty two" as "32" leaves the word timings describing
-        // words the text no longer contains; absent beats misaligned (#720).
-        if normalized != segment.text {
-            segment.words = None;
-        }
-        segment.text = normalized;
-    }
-    output.text = join_segment_texts(&output.segments);
-    output
-}
 
 /// Upstream's punctuation vocabulary (`itn/en/punctuation.rs`), split
 /// by token count so two-token names match before their tail word.
@@ -128,7 +101,7 @@ const PROTECTED_MASK: &str = "\u{FFFC}";
 /// `normalize_sentence` trims its input and can return an empty string for
 /// whitespace-only text; keep the original in that case so the pass can only
 /// ever rewrite content, never erase it.
-fn normalize_text(text: &str) -> String {
+pub(super) fn normalize_text(text: &str) -> String {
     let masked = prepare_for_upstream(text);
     let source = masked.as_ref().map_or(text, |(masked, _)| masked.as_str());
     let normalized = text_processing_rs::normalize_sentence(source);
@@ -258,24 +231,13 @@ fn restore_protected_words(text: &str, names: &[String]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transcribe::TranscriptionSegment;
-
-    fn segment(start: f32, end: f32, text: &str) -> TranscriptionSegment {
-        TranscriptionSegment {
-            start,
-            end,
-            text: text.to_string(),
-            words: None,
-        }
-    }
 
     #[test]
     fn rewrites_english_number_words_to_digits() {
-        let out = normalize_output(TranscriptionOutput {
-            text: "there are two hundred thirty two open pull requests".into(),
-            segments: vec![],
-        });
-        assert_eq!(out.text, "there are 232 open pull requests");
+        assert_eq!(
+            normalize_text("there are two hundred thirty two open pull requests"),
+            "there are 232 open pull requests"
+        );
     }
 
     #[test]
@@ -309,90 +271,9 @@ mod tests {
         assert_eq!(normalize_text("hello мир two hundred"), "hello мир 200");
     }
 
-    /// "thirty two" → "32" leaves word timings naming words the text no longer
-    /// has. Dropping them is honest; keeping them would silently misalign (#720).
-    #[test]
-    fn drops_word_timings_only_from_segments_it_rewrote() {
-        let with_words = |start, end, text: &str| TranscriptionSegment {
-            words: Some(
-                text.split_whitespace()
-                    .enumerate()
-                    .map(|(i, w)| crate::transcribe::WordTiming {
-                        word: w.to_string(),
-                        start: start + i as f32 * 0.1,
-                        end: start + i as f32 * 0.1 + 0.1,
-                    })
-                    .collect(),
-            ),
-            ..segment(start, end, text)
-        };
-        let out = normalize_output(TranscriptionOutput {
-            text: String::new(),
-            segments: vec![
-                with_words(0.0, 1.5, "we merged forty two patches"),
-                with_words(2.0, 3.0, "nothing to rewrite here"),
-            ],
-        });
-
-        assert_eq!(out.segments[0].text, "we merged 42 patches");
-        assert!(out.segments[0].words.is_none());
-        assert_eq!(
-            out.segments[1]
-                .words
-                .as_ref()
-                .map(|w| w.len())
-                .unwrap_or_default(),
-            4,
-            "an untouched segment keeps its words"
-        );
-    }
-
-    #[test]
-    fn preserves_segment_timing_and_count() {
-        let before = vec![
-            segment(
-                0.0,
-                1.5,
-                "there are two hundred thirty two open pull requests",
-            ),
-            segment(2.0, 3.25, "закоммить изменения в гит"),
-            segment(4.0, 5.5, "nothing to rewrite here"),
-        ];
-        let out = normalize_output(TranscriptionOutput {
-            text: join_segment_texts(&before),
-            segments: before.clone(),
-        });
-
-        assert_eq!(out.segments.len(), before.len());
-        for (after, original) in out.segments.iter().zip(&before) {
-            assert_eq!(after.start, original.start);
-            assert_eq!(after.end, original.end);
-        }
-        assert_eq!(out.segments[0].text, "there are 232 open pull requests");
-        assert_eq!(out.segments[1].text, before[1].text);
-        assert_eq!(out.segments[2].text, before[2].text);
-    }
-
-    #[test]
-    fn transcript_is_rebuilt_from_segments() {
-        let out = normalize_output(TranscriptionOutput {
-            text: "stale transcript that should be replaced".into(),
-            segments: vec![
-                segment(0.0, 1.0, "forty two"),
-                segment(1.0, 2.0, "tests passed"),
-            ],
-        });
-        assert_eq!(out.text, "42 tests passed");
-        assert_eq!(out.text, join_segment_texts(&out.segments));
-    }
-
     #[test]
     fn blank_input_stays_blank() {
-        let empty = normalize_output(TranscriptionOutput {
-            text: String::new(),
-            segments: vec![],
-        });
-        assert_eq!(empty.text, "");
+        assert_eq!(normalize_text(""), "");
         // `normalize_sentence` trims, so whitespace-only collapses to empty.
         // That is not content loss; the guard below is what protects content.
         assert_eq!(normalize_text("   "), "");
@@ -418,6 +299,7 @@ mod tests {
             "nothing to rewrite here",
             "the period of growth was remarkable",
             "she gave a plus one",
+            "forty two tests passed",
             "it was a difficult period.",
             "go to example dot com",
             "Cats and three dogs.",
@@ -437,20 +319,6 @@ mod tests {
             let once = normalize_text(text);
             assert_eq!(normalize_text(&once), once, "not idempotent for {text:?}");
         }
-
-        let once = normalize_output(TranscriptionOutput {
-            text: "forty two tests passed".into(),
-            segments: vec![
-                segment(0.0, 1.0, "forty two"),
-                segment(1.0, 2.0, "tests passed"),
-            ],
-        });
-        let twice = normalize_output(once.clone());
-        assert_eq!(twice.text, once.text);
-        assert_eq!(
-            twice.segments.iter().map(|s| &s.text).collect::<Vec<_>>(),
-            once.segments.iter().map(|s| &s.text).collect::<Vec<_>>()
-        );
     }
 
     #[test]
@@ -507,19 +375,6 @@ mod tests {
             normalize_text("she asked a question mark, then left"),
             "she asked a question mark, then left"
         );
-    }
-
-    #[test]
-    fn punctuation_names_are_guarded_on_the_segment_path() {
-        let out = normalize_output(TranscriptionOutput {
-            text: "stale".into(),
-            segments: vec![
-                segment(0.0, 1.0, "the period of growth"),
-                segment(1.0, 2.0, "was remarkable"),
-            ],
-        });
-        assert_eq!(out.segments[0].text, "the period of growth");
-        assert_eq!(out.text, "the period of growth was remarkable");
     }
 
     /// Deliberate cost of the guard (#822): identifiers, arithmetic and units

@@ -301,7 +301,7 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
     assert_eq!(answer["id"], 0, "{answer}");
     assert_eq!(answer["ok"], false, "{answer}");
     assert_eq!(answer["error"]["code"], "E_INVALID_ARG", "{answer}");
-    let unknown = resident.ask(&["--json", "--no-such-flag", EN_4_2S]);
+    let unknown = resident.ask(&["--no-such-flag", EN_4_2S]);
     assert_eq!(unknown["error"]["code"], "E_INVALID_ARG", "{unknown}");
     let long = resident.send_line(&"x".repeat(64 * 1024 + 1));
     assert_eq!(

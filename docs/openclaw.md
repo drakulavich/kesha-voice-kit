@@ -39,11 +39,4 @@ Your agent receives a voice message in Telegram/WhatsApp/Slack, Kesha transcribe
 Таити, Таити! Не были мы ни в какой Таити! Нас и тут неплохо кормят.
 ```
 
-For agents that need per-utterance timestamps (chapters, navigation, downstream editing), use `--json --timestamps` instead of the default bare transcript output (requires engine v1.9.0+). `config set` replaces the whole `tools.media.models` list, so add any other entries you keep there:
-```bash
-openclaw config set tools.media.models \
-  '[{"type":"cli","command":"kesha","args":["--json","--timestamps","{{AttachmentPath}}"],"timeoutSeconds":30,"capabilities":["audio"]}]'
-```
-Each segment carries `start`, `end`, and `text`. VAD-preprocessed long files yield one segment per utterance; short non-VAD files return one whole-file segment.
-
 Manage the plugin with `openclaw plugins list`, `openclaw plugins disable kesha-voice-kit`, or `openclaw plugins uninstall kesha-voice-kit`.

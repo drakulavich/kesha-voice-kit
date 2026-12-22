@@ -372,29 +372,6 @@ pub fn probe_duration_seconds(path: &str) -> Result<Option<f32>> {
     }
 }
 
-/// Measure audio duration in seconds by streaming the file through the decoder
-/// and counting frames, retaining no samples. Unlike [`probe_duration_seconds`]
-/// it answers for containers that declare no frame count, but it costs a full
-/// decode pass and errors on containers that decode to nothing (truncated or
-/// metadata-only) — call it only when the duration is required, never for
-/// advisory routing decisions.
-pub fn measure_duration_seconds(path: &str) -> Result<f32> {
-    let mut decoded_samples = 0usize;
-    let (sample_rate, channels) = decode_packets(Path::new(path), |samples| {
-        decoded_samples += samples.len();
-        ControlFlow::Continue(())
-    })?;
-    let frames = decoded_samples / channels.max(1);
-    if frames == 0 || sample_rate == 0 {
-        coded_bail!(
-            ErrorCode::BadAudio,
-            "decoded no audio frames from: {path} (the container may be truncated or hold only metadata); \
-             re-export the file or transcribe without timestamps"
-        );
-    }
-    Ok(frames as f32 / sample_rate as f32)
-}
-
 const DIGITAL_SILENCE_PEAK: f32 = 1.0 / 32768.0;
 
 pub fn samples_are_digital_silence(samples: &[f32]) -> bool {

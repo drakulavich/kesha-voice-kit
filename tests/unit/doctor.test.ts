@@ -17,7 +17,7 @@ import { tempDir } from "../helpers/temp-dir";
 
 const fakeCapabilities = describeDocument({
   backend: "fake-coreml",
-  features: ["transcribe.segments", "transcribe.cohere"],
+  features: ["transcribe.itn", "transcribe.cohere"],
 });
 
 function writeEngineStub(path: string, body: string): void {

@@ -14,16 +14,7 @@ import type { Answered } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
-import {
-  engineFailure,
-  KeshaError,
-  quoteInvalidLine,
-  renderError,
-  replaceEngineHint,
-  SUPPORT_BUNDLE_HINT,
-  type ErrorEvent,
-  type AsrEvent,
-} from "./engine/events";
+import { engineFailure, KeshaError, renderError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent, type AsrEvent } from "./engine/events";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { describeToCapabilities, parseDescribe, protocolMismatch, validateArgv, type DescribeDocument, type EngineCapabilities } from "./engine/describe";
 
@@ -32,37 +23,6 @@ export type { EngineCapabilities };
 export interface LangDetectResult {
   code: string;
   confidence: number;
-}
-
-/**
- * One word of a segment, on the same file-relative clock as the segment, so a
- * word span always lies inside its segment.
- *
- * Times come from the ASR's own frame grid: they are quantised to 0.08 s, and
- * `end` is a per-token duration prediction rather than the next word's `start`,
- * so consecutive spans may overlap and do not partition the segment. `word` is
- * what the decoder emitted, punctuation attached (#720).
- *
- * `end >= start`, not `end > start` — a word clipped at the segment boundary can
- * be zero-width, because the duration head can predict past the end of its audio.
- */
-export interface WordTiming {
-  word: string;
-  start: number;
-  end: number;
-}
-
-export interface TranscriptionSegment {
-  start: number;
-  end: number;
-  text: string;
-  /** Per-word timings; absent on engines without `transcribe.words` (#720). */
-  words?: WordTiming[];
-}
-
-export interface TranscriptionOutput {
-  text: string;
-  segments: TranscriptionSegment[];
 }
 
 /** `KESHA_ENGINE_BIN` overrides the default install path — used in dev and e2e tests. An empty string is treated as unset, not as "use ''". */
@@ -313,8 +273,8 @@ function vadArg(vad: VadMode | undefined): string[] {
 }
 
 /** Build the argv passed to `kesha-engine transcribe` (pure, unit-testable). */
-export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOptions, json = false): string[] {
-  const args = ["transcribe", ...(json ? ["--json"] : []), ...vadArg(opts.vad)];
+export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOptions): string[] {
+  const args = ["transcribe", ...vadArg(opts.vad)];
   if (opts.itn) args.push("--itn");
   if (opts.asr) args.push("--asr", opts.asr);
   if (opts.lang) args.push("--lang", opts.lang);
@@ -377,67 +337,13 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
 }
 
-async function runTranscribe(audioPath: string, opts: TranscribeEngineOptions, json: boolean): Promise<string> {
-  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, json), { signal: opts.signal, onWarning: opts.onWarning });
+export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
+  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
   const run =
     (await runOnServer(args, audioPath, opts)) ??
     (await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr }));
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;
-}
-
-export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
-  return runTranscribe(audioPath, opts, false);
-}
-
-/**
- * Validate an engine-supplied `words` array, or return `undefined` when the key is
- * absent or malformed. Unlike `start`/`end`/`text`, a garbled optional enrichment
- * must not cost the caller their transcript, so this drops rather than throws (#720).
- */
-function parseWordTimings(raw: unknown): WordTiming[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const words: WordTiming[] = [];
-  for (const entry of raw) {
-    const w = entry as Record<string, unknown> | null;
-    if (typeof w?.word !== "string" || typeof w.start !== "number" || typeof w.end !== "number") {
-      return undefined;
-    }
-    words.push({ word: w.word, start: w.start, end: w.end });
-  }
-  return words;
-}
-
-export function parseTranscriptionOutput(stdout: string): TranscriptionOutput {
-  const parsed = JSON.parse(stdout) as { text?: unknown; segments?: unknown } | null;
-  if (typeof parsed?.text !== "string" || !Array.isArray(parsed?.segments)) {
-    throw new KeshaError("E_INTERNAL", "Invalid transcription JSON returned by kesha-engine");
-  }
-
-  const segments = parsed.segments.map((segment: unknown): TranscriptionSegment => {
-    const s = segment as Record<string, unknown>;
-    if (typeof s.start !== "number" || typeof s.end !== "number" || typeof s.text !== "string") {
-      throw new KeshaError("E_INTERNAL", "Invalid transcription segment returned by kesha-engine");
-    }
-    const out: TranscriptionSegment = { start: s.start, end: s.end, text: s.text };
-    const words = parseWordTimings(s.words);
-    if (words) out.words = words;
-    return out;
-  });
-
-  return { text: parsed.text, segments };
-}
-
-export async function transcribeEngineWithSegments(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<TranscriptionOutput> {
-  const stdout = await runTranscribe(audioPath, opts, true);
-  try {
-    return parseTranscriptionOutput(stdout);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new KeshaError(err instanceof KeshaError ? err.code : "E_INTERNAL", `${message}: ${quoteInvalidLine(stdout)}`, {
-      hint: SUPPORT_BUNDLE_HINT,
-    });
-  }
 }
 
 /** Either capture to a WAV or transcribe live — the Engine rejects both at once. */

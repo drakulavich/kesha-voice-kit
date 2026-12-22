@@ -202,7 +202,7 @@ for (const t of TARGETS)
     const doc = t.pact;
 
     it("takes every transcribe flag its features allow", () => {
-      const argv = buildTranscribeArgs("a.wav", { vad: "on", itn: true }, true);
+      const argv = buildTranscribeArgs("a.wav", { vad: "on", itn: true });
       expect(validateArgv(argv, doc).argv).toEqual(argv);
     });
 

@@ -22,9 +22,6 @@ pub enum Commands {
         /// Path to audio file
         #[arg(required_unless_present = "stdin_loop")]
         audio_path: Option<String>,
-        /// Output structured JSON with text and timestamped segments.
-        #[arg(long)]
-        json: bool,
         /// Force Silero VAD preprocessing. Requires the VAD model to be
         /// installed (`kesha install --vad`). Mutually exclusive with
         /// `--no-vad`. Without either flag, VAD auto-engages on audio

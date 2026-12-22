@@ -13,7 +13,7 @@ body:
     attributes:
       label: Command
       description: Paste the exact command, script, or integration config that failed.
-      placeholder: kesha --json --timestamps audio.ogg
+      placeholder: kesha --json audio.ogg
     validations:
       required: true
   - type: textarea

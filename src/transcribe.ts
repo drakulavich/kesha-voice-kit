@@ -1,15 +1,5 @@
 import type { AsrModel, CohereState, RanAsr } from "./asr-routing";
-import {
-  buildTranscribeArgs,
-  engineMissingError,
-  getDescribe,
-  isEngineInstalled,
-  transcribeEngine,
-  transcribeEngineWithSegments,
-  type LangDetectResult,
-  type TranscriptionOutput,
-  type VadMode,
-} from "./engine";
+import { buildTranscribeArgs, engineMissingError, getDescribe, isEngineInstalled, transcribeEngine, type LangDetectResult, type VadMode } from "./engine";
 import { type AsrModelCapability, validateArgv } from "./engine/describe";
 import { type AsrEvent, KeshaError } from "./engine/events";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
@@ -98,8 +88,6 @@ export interface TranscribeOptions {
   vad?: VadMode;
   /** Cancel any in-flight engine subprocess for this transcription. */
   signal?: AbortSignal;
-  /** Request timestamped transcript segments from the engine. */
-  timestamps?: boolean;
   /** Rewrite spoken-form numbers, money, dates and times in the transcript to
    * written form (#710). English-only in practice; other languages pass
    * through unchanged. Throws when the engine doesn't advertise
@@ -117,7 +105,8 @@ export interface TranscribeOptions {
 }
 
 /** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere or GigaAM transcribed. */
-export interface RoutedTranscription extends TranscriptionOutput {
+export interface RoutedTranscription {
+  text: string;
   asr: RanAsr;
   /** The language the Engine detected to pick the model; absent when it did not run lang-id. */
   audioLanguage?: LangDetectResult;
@@ -148,14 +137,11 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
   if (!isEngineInstalled()) {
     throw engineMissingError("transcription");
   }
-  validateArgv(buildTranscribeArgs("<input>", { vad: opts.vad, itn: opts.itn }, Boolean(opts.timestamps)), await getDescribe());
+  validateArgv(buildTranscribeArgs("<input>", { vad: opts.vad, itn: opts.itn }), await getDescribe());
 }
 
 /** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. `server` lets a running `kesha serve` transcribe the file. */
-export async function transcribeWithSegments(
-  audioPath: string,
-  opts: TranscribeOptions & { langId?: boolean; server?: boolean } = {},
-): Promise<RoutedTranscription> {
+export async function transcribeRouted(audioPath: string, opts: TranscribeOptions & { langId?: boolean; server?: boolean } = {}): Promise<RoutedTranscription> {
   const doc = await getDescribe({ signal: opts.signal });
   const hasCohere = doc.features.includes("transcribe.cohere");
   const routes = hasCohere || doc.features.includes("transcribe.gigaam");
@@ -180,12 +166,10 @@ export async function transcribeWithSegments(
     ...(routes && opts.expectedLang ? { lang: opts.expectedLang } : {}),
     ...(langId ? { langId } : {}),
   };
-  const output = opts.timestamps
-    ? await transcribeEngineWithSegments(audioPath, engineOpts)
-    : { text: await transcribeEngine(audioPath, engineOpts), segments: [] };
+  const text = await transcribeEngine(audioPath, engineOpts);
   const asr = picked;
   return {
-    ...output,
+    text,
     asr: { model: asr?.model ?? "parakeet", ...(asr?.reason ? { reason: asr.reason } : {}) },
     langIdRan: langId,
     ...(asr?.language ? { audioLanguage: asr.language } : {}),

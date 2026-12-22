@@ -18,7 +18,9 @@ terminal experience on his Mac.
   the diagnostics spec.
 - Color/quiet semantics inside the Engine subprocess are the Engine contract's
   concern; this spec covers propagation from the CLI.
+
 ## Requirements
+
 ### Requirement: `--quiet` / `-q` suppresses progress output globally
 
 The CLI SHALL strip `--quiet` and `-q` (and `--quiet=<value>`) from `rawArgs`
@@ -200,12 +202,12 @@ path-like first argument SHALL route to transcription.
 
 ### Requirement: Unknown options are rejected before any command runs
 
-The CLI SHALL reject an option that the invoked command (the transcription form or a subcommand) does not declare with exactly one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming what was removed for `--speakers` and `--diarize`, else the closest declared flag within the unknown-command edit-distance threshold, exit 2, and nothing on stdout, before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
+The CLI SHALL reject an option that the invoked command (the transcription form or a subcommand) does not declare with one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming what was removed for `--speakers`, `--diarize` and `--timestamps`, else the closest declared flag within the unknown-command edit-distance threshold, exit 2, and nothing on stdout, before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
 
 #### Scenario: Ira misspells a flag that has a near miss
 
-- WHEN Ira runs `kesha --timestamp --json call.ogg`
-- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --timestamp (did you mean --timestamps?)`
+- WHEN Ira runs `kesha --include-error --json call.ogg`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --include-error (did you mean --include-errors?)`
 - AND stdout is empty
 - AND the process exits 2 without opening `call.ogg` or spawning the Engine
 
@@ -234,6 +236,13 @@ The CLI SHALL reject an option that the invoked command (the transcription form 
 - WHEN Ira runs `kesha install --diarize` or `kesha init --yes --diarize`
 - THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)`
 - AND the process exits 2 and nothing is downloaded
+
+#### Scenario: Sona's script still asks for timestamps
+
+- WHEN Sona runs `kesha --json --timestamps call.ogg`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --timestamps (timestamps were removed in 2.13.0)`
+- AND stdout is empty
+- AND the process exits 2 without opening `call.ogg` or spawning the Engine
 
 #### Scenario: Declared spellings stay legal
 

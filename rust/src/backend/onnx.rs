@@ -9,12 +9,11 @@ use ort::value::Value;
 use crate::audio;
 use crate::debug::stage;
 use crate::errors::{CodedContext, ErrorCode};
-use crate::transcribe::WordTiming;
 #[cfg(portable)]
 use crate::util::argmax;
 
 #[cfg(portable)]
-use super::{TranscribeBackend, TranscriptionChunk};
+use super::TranscribeBackend;
 
 pub(super) fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow::Error {
     anyhow::Error::new(crate::errors::CodedError {
@@ -40,12 +39,6 @@ const DECODER_LAYERS: usize = 2;
 const DECODER_HIDDEN: usize = 640;
 #[cfg(portable)]
 const MAX_TOKENS_PER_STEP: usize = 10;
-
-/// Parakeet's encoder subsamples the 10 ms mel hop 8×, so one encoder frame —
-/// the unit the decoder steps in — is 80 ms. Matches the `secondsPerEncoderFrame`
-/// FluidAudio derives word times from on the CoreML path (#720).
-#[cfg(portable)]
-const SECONDS_PER_ENCODER_FRAME: f32 = 0.08;
 
 #[cfg(portable)]
 pub struct OnnxBackend {
@@ -176,7 +169,7 @@ impl OnnxBackend {
         encoder_data: &[f32],
         encoder_dim: usize,
         encoder_length: usize,
-    ) -> Result<Vec<TokenTiming>> {
+    ) -> Result<Vec<usize>> {
         let blank_id = self.blank_id;
         let vocab_size = self.vocab.len();
         greedy_search(
@@ -234,12 +227,12 @@ pub(super) fn preprocess(
 
 #[cfg(portable)]
 impl TranscribeBackend for OnnxBackend {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
         let audio_samples = audio::load_audio(audio_path)?;
         self.transcribe_samples(&audio_samples)
     }
 
-    fn transcribe_samples(&mut self, audio_samples: &[f32]) -> Result<TranscriptionChunk> {
+    fn transcribe_samples(&mut self, audio_samples: &[f32]) -> Result<String> {
         super::ensure_transcribable(audio_samples)?;
 
         let (features_data, features_lens) = preprocess(&mut self.preprocessor, audio_samples)?;
@@ -250,78 +243,16 @@ impl TranscribeBackend for OnnxBackend {
         let encoder_dim = logits_shape[1];
         let encoder_length = encoded_lengths[0].min(logits_shape[2]);
 
-        let timings = stage("decoder", || {
+        let ids = stage("decoder", || {
             self.greedy_decode(&logits_data, encoder_dim, encoder_length)
         })?;
-        let ids: Vec<usize> = timings.iter().map(|t| t.id).collect();
-        let text = self.detokenize(&ids);
-        let words = group_words(&self.vocab, &timings);
-
-        Ok(TranscriptionChunk {
-            text,
-            words: Some(words),
-        })
+        Ok(self.detokenize(&ids))
     }
 }
 
 // ---------------------------------------------------------------------------
 // Pure helpers (no Session access)
 // ---------------------------------------------------------------------------
-
-/// A decoded token with the encoder frames it was emitted over: `start_frame`
-/// is the frame the decoder was on, `end_frame` adds the TDT duration head's
-/// prediction. `end_frame == start_frame` when the model predicted duration 0
-/// (another token on the same frame).
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct TokenTiming {
-    pub(super) id: usize,
-    pub(super) start_frame: usize,
-    pub(super) end_frame: usize,
-}
-
-#[cfg(portable)]
-fn group_words(vocab: &[String], timings: &[TokenTiming]) -> Vec<WordTiming> {
-    group_words_at(SECONDS_PER_ENCODER_FRAME, vocab, timings)
-}
-
-/// Group decoded tokens into words on the SentencePiece `▁` boundary.
-///
-/// Yields exactly one word per whitespace-separated word of
-/// [`detokenize`]'s output over the same tokens, so callers can drop words in
-/// step with a trimmed text prefix. Word `end` is floored one frame past
-/// `start`, so a span is never empty even when the duration head predicts 0.
-pub(super) fn group_words_at(
-    seconds_per_frame: f32,
-    vocab: &[String],
-    timings: &[TokenTiming],
-) -> Vec<WordTiming> {
-    let mut out: Vec<WordTiming> = Vec::new();
-    for t in timings {
-        let Some(piece) = text_piece(vocab, t.id) else {
-            continue;
-        };
-        let start = t.start_frame as f32 * seconds_per_frame;
-        let end = t.end_frame.max(t.start_frame + 1) as f32 * seconds_per_frame;
-        for (i, part) in piece.replace('\u{2581}', " ").split(' ').enumerate() {
-            if i > 0 || out.is_empty() {
-                out.push(WordTiming {
-                    word: String::new(),
-                    start,
-                    end,
-                });
-            } else if part.is_empty() {
-                // A word-initial `▁token` splits as ["", "token"]: the empty
-                // head belongs to no word and must not stretch the last one.
-                continue;
-            }
-            let word = out.last_mut().expect("pushed above when empty");
-            word.word.push_str(part);
-            word.end = word.end.max(end);
-        }
-    }
-    out.retain(|w| !w.word.is_empty());
-    out
-}
 
 fn text_piece(vocab: &[String], id: usize) -> Option<&String> {
     vocab.get(id).filter(|piece| *piece != "<unk>")
@@ -393,19 +324,15 @@ pub(super) fn transducer_search(
     blank_id: usize,
     max_tokens_per_step: usize,
     mut step: impl FnMut(usize) -> Result<(usize, usize)>,
-) -> Result<Vec<TokenTiming>> {
-    let mut tokens: Vec<TokenTiming> = Vec::new();
+) -> Result<Vec<usize>> {
+    let mut tokens = Vec::new();
     let mut t = 0;
     let mut emitted = 0;
 
     while t < encoder_length {
         let (token, duration) = step(t)?;
         if token != blank_id {
-            tokens.push(TokenTiming {
-                id: token,
-                start_frame: t,
-                end_frame: t + duration,
-            });
+            tokens.push(token);
             emitted += 1;
         }
         if duration > 0 || token == blank_id || emitted == max_tokens_per_step {
@@ -427,7 +354,7 @@ fn greedy_search<F>(
     blank_id: usize,
     vocab_size: usize,
     mut step: F,
-) -> Result<Vec<TokenTiming>>
+) -> Result<Vec<usize>>
 where
     F: FnMut(&[f32], i32, &[f32], &[f32]) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)>,
 {
@@ -549,123 +476,6 @@ mod tests {
         );
     }
 
-    #[cfg(portable)]
-    fn timed(ids_and_frames: &[(usize, usize, usize)]) -> Vec<TokenTiming> {
-        ids_and_frames
-            .iter()
-            .map(|&(id, start_frame, end_frame)| TokenTiming {
-                id,
-                start_frame,
-                end_frame,
-            })
-            .collect()
-    }
-
-    #[cfg(portable)]
-    fn spans(words: &[WordTiming]) -> Vec<(&str, f32, f32)> {
-        words
-            .iter()
-            .map(|w| {
-                let round = |v: f32| (v * 1000.0).round() / 1000.0;
-                (w.word.as_str(), round(w.start), round(w.end))
-            })
-            .collect()
-    }
-
-    #[test]
-    #[cfg(portable)]
-    fn group_words_spans_the_frames_its_tokens_were_emitted_over() {
-        let vocab = vocab_of(&["\u{2581}hel", "lo", "\u{2581}world"]);
-        let words = group_words(&vocab, &timed(&[(0, 0, 2), (1, 2, 5), (2, 6, 9)]));
-        assert_eq!(
-            spans(&words),
-            vec![("hello", 0.0, 0.4), ("world", 0.48, 0.72)]
-        );
-    }
-
-    #[test]
-    #[cfg(portable)]
-    fn group_words_gives_zero_duration_tokens_a_one_frame_span() {
-        // A duration-0 prediction means "another token on this frame"; a word
-        // built only from those would otherwise get start == end.
-        let vocab = vocab_of(&["\u{2581}hi"]);
-        let words = group_words(&vocab, &timed(&[(0, 3, 3)]));
-        assert_eq!(words.len(), 1);
-        assert!(
-            words[0].end > words[0].start,
-            "{:?} is an empty span",
-            words[0]
-        );
-    }
-
-    /// The fixed-window path drops words in step with the text prefix its seam
-    /// trim removed, which only works if the two agree on what a word is.
-    #[test]
-    #[cfg(portable)]
-    fn group_words_yields_one_word_per_detokenized_word() {
-        let cases: &[&[&str]] = &[
-            &["\u{2581}hel", "lo", "\u{2581}world"],
-            &["mid", "\u{2581}word", "\u{2581}start"],
-            &["\u{2581}", "\u{2581}a", "b", "\u{2581}", "\u{2581}c"],
-            &["\u{2581}solo"],
-        ];
-        for tokens in cases {
-            let vocab = vocab_of(tokens);
-            let ids: Vec<usize> = (0..vocab.len()).collect();
-            let timings = timed(&ids.iter().map(|&i| (i, i, i + 1)).collect::<Vec<_>>());
-            let text = detokenize(&vocab, &ids);
-            let words = group_words(&vocab, &timings);
-            assert_eq!(
-                words.len(),
-                text.split_whitespace().count(),
-                "{tokens:?} → text {text:?}, words {words:?}"
-            );
-            assert_eq!(
-                words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(),
-                text.split_whitespace().collect::<Vec<_>>(),
-                "{tokens:?}"
-            );
-        }
-    }
-
-    #[test]
-    #[cfg(portable)]
-    fn group_words_skips_out_of_range_ids_like_detokenize_does() {
-        let vocab = vocab_of(&["\u{2581}a", "\u{2581}b"]);
-        let words = group_words(&vocab, &timed(&[(0, 0, 1), (99, 1, 2), (1, 2, 3)]));
-        assert_eq!(
-            words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(),
-            vec!["a", "b"]
-        );
-    }
-
-    #[test]
-    #[cfg(portable)]
-    fn group_words_drops_unk_like_detokenize_does() {
-        let vocab = vocab_of(&[
-            "<unk>",
-            "\u{2581}Слово",
-            "\u{2581}",
-            "цивилизация",
-            "\u{2581}происходит",
-        ]);
-        let words = group_words(
-            &vocab,
-            &timed(&[
-                (1, 0, 1),
-                (2, 1, 1),
-                (0, 1, 2),
-                (3, 2, 3),
-                (0, 3, 4),
-                (4, 4, 5),
-            ]),
-        );
-        assert_eq!(
-            words.iter().map(|w| w.word.as_str()).collect::<Vec<_>>(),
-            vec!["Слово", "цивилизация", "происходит"]
-        );
-    }
-
     #[test]
     fn extract_encoder_frame_layout() {
         // encoder_data is row-major [1, D=2, T'=3]:
@@ -732,21 +542,7 @@ mod tests {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 1.0, 10.0, 0.0], vec![0.0, 10.0]);
         let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
-        assert_eq!(
-            out,
-            vec![
-                TokenTiming {
-                    id: 2,
-                    start_frame: 0,
-                    end_frame: 1
-                },
-                TokenTiming {
-                    id: 2,
-                    start_frame: 1,
-                    end_frame: 2
-                },
-            ]
-        );
+        assert_eq!(out, [2, 2]);
     }
 
     #[test]
@@ -755,9 +551,7 @@ mod tests {
         let encoder = vec![0.0f32; 2];
         let step = fixed_step(vec![0.0, 10.0, 0.0, 0.0], vec![10.0, 0.0]);
         let out = greedy_search(&encoder, 1, 2, 0, 4, step).unwrap();
-        let frames: Vec<(usize, usize)> =
-            out.iter().map(|t| (t.start_frame, t.end_frame)).collect();
-        assert_eq!(frames, [vec![(0, 0); 10], vec![(1, 1); 10]].concat());
+        assert_eq!(out, [1; 20], "ten on each of the two frames");
     }
 
     #[test]

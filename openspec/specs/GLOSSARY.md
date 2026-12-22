@@ -32,7 +32,6 @@ verbatim; if you need a new term, add it here first.
 | **Process tree** | An Engine subprocess together with any Sidecar it spawned; interruption terminates the tree, not just the direct child. |
 | **Star prompt** | The one-time post-install invitation to star the repository, shown on a first install or a major/minor bump and gated by a marker file beside the Engine binary. |
 | **Transcription** | Speech-to-text of an audio file via the Backend (Parakeet TDT 0.6B v3). The CLI's default command. |
-| **Segment** | A time-bounded slice of a Transcription: `{start, end, text}` seconds. |
 | **VAD** | Voice-activity detection (Silero v5) used to split long audio before Transcription. Modes: **auto** (default), **on** (`--vad`), **off** (`--no-vad`). |
 | **Language detection (audio)** | Identifying the spoken language of audio (ECAPA-TDNN VoxLingua107, first 10 s), returning `{code, confidence}`. |
 | **Language detection (text)** | Identifying the language of a string (macOS `NLLanguageRecognizer`; `tinyld` fallback in the CLI). |

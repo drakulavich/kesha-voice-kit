@@ -288,7 +288,7 @@ const MAX_QUOTED_LINE_CHARS = 200;
 export const SUPPORT_BUNDLE_HINT = "re-run with KESHA_DEBUG=1, then file a bug with the `kesha support-bundle` archive";
 
 /** A library line can carry the user's whole input back, so the quote is bounded and the transcript no longer repeats it (#T1-14). */
-export function quoteInvalidLine(line: string): string {
+function quoteInvalidLine(line: string): string {
   const chars = Array.from(line);
   return chars.length <= MAX_QUOTED_LINE_CHARS ? line : `${chars.slice(0, MAX_QUOTED_LINE_CHARS).join("")}…`;
 }

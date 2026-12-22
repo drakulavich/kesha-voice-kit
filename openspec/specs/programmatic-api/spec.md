@@ -128,7 +128,7 @@ the `{ results, errors }` envelope `kesha --toon --include-errors` prints.
 
 ### Requirement: Exported types cover the full public surface
 
-The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `TranscriptionSegment`, `WordTiming`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump.
+The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump, except that 2.13.0 removed the speaker, timestamp and Segment parts by the maintainer's decision (#1862, #1864).
 
 #### Scenario: Sona types her wrapper function
 
@@ -137,10 +137,10 @@ The Core API SHALL export the following TypeScript types: `TranscribeResult`, `T
 
 #### Scenario: A removed type is imported
 
-- WHEN Sona writes `import type { TranscriptionOutput } from "@drakulavich/kesha-voice-kit/core"`
+- WHEN Sona writes `import type { TranscriptionSegment } from "@drakulavich/kesha-voice-kit/core"`
 - THEN the TypeScript compiler reports that the module has no such export
 
-> *Technical Note — `src/lib.ts`; `TranscriptionOutput` and `SayError` leave, `InstallOptions` and `EngineDescription` (an alias of `src/engine/describe.ts::DescribeDocument`) join. `hasErrorRecords`, the type guard for `TranscribeJsonOutput`, stays exported.*
+> *Technical Note — `src/lib.ts`; `TranscriptionSegment` and `WordTiming` leave (#1864), as `TranscriptionOutput` and `SayError` did when `InstallOptions` and `EngineDescription` (an alias of `src/engine/describe.ts::DescribeDocument`) joined. `hasErrorRecords`, the type guard for `TranscribeJsonOutput`, stays exported.*
 
 ### Requirement: Never-auto-download — all functions throw when prerequisites are missing
 
@@ -172,14 +172,14 @@ that names the `kesha install` command needed to fix the situation: in its
 
 ### Requirement: `transcribe(path, opts?)` returns a `TranscribeResult`
 
-`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor), and `segments` present only when `opts.timestamps` was set. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
+`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor). The result SHALL have no `segments`. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
 
 #### Scenario: Sona transcribes a voice note
 
 - GIVEN the Engine and ASR models are installed and `note.ogg` exists
 - WHEN Sona calls `const r = await transcribe("note.ogg")`
 - THEN `r.text` is the transcript and `r.file` is `"note.ogg"`
-- AND `r.segments` is undefined
+- AND `r` has no `segments`
 - AND nothing appears on the caller's stderr
 
 #### Scenario: Truncated WAV
@@ -191,8 +191,9 @@ that names the `kesha install` command needed to fix the situation: in its
 
 #### Scenario: Timestamps requested
 
-- WHEN Sona calls `await transcribe("note.ogg", { timestamps: true })`
-- THEN the result's `segments` is an array of `TranscriptionSegment`
+- WHEN Sona calls `await transcribe("note.ogg", { timestamps: true })` from JavaScript
+- THEN the promise resolves with the transcript, and the result has no `segments`
+- AND in TypeScript `timestamps` is a type error
 
 #### Scenario: File does not exist
 
@@ -205,7 +206,7 @@ that names the `kesha install` command needed to fix the situation: in its
 - THEN the promise rejects with a `KeshaError` whose `code` is `E_INVALID_ARG`
 - AND no Engine is spawned
 
-> *Technical Note — `src/lib.ts::transcribe` runs `src/transcribe.ts::assertAudioFileArgument`, then `transcribeWithSegments`, then `src/language-routing.ts::detectTextLanguageFallback` and `routeLanguage`. Before the spawn it writes `src/transcribe.ts::truncatedWavWarning` to stderr with `src/log.ts::log`. The Engine's audio language ID and the macOS text detector stay CLI-only: each is another Engine spawn, and each warns on the caller's stderr when it fails. `transcribeWithTimestamps` and the alias `transcribeWithSegments` are removed by this change.*
+> *Technical Note — `src/lib.ts::transcribe` runs `src/transcribe.ts::assertAudioFileArgument`, then `transcribeRouted`, then `src/language-routing.ts::detectTextLanguageFallback` and `routeLanguage`. Before the spawn it writes `src/transcribe.ts::truncatedWavWarning` to stderr with `src/log.ts::log`. The Engine's audio language ID and the macOS text detector stay CLI-only: each is another Engine spawn, and each warns on the caller's stderr when it fails.*
 
 ### Requirement: `transcribe` rejects with the Error code of the side that failed
 

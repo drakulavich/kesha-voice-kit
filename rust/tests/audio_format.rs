@@ -139,7 +139,7 @@ fn ensure_audio_track_accepts_isomp4_aac_fixture() {
 }
 
 #[test]
-fn measure_duration_recovers_what_the_probe_cannot_report() {
+fn the_probe_reports_an_ogg_without_an_end_as_unknown_duration() {
     // #767: an Ogg whose last page carries no end-of-stream flag declares no
     // frame count, so the probe reports unknown — the shape of every Russian
     // benchmark fixture. Regenerate it with `fixtures/regen-tone-no-eos.py`.
@@ -151,33 +151,7 @@ fn measure_duration_recovers_what_the_probe_cannot_report() {
 
     assert_eq!(
         audio::probe_duration_seconds(path).expect("probe should open the container"),
-        None,
-        "fixture no longer probes as unknown duration, so it stops covering #767"
-    );
-
-    let measured =
-        audio::measure_duration_seconds(path).expect("decode-and-measure should succeed");
-    // The 0.5 s source decodes to 0.5135 s: libopus pads the tail to a whole frame.
-    assert!(
-        (0.48..0.55).contains(&measured),
-        "expected the fixture's 0.51 s, got {measured}"
-    );
-}
-
-#[test]
-fn measure_duration_reports_a_usable_error_for_a_non_container() {
-    let tmp = tempfile::Builder::new()
-        .prefix("kesha-measure-bad-")
-        .suffix(".ogg")
-        .tempfile()
-        .unwrap();
-    std::fs::write(tmp.path(), b"not an audio file at all").unwrap();
-
-    let err = audio::measure_duration_seconds(tmp.path().to_str().unwrap())
-        .expect_err("measuring a non-container must fail");
-    assert!(
-        format!("{err:#}").contains("unsupported audio format"),
-        "expected clear format error, got: {err:#}"
+        None
     );
 }
 

@@ -1,13 +1,11 @@
 mod itn;
 
 use anyhow::{Context, Result};
-use serde::Serialize;
 use std::path::Path;
 use std::time::Instant;
 
 use crate::audio;
 use crate::backend;
-use crate::backend::TranscriptionChunk;
 use crate::coded_bail;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::models;
@@ -15,9 +13,8 @@ use crate::protocol::events;
 use crate::vad::{VadConfig, VadDetector, SAMPLE_RATE as VAD_SAMPLE_RATE};
 use crate::{dtrace, dtrace_json};
 
-/// Capability-flag string surfaced via `describe`. Single source of
-/// truth so the engine, the TS CLI gate, and the integration tests can't drift.
-pub const TRANSCRIBE_SEGMENTS_FEATURE: &str = "transcribe.segments";
+// Capability-flag strings surfaced via `describe`: the single source of truth, so the engine,
+// the TS CLI gate and the integration tests can't drift.
 
 /// Capability flag for the opt-in written-form (ITN) pass on transcript text.
 /// Not backend-gated — the pass
@@ -48,12 +45,6 @@ pub enum AsrChoice {
     GigaAm { hint: String },
 }
 
-/// Capability flag for per-word timings inside `--json --timestamps` segments.
-/// Backend-gated rather than platform-gated: both TDT decoders keep the emission
-/// frame of each token, so every published binary carries it — but a segment can
-/// still omit `words` (`--itn` rewrote it, or the words did not line up) (#720).
-pub const TRANSCRIBE_WORDS_FEATURE: &str = "transcribe.words";
-
 /// Duration at which the `Auto` VAD mode flips to VAD preprocessing.
 /// Voice messages (<30 s) and short clips don't benefit; meetings and
 /// lectures (>2 min) do.
@@ -76,8 +67,7 @@ const FULL_FILE_SINGLE_PASS_MAX_SECONDS: f32 = if cfg!(portable) { 5.0 } else { 
 
 /// Fixed-window fallback used when long audio has no VAD-backed path. Keep
 /// windows within the single-pass ceiling; overlap gives the model
-/// a little boundary context, and output timestamps are trimmed back to
-/// non-overlapping ranges.
+/// a little boundary context, and the words both windows heard are printed once.
 const FIXED_CHUNK_SECONDS: f32 = if cfg!(portable) { 5.0 } else { 10.0 } * 60.0;
 const FIXED_CHUNK_OVERLAP_SECONDS: f32 = 5.0;
 
@@ -142,55 +132,13 @@ impl Default for VadMode {
     }
 }
 
-/// One word of a segment, on the same file-relative clock as
-/// [`TranscriptionSegment::start`] — a word span always lies inside its segment.
-///
-/// Times come from the ASR's own frame grid, so they are quantised to that grid
-/// (0.08 s on Parakeet TDT) and `end` is a per-token duration prediction rather
-/// than the next word's `start`: consecutive spans may overlap and are not a
-/// partition of the segment. `word` is what the decoder emitted, punctuation
-/// attached, so the count needn't match the words a human hears (#720).
-///
-/// `end >= start`, not `end > start`: the duration head can predict past the end
-/// of the audio it was given, and clipping that back to the segment boundary can
-/// leave a zero-width span there. Widening it would invent a time and dropping it
-/// would break the one-word-per-text-word correspondence the seam trim relies on.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct WordTiming {
-    pub word: String,
-    pub start: f32,
-    pub end: f32,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct TranscriptionSegment {
-    pub start: f32,
-    pub end: f32,
-    pub text: String,
-    /// Per-word timings, absent on backends that cannot produce them. Never
-    /// `null` and never `[]` for "unsupported" — the `transcribe.words`
-    /// capability says whether this build can emit it at all (#720).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub words: Option<Vec<WordTiming>>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct TranscriptionOutput {
-    pub text: String,
-    pub segments: Vec<TranscriptionSegment>,
-}
-
 /// Canonical input shape for [`transcribe_with_options`]. New flags should land here as fields, not as a new top-level wrapper.
 #[derive(Debug, Clone, Default)]
 pub struct TranscribeOptions {
     /// VAD preprocessing selector (Auto / On / Off).
     pub mode: VadMode,
-    /// Populate `TranscriptionOutput::segments` with per-utterance
-    /// `(start, end, text)` triples. Text-only callers can leave this
-    /// `false` to skip the duration probe on the non-VAD plain path.
-    pub with_segments: bool,
     /// Rewrite spoken-form numbers, money, dates and times in the transcript
-    /// to written form. Off by default; segment timing is unaffected (#710).
+    /// to written form. Off by default (#710).
     pub itn: bool,
     /// The speech model; Parakeet unless the caller routed the audio elsewhere.
     pub asr: AsrChoice,
@@ -242,22 +190,8 @@ fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> O
 
 /// Canonical transcribe entry. New flags should land in [`TranscribeOptions`]
 /// instead of growing a new top-level wrapper.
-///
-/// `opts.with_segments` gates whether the non-VAD plain path resolves audio
-/// duration to attach a single whole-file segment. Text-only callers skip it
-/// so they never pay the decode fallback that streaming Ogg/Opus without a
-/// frame count requires (#767). The VAD path always builds segments cheaply
-/// (per-span boundaries already in hand from VAD output).
-pub fn transcribe_with_options(
-    audio_path: &str,
-    opts: &TranscribeOptions,
-) -> Result<TranscriptionOutput> {
-    let TranscribeOptions {
-        mode,
-        with_segments: timestamps_required,
-        itn: itn_required,
-        ref asr,
-    } = *opts;
+pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Result<String> {
+    let TranscribeOptions { mode, itn, ref asr } = *opts;
     // Bail cleanly on unsupported containers / video-only files BEFORE
     // paying the 25 s+ ANE cold-load tax in `ensure_asr_installed` +
     // backend construction. Symphonia's error message names the
@@ -274,7 +208,7 @@ pub fn transcribe_with_options(
     let vad_installed = models::is_cached(models::ModelKind::Vad);
 
     if matches!(asr, AsrChoice::GigaAm { .. }) {
-        let output = transcribe_gigaam(
+        let text = transcribe_gigaam(
             &audio::load_audio(Path::new(audio_path))?,
             mode,
             |samples| {
@@ -283,7 +217,7 @@ pub fn transcribe_with_options(
             },
             || create_timed_backend(Path::new(""), asr),
         )?;
-        return Ok(finalize_output(output, timestamps_required, itn_required));
+        return Ok(finalize_output(text, itn));
     }
 
     // `Auto` needs a duration probe for routing. `Off` probes too so explicit
@@ -307,7 +241,7 @@ pub fn transcribe_with_options(
         duration
     );
 
-    let output = match decision {
+    let text = match decision {
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
             || create_timed_backend(&model_dir, asr),
@@ -315,13 +249,10 @@ pub fn transcribe_with_options(
             VadConfig::default(),
             false,
         ),
-        // Pass the already-probed duration through so `resolve_segment_duration`
-        // doesn't re-open the file (#248). On `On`/`Off` modes we didn't probe,
-        // so it's `None` and the helper does the work.
         VadDecision::Plain => {
             let mut be = create_timed_backend(&model_dir, asr)?;
-            let plain = transcribe_plain(be.as_mut(), audio_path, duration, timestamps_required)?;
-            match decide_after_empty_plain(mode, &plain.text, vad_installed) {
+            let plain = transcribe_plain(be.as_mut(), audio_path)?;
+            match decide_after_empty_plain(mode, &plain, vad_installed) {
                 Some(VadDecision::Vad) => {
                     dtrace!("asr::empty_plain_retry decision=Vad");
                     transcribe_via_vad(
@@ -350,12 +281,7 @@ pub fn transcribe_with_options(
                     "hint: audio is {secs:.0}s; `kesha install --vad` would improve long-audio accuracy"
                 ),
             );
-            transcribe_plain(
-                create_timed_backend(&model_dir, asr)?.as_mut(),
-                audio_path,
-                duration,
-                timestamps_required,
-            )
+            transcribe_plain(create_timed_backend(&model_dir, asr)?.as_mut(), audio_path)
         }
         VadDecision::ChunkedWithHint => {
             let secs = duration.unwrap_or(0.0);
@@ -366,31 +292,20 @@ pub fn transcribe_with_options(
                      Run `kesha install --vad` for better long-audio boundaries."
                 ),
             );
-            transcribe_chunked(audio_path, &model_dir, asr, timestamps_required)
+            transcribe_chunked(audio_path, &model_dir, asr)
         }
     }?;
 
-    Ok(finalize_output(output, timestamps_required, itn_required))
+    Ok(finalize_output(text, itn))
 }
 
-/// Post-processing tail shared by every ASR path.
-fn finalize_output(
-    mut output: TranscriptionOutput,
-    timestamps_required: bool,
-    itn_required: bool,
-) -> TranscriptionOutput {
-    // The VAD path returns its speech spans even when segments weren't asked
-    // for; plain and chunked already return none. Normalising here makes
-    // `with_segments: false` mean the same thing everywhere, so text-only ITN
-    // always sees the whole transcript instead of per-span text that can split
-    // a number phrase across segments (#710).
-    if !timestamps_required {
-        output.segments.clear();
+/// ITN reads the whole transcript: piece by piece, a number cut between two windows stays in words (#710).
+fn finalize_output(text: String, itn: bool) -> String {
+    if itn {
+        itn::normalize_text(&text)
+    } else {
+        text
     }
-    if itn_required {
-        output = itn::normalize_output(output);
-    }
-    output
 }
 
 /// Shared by plain and chunked paths to avoid duplicate timing+logging+create_backend blocks.
@@ -436,7 +351,7 @@ fn opening_text_on(
         audio_path,
         OPENING_MAX_SECONDS + crate::lang_id::MAX_SECONDS,
     )?;
-    Ok(load()?.transcribe_samples(opening(&samples, detect))?.text)
+    load()?.transcribe_samples(opening(&samples, detect))
 }
 
 /// Ten seconds from the first speech, or from the start when speech starts early or none is found.
@@ -451,37 +366,15 @@ fn opening(samples: &[f32], detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)
     &samples[at(start)..at(start + crate::lang_id::MAX_SECONDS)]
 }
 
-fn join_segment_texts(segments: &[TranscriptionSegment]) -> String {
-    segments
-        .iter()
-        .map(|s| s.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn transcribe_plain(
-    be: &mut dyn backend::TranscribeBackend,
-    audio_path: &str,
-    duration: Option<f32>,
-    timestamps_required: bool,
-) -> Result<TranscriptionOutput> {
+fn transcribe_plain(be: &mut dyn backend::TranscribeBackend, audio_path: &str) -> Result<String> {
     let t1 = Instant::now();
-    let chunk = be.transcribe(Path::new(audio_path))?;
-    let text = chunk.text;
+    let text = be.transcribe(Path::new(audio_path))?;
     dtrace!(
         "asr::transcribe.end dt={}ms chars={}",
         t1.elapsed().as_millis(),
         text.chars().count()
     );
-    // Text-only callers and blank transcripts have nothing to timestamp, so
-    // they skip duration resolution and its decode fallback entirely.
-    let segments = if timestamps_required && !text.trim().is_empty() {
-        let dur = resolve_segment_duration(audio_path, duration)?;
-        single_segment(0.0, dur, &text, chunk.words)
-    } else {
-        vec![]
-    };
-    Ok(TranscriptionOutput { segments, text })
+    Ok(text)
 }
 
 /// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio, since a header may give no
@@ -491,7 +384,7 @@ fn transcribe_gigaam(
     mode: VadMode,
     detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
-) -> Result<TranscriptionOutput> {
+) -> Result<String> {
     if samples.is_empty() {
         backend::ensure_transcribable(samples)?;
     }
@@ -508,11 +401,7 @@ fn transcribe_gigaam(
         );
     }
     if !too_long && mode != VadMode::On {
-        let chunk = backend()?.transcribe_samples(samples)?;
-        return Ok(TranscriptionOutput {
-            segments: single_segment(0.0, seconds, &chunk.text, chunk.words),
-            text: chunk.text,
-        });
+        return backend()?.transcribe_samples(samples);
     }
     let spans = detect(samples)?;
     if spans.is_empty() {
@@ -520,10 +409,7 @@ fn transcribe_gigaam(
             events::W_VAD_NO_SPEECH,
             "warning: VAD found no speech, so the transcript is empty (the audio may be silent, or its speech quieter than the VAD threshold)",
         );
-        return Ok(TranscriptionOutput {
-            text: String::new(),
-            segments: vec![],
-        });
+        return Ok(String::new());
     }
     let windows = pack_vad_windows(
         &spans,
@@ -535,21 +421,13 @@ fn transcribe_gigaam(
     if too_long {
         be.expect_long_audio();
     }
-    let segments = build_vad_output_segments(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
+    let texts = build_vad_output_segments(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
         be.transcribe_samples(slice)
     });
-    Ok(TranscriptionOutput {
-        text: join_segment_texts(&segments),
-        segments,
-    })
+    Ok(texts.join(" "))
 }
 
-fn transcribe_chunked(
-    audio_path: &str,
-    model_dir: &Path,
-    asr: &AsrChoice,
-    timestamps_required: bool,
-) -> Result<TranscriptionOutput> {
+fn transcribe_chunked(audio_path: &str, model_dir: &Path, asr: &AsrChoice) -> Result<String> {
     let t_audio = Instant::now();
     let samples = audio::load_audio(Path::new(audio_path))?;
     dtrace!(
@@ -560,14 +438,7 @@ fn transcribe_chunked(
 
     let mut be = create_timed_backend(model_dir, asr)?;
 
-    transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice)).map(
-        |mut output| {
-            if !timestamps_required {
-                output.segments.clear();
-            }
-            output
-        },
-    )
+    transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice))
 }
 
 fn detect_speech(samples: &[f32], vad_dir: &str, cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
@@ -595,7 +466,7 @@ fn transcribe_via_vad(
     vad_dir: &str,
     cfg: VadConfig,
     after_empty_plain: bool,
-) -> Result<TranscriptionOutput> {
+) -> Result<String> {
     ensure_vad_installed(Path::new(vad_dir))?;
 
     let t_audio = Instant::now();
@@ -627,10 +498,7 @@ fn transcribe_via_vad(
         // The plain pass already read the whole file and heard nothing; a second
         // full-file pass only invents text ("Thank you." on silence).
         if after_empty_plain {
-            return Ok(TranscriptionOutput {
-                segments: vec![],
-                text: String::new(),
-            });
+            return Ok(String::new());
         }
         if samples.len() >= min_speech_samples {
             if total_secs >= FULL_FILE_SINGLE_PASS_MAX_SECONDS {
@@ -649,43 +517,29 @@ fn transcribe_via_vad(
             }
         }
         // Not transcribe_samples: CoreML zero-pads sub-1.5 s audio and hears "Thank you." in silence (#1535).
-        let chunk = be.transcribe(Path::new(audio_path))?;
-        let text = chunk.text;
-        // Reuse the duration we already computed for the dtrace above
-        // (Greptile follow-up on #282 — was a redundant float divide).
-        return Ok(TranscriptionOutput {
-            segments: single_segment(0.0, total_secs, &text, chunk.words),
-            text,
-        });
+        return be.transcribe(Path::new(audio_path));
     }
 
     let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    let output_segments =
-        build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
-            be.transcribe_samples(slice)
-        });
+    let texts = build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
+        be.transcribe_samples(slice)
+    });
 
-    let text = join_segment_texts(&output_segments);
-
-    Ok(TranscriptionOutput {
-        text,
-        segments: output_segments,
-    })
+    Ok(texts.join(" "))
 }
 
-/// Build per-span [`TranscriptionSegment`]s from a sequence of VAD spans.
+/// The text of each VAD span, in order.
 /// Pure function: takes the spans + a transcribe callback so unit tests can
 /// drive it without spinning up an ONNX model. Empty / failed spans are
-/// dropped (with a stderr warning on failure) so the output preserves both
-/// the monotonic-start invariant of the input and the `end > start` shape.
+/// dropped (with a stderr warning on failure).
 fn build_vad_output_segments<F>(
     spans: &[(f32, f32)],
     samples: &[f32],
     sr: f32,
     mut transcribe_span: F,
-) -> Vec<TranscriptionSegment>
+) -> Vec<String>
 where
-    F: FnMut(&[f32]) -> Result<TranscriptionChunk>,
+    F: FnMut(&[f32]) -> Result<String>,
 {
     let mut out = Vec::with_capacity(spans.len());
     let total = spans.len();
@@ -702,8 +556,7 @@ where
         let slice = &samples[start..end];
         let t = Instant::now();
         match transcribe_span(slice) {
-            Ok(chunk) => {
-                let text = chunk.text;
+            Ok(text) => {
                 dtrace!(
                     "vad::segment dt={}ms range={:.2}-{:.2}s chars={}",
                     t.elapsed().as_millis(),
@@ -713,12 +566,7 @@ where
                 );
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
-                    out.push(TranscriptionSegment {
-                        start: start_s,
-                        end: end_s,
-                        text: trimmed.to_string(),
-                        words: words_onto_segment(chunk.words, start_s, start_s, end_s),
-                    });
+                    out.push(trimmed.to_string());
                 }
             }
             Err(e) => {
@@ -795,22 +643,18 @@ fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -
     windows
 }
 
-fn transcribe_chunked_samples<F>(
-    samples: &[f32],
-    transcribe_chunk: &mut F,
-) -> Result<TranscriptionOutput>
+fn transcribe_chunked_samples<F>(samples: &[f32], transcribe_chunk: &mut F) -> Result<String>
 where
-    F: FnMut(&[f32]) -> Result<TranscriptionChunk>,
+    F: FnMut(&[f32]) -> Result<String>,
 {
-    let segments = build_chunked_output_segments(
+    let texts = build_chunked_output_segments(
         samples,
         VAD_SAMPLE_RATE as f32,
         FIXED_CHUNK_SECONDS,
         FIXED_CHUNK_OVERLAP_SECONDS,
         transcribe_chunk,
     )?;
-    let text = join_segment_texts(&segments);
-    Ok(TranscriptionOutput { text, segments })
+    Ok(texts.join(" "))
 }
 
 fn build_chunked_output_segments<F>(
@@ -819,18 +663,18 @@ fn build_chunked_output_segments<F>(
     chunk_seconds: f32,
     overlap_seconds: f32,
     mut transcribe_chunk: F,
-) -> Result<Vec<TranscriptionSegment>>
+) -> Result<Vec<String>>
 where
-    F: FnMut(&[f32]) -> Result<TranscriptionChunk>,
+    F: FnMut(&[f32]) -> Result<String>,
 {
     let windows = fixed_chunk_windows(samples.len(), sr, chunk_seconds, overlap_seconds);
-    let mut out: Vec<TranscriptionSegment> = Vec::with_capacity(windows.len());
+    let mut out: Vec<String> = Vec::with_capacity(windows.len());
     let seam_budget = seam_word_budget(overlap_seconds);
 
     for window in windows {
         let slice = &samples[window.input_start..window.input_end];
         let t = Instant::now();
-        let chunk = transcribe_chunk(slice)
+        let text = transcribe_chunk(slice)
             .with_context(|| {
                 format!(
                     "transcribing {:.2}-{:.2}s of the audio failed",
@@ -838,7 +682,6 @@ where
                 )
             })
             .coded(ErrorCode::TranscribeFailed)?;
-        let text = chunk.text;
         dtrace!(
             "chunked::segment dt={}ms range={:.2}-{:.2}s chars={}",
             t.elapsed().as_millis(),
@@ -849,33 +692,11 @@ where
         // Only the previous emitted segment physically overlaps this
         // window, and it was already trimmed back to the seam — so its
         // tail is exactly the pre-seam text this chunk re-transcribes.
-        let previous = out.last().map(|s| s.text.as_str()).unwrap_or("");
-        let full = text.trim();
-        let trimmed = trim_repeated_prefix(previous, full, seam_budget);
-        if trimmed.is_empty() {
-            continue;
+        let previous = out.last().map(String::as_str).unwrap_or("");
+        let trimmed = trim_repeated_prefix(previous, text.trim(), seam_budget);
+        if !trimmed.is_empty() {
+            out.push(trimmed.to_string());
         }
-        // The trim drops whole words off the front; words are one per
-        // whitespace-separated word of the same text, so the same count
-        // comes off the front of the timings or the two disagree (#720).
-        let kept_words = trimmed.split_whitespace().count();
-        let dropped = full.split_whitespace().count().saturating_sub(kept_words);
-        let words = chunk.words.and_then(|w| {
-            let rest: Vec<WordTiming> = w.into_iter().skip(dropped).collect();
-            // If that invariant ever breaks, absent beats misaligned (as `--itn`).
-            (rest.len() == kept_words).then_some(rest)
-        });
-        out.push(TranscriptionSegment {
-            start: window.output_start_s,
-            end: window.output_end_s,
-            text: trimmed.to_string(),
-            words: words_onto_segment(
-                words,
-                window.input_start as f32 / sr,
-                window.output_start_s,
-                window.output_end_s,
-            ),
-        });
     }
 
     Ok(out)
@@ -1032,70 +853,6 @@ fn splice_after_anchor<'a>(
         }
     }
     None
-}
-
-/// Re-uses duration from the `Auto` probe-and-decide step (#248) to avoid re-opening the file,
-/// then the cheap header probe, then a decode-and-measure for containers the probe can't answer.
-/// Split from `transcribe_plain` for testability without an ASR backend.
-fn resolve_segment_duration(audio_path: &str, hint: Option<f32>) -> Result<f32> {
-    if let Some(d) = hint {
-        return Ok(d);
-    }
-    let probed = audio::probe_duration_seconds(audio_path).with_context(|| {
-        format!("failed to probe audio duration for timestamped segments: {audio_path}")
-    })?;
-    match probed {
-        Some(d) => Ok(d),
-        // #767: streaming containers declare no frame count, so the cheap probe
-        // reports "unknown" — decode to measure rather than failing the request.
-        None => audio::measure_duration_seconds(audio_path).with_context(|| {
-            format!("failed to measure audio duration for timestamped segments: {audio_path}")
-        }),
-    }
-}
-
-fn single_segment(
-    start: f32,
-    end: f32,
-    text: &str,
-    words: Option<Vec<WordTiming>>,
-) -> Vec<TranscriptionSegment> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return vec![];
-    }
-    vec![TranscriptionSegment {
-        start,
-        end,
-        text: trimmed.to_string(),
-        words: words_onto_segment(words, start, start, end),
-    }]
-}
-
-/// Move slice-local word times onto the file clock and clamp them into the
-/// segment carrying them. Backends time words against the samples they were
-/// handed, so every segmenting path owes this offset; the clamp keeps the
-/// documented "a word span lies inside its segment" invariant true even when
-/// the TDT duration head over-predicts past the end of the slice (#720).
-fn words_onto_segment(
-    words: Option<Vec<WordTiming>>,
-    slice_start_s: f32,
-    seg_start_s: f32,
-    seg_end_s: f32,
-) -> Option<Vec<WordTiming>> {
-    words.map(|words| {
-        words
-            .into_iter()
-            .map(|w| {
-                let start = (w.start + slice_start_s).clamp(seg_start_s, seg_end_s);
-                WordTiming {
-                    word: w.word,
-                    start,
-                    end: (w.end + slice_start_s).clamp(start, seg_end_s),
-                }
-            })
-            .collect()
-    })
 }
 
 /// Probe audio duration for the `Auto` decision, gated on a cheap
@@ -1264,58 +1021,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_segment_duration_returns_hint_without_probing() {
-        // #248: hint must be returned without re-opening the file; unparseable path errors if probe runs.
-        let tmp = tempfile::Builder::new()
-            .prefix("kesha-no-probe-")
-            .suffix(".raw")
-            .tempfile()
-            .unwrap();
-        std::fs::write(tmp.path(), b"not an audio container").unwrap();
-        let dur = resolve_segment_duration(tmp.path().to_str().unwrap(), Some(7.5)).unwrap();
-        assert_eq!(dur, 7.5);
-    }
-
-    #[test]
-    fn resolve_segment_duration_errors_when_no_hint_and_probe_fails() {
-        let tmp = tempfile::Builder::new()
-            .prefix("kesha-no-duration-")
-            .suffix(".raw")
-            .tempfile()
-            .unwrap();
-        std::fs::write(tmp.path(), b"not an audio container").unwrap();
-
-        let err = resolve_segment_duration(tmp.path().to_str().unwrap(), None)
-            .expect_err("timestamped output should require a known duration when no caller value");
-        assert!(
-            err.to_string()
-                .contains("failed to probe audio duration for timestamped segments"),
-            "{err}"
-        );
-    }
-
-    #[test]
-    fn resolve_segment_duration_decodes_when_the_probe_reports_unknown() {
-        // #767: containers that declare no frame count (every Ogg voice message
-        // without an end-of-stream page) probed as `None`, which the caller
-        // escalated into a fatal error instead of measuring the duration.
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tone-no-eos.ogg");
-        let path = fixture.to_string_lossy().into_owned();
-        assert_eq!(
-            audio::probe_duration_seconds(&path).unwrap(),
-            None,
-            "fixture no longer probes as unknown duration, so it stops covering #767"
-        );
-
-        let dur = resolve_segment_duration(&path, None)
-            .expect("unknown probe duration must fall back to a decode, not fail");
-        assert!(
-            (0.48..0.55).contains(&dur),
-            "expected the fixture's 0.51 s, got {dur}"
-        );
-    }
-
-    #[test]
     fn no_vad_rejects_very_long_plain_runs() {
         let err = validate_plain_transcribe_safety(
             VadMode::Off,
@@ -1406,25 +1111,16 @@ mod tests {
         let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
             call += 1;
             match call {
-                1 => Ok("hello there over the wire".to_string().into()),
-                2 => Ok("there over the wire world".to_string().into()),
-                3 => Ok(String::new().into()),
-                4 => Ok("tail".to_string().into()),
+                1 => Ok("hello there over the wire".to_string()),
+                2 => Ok("there over the wire world".to_string()),
+                3 => Ok(String::new()),
+                4 => Ok("tail".to_string()),
                 _ => unreachable!(),
             }
         })
         .unwrap();
 
-        assert_eq!(segs.len(), 3);
-        assert_eq!(segs[0].text, "hello there over the wire");
-        assert_eq!(segs[1].text, "world");
-        assert_eq!(segs[2].text, "tail");
-        assert_eq!(segs[0].start, 0.0);
-        assert_eq!(segs[1].start, 1.0);
-        assert_eq!(segs[2].start, 2.6);
-        for s in &segs {
-            assert!(s.end > s.start, "{s:?} violates end > start");
-        }
+        assert_eq!(segs, ["hello there over the wire", "world", "tail"]);
     }
 
     #[test]
@@ -1436,7 +1132,7 @@ mod tests {
             if call == 2 {
                 anyhow::bail!("backend unavailable");
             }
-            Ok(format!("text {call}").into())
+            Ok(format!("text {call}"))
         })
         .unwrap_err();
         assert_eq!(
@@ -1453,14 +1149,13 @@ mod tests {
         let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
             call += 1;
             if call == 1 {
-                Ok("   ".to_string().into())
+                Ok("   ".to_string())
             } else {
-                Ok("spoken tail".to_string().into())
+                Ok("spoken tail".to_string())
             }
         })
         .unwrap();
-        assert_eq!(segs.len(), 1);
-        assert_eq!(segs[0].text, "spoken tail");
+        assert_eq!(segs, ["spoken tail"]);
     }
 
     #[test]
@@ -1475,14 +1170,13 @@ mod tests {
                 2 => "привет".to_string(),
                 3 => "мир".to_string(),
                 _ => "конец".to_string(),
-            }
-            .into())
+            })
         })
         .expect("cyrillic transcripts must not panic while trimming overlap");
 
         assert_eq!(segs.len(), 4);
-        assert_eq!(segs[0].text, long_ru);
-        assert_eq!(segs[3].text, "конец");
+        assert_eq!(segs[0], long_ru);
+        assert_eq!(segs[3], "конец");
     }
 
     #[test]
@@ -1497,15 +1191,13 @@ mod tests {
                 3 => "а потом обсудим план и на этом всё",
                 _ => "и на этом всё спасибо",
             }
-            .to_string()
-            .into())
+            .to_string())
         })
         .expect("cyrillic seams must splice");
 
-        let texts: Vec<&str> = segs.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(
-            texts,
-            vec![
+            segs,
+            [
                 "давайте начнём с обзора текущих задач",
                 "а потом обсудим план",
                 "и на этом всё",
@@ -1515,35 +1207,15 @@ mod tests {
     }
 
     #[test]
-    fn single_segment_trims_text_and_drops_empty() {
-        assert_eq!(single_segment(0.0, 1.0, "  hi  ", None)[0].text, "hi");
-        assert!(single_segment(0.0, 1.0, "  ", None).is_empty());
-        assert!(single_segment(0.0, 1.0, "", None).is_empty());
-    }
-
-    #[test]
-    fn vad_output_segments_preserve_input_ordering_and_invariants() {
-        // Lock the VAD-path contract: for a sorted span list, output must
-        // satisfy `end > start` per segment and `start[i+1] >= start[i]`
-        // across segments (monotonic). #248.
+    fn vad_output_segments_keep_the_order_of_the_spans() {
         let spans = vec![(0.5, 1.5), (2.0, 3.5), (4.0, 5.2)];
         let samples = vec![0.0_f32; 16_000 * 6];
         let mut call = 0;
         let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_slice| {
             call += 1;
-            Ok(format!("utterance {call}").into())
+            Ok(format!("utterance {call}"))
         });
-        assert_eq!(segs.len(), 3);
-        for s in &segs {
-            assert!(s.end > s.start, "{s:?} violates end > start");
-            assert!(!s.text.is_empty());
-        }
-        for w in segs.windows(2) {
-            assert!(
-                w[1].start >= w[0].start,
-                "monotonic invariant violated: {w:?}"
-            );
-        }
+        assert_eq!(segs, ["utterance 1", "utterance 2", "utterance 3"]);
     }
 
     #[test]
@@ -1554,14 +1226,12 @@ mod tests {
         let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
             call += 1;
             if call == 2 {
-                Ok(String::new().into())
+                Ok(String::new())
             } else {
-                Ok("hello".to_string().into())
+                Ok(format!("utterance {call}"))
             }
         });
-        assert_eq!(segs.len(), 2, "empty transcription should be skipped");
-        assert_eq!(segs[0].start, 0.5);
-        assert_eq!(segs[1].start, 4.0);
+        assert_eq!(segs, ["utterance 1", "utterance 3"]);
     }
 
     #[test]
@@ -1570,9 +1240,8 @@ mod tests {
         // rather than panicking on the slice bounds.
         let spans = vec![(0.5, 0.5), (10.0, 11.0)];
         let samples = vec![0.0_f32; 16_000];
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
-            Ok(String::from("ignore").into())
-        });
+        let segs =
+            build_vad_output_segments(&spans, &samples, 16_000.0, |_| Ok(String::from("ignore")));
         assert_eq!(segs.len(), 0);
     }
 
@@ -1662,64 +1331,16 @@ mod tests {
     }
 
     #[test]
-    fn timestamped_itn_reads_a_number_split_across_packed_spans_as_one() {
-        let sr = 16_000.0;
-        let spans = [(0.5, 1.0), (1.1, 1.6)];
-        let mut samples = vec![0.0_f32; 32_000];
-        samples[8_000..16_000].fill(0.1);
-        samples[17_600..25_600].fill(0.2);
-        let windows =
-            pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-        let segments = build_vad_output_segments(&windows, &samples, sr, |slice| {
-            let words: Vec<WordTiming> = [(0.1, "twenty"), (0.2, "one")]
-                .iter()
-                .filter_map(|&(level, word)| {
-                    let first = slice.iter().position(|&s| s == level)?;
-                    let last = slice.iter().rposition(|&s| s == level)?;
-                    Some(WordTiming {
-                        word: word.to_string(),
-                        start: first as f32 / sr,
-                        end: (last + 1) as f32 / sr,
-                    })
-                })
-                .collect();
-            let text = words
-                .iter()
-                .map(|w| w.word.as_str())
-                .collect::<Vec<_>>()
-                .join(" ");
-            Ok(TranscriptionChunk {
-                text,
-                words: Some(words),
-            })
-        });
-
-        assert_eq!(segments.len(), 1, "{segments:?}");
-        let timings: Vec<(&str, f32, f32)> = segments[0]
-            .words
-            .iter()
-            .flatten()
-            .map(|w| (w.word.as_str(), w.start, w.end))
-            .collect();
-        let expected = [("twenty", 0.5, 1.0), ("one", 1.1, 1.6)];
-        assert_eq!(timings.len(), expected.len(), "{timings:?}");
-        for (got, want) in timings.iter().zip(expected) {
-            assert!(
-                got.0 == want.0 && (got.1 - want.1).abs() < 1e-4 && (got.2 - want.2).abs() < 1e-4,
-                "{timings:?} vs {expected:?}"
-            );
-        }
-
-        let output = finalize_output(
-            TranscriptionOutput {
-                text: join_segment_texts(&segments),
-                segments,
-            },
-            true,
-            true,
-        );
-        let texts: Vec<&str> = output.segments.iter().map(|s| s.text.as_str()).collect();
-        assert_eq!(texts, ["21"]);
+    fn itn_reads_a_number_split_across_two_windows_as_one() {
+        let samples = vec![0.0_f32; 32_000];
+        let mut words = ["twenty", "one"].into_iter();
+        let pieces =
+            build_vad_output_segments(&[(0.0, 1.0), (1.0, 2.0)], &samples, 16_000.0, |_| {
+                Ok(words.next().unwrap().to_string())
+            });
+        assert_eq!(pieces, ["twenty", "one"]);
+        assert_eq!(finalize_output(pieces.join(" "), true), "21");
+        assert_eq!(finalize_output(pieces.join(" "), false), "twenty one");
     }
 
     #[test]
@@ -1784,7 +1405,7 @@ mod tests {
         let mut longest = 0;
         transcribe_chunked_samples(&vec![0.0; 900 * 16_000], &mut |slice| {
             longest = longest.max(slice.len());
-            Ok(String::new().into())
+            Ok(String::new())
         })
         .unwrap();
         assert_eq!(longest, 300 * 16_000);
@@ -1824,22 +1445,13 @@ mod tests {
     struct RecordsPasses(std::rc::Rc<std::cell::RefCell<Vec<usize>>>);
 
     impl backend::TranscribeBackend for RecordsPasses {
-        fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
+        fn transcribe(&mut self, _: &Path) -> Result<String> {
             panic!("the audio is already decoded")
         }
 
-        fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+        fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
             self.0.borrow_mut().push(samples.len());
-            let text = format!("piece {}", self.0.borrow().len());
-            let word = WordTiming {
-                word: text.clone(),
-                start: 0.0,
-                end: 1.0,
-            };
-            Ok(TranscriptionChunk {
-                text,
-                words: Some(vec![word]),
-            })
+            Ok(format!("piece {}", self.0.borrow().len()))
         }
     }
 
@@ -1849,24 +1461,15 @@ mod tests {
         mode: VadMode,
         speech: Option<&[(f32, f32)]>,
     ) -> Result<(String, Vec<usize>)> {
-        let (output, passes) = gigaam_output(samples, mode, speech)?;
-        Ok((output.text, passes))
-    }
-
-    fn gigaam_output(
-        samples: usize,
-        mode: VadMode,
-        speech: Option<&[(f32, f32)]>,
-    ) -> Result<(TranscriptionOutput, Vec<usize>)> {
         let passes = std::rc::Rc::default();
-        let output = transcribe_gigaam(
+        let text = transcribe_gigaam(
             &vec![0.1; samples],
             mode,
             |_| Ok(speech.expect("VAD must not run").to_vec()),
             || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
         )?;
         let passes = passes.borrow().clone();
-        Ok((output, passes))
+        Ok((text, passes))
     }
 
     const THIRTY_SECONDS: usize = 30 * 16_000;
@@ -1932,12 +1535,12 @@ mod tests {
     struct HearsLength(bool);
 
     impl backend::TranscribeBackend for HearsLength {
-        fn transcribe(&mut self, _: &Path) -> Result<TranscriptionChunk> {
+        fn transcribe(&mut self, _: &Path) -> Result<String> {
             panic!("the audio is already decoded")
         }
 
-        fn transcribe_samples(&mut self, _: &[f32]) -> Result<TranscriptionChunk> {
-            Ok(format!("long: {}", self.0).into())
+        fn transcribe_samples(&mut self, _: &[f32]) -> Result<String> {
+            Ok(format!("long: {}", self.0))
         }
 
         fn expect_long_audio(&mut self) {
@@ -1962,7 +1565,7 @@ mod tests {
                     Ok(Box::new(backend::SilenceGuard(heard)))
                 },
             );
-            assert_eq!(output.unwrap().text, expected, "{samples}, {mode:?}");
+            assert_eq!(output.unwrap(), expected, "{samples}, {mode:?}");
         }
     }
 
@@ -1987,33 +1590,19 @@ mod tests {
         ];
         for (seconds, expected) in cases {
             let samples = (seconds * 16_000.0) as usize + 16_000;
-            let (output, passes) =
-                gigaam_output(samples, VadMode::Auto, Some(&[(0.0, seconds)])).unwrap();
+            let (text, passes) =
+                on_gigaam(samples, VadMode::Auto, Some(&[(0.0, seconds)])).unwrap();
             assert_eq!(passes, expected, "{seconds} s");
             let texts: Vec<_> = (1..=expected.len()).map(|n| format!("piece {n}")).collect();
-            assert_eq!(output.text, texts.join(" "), "{seconds} s");
+            assert_eq!(text, texts.join(" "), "{seconds} s");
         }
     }
 
     #[test]
     fn the_parts_of_a_split_piece_tile_it_with_no_sample_lost() {
         let span = (0.0, 960_320_f32 / 16_000.0);
-        let (_, passes) = gigaam_output(960_320, VadMode::Auto, Some(&[span])).unwrap();
+        let (_, passes) = on_gigaam(960_320, VadMode::Auto, Some(&[span])).unwrap();
         assert_eq!((passes.len(), passes.iter().sum::<usize>()), (3, 960_320));
-    }
-
-    #[test]
-    fn the_words_of_each_part_are_on_the_file_clock_inside_their_segment() {
-        let (output, _) = gigaam_output(70 * 16_000, VadMode::Auto, Some(&[(0.0, 69.0)])).unwrap();
-        let spans: Vec<_> = output
-            .segments
-            .iter()
-            .map(|s| (s.start, s.end, s.words.as_ref().unwrap()[0].start))
-            .collect();
-        assert_eq!(
-            spans,
-            [(0.0, 23.0, 0.0), (23.0, 46.0, 23.0), (46.0, 69.0, 46.0)]
-        );
     }
 
     #[test]
@@ -2032,11 +1621,11 @@ mod tests {
     fn gigaam_is_not_even_loaded_when_vad_hears_no_speech() {
         let samples = vec![0.1; THIRTY_SECONDS + 1];
         let no_speech = |_: &[f32]| Ok(vec![]);
-        let output = transcribe_gigaam(&samples, VadMode::Auto, no_speech, || {
+        let text = transcribe_gigaam(&samples, VadMode::Auto, no_speech, || {
             panic!("nothing to transcribe")
         })
         .unwrap();
-        assert_eq!((output.text.as_str(), output.segments.len()), ("", 0));
+        assert_eq!(text, "");
     }
 
     #[test]
@@ -2104,217 +1693,11 @@ mod tests {
         assert_eq!(decide(VadMode::Auto, None, false), VadDecision::Plain);
     }
 
-    // ── word timings (#720) ──────────────────────────────────────────────────
-
-    fn chunk_with_words(text: &str, words: &[(&str, f32, f32)]) -> TranscriptionChunk {
-        TranscriptionChunk {
-            text: text.to_string(),
-            words: Some(
-                words
-                    .iter()
-                    .map(|&(word, start, end)| WordTiming {
-                        word: word.to_string(),
-                        start,
-                        end,
-                    })
-                    .collect(),
-            ),
-        }
-    }
-
-    fn word_spans(segment: &TranscriptionSegment) -> Vec<(&str, f32, f32)> {
-        segment
-            .words
-            .as_ref()
-            .expect("segment carries words")
-            .iter()
-            .map(|w| {
-                let round = |v: f32| (v * 1000.0).round() / 1000.0;
-                (w.word.as_str(), round(w.start), round(w.end))
-            })
-            .collect()
-    }
-
-    /// Backends time words against the slice they were handed, so each VAD span
-    /// owes them its own start offset — otherwise every span reads from zero.
     #[test]
-    fn vad_segments_put_words_on_the_file_clock() {
-        let spans = vec![(0.5, 1.5), (2.0, 3.5)];
-        let samples = vec![0.0_f32; 16_000 * 6];
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
-            Ok(chunk_with_words(
-                "one two",
-                &[("one", 0.0, 0.4), ("two", 0.4, 0.8)],
-            ))
-        });
-        assert_eq!(
-            word_spans(&segs[0]),
-            vec![("one", 0.5, 0.9), ("two", 0.9, 1.3)]
-        );
-        assert_eq!(
-            word_spans(&segs[1]),
-            vec![("one", 2.0, 2.4), ("two", 2.4, 2.8)]
-        );
-    }
-
-    /// The TDT duration head can predict past the end of the slice; a word
-    /// reaching outside the segment carrying it would break every consumer that
-    /// treats the segment as the bound.
-    #[test]
-    fn word_spans_stay_inside_their_segment() {
-        let spans = vec![(0.5, 1.0)];
-        let samples = vec![0.0_f32; 16_000 * 2];
-        let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
-            Ok(chunk_with_words("late", &[("late", 0.4, 0.9)]))
-        });
-        assert_eq!(word_spans(&segs[0]), vec![("late", 0.9, 1.0)]);
-    }
-
-    /// The seam trim drops whole words off the front of a chunk's text; the
-    /// timings must lose exactly the same ones or words and text disagree.
-    #[test]
-    fn chunked_segments_drop_words_in_step_with_the_trimmed_seam() {
-        let samples = vec![0.0_f32; 30];
-        let mut call = 0usize;
-        let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
-            call += 1;
-            match call {
-                1 => Ok(chunk_with_words(
-                    "hello there over the wire",
-                    &[
-                        ("hello", 0.0, 0.2),
-                        ("there", 0.2, 0.4),
-                        ("over", 0.4, 0.6),
-                        ("the", 0.6, 0.7),
-                        ("wire", 0.7, 0.9),
-                    ],
-                )),
-                _ => Ok(chunk_with_words(
-                    "there over the wire world",
-                    &[
-                        ("there", 0.0, 0.2),
-                        ("over", 0.2, 0.4),
-                        ("the", 0.4, 0.5),
-                        ("wire", 0.5, 0.7),
-                        ("world", 0.7, 0.9),
-                    ],
-                )),
-            }
-        })
-        .unwrap();
-
-        assert_eq!(segs[1].text, "world");
-        // Window 2 starts at sample 8 of 10/s audio, so its slice-local 0.7 s
-        // is 1.5 s into the file.
-        assert_eq!(word_spans(&segs[1]), vec![("world", 1.5, 1.7)]);
-        for seg in &segs {
-            assert_eq!(
-                seg.words.as_ref().unwrap().len(),
-                seg.text.split_whitespace().count(),
-                "{seg:?}: words and text disagree"
-            );
-        }
-    }
-
-    /// Nothing downstream re-checks that words and text line up, so a backend
-    /// whose words did not group one-per-word must lose them here, not ship a
-    /// silently shifted list.
-    #[test]
-    fn chunked_segments_drop_words_that_do_not_line_up_with_the_text() {
-        let samples = vec![0.0_f32; 30];
-        let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
-            Ok(chunk_with_words(
-                "alpha beta gamma",
-                &[("alphabeta", 0.0, 0.4), ("gamma", 0.4, 0.8)],
-            ))
-        })
-        .unwrap();
-        assert!(segs[0].words.is_none(), "{:?}", segs[0]);
-    }
-
-    /// A backend that produced no words for a slice reports `None`, and that must
-    /// survive the segmenting paths as absence rather than becoming an empty
-    /// list — the two mean different things to a caller (#720).
-    #[test]
-    fn segments_omit_words_when_the_backend_has_none() {
-        let samples = vec![0.0_f32; 16_000 * 2];
-        let segs = build_vad_output_segments(&[(0.0, 1.0)], &samples, 16_000.0, |_| {
-            Ok("spoken".to_string().into())
-        });
-        assert!(segs[0].words.is_none());
-        let json = serde_json::to_string(&segs[0]).unwrap();
-        assert!(!json.contains("words"), "{json}");
-    }
-
-    #[test]
-    fn transcribe_options_default_is_text_only_auto() {
-        // Must match the legacy `transcribe(_, mode)` text-only path: Auto VAD, no segments.
+    fn transcribe_options_default_is_auto_without_itn() {
         let o = TranscribeOptions::default();
         assert_eq!(o.mode, VadMode::Auto);
-        assert!(!o.with_segments);
         assert!(!o.itn, "the ITN pass must never be on by default (#710)");
-    }
-
-    /// The VAD path returns its speech spans whether or not segments were
-    /// requested, while plain returns none and chunked clears them. Text-only
-    /// ITN must not depend on which path ran: normalizing per span rewrites a
-    /// number phrase VAD split in two as "20 1" instead of "21" (#710).
-    #[test]
-    fn text_only_itn_is_whole_transcript_on_every_path() {
-        let vad_shaped = TranscriptionOutput {
-            text: "twenty one".into(),
-            segments: vec![
-                TranscriptionSegment {
-                    start: 0.0,
-                    end: 1.0,
-                    text: "twenty".into(),
-                    words: None,
-                },
-                TranscriptionSegment {
-                    start: 1.0,
-                    end: 2.0,
-                    text: "one".into(),
-                    words: None,
-                },
-            ],
-        };
-        let plain_shaped = TranscriptionOutput {
-            text: "twenty one".into(),
-            segments: vec![],
-        };
-
-        let from_vad = finalize_output(vad_shaped, false, true);
-        let from_plain = finalize_output(plain_shaped, false, true);
-
-        assert_eq!(from_vad.text, from_plain.text);
-        assert_eq!(from_vad.text, "21");
-        assert!(
-            from_vad.segments.is_empty(),
-            "with_segments=false must emit no segments regardless of path"
-        );
-    }
-
-    /// The counterpart to the parity test: requesting segments keeps the
-    /// per-segment contract, so `--json --timestamps` still round-trips.
-    #[test]
-    fn requested_segments_keep_per_segment_itn() {
-        let out = finalize_output(
-            TranscriptionOutput {
-                text: "forty two".into(),
-                segments: vec![TranscriptionSegment {
-                    start: 0.0,
-                    end: 1.0,
-                    text: "forty two".into(),
-                    words: None,
-                }],
-            },
-            true,
-            true,
-        );
-
-        assert_eq!(out.segments.len(), 1);
-        assert_eq!(out.segments[0].text, "42");
-        assert_eq!(out.text, "42");
     }
 
     // #969: with no resolvable home the ASR gate cannot know whether the models
@@ -2615,7 +1998,7 @@ mod tests {
         let mut call = 0usize;
         let segs = build_chunked_output_segments(&samples, 16_000.0, 10.0, 5.0, |_slice| {
             call += 1;
-            Ok(format!("alpha{call} beta{call} gamma{call} delta{call}").into())
+            Ok(format!("alpha{call} beta{call} gamma{call} delta{call}"))
         })
         .unwrap();
         assert!(
@@ -2623,11 +2006,7 @@ mod tests {
             "expected several windows, got {}",
             segs.len()
         );
-        for pair in segs.windows(2) {
-            assert!(pair[1].start >= pair[0].start, "out of order: {pair:?}");
-            assert_eq!(pair[0].end, pair[1].start, "gap between {pair:?}");
-        }
-        let joined = join_segment_texts(&segs);
+        let joined = segs.join(" ");
         let order: Vec<usize> = (1..=segs.len())
             .filter_map(|i| joined.find(&format!("alpha{i} ")))
             .collect();
@@ -2656,52 +2035,6 @@ mod tests {
         )
         .expect_err("exact boundary must be rejected");
         assert!(err.to_string().contains("refusing --no-vad"), "{err}");
-    }
-
-    // ── TranscriptionOutput JSON round-trip ──────────────────────────────────
-
-    #[test]
-    fn transcription_output_json_round_trip() {
-        let original = TranscriptionOutput {
-            text: "hello world".to_string(),
-            segments: vec![TranscriptionSegment {
-                start: 0.0,
-                end: 1.5,
-                text: "hello world".to_string(),
-                words: None,
-            }],
-        };
-        let json = serde_json::to_string(&original).expect("serialise");
-        let parsed: serde_json::Value = serde_json::from_str(&json).expect("parse");
-        assert_eq!(parsed["text"], "hello world");
-        assert_eq!(parsed["segments"][0]["start"], 0.0);
-        assert_eq!(parsed["segments"][0]["end"], 1.5);
-    }
-
-    // ── join_segment_texts ───────────────────────────────────────────────────
-
-    #[test]
-    fn join_segment_texts_empty_slice() {
-        assert_eq!(join_segment_texts(&[]), "");
-    }
-
-    #[test]
-    fn join_segment_texts_joins_with_space() {
-        let segs = vec![
-            TranscriptionSegment {
-                start: 0.0,
-                end: 1.0,
-                text: "foo".to_string(),
-                words: None,
-            },
-            TranscriptionSegment {
-                start: 1.0,
-                end: 2.0,
-                text: "bar".to_string(),
-                words: None,
-            },
-        ];
-        assert_eq!(join_segment_texts(&segs), "foo bar");
     }
 }
 
@@ -2783,17 +2116,16 @@ mod seam_long_form {
     /// The whole point of the overlap is that both windows hear it; exactly one
     /// of them may print it. A word run repeated across the seam is the
     /// duplicate shape upstream FluidAudio chased through #708/#825/#830.
-    fn assert_no_duplicated_seam(segments: &[TranscriptionSegment], ctx: &str) {
+    fn assert_no_duplicated_seam(texts: &[String], ctx: &str) {
         let budget = seam_word_budget(OVERLAP_S);
-        for pair in segments.windows(2) {
-            let left = keys(&pair[0].text);
-            let right = keys(&pair[1].text);
+        for pair in texts.windows(2) {
+            let left = keys(&pair[0]);
+            let right = keys(&pair[1]);
             let tail = &left[left.len().saturating_sub(budget)..];
             let head = &right[..budget.min(right.len())];
             if let Some(run) = shared_run(tail, head, SEAM_MIN_ANCHOR_WORDS) {
                 panic!(
-                    "{ctx}: seam at {:.2}s emits \"{run}\" twice\n  left tail:  {}\n  right head: {}",
-                    pair[1].start,
+                    "{ctx}: a seam emits \"{run}\" twice\n  left tail:  {}\n  right head: {}",
                     tail.join(" "),
                     head.join(" "),
                 );
@@ -2809,26 +2141,19 @@ mod seam_long_form {
         chunk_s: f32,
         ctx: &str,
     ) {
-        let segments = build_chunked_output_segments(samples, SR, chunk_s, OVERLAP_S, |slice| {
+        let texts = build_chunked_output_segments(samples, SR, chunk_s, OVERLAP_S, |slice| {
             be.transcribe_samples(slice)
         })
         .unwrap_or_else(|e| panic!("{ctx}: chunked transcription failed: {e}"));
         assert!(
-            segments.len() >= 2,
-            "{ctx}: needs at least one seam, got {} segment(s)",
-            segments.len()
+            texts.len() >= 2,
+            "{ctx}: needs at least one seam, got {} piece(s)",
+            texts.len()
         );
 
-        for pair in segments.windows(2) {
-            assert_eq!(
-                pair[0].end, pair[1].start,
-                "{ctx}: timestamp gap between {pair:?}"
-            );
-        }
+        assert_no_duplicated_seam(&texts, ctx);
 
-        assert_no_duplicated_seam(&segments, ctx);
-
-        let merged = keys(&join_segment_texts(&segments));
+        let merged = keys(&texts.join(" "));
         let r = recall(reference, &merged);
         assert!(
             r >= 0.9,
@@ -2860,10 +2185,10 @@ mod seam_long_form {
         let mut reference: Vec<String> = Vec::new();
         for name in FIXTURES {
             let utterance = fixture(name);
-            reference.extend(keys(&be.transcribe_samples(&utterance).unwrap().text));
+            reference.extend(keys(&be.transcribe_samples(&utterance).unwrap()));
             samples.extend_from_slice(&utterance);
         }
-        let single = keys(&be.transcribe_samples(&samples).unwrap().text);
+        let single = keys(&be.transcribe_samples(&samples).unwrap());
         eprintln!(
             "seam audit: {:.1}s of speech, {} reference words, {} single-pass words",
             samples.len() as f32 / SR,
@@ -2898,11 +2223,11 @@ mod seam_long_form {
         let mut reference: Vec<String> = Vec::new();
         for name in FIXTURES {
             let utterance = fixture(name);
-            reference.extend(keys(&be.transcribe_samples(&utterance).unwrap().text));
+            reference.extend(keys(&be.transcribe_samples(&utterance).unwrap()));
             samples.extend_from_slice(&utterance);
             samples.extend_from_slice(&gap);
         }
-        let single = keys(&be.transcribe_samples(&samples).unwrap().text);
+        let single = keys(&be.transcribe_samples(&samples).unwrap());
 
         audit(
             &mut be,

@@ -86,7 +86,6 @@ type Row = [command: string, flag: string, schema: FlagSchema];
 
 /** Mirror of `gate_rows()` in `rust/src/protocol/describe.rs`; `describe-template.test.ts` pins it to the released document. */
 const DESCRIBE_ROWS: Row[] = [
-  ["transcribe", "json", { gate: null }],
   ["transcribe", "vad", { gate: null, conflicts: ["no-vad"] }],
   ["transcribe", "no-vad", { gate: null, conflicts: ["vad"] }],
   ["transcribe", "itn", { gate: "transcribe.itn" }],
@@ -164,9 +163,10 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   return doc;
 }
 
-/** Engines up to v2.12 list the flags of the removed speaker labels; the CLI reads neither. */
-export function withoutSpeakerFlags(doc: DescribeDocument): DescribeDocument {
+/** Engines up to v2.12 list the flags of the removed speaker labels and segments; the CLI reads none of them. */
+export function withoutRemovedFlags(doc: DescribeDocument): DescribeDocument {
   delete doc.commands.transcribe?.flags.speakers;
+  delete doc.commands.transcribe?.flags.json;
   delete doc.commands.install?.flags.diarize;
   return doc;
 }

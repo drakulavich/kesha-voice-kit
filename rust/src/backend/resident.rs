@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use anyhow::Result;
 
-use super::{TranscribeBackend, TranscriptionChunk};
+use super::TranscribeBackend;
 use crate::transcribe::AsrChoice;
 
 #[derive(Default)]
@@ -144,11 +144,11 @@ fn kept<T>(
 struct Shared(Rc<RefCell<Box<dyn TranscribeBackend>>>);
 
 impl TranscribeBackend for Shared {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
         self.0.borrow_mut().transcribe(audio_path)
     }
 
-    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
         self.0.borrow_mut().transcribe_samples(samples)
     }
 }

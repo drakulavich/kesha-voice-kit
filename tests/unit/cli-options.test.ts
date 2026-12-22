@@ -3,7 +3,6 @@ import { findUnknownOption } from "../../src/cli/options";
 
 const ARGS = {
   json: { type: "boolean", default: false },
-  timestamps: { type: "boolean", default: false },
   "include-errors": { type: "boolean", default: false },
   format: { type: "string" },
   lang: { type: "string" },
@@ -18,9 +17,9 @@ describe("findUnknownOption", () => {
   });
 
   test("a near-miss of a real flag names the flag and suggests the real one", () => {
-    expect(findUnknownOption(["--timestamp", "a.wav"], ARGS)).toEqual({
-      name: "--timestamp",
-      suggestion: "--timestamps",
+    expect(findUnknownOption(["--include-error", "a.wav"], ARGS)).toEqual({
+      name: "--include-error",
+      suggestion: "--include-errors",
     });
   });
 
