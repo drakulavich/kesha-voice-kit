@@ -1143,7 +1143,7 @@ mod tests {
     }
 
     #[test]
-    fn chunked_segments_skip_empty_transcriptions() {
+    fn chunked_segments_are_trimmed_and_skip_empty_transcriptions() {
         let samples = vec![0.0_f32; 12];
         let mut call = 0usize;
         let segs = build_chunked_output_segments(&samples, 10.0, 1.0, 0.2, |_slice| {
@@ -1151,7 +1151,7 @@ mod tests {
             if call == 1 {
                 Ok("   ".to_string())
             } else {
-                Ok("spoken tail".to_string())
+                Ok(" spoken tail  ".to_string())
             }
         })
         .unwrap();
@@ -1217,16 +1217,16 @@ mod tests {
     }
 
     #[test]
-    fn vad_output_segments_skip_empty_transcriptions() {
+    fn vad_output_segments_are_trimmed_and_skip_empty_transcriptions() {
         let spans = vec![(0.5, 1.5), (2.0, 3.5), (4.0, 5.2)];
         let samples = vec![0.0_f32; 16_000 * 6];
         let mut call = 0;
         let segs = build_vad_output_segments(&spans, &samples, 16_000.0, |_| {
             call += 1;
             if call == 2 {
-                Ok(String::new())
+                Ok("  ".to_string())
             } else {
-                Ok(format!("utterance {call}"))
+                Ok(format!("  utterance {call} "))
             }
         });
         assert_eq!(segs, ["utterance 1", "utterance 3"]);

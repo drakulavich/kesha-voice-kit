@@ -238,6 +238,15 @@ mod tests {
             normalize_text("there are two hundred thirty two open pull requests"),
             "there are 232 open pull requests"
         );
+        assert_eq!(
+            normalize_text("we merged forty two patches"),
+            "we merged 42 patches"
+        );
+        assert_eq!(normalize_text("forty two tests passed"), "42 tests passed");
+        assert_eq!(
+            normalize_text("nothing to rewrite here"),
+            "nothing to rewrite here"
+        );
     }
 
     #[test]
