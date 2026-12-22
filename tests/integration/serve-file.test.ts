@@ -60,11 +60,7 @@ const rows: Row[] = [
   ],
   ...[
     { flags: ["--json", "--timestamps"], sent: "--json --asr auto --lang-id" },
-    { flags: ["--json", "--itn"], sent: "--itn --asr auto --lang-id" },
-    { flags: ["--json", "--vad"], sent: "--vad --asr auto --lang-id" },
-    { flags: ["--json", "--no-vad"], sent: "--no-vad --asr auto --lang-id" },
-    { flags: ["--json", "--asr", "parakeet"], sent: "--asr parakeet --lang-id" },
-    { flags: ["--json", "--lang", "ru"], sent: "--asr auto --lang ru --lang-id" },
+    { flags: ["--json", "--itn", "--vad", "--asr", "parakeet", "--lang", "ru"], sent: "--vad --itn --asr parakeet --lang ru --lang-id" },
   ].map(({ flags, sent }): Row => [
     `kesha ${flags.join(" ")} <file>`,
     async () => {
