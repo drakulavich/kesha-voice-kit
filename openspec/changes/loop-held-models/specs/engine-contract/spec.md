@@ -39,7 +39,8 @@
 
 #### Scenario: Language detection fails
 
-- WHEN a new loop gets 10 ms of silence with `--asr auto --lang-id`
+- GIVEN Parakeet and the lang-id model are installed
+- WHEN a new loop gets 10 ms of silence, on which the opened lang-id model fails, with `--asr auto --lang-id`
 - THEN the answer's `asr` has no `language`, and its `loaded` is `["parakeet","lang-id"]`
 
 #### Scenario: A failed request names them too
@@ -48,4 +49,4 @@
 - WHEN it gets a text file
 - THEN the answer has `ok: false` and `loaded` `["parakeet"]`
 
-> *Technical Note — the flag is hidden, as `say --stdin-loop` (`rust/src/say_loop.rs`, #213), which also puts its errors in the stdout frame. Stderr carries only `progress` and `debug` events, and FluidAudio's own log lines as `warn` events that `warnings` leaves out: no answer depends on them, since stdout and stderr are separate pipes with no order between them. `loaded` lists the filled slots of `rust/src/backend/resident.rs::Models` as `parakeet`, `gigaam`, `cohere`, `lang-id`, in that order; `rust/src/transcribe_loop.rs::run` adds it where it writes the answer. The VAD model is opened per request and not listed (#1835). The backend cache wraps `create_timed_backend` in `rust/src/transcribe/mod.rs`; GigaAM and Cohere take their language per request (`rust/src/backend/cohere.rs` `CohereBackend::language`; GigaAM's Core ML `lang` row and portable `Encoder::language_vector`), and GigaAM keys its opened Core ML stages by function and compute units (`rust/src/backend/gigaam.rs`); lang-id keeps its session (`rust/src/lang_id.rs::detect_audio_language`).*
+> *Technical Note — the flag is hidden, as `say --stdin-loop` (`rust/src/say_loop.rs`, #213), which also puts its errors in the stdout frame. Stderr carries only `progress` and `debug` events, and FluidAudio's own log lines as `warn` events that `warnings` leaves out: no answer depends on them, since stdout and stderr are separate pipes with no order between them. `loaded` lists the filled slots of `rust/src/backend/resident.rs::Models` as `parakeet`, `gigaam`, `cohere`, `lang-id`, in that order; `rust/src/transcribe_loop.rs::write_answer` adds it to every line. The VAD model is opened per request and not listed (#1835). The backend cache wraps `create_timed_backend` in `rust/src/transcribe/mod.rs`; GigaAM and Cohere take their language per request (`rust/src/backend/cohere.rs` `CohereBackend::language`; GigaAM's Core ML `lang` row and portable `Encoder::language_vector`), and GigaAM keys its opened Core ML stages by function and compute units (`rust/src/backend/gigaam.rs`); lang-id keeps its session (`rust/src/lang_id.rs::detect_audio_language`).*
