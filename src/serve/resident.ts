@@ -13,6 +13,7 @@ interface LoopAnswer {
   asr?: AsrEvent;
   warnings?: { code: string; message: string }[];
   error?: { code: string; message: string; hint?: string };
+  loaded?: string[];
 }
 
 export interface Answered {
@@ -45,7 +46,7 @@ const EXIT_GRACE_MS = 1_000;
 class LoopProcess {
   readonly proc: ReturnType<typeof Bun.spawn>;
   private readonly tree: ReturnType<typeof registerProcessTree>;
-  readonly models = new Set<string>();
+  models = new Set<string>();
   readonly exited: Promise<number>;
   private waiting: { id: number; resolve: (a: LoopAnswer) => void; reject: (e: Error) => void } | null = null;
   private nextId = 1;
@@ -181,13 +182,14 @@ export class ResidentEngine {
     this.busy = true;
     try {
       const answer = await engine.ask(["--asr", "auto", "--lang-id", audioPath], signal);
+      if (answer.loaded) engine.models = new Set(answer.loaded);
+      else if (answer.asr) {
+        engine.models.add(answer.asr.model);
+        if (answer.asr.language) engine.models.add("lang-id");
+      }
       if (!answer.ok) {
         const e = answer.error;
         throw new KeshaError(e?.code ?? "E_INTERNAL", e?.message ?? "kesha-engine failed the request", e?.hint ? { hint: e.hint } : {});
-      }
-      if (answer.asr) {
-        engine.models.add(answer.asr.model);
-        if (answer.asr.language) engine.models.add("lang-id");
       }
       return { text: answer.text ?? "", asr: answer.asr, warnings: answer.warnings?.length ?? 0 };
     } catch (err) {

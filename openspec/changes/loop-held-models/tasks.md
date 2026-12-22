@@ -6,7 +6,7 @@
 ## 2. CLI
 
 - [ ] 2.1 `src/serve/resident.ts` takes the models from `loaded`, on a failed answer too, and from `asr` when the field is absent
-- [ ] 2.2 The four CLI rows of design Examples in `tests/integration/serve-keep-alive.test.ts`, with `loaded` added to the fake Engine of `tests/helpers/loop-engine.ts`
+- [ ] 2.2 The three CLI rows of design Examples in `tests/integration/serve-keep-alive.test.ts`, with `loaded` added to the fake Engine of `tests/helpers/loop-engine.ts`
 
 ## 3. Definition of Done
 
@@ -15,6 +15,6 @@ What each prints today is in brackets, measured on Work Mac New with an Engine b
 - [ ] 3.1 On Work Mac New, `printf '%s\n' 'not json' | kesha-engine transcribe --stdin-loop` prints a line with `"loaded":[]` (no such field)
 - [ ] 3.2 Loops A and B pass on Work Mac New (Core ML) and in Linux CI (ONNX), through `cargo nextest run`
 - [ ] 3.3 With `kesha serve` running on the new Engine, after an upload of the first 1.2 s of `benchmark/01-poverkhnost-luny.ogg`, `kesha ps` prints `parakeet, gigaam, lang-id` (`gigaam, lang-id`)
-- [ ] 3.4 The four CLI rows pass, and the table test goes red under `just mutate` of each: `loaded` added to the old list instead of replacing it, `loaded` ignored on a failed answer, the fallback to `asr` removed
+- [ ] 3.4 The three CLI rows pass, and the table test goes red under `just mutate` of each: `loaded` added to the old list instead of replacing it, `loaded` ignored on a failed answer, the fallback to `asr` removed
 - [ ] 3.5 Loops A and B go red under `just mutate` of each: Parakeet's slot left out, the lang-id slot left out
 - [ ] 3.6 `bunx openspec validate loop-held-models --strict` passes, and the spec is synced and archived

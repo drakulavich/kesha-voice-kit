@@ -34,7 +34,6 @@ Two loops, each started new, with GigaAM, Parakeet and lang-id installed; the re
 | B4: `not json` | `E_INVALID_ARG` with `loaded` `["parakeet","lang-id"]` |
 | a new loop: `--speakers`, a line over 64 KB, a line that is not UTF-8, an empty line | `E_INVALID_ARG` with `loaded` `[]` on each |
 | unit: a request that panics, written as the loop writes it | `E_INTERNAL` with `loaded` `[]` |
-| CLI: an answer with `asr.model` `gigaam` and `loaded` `["parakeet","gigaam","lang-id"]`, then `kesha ps` | MODELS is `parakeet, gigaam, lang-id` |
 | CLI: an answer with `loaded` `["gigaam","lang-id"]`, then one with `["parakeet","gigaam","lang-id"]`, then `kesha ps` | MODELS is `parakeet, gigaam, lang-id`, in that order: replaced, not added up |
 | CLI: a failed answer with `loaded` `["parakeet"]` as the first one, then `kesha ps` | MODELS is `parakeet` |
 | CLI: an answer with `asr` and no `loaded`, then `kesha ps` | MODELS is `gigaam, lang-id`, inferred as now |

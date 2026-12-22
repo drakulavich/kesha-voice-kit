@@ -5,7 +5,8 @@ import { describeJson } from "./fake-engine";
 /**
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
  * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
- * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later. A file that is not RIFF fails as the real Engine does.
+ * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
+ * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; other answers have no `loaded`. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and prints `текст <tag>`.
  */
@@ -42,7 +43,7 @@ for await (const chunk of Bun.stdin.stream()) {
       console.log(JSON.stringify({ id, ok: false, error: { code: "E_BAD_AUDIO", message: "unsupported audio format" } }));
       continue;
     }
-    const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
+    const tag = /tag=([\\w-]+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
     appendFileSync(${JSON.stringify(calls)}, "req " + process.pid + " " + tag + "\\n");
     console.error(JSON.stringify({ kind: "debug", t_ms: 7, message: "loop " + tag }));
     console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
@@ -54,7 +55,12 @@ for await (const chunk of Bun.stdin.stream()) {
       setTimeout(() => process.exit(0), 300);
     }
     if (tag === "stray") console.log(JSON.stringify({ stray: true }));
-    console.log(JSON.stringify({ id, ok: true, text: "текст " + tag, asr, warnings: [] }));
+    const [outcome, ...loaded] = tag.split("_");
+    if (outcome === "fails") {
+      console.log(JSON.stringify({ id, ok: false, error: { code: "E_TRANSCRIBE_FAILED", message: "no text" }, loaded }));
+      continue;
+    }
+    console.log(JSON.stringify({ id, ok: true, text: "текст " + tag, asr, warnings: [], ...(outcome === "holds" ? { loaded } : {}) }));
   }
 }
 if (existsSync(${JSON.stringify(dir)} + "/linger")) await Bun.sleep(300);
