@@ -1,0 +1,35 @@
+## Data
+
+One more field on each stdout line of D5 (`archive/2026-12-22-serve-keep-alive/design.md`):
+
+```json
+{"id":7,"ok":true,"text":"…","asr":{…},"warnings":[],"loaded":["parakeet","gigaam","lang-id"]}
+{"id":8,"ok":false,"error":{"code":"E_BAD_AUDIO","message":"…"},"loaded":["parakeet","gigaam","lang-id"]}
+```
+
+`loaded` is an array of strings in a fixed order: `parakeet`, `gigaam`, `cohere`, `lang-id`, the names `kesha ps` prints today. An Engine that holds nothing answers `[]`. It costs at most 50 bytes per answer (all four models), nothing on disk, and no extra work: the Engine reads which of its four slots are filled.
+
+## Decisions
+
+**D1. The Engine reports what it holds; the CLI does not infer it.** The slots in `backend/resident.rs` are the only place that knows. Adding the probe to the `asr` event would fix Parakeet but not a failed request, which has no `asr` event.
+
+**D2. A snapshot, not a change.** Each answer carries the whole list, and the CLI replaces its own list with it. Nothing has to be added up across answers.
+
+**D3. The field is added in one place, where the loop writes its answer.** So a refused line, a failed request and a caught panic carry it too.
+
+**D4. `loaded` is optional for the CLI.** An answer without it adds the models of its `asr` event to the list, as now. A failed answer without it changes nothing.
+
+## Examples
+
+Each Engine row starts from a new loop, with GigaAM, Parakeet and lang-id installed. `auto` stands for `--asr auto --lang-id`.
+
+| Input | Expected |
+|---|---|
+| `auto` on `benchmark/01-poverkhnost-luny.ogg` (detection sure) | `loaded` is `["gigaam","lang-id"]` |
+| `auto` on the first 1.2 s of the same file (Russian at 0.37, `asr.reason` is `text`) | `loaded` is `["parakeet","gigaam","lang-id"]` |
+| `auto` on 10 ms of silence (detection fails, no `asr.language`) | `loaded` is `["parakeet","lang-id"]` |
+| `--asr parakeet` on `benchmark-en/01-check-email.ogg`, then on `benchmark/README.md` | the second answer is `E_BAD_AUDIO` with `loaded` `["parakeet"]` |
+| `not json` as the first line | `E_INVALID_ARG` with `loaded` `[]` |
+| CLI: an answer with `asr.model` `gigaam` and `loaded` `["parakeet","gigaam","lang-id"]`, then `kesha ps` | MODELS is `parakeet, gigaam, lang-id` |
+| CLI: a failed answer with `loaded` `["parakeet"]` as the first one, then `kesha ps` | MODELS is `parakeet` |
+| CLI: an answer with `asr` and no `loaded`, then `kesha ps` | MODELS is `gigaam, lang-id`, inferred as now |
