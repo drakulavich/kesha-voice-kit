@@ -1,13 +1,11 @@
 import type { AsrModelCapability } from "./engine/describe";
 import type { AsrReason } from "./engine/events";
 
-/** The models `--asr` forces. */
-export type AsrModel = "parakeet" | "cohere";
 /** The models a Transcription can run on. */
-export type RanAsrModel = AsrModel | "gigaam";
+export type AsrModel = "parakeet" | "cohere" | "gigaam";
 /** The speech model that ran; `reason` is absent when the Engine is older than 2.12.0. */
 export interface RanAsr {
-  model: RanAsrModel;
+  model: AsrModel;
   reason?: AsrReason;
 }
 
@@ -19,12 +17,12 @@ export function asrFlagError(asr: unknown): string | null {
   return `--asr ${JSON.stringify(asr)} is not a speech model; pass parakeet or cohere.`;
 }
 
-function languagesOf(models: AsrModelCapability[], name: RanAsrModel): string[] {
+function languagesOf(models: AsrModelCapability[], name: AsrModel): string[] {
   return models.find((m) => m.name === name)?.languages ?? [];
 }
 
 /** What the run could transcribe, from `describe`'s `asr.models`: Parakeet's languages, plus those of the model that ran; undefined when the Engine lists none. */
-export function transcribableLanguages(models: AsrModelCapability[] | undefined, asrModel: RanAsrModel): ReadonlySet<string> | undefined {
+export function transcribableLanguages(models: AsrModelCapability[] | undefined, asrModel: AsrModel): ReadonlySet<string> | undefined {
   if (!models) return undefined;
   return new Set([...languagesOf(models, "parakeet"), ...languagesOf(models, asrModel)]);
 }

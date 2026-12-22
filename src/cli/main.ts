@@ -31,7 +31,7 @@ import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, asrFlagError, type CohereState, type RanAsrModel, transcribableLanguages, withInstallHint } from "../asr-routing";
+import { type AsrModel, asrFlagError, type CohereState, transcribableLanguages, withInstallHint } from "../asr-routing";
 import type { AsrModelCapability } from "../engine/describe";
 import { langFlagError, renderInvalidArg } from "./options";
 
@@ -227,7 +227,7 @@ async function detectLanguages(
     preDetected?: LangDetectResult;
     /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
     engineRanLangId: boolean;
-    asrModel: RanAsrModel;
+    asrModel: AsrModel;
     cohere?: CohereState;
     asrModels?: AsrModelCapability[];
   },
