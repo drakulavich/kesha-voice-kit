@@ -2060,7 +2060,9 @@ process.exit(99);
     const run = await runCli(["--json", "--verbose", mediaPath], { env });
 
     expectContract(run, { exitCode: 0 });
-    expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "ru", confidence: 0.99 });
+    const [result] = JSON.parse(run.stdout);
+    expect(result.audioLanguage).toEqual({ code: "ru", confidence: 0.99 });
+    expect(result.textLanguage).toEqual({ code: "ru", confidence: 0.98, source: "engine" });
     expect(readFileSync(marker, "utf8")).toBe("called\n");
   });
 
