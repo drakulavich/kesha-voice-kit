@@ -156,7 +156,7 @@ The server SHALL run one Transcription at a time in its Resident Engine and keep
 
 ### Requirement: Each request leaves one log line
 
-The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language when it was detected, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine warned, as for a segment it left out or a failed detection, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
+The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language when it was detected, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine warned, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
 
 #### Scenario: Maks checks how a note was routed
 
