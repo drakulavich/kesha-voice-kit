@@ -13,12 +13,14 @@ If you only speak GigaAM's languages (Russian and 11 more), set KESHA_ASR=gigaam
 | `kesha install --gigaam --plan` | the plan only, no line |
 | `kesha install --gigaam` that fails | the error only, no line |
 | `kesha --quiet install --gigaam` | no line, as for the other status output |
-| `kesha init`, Yes to GigaAM | the plan lists GigaAM, `Run: kesha install … --gigaam`; the line after the install, before `Kesha is ready.` |
-| `kesha init`, No to GigaAM (the default) | the plan and the install without GigaAM, no line |
+| `kesha init`, no TTS, No to VAD and diarization, Yes to GigaAM | the plan lists GigaAM and `Run: kesha install --gigaam`; the line after the install, before `Kesha is ready. Try:` |
+| `kesha init`, the same with No to GigaAM (the default) | `Run: kesha install`, no line |
 | `KESHA_ASR=gigaam kesha serve --install`, GigaAM installed | after the `installed …` line: `kesha serve: speech model: gigaam` |
 | `kesha serve --install`, GigaAM installed, `KESHA_ASR` unset or empty | `kesha serve: speech model: picked by language` |
 | `KESHA_ASR=parakeet kesha serve --install`, GigaAM installed | `kesha serve: speech model: parakeet` |
-| `kesha serve --install` without GigaAM, or without an Engine that answers | no model line |
+| `kesha serve --install` without GigaAM, or without an Engine that answers | no model line; the service is installed, exit 0 |
+| `kesha --quiet serve --install`, GigaAM installed | no model line; the `installed …` line as today |
+| `kesha serve --install` that `launchctl` or `systemctl` refuses | the error only, no model line |
 
 The question in `kesha init`, after the one about diarization:
 
@@ -36,4 +38,4 @@ Nothing is stored or sent. `kesha serve --install` reads one value the Engine al
 
 **D2. `kesha init` asks with the yes/no prompt it already has, No by default,** since the download doubles the base install. No platform check: every platform with a released Engine can install GigaAM.
 
-**D3. `kesha serve --install` prints the model line only when GigaAM is installed.** Without GigaAM there is no choice to report, and #1848 leaves those users as they are. The name is what `resolveAsr()` returned for the check `kesha serve` already makes before it installs, the value the service will read from its own copy of `KESHA_ASR`. The line comes after the service is installed, so a refused install prints only its error.
+**D3. `kesha serve --install` prints the model line only when GigaAM is installed.** Without GigaAM there is no choice to report, and #1848 leaves those users as they are. The name is what `resolveAsr()` returned for the check `kesha serve` already makes before it installs, the value the service will read from its own copy of `KESHA_ASR`. The line comes after the service is installed, so a refused install prints only its error, and through `log.progress`, as in D1.
