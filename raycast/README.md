@@ -22,7 +22,7 @@ On Apple Silicon with an engine that supports live transcription, the audio is t
 
 Live dictation always uses NVIDIA Parakeet TDT, which covers [25 languages](https://github.com/drakulavich/kesha-voice-kit/blob/main/docs/languages.md#speech-to-text), Russian and English among them. The CLI's other speech models, GigaAM and Cohere, transcribe audio files only, so installing them or setting `KESHA_ASR` does not change live dictation.
 
-If the CLI reports an error, the extension shows it whole, with the `kesha install …` command that fixes it.
+If a model is missing, the extension shows the CLI's error with the `kesha install …` command to run.
 
 ## Prerequisites
 
