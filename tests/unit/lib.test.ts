@@ -260,7 +260,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     return writeTranscribingEngine("kesha-lib-result-", ["transcribe"], `  printf '%s\\n' '${ENGLISH}'`);
   }
 
-  fakeEngineIt("carries file, text and lang", async () => {
+  fakeEngineIt("carries file, text and lang, and no segments", async () => {
     const audio = join(tempDir("kesha-lib-result-audio-"), "note.wav");
     writeFileSync(audio, "");
     await withEngine(englishEngine(), async () => {
@@ -268,6 +268,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
       expect(result.file).toBe(audio);
       expect(result.text).toBe(ENGLISH);
       expect(result.lang).toBe("en");
+      expect(result).not.toHaveProperty("segments");
       expect(result.textLanguage?.source).toBe("tinyld");
       expect(typeof result.sttTimeMs).toBe("number");
     });
