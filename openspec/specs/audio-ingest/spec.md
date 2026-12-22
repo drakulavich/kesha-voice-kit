@@ -3,7 +3,7 @@
 ## Purpose
 
 Audio ingest is the Engine's front door: every audio path a user hands to
-Transcription, Language detection (audio), or Diarization is opened, decoded,
+Transcription or Language detection (audio) is opened, decoded,
 mixed to mono, and resampled here before any model sees it. It is also where a
 bad file is supposed to be rejected — cheaply, with a coded error, before a
 Backend spends twenty-five seconds cold-loading on input that was never usable.

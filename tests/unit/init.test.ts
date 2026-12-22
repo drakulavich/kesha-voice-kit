@@ -121,7 +121,7 @@ describe("init onboarding", () => {
     expect(overview).toContain("The base install downloads the engine");
     expect(overview).toContain("Text-to-speech");
     expect(overview).toContain("VAD");
-    expect(overview).toContain("darwin-arm64 only");
+    expect(overview).toContain("GigaAM");
     expect(overview).toContain("Nothing downloads until you confirm");
   });
 });

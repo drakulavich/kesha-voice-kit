@@ -15,7 +15,7 @@ runs the Backend (Parakeet TDT 0.6B v3), and returns text — no network access.
 - No live/streaming transcription — input is a finished audio file (see
   `audio-recording` for capturing one).
 - No translation; the transcript is in the spoken language.
-- Speaker labels are specified separately in `speaker-diarization`.
+
 
 ## Requirements
 
@@ -164,8 +164,7 @@ with one stderr line of the form `error [E_INVALID_ARG]: <message>` when the
 request is contradictory.
 
 The rejected combinations are: `--json` with `--toon`; `--format transcript`
-combined with `--json` or `--toon`; `--timestamps` or `--speakers` without
-`--json`/`--toon`; `--include-errors` without `--json`/`--toon`; `--vad` with
+combined with `--json` or `--toon`; `--timestamps` without `--json`/`--toon`; `--include-errors` without `--json`/`--toon`; `--vad` with
 `--no-vad`; an unknown `--format` value.
 
 #### Scenario: Both JSON and TOON requested
@@ -457,9 +456,9 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 > `audioLanguage` from it. Model loading: `backend::create_backend_for` and
 > `rust/src/backend/cohere.rs`.*
 
-### Requirement: `--asr` forces the ASR model
+### Requirement: `--asr` names the ASR model
 
-The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any other value is a usage error. The named model SHALL run without Audio language detection to pick it. Cohere SHALL run any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt). Cohere without `--lang`, and GigaAM always, SHALL detect the language themselves. GigaAM SHALL refuse `--speakers`.
+The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any other value is a usage error. The named model SHALL run without Audio language detection to pick it. Cohere SHALL run any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt). Cohere without `--lang`, and GigaAM always, SHALL detect the language themselves.
 
 #### Scenario: Sona prefers Cohere for English
 
@@ -508,21 +507,14 @@ The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any ot
 - THEN the error code is `E_MODEL_MISSING` and the message names `kesha install --gigaam`
 - AND the process exits 1
 
-#### Scenario: Speaker labels with GigaAM
-
-- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Sona runs `kesha --json --speakers --asr gigaam call.wav`
-- THEN the error code is `E_INVALID_ARG`, and the hint names `--asr parakeet`
-- AND the process exits 2 before any model loads
-
 > *Technical Note — the value check: `resolveAsr` in `src/asr-routing.ts`;
-> the platform check: `src/transcribe.ts::transcribeWithSegments`; the language check, the `--speakers` check and `E_MODEL_MISSING`: `route` in
+> the platform check: `src/transcribe.ts::transcribeWithSegments`; the language check and `E_MODEL_MISSING`: `route` in
 > `rust/src/cli/transcribe.rs`, which holds the list of Cohere's languages from
 > the model card.*
 
-### Requirement: Russian and eleven more languages run on GigaAM when it is installed
+### Requirement: With GigaAM installed, Russian and eleven more languages run on it
 
-With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. `--lang`'s primary subtag names the language when given; without it, the next requirement decides. Every other file, and a run with `--speakers`, is routed as if GigaAM were not installed.
+With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. `--lang`'s primary subtag names the language when given; without it, the next requirement decides. Every other file is routed as if GigaAM were not installed.
 
 #### Scenario: Maks transcribes a Russian voice note
 
@@ -588,12 +580,6 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 - WHEN Maks transcribes a Russian note and then a Japanese one
 - THEN the Russian note runs on GigaAM and the Japanese one on Cohere
 
-#### Scenario: Speaker labels
-
-- GIVEN GigaAM is installed on an Apple Silicon Mac
-- WHEN Maks runs `kesha --speakers meeting.m4a` on Russian speech
-- THEN the Transcription runs on Parakeet and every Segment carries its Speaker
-
 #### Scenario: Word timings
 
 - WHEN Sona runs `kesha --json --timestamps note.ogg` on GigaAM
@@ -608,7 +594,7 @@ With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL
 
 ### Requirement: Without `--lang`, the group of languages decides for GigaAM
 
-With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless a language outside the twelve has at least 0.8, Parakeet SHALL transcribe the opening, and the Transcription SHALL run on GigaAM when that text has Russian letters.
+With GigaAM installed and neither `--asr` nor `--lang`, a Transcription SHALL run on GigaAM when the Audio language detection probabilities of its twelve languages add up to at least 0.6. Below that, unless a language outside the twelve has at least 0.8, Parakeet SHALL transcribe the opening, and the Transcription SHALL run on GigaAM when that text has Russian letters.
 
 #### Scenario: What the opening is
 
@@ -679,8 +665,8 @@ With GigaAM installed and no `--asr`, `--lang` or `--speakers`, a Transcription 
 - THEN the Transcription runs on Parakeet
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; the language hint and
-> its values: design.md D2, D3 of add-gigaam-asr. The encoder per build, an older CLI on a Mac
-> and `--speakers`: design.md D3, D6, D8 of gigaam-on-coreml. The sum, the second look and
+> its values: design.md D2, D3 of add-gigaam-asr. The encoder per build and an older CLI on a Mac:
+> design.md D3, D6 of gigaam-on-coreml. The sum, the second look and
 > its letters: design.md D1 to D4 of route-by-language-group. The opening:
 > design.md of read-the-first-speech.*
 

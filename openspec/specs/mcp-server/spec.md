@@ -106,7 +106,7 @@ The `transcribe_audio` tool SHALL accept a `path` (string, required) and
 throwing when the file does not exist. On success it returns
 `structuredContent` with `text` (string) and `segments` (array): empty without
 `timestamps`, otherwise each segment carries numeric `start`, `end`, and
-`text`, plus an optional `speaker` number when diarization was requested.
+`text`.
 `annotations.readOnlyHint` is `true`.
 
 #### Scenario: Sona transcribes a meeting recording

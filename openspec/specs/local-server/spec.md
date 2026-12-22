@@ -328,7 +328,7 @@ A request that fails in the Resident Engine with an Error code SHALL get that co
 
 ### Requirement: `kesha <file>` runs on a running `kesha serve`
 
-While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, `--speakers`, debug output and files over 2 MB SHALL not use the server.
+While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, debug output and files over 2 MB SHALL not use the server.
 
 #### Scenario: Maks transcribes a voice note
 

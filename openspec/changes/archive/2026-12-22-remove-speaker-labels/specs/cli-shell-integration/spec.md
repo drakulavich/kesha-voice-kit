@@ -2,7 +2,7 @@
 
 ### Requirement: Unknown options are rejected before any command runs
 
-The CLI SHALL reject an option that the invoked command does not declare — on the transcription form and on every subcommand — with exactly one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming what was removed for `--speakers` and `--diarize`, else the closest declared flag when one is within the unknown-command edit-distance threshold, exit 2, and nothing on stdout. The rejection happens before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
+The CLI SHALL reject an option that the invoked command (the transcription form or a subcommand) does not declare with exactly one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming what was removed for `--speakers` and `--diarize`, else the closest declared flag within the unknown-command edit-distance threshold, exit 2, and nothing on stdout, before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
 
 #### Scenario: Ira misspells a flag that has a near miss
 
