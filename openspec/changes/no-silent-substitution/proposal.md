@@ -1,9 +1,9 @@
-Tracking issues: #1854, #1855, #1856 (which covers #1851)
+Tracking issues: #1854, #1856 (which covers #1851)
 Consult: c-bd83d3a5dfeb
 
 ## Why
 
-Kesha replaces what it was asked for and does not say so. `--lang kk` without GigaAM gives Parakeet's text, which is unreliable in Kazakh. `kesha say --lang de` reads German with the English voice. `--speakers` moves a Russian file from GigaAM to Parakeet. And whether Kesha listens for the language depends on the output format, not on whether anything needs the answer.
+Kesha replaces what it was asked for and does not say so. `--lang kk` without GigaAM gives Parakeet's text, which is unreliable in Kazakh. `kesha say --lang de` reads German with the English voice. And whether Kesha listens for the language depends on the output format, not on whether anything needs the answer.
 
 ## The rule
 
@@ -19,14 +19,13 @@ It serves the maintainer and his agents first (dictation through `kesha serve`, 
 
 - **BREAKING** `--lang` is final (#1854). `kesha <file>` runs no Language detection (audio) to check it and prints no mismatch warning. A language that no model of the run transcribes is an error, and so is a `--lang` that the model named by `--asr` or `KESHA_ASR` lacks.
 - **BREAKING** `kesha say --lang <code>` with no voice for the language on the platform fails with `E_VOICE_UNKNOWN` (#1854).
-- `--speakers` warns when it takes a file away from GigaAM, and refuses a `--lang` that only GigaAM transcribes (#1855).
 - **BREAKING** Language detection (audio) runs when picking the model needs it or when `--verbose` asks, the same in `kesha <file>` and `kesha serve`, and never because of the output format (#1856, #1851).
 - A detection that the routing needed and that failed is a warning in every run. Today only a run with `--lang-id` says it.
 
 ## Non-goals
 
 - The three routing steps: the 0.6 sum, Cohere at 0.8, the Parakeet draft with Russian letters. They stay as they are.
-- Another way to pick the model, one threshold instead of five, a settings file, speaker labels on GigaAM.
+- Another way to pick the model, one threshold instead of five, a settings file.
 - The Language detection (text) after a Transcription, so plain text output still judges the unsupported-language warning by the audio alone.
 - The voice for text without `--lang`: #1857 follows the same rule as its own change.
 - `kesha say --voice X --lang Y`, where `--lang` is the G2P override.
@@ -35,7 +34,7 @@ It serves the maintainer and his agents first (dictation through `kesha serve`, 
 
 ### Modified Capabilities
 
-- `transcription`: the rule, `--lang`, `--asr` with `--lang`, `--speakers`, the unsupported-language warning.
+- `transcription`: the rule, `--lang`, `--asr` with `--lang`, the unsupported-language warning.
 - `language-detection`: when the audio is listened to; the mismatch comparison goes.
 - `local-server`: an upload asks for no detection of its own.
 - `tts-synthesis`: `--lang` without a voice.

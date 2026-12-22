@@ -66,7 +66,7 @@ Engine process besides the cached `describe`.
 #### Scenario: Maks states a language without a voice
 
 - WHEN Maks runs `kesha say --lang de "Guten Tag"` on his Mac
-- THEN the run fails with `E_VOICE_UNKNOWN`, a message naming `de` and the languages that have a voice here, and a hint to pass `--voice` with a `macos-*` id from `kesha say --list-voices`
+- THEN the run fails with `E_VOICE_UNKNOWN`, a message naming `de` and the languages that have a voice here, and a hint to pass `--voice` with an id from `kesha say --list-voices`
 - AND stdout is empty and the process exits 1
 
 #### Scenario: Ira states a language that has a voice on another platform

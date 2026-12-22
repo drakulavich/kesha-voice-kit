@@ -2,7 +2,7 @@
 
 ### Requirement: Kesha makes no silent substitution
 
-A speech model or a language the command names SHALL be the one that runs, or the run SHALL fail with an Error code and a hint. A speech model Kesha picks SHALL be shown with its reason where the output names it (`asr`, `--verbose`, the `kesha serve` log line). When Kesha keeps a file from a better installed model, or the Language detection (audio) that picks the model fails, the run SHALL go on with one warning on stderr and in `warnings`.
+A speech model or a language the command names SHALL be the one that runs, or the run SHALL fail with an Error code and a hint. A speech model Kesha picks SHALL be shown with its reason where the output names it (`asr`, `--verbose`, the `kesha serve` log line). When the Language detection (audio) that picks the model fails, the run SHALL go on with one warning on stderr and in `warnings`.
 
 #### Scenario: Ira names what Kesha can do
 
@@ -17,7 +17,7 @@ A speech model or a language the command names SHALL be the one that runs, or th
 - THEN the Transcription runs on Parakeet and the process exits 0
 - AND stderr says that Audio language detection failed and names `kesha install`
 
-> *Technical Note — `route` and `execute` in `rust/src/cli/transcribe.rs`; design D1, D7.*
+> *Technical Note — `route` and `execute` in `rust/src/cli/transcribe.rs`; design D1, D5.*
 
 ### Requirement: `--lang` is final
 
@@ -61,41 +61,24 @@ A speech model or a language the command names SHALL be the one that runs, or th
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`, which holds the languages of each model; design D1.*
 
-### Requirement: `--speakers` says when it keeps a file from GigaAM
+### Requirement: A named model refuses a language it lacks
 
-With GigaAM installed, `--speakers` and no model named, the model SHALL be picked by the steps of a run without `--speakers`. When they pick GigaAM, Parakeet SHALL run instead, with one warning that names both models and says that GigaAM does not label speakers. When they pick another model, it SHALL run without that warning. A `--lang` that only GigaAM transcribes SHALL be refused with `E_INVALID_ARG`, whether GigaAM is installed or not.
+A run that names both a model, by `--asr` or `KESHA_ASR`, and a `--lang` that model does not list SHALL fail with `E_INVALID_ARG` before any model loads, naming the language and the languages of the model.
 
-#### Scenario: A Russian meeting
+#### Scenario: Ira names a pair that works
 
-- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Maks runs `kesha --json --speakers meeting.m4a` on Russian speech, with or without `--lang ru`
-- THEN the result holds `"asr": {"model": "parakeet", "reason": "default"}` and every Segment carries its Speaker
-- AND the warning is on stderr and in the result's `warnings`, and the process exits 0
+- GIVEN GigaAM is installed
+- WHEN Ira runs `kesha --json --asr gigaam --lang kk call.wav`
+- THEN the result holds `"asr": {"model": "gigaam", "reason": "asked"}`
 
-#### Scenario: An English meeting
+#### Scenario: Ira names Parakeet or GigaAM with a language it lacks
 
-- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Maks runs `kesha --json --speakers meeting.m4a` on English speech
-- THEN the result has no `warnings`
-
-#### Scenario: The model is named, or GigaAM is not there
-
-- WHEN Maks runs `kesha --json --speakers --asr parakeet meeting.m4a`, or runs without `--asr` where GigaAM is not installed
-- THEN no warning names GigaAM
-
-#### Scenario: Kazakh is stated
-
-- WHEN Ira runs `kesha --json --speakers --lang kk call.wav`
-- THEN the error code is `E_INVALID_ARG`, the message says that only GigaAM transcribes `kk` and that it does not label speakers, and the hint is to drop `--speakers`
+- GIVEN GigaAM is installed
+- WHEN Ira runs `kesha --asr parakeet --lang ja memo.ogg`, `kesha --asr gigaam --lang en note.ogg`, or the second with `KESHA_ASR=gigaam` in place of the flag
+- THEN stderr names the language and the languages of that model, with error code `E_INVALID_ARG`
 - AND the process exits 2 before any model loads
 
-#### Scenario: Kazakh is detected
-
-- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Ira runs `kesha --json --speakers call.wav` on speech detected as Kazakh at 0.99, and text detection names no language Parakeet lists
-- THEN Parakeet transcribes it, the process exits 0, and stderr carries this warning and the unsupported-language one
-
-> *Technical Note — `route` in `rust/src/cli/transcribe.rs`; design D2, D3.*
+> *Technical Note — `route` in `rust/src/cli/transcribe.rs`, as it does for Cohere today; design D3.*
 
 ## MODIFIED Requirements
 
@@ -194,163 +177,6 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 > as an `asr` stderr event; the CLI reads it in `src/transcribe.ts` and fills
 > `audioLanguage` from it. Model loading: `backend::create_backend_for` and
 > `rust/src/backend/cohere.rs`.*
-
-### Requirement: `--asr` forces the ASR model
-
-The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any other value is a usage error. The named model SHALL run without Audio language detection to pick it, and SHALL refuse a `--lang` it does not transcribe. Cohere SHALL run any of its 14 languages, including the nine it shares with Parakeet (de, el, en, es, fr, it, nl, pl, pt). Cohere without `--lang`, and GigaAM always, SHALL detect the language themselves. GigaAM SHALL refuse `--speakers`.
-
-#### Scenario: Sona prefers Cohere for English
-
-- GIVEN Cohere is installed and `talk.wav` holds English speech
-- WHEN Sona runs `kesha --asr cohere talk.wav`
-- THEN the Transcription runs on Cohere
-- AND the process exits 0
-
-#### Scenario: Ira forces Cohere on a language it lacks
-
-- WHEN Ira runs `kesha --asr cohere --lang ru note.ogg`
-- THEN stderr names `ru` as a language Cohere does not transcribe, with error code `E_INVALID_ARG`
-- AND the process exits 2 before any model loads
-
-#### Scenario: Ira forces Parakeet or GigaAM on a language it lacks
-
-- GIVEN GigaAM is installed
-- WHEN Ira runs `kesha --asr parakeet --lang ja memo.ogg`, `kesha --asr gigaam --lang en note.ogg`, or the second with `KESHA_ASR=gigaam` in place of the flag
-- THEN stderr names the language and the languages of that model, with error code `E_INVALID_ARG`
-- AND the process exits 2 before any model loads
-
-#### Scenario: Cohere is forced but not installed
-
-- GIVEN Cohere is not installed on darwin-arm64
-- WHEN Maks runs `kesha --asr cohere memo.ogg`
-- THEN the error code is `E_MODEL_MISSING` and the hint names `kesha install --cohere`
-- AND the process exits 1
-
-#### Scenario: Cohere is forced on Linux
-
-- GIVEN Ira runs on Linux
-- WHEN Ira runs `kesha --asr cohere memo.ogg`
-- THEN the error code is `E_UNSUPPORTED_PLATFORM`
-- AND the process exits 1
-
-#### Scenario: An unknown model name
-
-- WHEN Ira runs `kesha --asr whisper memo.ogg`
-- THEN stderr names the accepted values `parakeet`, `cohere` and `gigaam`, with error code `E_INVALID_ARG`
-- AND the process exits 2
-
-#### Scenario: Maks only speaks Russian
-
-- GIVEN GigaAM is installed and `note.ogg` holds Russian speech
-- WHEN Maks runs `kesha --json --asr gigaam note.ogg`
-- THEN the text is the one GigaAM gives after Audio language detection
-- AND the result holds `"asr": {"model": "gigaam", "reason": "asked"}`
-
-#### Scenario: GigaAM is named but not installed
-
-- GIVEN a file of GigaAM or of the VAD model is missing
-- WHEN Ira runs `kesha --asr gigaam note.ogg`
-- THEN the error code is `E_MODEL_MISSING` and the message names `kesha install --gigaam`
-- AND the process exits 1
-
-#### Scenario: Speaker labels with GigaAM
-
-- GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Sona runs `kesha --json --speakers --asr gigaam call.wav`
-- THEN the error code is `E_INVALID_ARG`, and the hint names `--asr parakeet`
-- AND the process exits 2 before any model loads
-
-> *Technical Note — the value check: `resolveAsr` in `src/asr-routing.ts`;
-> the platform check: `src/transcribe.ts::transcribeWithSegments`; the language check, the `--speakers` check and `E_MODEL_MISSING`: `route` in
-> `rust/src/cli/transcribe.rs`, which holds the list of Cohere's languages from
-> the model card.*
-
-### Requirement: Russian and eleven more languages run on GigaAM when it is installed
-
-With GigaAM installed, on Linux, Windows and darwin-arm64, a Transcription SHALL run on GigaAM when its language is Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar or Turkmen. `--lang`'s primary subtag names the language when given; without it, the next requirement decides. Every other file SHALL be routed as if GigaAM were not installed, and a run with `--speakers` SHALL never run on GigaAM.
-
-#### Scenario: Maks transcribes a Russian voice note
-
-- GIVEN Maks ran `kesha install --gigaam` and `note.ogg` holds Russian speech
-- WHEN Maks runs `kesha note.ogg` and Audio language detection gives `be` 0.44 and `ru` 0.30
-- THEN the Transcription runs on GigaAM and the transcript is Russian text
-- AND the process exits 0
-
-#### Scenario: Several recordings at once on a Mac
-
-- GIVEN GigaAM is installed on a Mac and macOS has not prepared its Core ML model yet
-- WHEN an agent starts `kesha note.ogg` four times at once on Russian notes
-- THEN each prints its transcript and exits 0
-
-#### Scenario: Maks transcribes a Russian voice note on a Mac
-
-- GIVEN Maks ran `kesha install --gigaam` on an Apple Silicon Mac and `note.ogg` holds Russian speech
-- WHEN Maks runs `kesha note.ogg`
-- THEN the Transcription runs on GigaAM and the transcript is Russian text
-- AND the process exits 0
-
-#### Scenario: Ira transcribes a Kazakh recording
-
-- GIVEN GigaAM is installed and `call.wav` holds Kazakh speech
-- WHEN Ira runs `kesha --json call.wav`
-- THEN the Transcription runs on GigaAM
-- AND no unsupported-language warning is printed
-
-#### Scenario: Ukrainian and English stay on Parakeet
-
-- GIVEN GigaAM is installed
-- WHEN Maks transcribes a file whose language is detected as `uk` or `en` at 0.9
-- THEN the Transcription runs on Parakeet
-
-#### Scenario: An unsure detection
-
-- GIVEN GigaAM is installed
-- WHEN Audio language detection gives `ru` 0.45, with the twelve languages at 0.50 together, and the opening reads as English
-- THEN the Transcription runs on Parakeet
-
-#### Scenario: Ira names the language
-
-- GIVEN GigaAM is installed
-- WHEN Ira runs `kesha --lang ru-RU call.wav`
-- THEN the Transcription runs on GigaAM, and Audio language detection does not run
-- AND English words in the speech are kept
-
-#### Scenario: Maks keeps a Russian note on Parakeet
-
-- GIVEN GigaAM is installed
-- WHEN Maks runs `kesha --asr parakeet note.ogg` on Russian speech
-- THEN the Transcription runs on Parakeet
-
-#### Scenario: GigaAM is not installed
-
-- GIVEN a file of GigaAM or of the VAD model is missing
-- WHEN Maks transcribes Russian speech
-- THEN the Transcription runs on Parakeet as before
-
-#### Scenario: GigaAM and Cohere on one Mac
-
-- GIVEN Maks installed both GigaAM and Cohere on an Apple Silicon Mac
-- WHEN Maks transcribes a Russian note and then a Japanese one
-- THEN the Russian note runs on GigaAM and the Japanese one on Cohere
-
-#### Scenario: Speaker labels
-
-- GIVEN GigaAM is installed on an Apple Silicon Mac
-- WHEN Maks runs `kesha --json --speakers meeting.m4a` on Russian speech
-- THEN the Transcription runs on Parakeet and every Segment carries its Speaker
-- AND one warning says that GigaAM was not used
-
-#### Scenario: Word timings
-
-- WHEN Sona runs `kesha --json --timestamps note.ogg` on GigaAM
-- THEN each Segment carries its `words`, and every word lies inside its Segment
-
-#### Scenario: A CLI released before GigaAM
-
-- GIVEN GigaAM is in the Model cache and an older CLI drives the new Engine on Linux or Windows
-- WHEN Ira runs `kesha --json note.ogg` on Russian speech
-- THEN the Transcription runs on Parakeet
-- AND the process exits 0
 
 ## REMOVED Requirements
 
