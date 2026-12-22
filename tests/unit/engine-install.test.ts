@@ -92,9 +92,7 @@ describe("buildEngineInstallArgs (#517)", () => {
   test("no tts langs omits --tts", () => {
     expect(buildEngineInstallArgs({ noCache: true, ttsLangs: [] })).toEqual(["install", "--no-cache"]);
   });
-  test("--diarize pulls in --vad, which speaker labels depend on (#768)", () => {
-    expect(buildEngineInstallArgs({ noCache: false, diarize: true })).toEqual(["install", "--vad", "--diarize"]);
-    expect(buildEngineInstallArgs({ noCache: false, vad: true, diarize: true })).toEqual(["install", "--vad", "--diarize"]);
+  test("--vad reaches the engine", () => {
     expect(buildEngineInstallArgs({ noCache: false, vad: true })).toEqual(["install", "--vad"]);
   });
   test("--cohere reaches the engine on its own", () => {
@@ -169,13 +167,6 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     throw new Error("did not throw");
   };
 
-  test("--diarize on any host but darwin-arm64 is E_UNSUPPORTED_PLATFORM", () => {
-    const err = rejection(() => assertPlatformCanInstall({ diarize: true }, "linux", "x64"));
-    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
-    expect(err.message).toBe("--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
-    expect(err.hint).toBe("speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)");
-  });
-
   test("--cohere on any host but darwin-arm64 is E_UNSUPPORTED_PLATFORM", () => {
     const err = rejection(() => assertPlatformCanInstall({ cohere: true }, "linux", "x64"));
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
@@ -191,8 +182,7 @@ describe("assertPlatformCanInstall — the pre-check before the lock and any dow
     for (const platform of ["linux", "win32"]) expect(() => assertPlatformCanInstall({ gigaam: true }, platform, "x64")).not.toThrow();
   });
 
-  test("the same request on darwin-arm64, and a plain request anywhere, pass", () => {
-    expect(() => assertPlatformCanInstall({ diarize: true }, "darwin", "arm64", "24.0.0")).not.toThrow();
+  test("a plain request passes anywhere", () => {
     expect(() => assertPlatformCanInstall({}, "linux", "x64")).not.toThrow();
   });
 

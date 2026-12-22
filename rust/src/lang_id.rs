@@ -33,19 +33,11 @@ pub const MAX_SECONDS: f32 = 10.0;
 
 /// Lang-id inside `transcribe`, whose stderr must stay events only: onnxruntime's own lines come back as warn events.
 pub fn detect_for_routing(audio_path: &str) -> Result<Detection> {
-    #[cfg(any(
-        darwin_native,
-        system_diarize,
-        all(system_kokoro, target_arch = "aarch64")
-    ))]
+    #[cfg(any(darwin_native, all(system_kokoro, target_arch = "aarch64")))]
     {
         crate::fluid_stderr::with_relayed_stderr(|| detect_audio_language(audio_path))
     }
-    #[cfg(not(any(
-        darwin_native,
-        system_diarize,
-        all(system_kokoro, target_arch = "aarch64")
-    )))]
+    #[cfg(not(any(darwin_native, all(system_kokoro, target_arch = "aarch64"))))]
     {
         detect_audio_language(audio_path)
     }

@@ -69,8 +69,8 @@ export function parseSha256Sums(text: string): Map<string, string> {
 }
 
 /**
- * The one target whose engine links FluidAudio, so the only one with ANE Kokoro assets,
- * Swift sidecars and diarization. Kept beside the target table because that is what makes
+ * The one target whose engine links FluidAudio, so the only one with ANE Kokoro assets
+ * and Swift sidecars. Kept beside the target table because that is what makes
  * it true — no build for another key ships those features.
  */
 export function isDarwinArm64(platform: string = process.platform, arch: string = process.arch): boolean {

@@ -25,9 +25,7 @@ describe("buildInstallCommand", () => {
   });
 
   test("flags appear in the documented order", () => {
-    expect(buildInstallCommand({ noCache: true, backend: "coreml", vad: true, diarize: true }, ["en", "ru"])).toBe(
-      "kesha install --no-cache --coreml --tts en ru --vad --diarize",
-    );
+    expect(buildInstallCommand({ noCache: true, backend: "coreml", vad: true }, ["en", "ru"])).toBe("kesha install --no-cache --coreml --tts en ru --vad");
   });
 
   test("--cohere renders its own flag", () => {

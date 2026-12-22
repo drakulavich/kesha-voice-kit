@@ -1,9 +1,4 @@
-#[cfg(system_diarize)]
-pub(crate) mod diarize;
 mod itn;
-mod options;
-
-pub use options::TranscribeOptionsBuilder;
 
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -24,13 +19,8 @@ use crate::{dtrace, dtrace_json};
 /// truth so the engine, the TS CLI gate, and the integration tests can't drift.
 pub const TRANSCRIBE_SEGMENTS_FEATURE: &str = "transcribe.segments";
 
-/// Capability flag surfaced via `describe` when the engine ships
-/// with FluidAudio diarization. Only true on darwin-arm64 release builds
-/// that include the `system_diarize` feature. Closes #199 angle D.
-pub const TRANSCRIBE_DIARIZE_FEATURE: &str = "transcribe.diarize";
-
 /// Capability flag for the opt-in written-form (ITN) pass on transcript text.
-/// Unlike [`TRANSCRIBE_DIARIZE_FEATURE`] this is not backend-gated — the pass
+/// Not backend-gated — the pass
 /// is pure Rust and behaves identically on CoreML and ONNX, so the flag exists
 /// for engine-version skew only (#710).
 pub const TRANSCRIBE_ITN_FEATURE: &str = "transcribe.itn";
@@ -177,12 +167,6 @@ pub struct TranscriptionSegment {
     pub start: f32,
     pub end: f32,
     pub text: String,
-    /// Cluster ID from speaker diarization. `None` when `--speakers` was not
-    /// requested (default) or when diarization could not assign a speaker
-    /// to this segment. Stable within one `--json --timestamps --speakers`
-    /// invocation; not stable across files.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub speaker: Option<u32>,
     /// Per-word timings, absent on backends that cannot produce them. Never
     /// `null` and never `[]` for "unsupported" — the `transcribe.words`
     /// capability says whether this build can emit it at all (#720).
@@ -196,16 +180,7 @@ pub struct TranscriptionOutput {
     pub segments: Vec<TranscriptionSegment>,
 }
 
-/// Canonical input shape for [`transcribe_with_options`]. Replaced three
-/// per-feature top-level wrappers (`transcribe` / `transcribe_output` /
-/// `transcribe_output_with_speakers`) that grew with each new flag (#267 F5).
-///
-/// New flags should land here as fields, not as a new top-level wrapper.
-///
-/// Prefer [`TranscribeOptionsBuilder`] over direct struct construction —
-/// the builder lifts the `with_speakers => with_segments` constraint into
-/// the type system (F18). The runtime [`anyhow::ensure!`] guard inside
-/// [`transcribe_with_options`] still fires on direct misuse.
+/// Canonical input shape for [`transcribe_with_options`]. New flags should land here as fields, not as a new top-level wrapper.
 #[derive(Debug, Clone, Default)]
 pub struct TranscribeOptions {
     /// VAD preprocessing selector (Auto / On / Off).
@@ -214,10 +189,6 @@ pub struct TranscribeOptions {
     /// `(start, end, text)` triples. Text-only callers can leave this
     /// `false` to skip the duration probe on the non-VAD plain path.
     pub with_segments: bool,
-    /// Run the FluidAudio diarization post-step and label each segment
-    /// with its `speaker` cluster id. Currently darwin-arm64 only;
-    /// `transcribe_with_options` returns an error on other platforms.
-    pub with_speakers: bool,
     /// Rewrite spoken-form numbers, money, dates and times in the transcript
     /// to written form. Off by default; segment timing is unaffected (#710).
     pub itn: bool,
@@ -269,39 +240,6 @@ fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> O
     })
 }
 
-/// Speaker labels attach to ASR segments, so diarization needs a real
-/// segmentation: without VAD the transcript is one whole-file segment and the
-/// coverage guard degenerates to a coin flip on multi-speaker audio (#768).
-/// An explicit `--no-vad` is refused rather than silently overridden. Runs
-/// before any model resolution so an invalid flag pair reads as invalid even
-/// when nothing is installed.
-fn reject_no_vad_with_speakers(mode: VadMode) -> Result<()> {
-    if mode == VadMode::Off {
-        coded_bail!(
-            ErrorCode::InvalidArg,
-            "--speakers cannot be combined with --no-vad: diarization labels VAD-windowed \
-             speech segments, and --no-vad leaves the whole file as one segment with nothing \
-             to label. Drop --no-vad (VAD engages automatically for --speakers), or drop \
-             --speakers to get a plain full-file transcript."
-        );
-    }
-    Ok(())
-}
-
-/// Diarization forces VAD windowing regardless of duration, overriding the
-/// auto-VAD duration threshold (#768).
-fn vad_mode_for_diarization(vad_installed: bool) -> Result<VadMode> {
-    if !vad_installed {
-        coded_bail!(
-            ErrorCode::ModelMissing,
-            "speaker diarization needs the VAD model, which is not installed: --speakers \
-             windows the audio with Silero VAD so each speech span can be labeled. \
-             Run `kesha install --vad`."
-        );
-    }
-    Ok(VadMode::On)
-}
-
 /// Canonical transcribe entry. New flags should land in [`TranscribeOptions`]
 /// instead of growing a new top-level wrapper.
 ///
@@ -310,12 +248,6 @@ fn vad_mode_for_diarization(vad_installed: bool) -> Result<VadMode> {
 /// so they never pay the decode fallback that streaming Ogg/Opus without a
 /// frame count requires (#767). The VAD path always builds segments cheaply
 /// (per-span boundaries already in hand from VAD output).
-///
-/// `opts.with_speakers` preflights diarization prerequisites before ASR starts,
-/// then runs the diarization post-step after ASR completes. On darwin-arm64
-/// with the `system_diarize` feature it invokes `diarize::run` +
-/// `diarize::merge_into`; on all other platforms it returns a clear error
-/// pointing at #199.
 pub fn transcribe_with_options(
     audio_path: &str,
     opts: &TranscribeOptions,
@@ -323,26 +255,9 @@ pub fn transcribe_with_options(
     let TranscribeOptions {
         mode,
         with_segments: timestamps_required,
-        with_speakers: speakers_required,
         itn: itn_required,
         ref asr,
     } = *opts;
-    // Reject the `{with_speakers: true, with_segments: false}` combination
-    // explicitly. On the plain path `transcribe_plain` returns an empty
-    // `segments` vec when `timestamps_required == false`, and
-    // `diarize::merge_into` would then drop every speaker label silently
-    // (Greptile P1 on #290). Before this guard the combination was
-    // unreachable: the three legacy wrappers always paired the two flags.
-    // Now that `transcribe_with_options` is public, surface the misuse.
-    anyhow::ensure!(
-        !speakers_required || timestamps_required,
-        "TranscribeOptions::with_speakers requires with_segments=true \
-         (speaker labels attach to per-utterance segments; without segments \
-         there is nowhere to put them)"
-    );
-    if speakers_required {
-        reject_no_vad_with_speakers(mode)?;
-    }
     // Bail cleanly on unsupported containers / video-only files BEFORE
     // paying the 25 s+ ANE cold-load tax in `ensure_asr_installed` +
     // backend construction. Symphonia's error message names the
@@ -353,31 +268,10 @@ pub fn transcribe_with_options(
     // container-header read only, no frame scan.
     audio::ensure_audio_track(audio_path)?;
 
-    #[cfg(system_diarize)]
-    let diarize_model_path = if speakers_required {
-        Some(resolve_diarize_model_path().context("speaker diarization requires a model path")?)
-    } else {
-        None
-    };
-
-    #[cfg(not(system_diarize))]
-    if speakers_required {
-        coded_bail!(
-            ErrorCode::UnsupportedPlatform,
-            "speaker diarization is currently darwin-arm64 only.\n\
-             Tracked at https://github.com/drakulavich/kesha-voice-kit/issues/199.",
-        );
-    }
-
     let vad_dir = models::model_dir(models::ModelKind::Vad)?
         .to_string_lossy()
         .into_owned();
     let vad_installed = models::is_cached(models::ModelKind::Vad);
-    let mode = if speakers_required {
-        vad_mode_for_diarization(vad_installed)?
-    } else {
-        mode
-    };
 
     if matches!(asr, AsrChoice::GigaAm { .. }) {
         let output = transcribe_gigaam(
@@ -413,14 +307,12 @@ pub fn transcribe_with_options(
         duration
     );
 
-    #[cfg_attr(not(system_diarize), allow(unused_mut))]
-    let mut output = match decision {
+    let output = match decision {
         VadDecision::Vad => transcribe_via_vad(
             audio_path,
             || create_timed_backend(&model_dir, asr),
             &vad_dir,
             VadConfig::default(),
-            !speakers_required,
             false,
         ),
         // Pass the already-probed duration through so `resolve_segment_duration`
@@ -437,7 +329,6 @@ pub fn transcribe_with_options(
                         move || Ok(be),
                         &vad_dir,
                         VadConfig::default(),
-                        true,
                         true,
                     )
                 }
@@ -479,25 +370,10 @@ pub fn transcribe_with_options(
         }
     }?;
 
-    #[cfg(system_diarize)]
-    {
-        if let Some(model_path) = diarize_model_path {
-            let spans = diarize::run(
-                std::path::Path::new(audio_path),
-                &model_path,
-                &output.segments,
-                duration,
-            )
-            .context("speaker diarization failed")?;
-            output.segments = diarize::merge_into(output.segments, &spans);
-        }
-    }
-
     Ok(finalize_output(output, timestamps_required, itn_required))
 }
 
-/// Post-processing tail shared by every ASR path, run after diarization —
-/// diarization reads only segment spans, so the two are order-independent.
+/// Post-processing tail shared by every ASR path.
 fn finalize_output(
     mut output: TranscriptionOutput,
     timestamps_required: bool,
@@ -718,7 +594,6 @@ fn transcribe_via_vad(
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
     vad_dir: &str,
     cfg: VadConfig,
-    pack_windows: bool,
     after_empty_plain: bool,
 ) -> Result<TranscriptionOutput> {
     ensure_vad_installed(Path::new(vad_dir))?;
@@ -767,7 +642,6 @@ fn transcribe_via_vad(
                     be.transcribe_samples(slice)
                 });
             } else {
-                // No flag advice here: --no-vad is refused under --speakers (#768).
                 events::warn(
                     events::W_VAD_NO_SPEECH,
                     "warning: VAD produced no speech segments; transcribing full file (the audio may be silent, or its speech quieter than the VAD threshold)",
@@ -785,11 +659,7 @@ fn transcribe_via_vad(
         });
     }
 
-    let windows = if pack_windows {
-        pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS)
-    } else {
-        spans
-    };
+    let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
     let output_segments =
         build_vad_output_segments(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
             be.transcribe_samples(slice)
@@ -847,7 +717,6 @@ where
                         start: start_s,
                         end: end_s,
                         text: trimmed.to_string(),
-                        speaker: None,
                         words: words_onto_segment(chunk.words, start_s, start_s, end_s),
                     });
                 }
@@ -1000,7 +869,6 @@ where
             start: window.output_start_s,
             end: window.output_end_s,
             text: trimmed.to_string(),
-            speaker: None,
             words: words_onto_segment(
                 words,
                 window.input_start as f32 / sr,
@@ -1200,7 +1068,6 @@ fn single_segment(
         start,
         end,
         text: trimmed.to_string(),
-        speaker: None,
         words: words_onto_segment(words, start, start, end),
     }]
 }
@@ -1277,37 +1144,6 @@ fn validate_plain_transcribe_safety(
          (detected {duration_s:.0}s; single-pass limit is {FULL_FILE_SINGLE_PASS_MAX_SECONDS:.0}s). \
          Parakeet full-file ASR is duration/memory-bound; {action}."
     );
-}
-
-/// Resolve the diarization model path. Priority:
-/// 1. `KESHA_DIARIZE_MODEL_PATH` env var (must point to an existing path).
-/// 2. Default cache location populated by `kesha install --diarize`
-///    (`~/.cache/kesha/models/diarize/SortformerNvidiaLow_v2.mlpackage`).
-#[cfg(system_diarize)]
-fn resolve_diarize_model_path() -> Result<std::path::PathBuf> {
-    if let Ok(env_path) = std::env::var("KESHA_DIARIZE_MODEL_PATH") {
-        let p = std::path::PathBuf::from(env_path);
-        if p.exists() {
-            return Ok(p);
-        }
-        coded_bail!(
-            ErrorCode::ModelMissing,
-            "KESHA_DIARIZE_MODEL_PATH set but path does not exist: {}",
-            p.display()
-        );
-    }
-
-    let default = crate::models::model_dir(crate::models::ModelKind::Diarize)?;
-    if crate::models::is_cached(crate::models::ModelKind::Diarize) {
-        return Ok(default);
-    }
-
-    coded_bail!(
-        ErrorCode::ModelMissing,
-        "diarization model not found at {}. \
-         Run `kesha install --diarize` (or set KESHA_DIARIZE_MODEL_PATH).",
-        default.display()
-    )
 }
 
 /// Returns the cached ASR model dir or bails with the install hint. Takes the
@@ -1896,53 +1732,6 @@ mod tests {
     }
 
     #[test]
-    fn speakers_engage_vad_windowing_at_any_duration() {
-        // #768: Auto used to leave sub-120s audio as one whole-file segment, which
-        // diarization cannot label.
-        let mode = vad_mode_for_diarization(true).expect("speakers force VAD");
-        assert_eq!(mode, VadMode::On);
-        assert_eq!(decide(mode, Some(6.6), true), VadDecision::Vad);
-
-        for allowed in [VadMode::Auto, VadMode::On] {
-            reject_no_vad_with_speakers(allowed).expect("only --no-vad is refused");
-        }
-    }
-
-    #[test]
-    fn speakers_with_explicit_no_vad_are_refused_not_overridden() {
-        let err = reject_no_vad_with_speakers(VadMode::Off)
-            .expect_err("--no-vad + --speakers should fail early");
-        let msg = format!("{err}");
-
-        assert_eq!(crate::errors::code_of(&err), ErrorCode::InvalidArg);
-        assert!(msg.contains("--speakers cannot be combined with --no-vad"));
-        assert!(msg.contains("Drop --no-vad"));
-    }
-
-    #[test]
-    fn speakers_without_the_vad_model_name_the_install_command() {
-        let err = vad_mode_for_diarization(false).expect_err("diarization needs the VAD model");
-
-        assert_eq!(crate::errors::code_of(&err), ErrorCode::ModelMissing);
-        assert!(format!("{err}").contains("kesha install --vad"));
-    }
-
-    #[test]
-    fn no_vad_with_speakers_is_invalid_before_any_model_is_resolved() {
-        // #772: checked after diarize-model resolution, this reported E_MODEL_MISSING.
-        let opts = TranscribeOptionsBuilder::new()
-            .vad(VadMode::Off)
-            .with_segments()
-            .with_speakers()
-            .build();
-
-        let err = transcribe_with_options("/nonexistent/kesha-768.wav", &opts)
-            .expect_err("--speakers --no-vad must be rejected as an invalid argument");
-
-        assert_eq!(crate::errors::code_of(&err), ErrorCode::InvalidArg);
-    }
-
-    #[test]
     fn on_mode_always_uses_vad_regardless_of_other_inputs() {
         assert_eq!(decide(VadMode::On, None, false), VadDecision::Vad);
         assert_eq!(decide(VadMode::On, Some(5.0), false), VadDecision::Vad);
@@ -2252,12 +2041,13 @@ mod tests {
 
     #[test]
     fn no_vad_on_gigaam_is_refused_above_30_s_whatever_the_header_says() {
-        let opts = TranscribeOptionsBuilder::new()
-            .vad(VadMode::Off)
-            .asr(AsrChoice::GigaAm {
+        let opts = TranscribeOptions {
+            mode: VadMode::Off,
+            asr: AsrChoice::GigaAm {
                 hint: "auto".to_owned(),
-            })
-            .build();
+            },
+            ..Default::default()
+        };
         for streamed in [false, true] {
             let mut wav = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
             write_silent_pcm16_wav(wav.path(), 31, 8_000).unwrap();
@@ -2457,28 +2247,11 @@ mod tests {
     }
 
     #[test]
-    fn transcription_segment_speaker_field_omits_when_none() {
-        let s = TranscriptionSegment {
-            start: 0.0,
-            end: 1.0,
-            text: "hi".into(),
-            speaker: None,
-            words: None,
-        };
-        let json = serde_json::to_string(&s).unwrap();
-        assert!(
-            !json.contains("\"speaker\""),
-            "speaker:None should be omitted, got {json}"
-        );
-    }
-
-    #[test]
     fn transcribe_options_default_is_text_only_auto() {
-        // Must match the legacy `transcribe(_, mode)` text-only path: Auto VAD, no segments, no speakers.
+        // Must match the legacy `transcribe(_, mode)` text-only path: Auto VAD, no segments.
         let o = TranscribeOptions::default();
         assert_eq!(o.mode, VadMode::Auto);
         assert!(!o.with_segments);
-        assert!(!o.with_speakers);
         assert!(!o.itn, "the ITN pass must never be on by default (#710)");
     }
 
@@ -2495,14 +2268,12 @@ mod tests {
                     start: 0.0,
                     end: 1.0,
                     text: "twenty".into(),
-                    speaker: None,
                     words: None,
                 },
                 TranscriptionSegment {
                     start: 1.0,
                     end: 2.0,
                     text: "one".into(),
-                    speaker: None,
                     words: None,
                 },
             ],
@@ -2534,7 +2305,6 @@ mod tests {
                     start: 0.0,
                     end: 1.0,
                     text: "forty two".into(),
-                    speaker: Some(3),
                     words: None,
                 }],
             },
@@ -2544,69 +2314,7 @@ mod tests {
 
         assert_eq!(out.segments.len(), 1);
         assert_eq!(out.segments[0].text, "42");
-        assert_eq!(out.segments[0].speaker, Some(3));
         assert_eq!(out.text, "42");
-    }
-
-    #[test]
-    fn transcribe_with_options_rejects_speakers_without_segments() {
-        // Greptile P1 on #290: `{with_speakers: true, with_segments: false}`
-        // would silently drop every speaker label on the plain path. The
-        // guard rejects the combination before any model lookup or audio
-        // probe, so a bogus `audio_path` is fine — we never get there.
-        let opts = TranscribeOptions {
-            mode: VadMode::Off,
-            with_segments: false,
-            with_speakers: true,
-            itn: false,
-            asr: AsrChoice::Parakeet,
-        };
-        let err = transcribe_with_options("/dev/null", &opts)
-            .expect_err("speakers-without-segments must error");
-        let msg = format!("{err}");
-        assert!(
-            msg.contains("with_speakers requires with_segments"),
-            "error message must explain the constraint, got: {msg}"
-        );
-    }
-
-    #[cfg(system_diarize)]
-    #[test]
-    fn transcribe_with_speakers_checks_diarize_model_before_asr_install() {
-        let _env_lock = crate::util::test_env::lock();
-        let cache = tempfile::tempdir().unwrap();
-        let missing_diarize_model = cache.path().join("missing-diarize.mlpackage");
-        let _cache_guard = crate::util::test_env::EnvGuard::set(
-            &_env_lock,
-            "KESHA_CACHE_DIR",
-            cache.path().to_str().unwrap(),
-        );
-        let _diarize_guard = crate::util::test_env::EnvGuard::set(
-            &_env_lock,
-            "KESHA_DIARIZE_MODEL_PATH",
-            missing_diarize_model.to_str().unwrap(),
-        );
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../tests/fixtures/tone-3s.wav")
-            .to_string_lossy()
-            .into_owned();
-        let opts = TranscribeOptionsBuilder::new()
-            .vad(VadMode::Auto)
-            .with_segments()
-            .with_speakers()
-            .build();
-
-        let err = transcribe_with_options(&fixture, &opts)
-            .expect_err("missing diarization model must fail before ASR lookup");
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("KESHA_DIARIZE_MODEL_PATH set but path does not exist"),
-            "expected diarization model preflight error, got: {msg}"
-        );
-        assert!(
-            !msg.contains("No transcription models installed"),
-            "diarization preflight must happen before ASR install lookup, got: {msg}"
-        );
     }
 
     // #969: with no resolvable home the ASR gate cannot know whether the models
@@ -2960,7 +2668,6 @@ mod tests {
                 start: 0.0,
                 end: 1.5,
                 text: "hello world".to_string(),
-                speaker: Some(1),
                 words: None,
             }],
         };
@@ -2969,7 +2676,6 @@ mod tests {
         assert_eq!(parsed["text"], "hello world");
         assert_eq!(parsed["segments"][0]["start"], 0.0);
         assert_eq!(parsed["segments"][0]["end"], 1.5);
-        assert_eq!(parsed["segments"][0]["speaker"], 1);
     }
 
     // ── join_segment_texts ───────────────────────────────────────────────────
@@ -2986,14 +2692,12 @@ mod tests {
                 start: 0.0,
                 end: 1.0,
                 text: "foo".to_string(),
-                speaker: None,
                 words: None,
             },
             TranscriptionSegment {
                 start: 1.0,
                 end: 2.0,
                 text: "bar".to_string(),
-                speaker: None,
                 words: None,
             },
         ];

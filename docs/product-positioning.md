@@ -49,7 +49,6 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | Detect likely audio/text language during transcription | Stable | `--lang`, `--verbose`, JSON/TOON language fields |
 | Skip silence in long audio | Beta | `kesha --vad voice.ogg`, auto-on for long audio when VAD is installed |
 | Synthesize supported languages locally | Beta | `kesha say "text"`, `kesha install --tts` |
-| Label speakers in meeting transcripts | Preview, darwin-arm64 only | `kesha --json --vad --speakers meeting.m4a` |
 | Integrate with OpenClaw as a local voice model | Stable integration surface, user-configured route | `docs/openclaw.md` |
 | Integrate with Hermes Agent as local STT/TTS commands | Stable CLI surface, user-configured route | `docs/hermes.md` |
 | Dictate to the clipboard from Raycast | Beta, macOS only | `raycast/` extension |
@@ -59,7 +58,7 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 
 - Hosted SaaS transcription, dashboards, accounts, billing, or team management.
 - Streaming phone-call transcription or real-time conversation infrastructure.
-- Speaker identity across files. Diarization emits per-file cluster IDs, not names or persistent voice profiles.
+- Telling the speakers of a recording apart.
 - Full SSML coverage. Kesha supports a practical subset for current TTS engines; unsupported tags should fail or warn clearly.
 - Universal TTS across all 25 STT languages. TTS is intentionally scoped to its documented nine-language set.
 - Model training, fine-tuning, or benchmark leadership on every dataset.
@@ -75,7 +74,6 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | VAD preprocessing | Beta | Useful for long or silence-heavy audio; short voice messages stay on the fast path. |
 | Kokoro and GigaEdge TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
 | SSML subset | Preview | `<prosody rate>`, Russian stress markers, and IPA support are engine-specific. |
-| Speaker diarization | Preview | darwin-arm64 only; cluster IDs are stable within one file only. |
 | Raycast extension | Beta | Convenience UI over the CLI; macOS-only. |
 | OpenClaw plugin | Stable integration surface | Discovery is packaged; actual audio route remains explicit user config. |
 | Hermes Agent command provider | Stable CLI surface | Hermes owns the command-provider lifecycle; Kesha supplies the local STT/TTS commands. |
@@ -93,7 +91,6 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | TTS: Kokoro (`en` `es` `fr` `it` `pt`) | Supported, FluidAudio/CoreML in release builds | Not shipped | Supported, ONNX path | Supported, ONNX path | Supported |
 | TTS: Russian GigaEdge | Supported | Not shipped | Supported | Supported | Supported |
 | TTS: Kokoro (`hi` `ja` `zh`) | Supported, darwin-arm64 only | Not shipped | Not supported | Not supported | Not supported |
-| Speaker diarization | Preview, darwin-arm64 only | Not supported | Not supported | Not supported | Not wired into the Nix build yet |
 | Raycast extension | Supported | Not shipped | Not applicable | Not applicable | Not applicable |
 | OpenClaw integration | Supported through CLI route | Not shipped | Supported through CLI route | Supported through CLI route | Use the installed `kesha` command from the chosen path |
 | Hermes Agent integration | Supported through command providers | Not shipped | Supported through command providers | Supported through command providers | Use the installed `kesha` command from the chosen path |

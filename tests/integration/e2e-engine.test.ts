@@ -1,10 +1,9 @@
 import { describe, test, expect } from "bun:test";
 import { join, resolve } from "node:path";
 import { engineGate, modelsRequired } from "../helpers/model-gate";
-import { getEngineBinPath, TRANSCRIBE_DIARIZE_FEATURE } from "../../src/engine";
+import { getEngineBinPath } from "../../src/engine";
 import { parseDescribe } from "../../src/engine/describe";
-import { parseEventLine } from "../../src/engine/events";
-import { describeDocument } from "../helpers/fake-engine";
+import { describeDocument, withoutSpeakerFlags } from "../helpers/fake-engine";
 import type { WordTiming } from "../../src/engine";
 
 // These predate protocol 4's describe schema; TS no longer keeps its own copy (Task 4, protocol-v4).
@@ -57,23 +56,13 @@ async function runEngine(
   opts: {
     timeoutMs?: number;
     timeoutMessage?: string;
-    // `undefined` unsets a variable the default env would otherwise supply.
-    env?: Record<string, string | undefined>;
   } = {},
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   const binPath = getEngineBinPath();
-  const env: Record<string, string | undefined> = {
-    ...process.env,
-    KESHA_DIARIZE_TIMEOUT_SECS: process.env.KESHA_DIARIZE_TIMEOUT_SECS ?? "30",
-    ...opts.env,
-  };
-  for (const key of Object.keys(env)) {
-    if (env[key] === undefined) delete env[key];
-  }
   const proc = Bun.spawn([binPath, ...args], {
     stdout: "pipe",
     stderr: "pipe",
-    env: env,
+    env: process.env,
   });
   let timedOut = false;
   const timeout =
@@ -114,138 +103,10 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
     expect(exitCode).toBe(0);
     const live = parseDescribe(JSON.parse(stdout));
     expect(live).not.toBeNull();
-    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(live!);
-  });
-
-  test("transcribe.diarize absent off darwin-arm64 (#199)", async () => {
-    const { stdout, exitCode } = await runEngine(["describe"]);
-    expect(exitCode).toBe(0);
-    const caps = JSON.parse(stdout);
-    const isDarwinArm64 = process.platform === "darwin" && process.arch === "arm64";
-    if (isDarwinArm64) {
-      // KESHA_ENGINE_BIN may point at a dev build without system_diarize; .github/scripts/smoke-engine-binary.sh gates presence for releases.
-      const advertises = caps.features.includes(TRANSCRIBE_DIARIZE_FEATURE);
-      if (!advertises) {
-        console.warn(`engine at ${getEngineBinPath()} lacks ${TRANSCRIBE_DIARIZE_FEATURE}; likely a dev build without --features system_diarize`);
-      }
-    } else {
-      expect(caps.features).not.toContain(TRANSCRIBE_DIARIZE_FEATURE);
-    }
-  });
-
-  async function engineDiarizes(): Promise<boolean> {
-    const capsRun = await runEngine(["describe"]);
-    const caps = JSON.parse(capsRun.stdout);
-    if (!caps.features.includes(TRANSCRIBE_DIARIZE_FEATURE)) {
-      skipUnlessRequired(`engine lacks ${TRANSCRIBE_DIARIZE_FEATURE}; skipping --speakers e2e`);
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Missing prerequisites are skip, not fail; installer flows are tested separately.
-   * A timeout is deliberately not one of them: a wedged supervisor or a phase budget
-   * that is too tight is the failure these tests exist to catch, and this is the only
-   * lane that can catch it.
-   */
-  function isMissingPrerequisite(stderr: string): boolean {
-    return stderr.includes("diarization model not found") || stderr.includes("kesha-diarize sidecar not found") || stderr.includes("VAD model");
-  }
-
-  test("--speakers round-trip stamps every segment (#199)", async () => {
-    if (!(await engineDiarizes())) return;
-
-    // --vad exercises multiple segments; missing VAD model surfaces as non-zero exit and is skipped below.
-    // The cap stays unset for the same reason as the progress test: a cold ANE compile
-    // takes ~105s once, and capping it turns #443 into a failure of this test instead.
-    const { stdout, stderr, exitCode } = await runEngine(["transcribe", "--json", "--vad", "--speakers", FIXTURE_EN], {
-      env: { KESHA_DIARIZE_TIMEOUT_SECS: undefined },
-      timeoutMs: 300_000,
-      timeoutMessage: "kesha-diarize timed out after 300s",
-    });
-    if (exitCode !== 0) {
-      if (isMissingPrerequisite(stderr)) {
-        console.warn(`skipping --speakers e2e: ${stderr.split("\n")[0]}`);
-        return;
-      }
-      throw new Error(`engine transcribe --speakers failed: ${stderr}`);
-    }
-
-    const parsed = JSON.parse(stdout);
-    expect(Array.isArray(parsed.segments)).toBe(true);
-    expect(parsed.segments.length).toBeGreaterThan(0);
-    // One cluster ID is fine; locking that speaker field is numeric on every segment (wire shape).
-    expect(parsed.segments.every((s: { speaker?: unknown }) => typeof s.speaker === "number")).toBe(true);
-  }, 360_000);
-
-  // No total cap: a cold ANE compile takes ~105s and would trip this file's 30s default.
-  test("--speakers narrates its phases on stderr and leaves stdout pure JSON (#721)", async () => {
-    if (!(await engineDiarizes())) return;
-
-    const { stdout, stderr, exitCode } = await runEngine(["transcribe", "--json", "--vad", "--speakers", FIXTURE_EN], {
-      env: { KESHA_DIARIZE_TIMEOUT_SECS: undefined },
-      timeoutMs: 300_000,
-      timeoutMessage: "kesha-diarize timed out after 300s",
-    });
-    if (exitCode !== 0) {
-      if (isMissingPrerequisite(stderr)) {
-        console.warn(`skipping --speakers progress e2e: ${stderr.split("\n")[0]}`);
-        return;
-      }
-      throw new Error(`engine transcribe --speakers failed: ${stderr}`);
-    }
-
-    // Every phase boundary the supervisor bounds must be visible, in order.
-    const phases = stderr
-      .split("\n")
-      .map(parseEventLine)
-      .flatMap((parsed) => (parsed.ok && parsed.event.kind === "progress" && parsed.event.phase === "diarize" ? [parsed.event.message] : []));
-    const loadingPattern = /^loading the CoreML model on \w[\w-]*$/;
-    const readyPattern = /^model ready in [\d.]+s; reading the audio$/;
-    const donePattern = /^done in [\d.]+s \(\d+ spans\)$/;
-    expect(phases).toEqual(
-      expect.arrayContaining([expect.stringMatching(loadingPattern), expect.stringMatching(readyPattern), expect.stringMatching(donePattern)]),
+    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(
+      withoutSpeakerFlags(live!),
     );
-    const at = (pattern: RegExp) => phases.findIndex((message) => pattern.test(message));
-    expect(at(readyPattern)).toBeGreaterThan(at(loadingPattern));
-    expect(at(donePattern)).toBeGreaterThan(at(readyPattern));
-
-    // Progress goes to stderr precisely so stdout stays a pipeable JSON document.
-    const parsed = JSON.parse(stdout);
-    expect(typeof parsed.text).toBe("string");
-    expect(stdout).not.toContain("diarize:");
-  }, 360_000);
-
-  test("a reached KESHA_DIARIZE_TIMEOUT_SECS fails coded, not by signal (#721)", async () => {
-    if (!(await engineDiarizes())) return;
-
-    const { stdout, stderr, exitCode } = await runEngine(["transcribe", "--json", "--vad", "--speakers", FIXTURE_EN], {
-      env: { KESHA_DIARIZE_TIMEOUT_SECS: "1" },
-      timeoutMs: 300_000,
-      timeoutMessage: "engine ignored KESHA_DIARIZE_TIMEOUT_SECS=1",
-    });
-    if (!stderr.includes("E_DIARIZE_TIMEOUT")) {
-      // No CI lane stages the diarize model, so this is the arm that always runs there (#721).
-      if (isMissingPrerequisite(stderr)) {
-        console.warn(`skipping cap e2e: ${stderr.split("\n")[0]}`);
-        return;
-      }
-      throw new Error(`expected E_DIARIZE_TIMEOUT, got: ${stderr}`);
-    }
-    if (stderr.includes("the adaptive limit")) {
-      // A released engine older than #721 still scales one clock; its wording is not this contract.
-      skipUnlessRequired("engine predates per-phase supervision (#721); skipping cap e2e");
-      return;
-    }
-
-    // Cancelling used to segfault the process on exit (139); 1 is the coded-failure exit.
-    expect(exitCode).toBe(1);
-    // The raw engine speaks protocol 4: the code arrives as an error event, not a rendered line.
-    expect(stderr).toContain(`"kind":"error","code":"E_DIARIZE_TIMEOUT"`);
-    expect(stderr).toContain("KESHA_DIARIZE_TIMEOUT_SECS=1s was reached");
-    expect(stdout).toBe("");
-  }, 360_000);
+  });
 
   test("engine transcribes Russian audio", async () => {
     const { stdout, exitCode } = await runEngine(["transcribe", FIXTURE_RU]);

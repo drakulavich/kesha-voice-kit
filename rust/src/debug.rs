@@ -117,11 +117,7 @@ pub fn trace_json(event: &str, fields: serde_json::Value) {
 ///
 /// Zero-cost when off: the gate sits before `serde_json::json!`, skipping the heap allocation the eager form had (Greptile P2 #321).
 /// A line a linked library wrote on its own, as a `debug` event naming where it came from (#1317).
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 pub(crate) fn trace_line(event: &str, message: &str) {
     if enabled() {
         Event::Debug {

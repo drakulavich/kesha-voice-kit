@@ -16,7 +16,8 @@ path Maks follows when setting up a new machine.
 - `kesha install` does not manage the Bun/npm CLI package itself — use
   `bun add -g @drakulavich/kesha-voice-kit` for that.
 - No model pruning or cleanup of previously installed optional components, except the
-  Vosk files that installing the Russian voice replaces.
+  Vosk files that installing the Russian voice replaces and the model of the removed
+  speaker labels.
 
 ## Requirements
 
@@ -109,8 +110,7 @@ other platform is unsupported and fails.
 it at a path the CLI can spawn, and complete the same install flow as linux-x64, with no
 platform-specific refusal. The Install plan SHALL describe that platform in the same
 terms it uses for the platforms it installs on. Windows receives the ONNX capability set;
-CoreML, Diarization, and Language detection (text) SHALL keep
-failing there with their existing platform errors.
+CoreML and Language detection (text) SHALL keep failing there with their existing platform errors.
 
 #### Scenario: Installing on a Windows build agent
 
@@ -124,8 +124,8 @@ failing there with their existing platform errors.
 #### Scenario: Requesting a macOS-only capability on Windows
 
 - GIVEN the machine is win32-x64 with the Engine installed
-- WHEN Ira runs `kesha install --diarize`
-- THEN the CLI prints an error stating Diarization requires darwin-arm64
+- WHEN Ira runs `kesha install --cohere`
+- THEN the CLI prints an error stating `--cohere` requires darwin-arm64
 - AND the process exits 1
 
 #### Scenario: Previewing the install before downloading
@@ -374,11 +374,10 @@ singleton resolves for itself, which no models root can move.
 > upstream 0.15.7; staging elsewhere leaves English synthesis failing with
 > `G2PModelError.vocabLoadFailed`).*
 
-### Requirement: VAD and Diarize install are separate opt-in flags
+### Requirement: VAD install is an opt-in flag
 
-The CLI SHALL install the Silero VAD model only when `--vad` is passed (~2.3 MB).
-The CLI SHALL install the Sortformer diarization model only when `--diarize` is passed
-(~245 MB). `--diarize` SHALL fail with exit 1 on any platform other than darwin-arm64.
+The CLI SHALL install the Silero VAD model only when `--vad` or
+`--gigaam` is passed (~2.3 MB).
 
 #### Scenario: Ira installs VAD for long-audio CI jobs
 
@@ -386,23 +385,8 @@ The CLI SHALL install the Sortformer diarization model only when `--diarize` is 
 - THEN the Silero VAD model (~2.3 MB) is downloaded to the Model cache
 - AND the process exits 0
 
-#### Scenario: Diarize on a non-darwin-arm64 machine
-
-- GIVEN the machine is linux-x64
-- WHEN Ira runs `kesha install --diarize`
-- THEN the CLI prints an error that `--diarize` is currently darwin-arm64 only
-- AND the process exits 1 without downloading anything
-
-#### Scenario: Maks installs diarization on Apple Silicon
-
-- GIVEN the machine is darwin-arm64
-- WHEN Maks runs `kesha install --diarize`
-- THEN the Sortformer model files (~245 MB) are downloaded
-- AND the process exits 0
-
-> *Technical Note — sources: `src/cli/install.ts::performInstall` (darwin-arm64 guard),
-> `rust/src/cli/install.rs::run` (`#[cfg(feature = "system_diarize")]`),
-> `src/install-plan.ts` (VAD_FILES ~2.3 MB, DIARIZE_FILES ~245 MB).*
+> *Technical Note — sources: `src/cli/install.ts::performInstall`,
+> `rust/src/cli/install.rs::run`, `src/install-plan.ts` (VAD_FILES ~2.3 MB).*
 
 ### Requirement: Every model file has a Pinned hash; mismatches are rejected, not cached
 
@@ -613,7 +597,7 @@ pack SHALL appear as components sized from the pinned manifest.
 > rendered entirely client-side from pinned sizes; no network access is required.
 > Engine and Sidecar sizes: `src/install-plan.ts::releaseAssetSize`, from the pin
 > `.github/scripts/engine-pin.ts::buildEnginePin` injects (openspec unified-release D1).
-> Key totals: cold-cache ASR + lang-id ~0.8 GB; VAD ~2.3 MB; Diarize ~245 MB;
+> Key totals: cold-cache ASR + lang-id ~0.8 GB; VAD ~2.3 MB;
 > TTS English only ~326 MB; TTS English + Russian ~606 MB. Sizing FluidAudio components
 > from the manifest is what makes `--tts <lang>` for an unstaged pack state the bytes it
 > will fetch while a staged one counts as cached.*
@@ -702,9 +686,7 @@ Sequoia.
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
 
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
-cold-start cost is paid during install rather than on the first Transcription, and
-SHALL compile the Sortformer model to a stable `.mlmodelc` path when `--diarize` is
-installed. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
+cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
 printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
 up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 
@@ -730,32 +712,28 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 - AND the install completes faster
 
 > *Technical Note — cold-start costs: CoreML ANE compile ~20–30 s on darwin-arm64, ORT
-> session init ~500 ms on ONNX, first-time Sortformer compile ~1–2 minutes. The ASR
+> session init ~500 ms on ONNX. The ASR
 > warm-up instantiates the Backend once. `--no-warmup` is an Engine-level flag the CLI
 > forwards. The Kokoro warm-up calls `kesha-engine say` to prime the FluidAudio CoreML
 > cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
-> `backend::create_backend` warm-up, diarize compile via
-> `fa.compile_diarization_model`); `src/engine-install.ts::warmDarwinKokoro`
-> (TTS Kokoro warm-up on darwin-arm64, timeout 180 s). Diarize warm-up note:
-> the e5rt ANE compile cache is keyed by compiled bundle identity, not path —
-> recreating the `.mlmodelc` is still a cache miss (#444).*
+> `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`
+> (TTS Kokoro warm-up on darwin-arm64, timeout 180 s).*
 
-### Requirement: `kesha init` is the interactive guided setup
+### Requirement: `kesha init` is the guided setup
 
 `kesha init` SHALL present a guided setup: a description of optional
 features, a multi-select TTS language picker (English pre-checked), yes/no prompts for
-VAD, diarization on darwin-arm64, and GigaAM (No by default), then the Install plan and a
+VAD and GigaAM (No by default), then the Install plan and a
 confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
-SHALL print the overview and plan without prompting or downloading. `--diarize` off
-darwin-arm64 is dropped with a warning; the install proceeds.
+SHALL print the overview and plan without prompting or downloading.
 
 #### Scenario: Maks runs guided setup on Apple Silicon
 
 - GIVEN the machine is darwin-arm64 with a TTY
 - WHEN Maks runs `kesha init`
 - THEN the CLI displays available optional features, prompts for TTS language
-  selection (English pre-checked), prompts for VAD, diarization and GigaAM
+  selection (English pre-checked), prompts for VAD and GigaAM
 - AND shows the Install plan for the selected components
 - AND asks for confirmation before starting the download
 
@@ -786,13 +764,6 @@ darwin-arm64 is dropped with a warning; the install proceeds.
 - THEN the CLI runs `kesha install --tts` immediately with no interactive prompts
 - AND exits 0 on success
 
-#### Scenario: `--diarize` dropped on non-darwin-arm64
-
-- GIVEN the machine is linux-x64
-- WHEN Ira runs `kesha init --yes --diarize`
-- THEN a warning is printed: `--diarize is currently darwin-arm64 only; omitting it`
-- AND the install proceeds without the diarize model
-
 #### Scenario: Maks presses Ctrl-C at a prompt
 
 - GIVEN Maks runs `kesha init && kesha meeting.ogg` in a TTY
@@ -802,7 +773,7 @@ darwin-arm64 is dropped with a warning; the install proceeds.
 - AND `kesha meeting.ogg` does not run
 
 > *Technical Note — sources: `src/cli/init.ts::initCommand`,
-> `src/cli/init.ts::promptInitSelection`, `src/cli/init.ts::canInstallDiarizeOnPlatform`. The TTS language picker uses
+> `src/cli/init.ts::promptInitSelection`. The TTS language picker uses
 > `@clack/prompts::multiselect` with `required: false` (no-selection = skip TTS).
 > TTY check: `process.stdin.isTTY === true && process.stdout.isTTY === true`.
 > A cancelled clack prompt returns `isCancel`'s sentinel rather than throwing;
@@ -1136,7 +1107,7 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 
 #### Scenario: Maks removes a default macOS install
 
-- GIVEN Maks installed Kesha with `--tts --vad --diarize`, set no state variable, and has a recovery recording from an interrupted `kesha record`
+- GIVEN Maks installed Kesha with `--tts --vad`, set no state variable, and has a recovery recording from an interrupted `kesha record`
 - WHEN Maks runs `kesha uninstall` in a terminal and answers yes
 - THEN `~/.cache/kesha`, `~/Library/Logs/kesha`, `~/Library/Application Support/kesha` and `<tmpdir>/kesha-mcp` are gone
 - AND the Silero VAD and Kokoro G2P directories under the shared FluidAudio roots are gone, and so is every subsystem directory a pre-#688 install left there
@@ -1316,6 +1287,35 @@ before it downloads anything, and SHALL print the freed size. A failed deletion 
 - AND Russian with no `--voice` fails the same way on every platform
 
 > *Technical Note — `rust/src/models/download.rs::download_tts`. An older Engine has no such step, so nothing checks versions.*
+
+### Requirement: Any install removes the model of the removed speaker labels
+
+A `kesha install` that runs an Engine of 2.13.0 or newer SHALL delete the speaker-label model an earlier version left in the Model cache and its compiled copy there, once the required models are in place, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
+
+#### Scenario: Maks upgrades a Mac that labelled speakers
+
+- GIVEN 2.12.0 left `models/diarize` (~245 MB) and its compiled copy in the Model cache
+- WHEN Maks runs `kesha install` of 2.13.0
+- THEN both directories are gone, and stderr has a line `Removed the unused speaker-label model, freed <n> MB.` for each
+- AND the process exits 0
+
+#### Scenario: Nothing to remove
+
+- GIVEN the Model cache never held the speaker-label model
+- WHEN Ira runs `kesha install`
+- THEN no line about speaker labels is printed
+
+#### Scenario: The directory cannot be deleted
+
+- GIVEN `models/diarize` is not writable
+- WHEN Maks runs `kesha install`
+- THEN stderr has a warning `could not remove the unused <path>: <reason>`
+- AND the install goes on and exits 0
+
+> *Technical Note — `rust/src/models/download.rs::remove_speaker_model`, called by
+> `rust/src/models/mod.rs::install`. The compiled copy a version before
+> #688 left outside the Model cache stays until `kesha uninstall`; `kesha status --disk` names it
+> (`src/fluid-roots.ts`).*
 
 ### Requirement: `kesha install --gigaam` installs GigaAM Multilingual v2
 

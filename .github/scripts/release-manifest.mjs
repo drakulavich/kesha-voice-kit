@@ -36,7 +36,7 @@ const ENGINE_ASSETS = [
   },
 ];
 
-// Kokoro (#207) and diarization (#199) run in-engine now (native fluidaudio-rs),
+// Kokoro (#207) runs in-engine now (native fluidaudio-rs),
 // so only text-lang ships as a separate Swift-sidecar asset.
 const DARWIN_SIDECARS = [
   {

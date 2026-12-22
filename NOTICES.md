@@ -32,10 +32,6 @@ Speech-to-text for Arabic, Chinese, Japanese, Korean and Vietnamese. Apache 2.0.
 
 Speech-to-text for Russian, Belarusian, Kazakh, Kyrgyz, Uzbek, Tajik, Azerbaijani, Georgian, Armenian, Bashkir, Tatar and Turkmen. MIT, Copyright (c) 2026 Giga. [ai-sage/GigaAM-Multilingual-v2](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2); int8 ONNX files by [istupakov/gigaam-multilingual-v2-onnx](https://huggingface.co/istupakov/gigaam-multilingual-v2-onnx). The audio features graph `gigaam_v4.onnx` comes from [onnx-asr](https://github.com/istupakov/onnx-asr) 0.13.0, MIT, Copyright (c) 2025 Ilya Stupakov. The files are unchanged; the copy with both license texts is [drakulavich/gigaam-multilingual-v2-onnx](https://huggingface.co/drakulavich/gigaam-multilingual-v2-onnx). On Apple Silicon the encoder comes instead from [drakulavich/gigaam-multilingual-v2-coreml](https://huggingface.co/drakulavich/gigaam-multilingual-v2-coreml) (revision `e4384996d59ec84d1d786d9dc5c82de3a6bacc1e`): the int8 Core ML conversion [ilsvls/gigaam-multilingual-v2-int8-coreml](https://huggingface.co/ilsvls/gigaam-multilingual-v2-int8-coreml) at `85430bb0be8cda3a04997705fa873aff5b3d408e`, compiled by Kesha from `.mlpackage` to `.mlmodelc` and otherwise unchanged; MIT, Copyright (c) 2026 Giga.
 
-### NVIDIA Sortformer (opt-in: `kesha install --diarize`, darwin-arm64)
-
-Speaker diarization. CC BY 4.0. Core ML conversion by [FluidInference/diar-streaming-sortformer-coreml](https://huggingface.co/FluidInference/diar-streaming-sortformer-coreml).
-
 ## Models downloaded by `kesha install --tts`
 
 ### Kokoro-82M

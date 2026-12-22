@@ -14,7 +14,7 @@ const { features } = await capabilities();              // the engine's describe
 
 | Export | What it does |
 |--------|--------------|
-| `transcribe(path, opts?)` | Resolves to a `TranscribeResult`: `file`, `text`, `lang`, `sttTimeMs`, `asr` (the speech model that ran and [why](stt.md#the-speech-model-in-json-and-toon)), `textLanguage` when detected, and `segments` only with `opts.timestamps` or `opts.speakers`. |
+| `transcribe(path, opts?)` | Resolves to a `TranscribeResult`: `file`, `text`, `lang`, `sttTimeMs`, `asr` (the speech model that ran and [why](stt.md#the-speech-model-in-json-and-toon)), `textLanguage` when detected, and `segments` only with `opts.timestamps`. |
 | `say(opts)` | Resolves to the audio bytes, or to an empty array when `opts.out` names a file. |
 | `install(opts?)` | The one call that downloads. With no options it does what `kesha install` does; each option is one of its flags (below). |
 | `capabilities()` | Resolves to a copy of the installed engine's describe document (`EngineDescription`): `backend`, `profile`, `features`, per-command flags, TTS languages. |
@@ -36,7 +36,7 @@ without `expectedLang` it detects the audio language itself and sends Arabic, Ch
 Japanese, Korean and Vietnamese to Cohere; `expectedLang` names the language instead. With GigaAM
 installed (`gigaam: true`) it sends [GigaAM's twelve
 languages](languages.md#russian-and-eleven-more-languages) there, by detection or, when detection is
-unsure, by Russian letters in a short Parakeet transcript; `speakers` turns this off. Without either,
+unsure, by Russian letters in a short Parakeet transcript. Without either,
 speech in a language outside the [speech-to-text set](languages.md) gives unreliable
 `lang` and `text` with no signal from the API; `kesha --json` warns and reports the audio language.
 
@@ -51,7 +51,6 @@ The result carries no field for it.
 |--------|----------------------|
 | `tts: ["en", "ru"]` | `--tts en ru` (empty or absent: no TTS) |
 | `vad: true` | `--vad` |
-| `diarize: true` | `--diarize` (darwin-arm64 only) |
 | `cohere: true` | `--cohere` (darwin-arm64 only) |
 | `gigaam: true` | `--gigaam` (not on an Intel Mac; installs VAD too) |
 | `noCache: true` | `--no-cache` |
@@ -60,7 +59,7 @@ The result carries no field for it.
 
 `install()` makes the refusals `kesha install` makes before anything downloads, with
 the same codes: a malformed `engineVersion`, a TTS language the platform cannot serve
-or a backend it does not ship is `E_INVALID_ARG`; `diarize` or `cohere` off
+or a backend it does not ship is `E_INVALID_ARG`; `cohere` off
 darwin-arm64, `gigaam` on an Intel Mac, or any install on macOS older than 15, is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
 `say` and `capabilities` never install anything, and reject with `E_ENGINE_SPAWN` when
 the engine is missing.
@@ -97,7 +96,7 @@ try {
 | `transcribeWithSegments(p, o)` | `transcribe(p, { ...o, timestamps: true })` |
 | `downloadModel()` | `install()` |
 | `downloadModel(noCache, backend)` | `install({ noCache, backend })` |
-| `downloadModel(noCache, backend, { ttsLangs, vad, diarize })` | `install({ noCache, backend, tts: ttsLangs, vad, diarize })` |
+| `downloadModel(noCache, backend, { ttsLangs, vad })` | `install({ noCache, backend, tts: ttsLangs, vad })` |
 | `downloadEngine(...)` | `install(...)`, as for `downloadModel` |
 | `downloadCoreML(...)` | `install(...)`, as for `downloadModel` |
 | `downloadTts()` | `install({ tts: ["en"] })` |

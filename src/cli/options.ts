@@ -10,6 +10,7 @@ export interface UnknownOption {
 
 const RUNNER_LONG = ["help", "version"];
 const RUNNER_SHORT = ["h", "v"];
+const REMOVED_OPTIONS = ["--speakers", "--diarize"];
 
 function camelCase(name: string): string {
   return name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -93,7 +94,8 @@ export function renderInvalidArg(message: string): string {
 }
 
 function renderUnknownOption(option: UnknownOption): string {
-  const tail = option.suggestion === null ? "" : ` (did you mean ${option.suggestion}?)`;
+  let tail = option.suggestion === null ? "" : ` (did you mean ${option.suggestion}?)`;
+  if (REMOVED_OPTIONS.includes(option.name)) tail = " (speaker labels were removed in 2.13.0)";
   return renderInvalidArg(`unknown option ${option.name}${tail}`);
 }
 

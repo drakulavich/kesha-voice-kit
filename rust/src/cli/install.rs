@@ -17,11 +17,6 @@ pub struct InstallArgs {
     /// Also install Silero VAD (~2.3MB) for long-audio preprocessing.
     #[arg(long)]
     pub vad: bool,
-    /// Also install the Sortformer streaming-diarization model (~245MB,
-    /// darwin-arm64 only, #199).
-    #[cfg(feature = "system_diarize")]
-    #[arg(long)]
-    pub diarize: bool,
     /// Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only):
     /// Arabic, Chinese, Japanese, Korean and Vietnamese speech.
     #[cfg(feature = "coreml")]
@@ -50,8 +45,6 @@ pub fn run(args: InstallArgs) -> Result<()> {
         #[cfg(feature = "tts")]
             tts: tts_langs,
         vad,
-        #[cfg(feature = "system_diarize")]
-        diarize,
         #[cfg(feature = "coreml")]
         cohere,
         #[cfg(any(portable, darwin_native))]
@@ -74,11 +67,6 @@ pub fn run(args: InstallArgs) -> Result<()> {
     if vad {
         models::download_vad(no_cache)?;
         events::progress(None, "VAD model installed.");
-    }
-    #[cfg(feature = "system_diarize")]
-    if diarize {
-        models::download_diarize(no_cache)?;
-        events::progress(None, "Diarization model installed.");
     }
     #[cfg(feature = "coreml")]
     if cohere {
@@ -114,67 +102,6 @@ pub fn run(args: InstallArgs) -> Result<()> {
                     "warning: ASR backend warm-up failed ({e:#}); install \
                      still complete but the first `kesha audio.ogg` will \
                      pay the cold-start cost."
-                ),
-            ),
-        }
-    }
-    // Pre-compile Sortformer .mlpackage → stable .mlmodelc so ANE program-compile (~100 s)
-    // happens here, not on first `kesha transcribe --speakers`. e5rt cache is keyed by bundle
-    // IDENTITY, not path — same-path recompile is still a full miss (#444, 97.7 s measured).
-    // Non-fatal: matches ASR warm-up above.
-    #[cfg(feature = "system_diarize")]
-    if diarize && !no_warmup && models::is_cached(models::ModelKind::Diarize) {
-        let diarize_pkg = models::model_dir(models::ModelKind::Diarize)?;
-        let diarize_loc = models::fluidaudio_diarize_location()?;
-        events::progress(
-            None,
-            "Warming up diarization model (one-time compile ~1-2 min on first install, ~4 s after)...",
-        );
-        let t = std::time::Instant::now();
-        let result = crate::fluid_stderr::with_relayed_stderr(|| {
-            crate::fluid_stdout::with_silenced_stdout_oneshot(|| {
-                models::fluidaudio_bridge(&diarize_loc)
-                    .and_then(|fa| fa.compile_diarization_model(&diarize_pkg))
-            })
-            .map_err(anyhow::Error::new)
-        });
-        match result {
-            Ok(_) => {
-                events::progress(
-                    None,
-                    format!(
-                        "Diarization model warmed up (dt={}ms).",
-                        t.elapsed().as_millis()
-                    ),
-                );
-                match models::cleanup_diarize_compiled_sidecars(&diarize_pkg) {
-                    Ok(0) => {}
-                    Ok(n) => {
-                        events::progress(None, format!("Removed {n} stale diarization sidecar(s)."))
-                    }
-                    Err(e) => events::warn(
-                        events::W_INSTALL,
-                        format!("warning: diarization sidecar cleanup failed ({e})"),
-                    ),
-                }
-                match models::prune_stale_sortformer_compilations(&diarize_loc.dir, &diarize_pkg) {
-                    Ok(0) => {}
-                    Ok(n) => events::progress(
-                        None,
-                        format!("Removed {n} stale diarization compilation(s)."),
-                    ),
-                    Err(e) => events::warn(
-                        events::W_INSTALL,
-                        format!("warning: stale diarization compilation cleanup failed ({e:#})"),
-                    ),
-                }
-            }
-            Err(e) => events::warn(
-                events::W_INSTALL,
-                format!(
-                    "warning: diarization warm-up failed ({e:#}); install still \
-                     complete but the first `kesha transcribe --speakers` will \
-                     pay the cold-start compile."
                 ),
             ),
         }

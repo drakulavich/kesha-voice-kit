@@ -66,7 +66,6 @@ function defaultMainArgs(overrides: Partial<MainCommandArgs> = {}): MainCommandA
     vad: false,
     "no-vad": false,
     timestamps: false,
-    speakers: false,
     itn: false,
     "include-errors": false,
     quiet: false,
@@ -97,7 +96,6 @@ describe("CLI help", () => {
     expect(usage).toContain("--yes");
     expect(usage).toContain("--tts");
     expect(usage).toContain("--vad");
-    expect(usage).toContain("--diarize");
   });
 
   test("doctor help contains JSON and redaction options (#345 P0)", async () => {
@@ -324,7 +322,6 @@ OPTIONS
              --json    Output results as JSON (Default: false)
              --toon    Output results as TOON (compact, LLM-friendly encoding of the same data as --json) (Default: false)
        --timestamps    Include timestamped transcript segments in JSON/TOON output (Default: false)
-         --speakers    Include speaker labels in segments. Needs --json/--toon and darwin-arm64; run \`kesha install --diarize\` first (it installs VAD too). Implies --timestamps, and engages VAD windowing at any duration (so it cannot be combined with --no-vad). (Default: false)
               --itn    Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged. (Default: false)
    --include-errors    With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr (Default: false)
           --verbose    Show language detection details (Default: false)
@@ -333,7 +330,7 @@ OPTIONS
         --asr=<asr>    Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)
             --debug    Trace engine subprocess calls on stderr (or KESHA_DEBUG=1) (Default: false)
               --vad    Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s. (Default: false)
-           --no-vad    Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers (Default: false)
+           --no-vad    Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused (Default: false)
         --no-server    Transcribe in an Engine of its own even while \`kesha serve\` runs (Default: false)
         -q, --quiet    Suppress progress output; print only results and errors (Default: false)
          --no-color    Disable ANSI colors (also via NO_COLOR=1; auto-off when CI=true) (Default: false)`);
@@ -352,7 +349,6 @@ OPTIONS
                              --plan    Show download, disk, and warm-up plan without changing local state (Default: false)
                               --tts    Also install TTS models (English only; add codes for more, e.g. --tts en ru (preview sizes: kesha install --plan)) (Default: false)
                               --vad    Also install Silero VAD (~2.3MB) for long-audio preprocessing (Default: false)
-                          --diarize    Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199) (Default: false)
                            --cohere    Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech (Default: false)
                            --gigaam    Also install GigaAM Multilingual v2 (~804MB, ~786MB on a Mac) and VAD: Russian and 11 more languages (Default: false)
   --engine-version=<engine_version>    Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)`);
@@ -485,7 +481,7 @@ describe("TOON output (#138)", () => {
   test("decodes to the same data as --json for every mix of optional fields (#1366)", () => {
     const audioLanguage = [{}, { audioLanguage: undefined }, { audioLanguage: { code: "ru", confidence: 0.99 } }];
     const textLanguage = [{}, { textLanguage: undefined }, { textLanguage: { code: "ru", confidence: 0.98, source: "engine" as const } }];
-    const segments = [{}, { segments: [] }, { segments: [{ start: 0, end: 1.2, text: "Привет", speaker: 0 }] }];
+    const segments = [{}, { segments: [] }, { segments: [{ start: 0, end: 1.2, text: "Привет" }] }];
     const rows: TranscribeResult[] = [];
     for (const a of audioLanguage) {
       for (const t of textLanguage) {
@@ -794,14 +790,6 @@ describe("validateTranscribeArgs guards", () => {
     expect(expectAccepted({ timestamps: true, json: true }, ["--timestamps", "--json"], okFmt("json")).outputFormat).toBe("json");
   });
 
-  test("--speakers without machine-readable output is rejected", () => {
-    expect(expectRejected({ speakers: true }, ["--speakers"], okFmt())).toContain("--speakers requires --json");
-  });
-
-  test("--speakers with --toon is accepted", () => {
-    expect(expectAccepted({ speakers: true, toon: true }, ["--speakers", "--toon"], okFmt("toon")).outputFormat).toBe("toon");
-  });
-
   test("--include-errors without a machine-readable format is rejected", () => {
     expect(expectRejected({ "include-errors": true }, ["--include-errors"], okFmt())).toContain("--include-errors requires --json");
   });
@@ -824,14 +812,6 @@ describe("validateTranscribeArgs guards", () => {
     expect(expectAccepted({}, ["--vad"], okFmt()).vadMode).toBe("on");
     expect(expectAccepted({}, ["--no-vad"], okFmt()).vadMode).toBe("off");
     expect(expectAccepted({}, ["--noVad"], okFmt()).vadMode).toBe("off");
-  });
-
-  test("--speakers with --no-vad is rejected (#768)", () => {
-    expect(expectRejected({ speakers: true, json: true }, ["--speakers", "--no-vad"], okFmt("json"))).toContain("--speakers cannot be combined with --no-vad");
-  });
-
-  test("--speakers alone still routes through auto VAD", () => {
-    expect(expectAccepted({ speakers: true, json: true }, ["--speakers", "--json"], okFmt("json")).vadMode).toBe("auto");
   });
 });
 

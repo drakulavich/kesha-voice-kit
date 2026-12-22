@@ -12,6 +12,5 @@ export interface SharedInstallArgs {
   no_cache?: boolean;
   tts: boolean;
   vad: boolean;
-  diarize: boolean;
   plan: boolean;
 }

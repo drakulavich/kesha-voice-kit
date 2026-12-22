@@ -9,7 +9,7 @@ paths:
 
 ## COREML BUILD
 
-The `coreml` feature links the macOS Swift runtime via `fluidaudio-rs`. The runner, Xcode and deployment-target requirements sit on the `darwin` profile in `rust/Cargo.toml`. `rust/build.rs` emits `-Wl,-rpath,/usr/lib/swift` under `cfg(any(coreml, system_kokoro, system_diarize))` — narrowing that to `coreml` alone breaks local `system_kokoro`/`system_diarize` builds.
+The `coreml` feature links the macOS Swift runtime via `fluidaudio-rs`. The runner, Xcode and deployment-target requirements sit on the `darwin` profile in `rust/Cargo.toml`. `rust/build.rs` emits `-Wl,-rpath,/usr/lib/swift` under `cfg(any(coreml, system_kokoro))` — narrowing that to `coreml` alone breaks local `system_kokoro` builds.
 
 `release.yml`'s `build` job smoke-tests every binary with `describe` before upload, and `darwin-synthesis-smoke` and `roundtrip-smoke` synthesise with the built artifacts before anything is published. **Never remove those steps** (`requirePreUploadSynthesisSmoke`).
 

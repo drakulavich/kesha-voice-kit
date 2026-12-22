@@ -28,8 +28,7 @@ code never needs sanitizing.
 | `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, or it is a `macos-*` one: the system voices were removed in 2.13.0. | `kesha say --list-voices` |
 | `E_SSML_INVALID` | tts | no | SSML was malformed (missing `<speak>` root, a second root or text after `</speak>`, an unclosed tag, DOCTYPE, or unsupported relative rate). | Fix the SSML; see [docs/tts.md](tts.md). |
 | `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic or Latin for `ru-giga-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
-| `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, a fixed window of a long file failed, or `--speakers` labeled too little of the transcript. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so); for incomplete speaker labels, re-run without `--speakers` for a plain transcript. |
-| `E_DIARIZE_TIMEOUT` | transcribe | yes | A diarization phase exceeded its budget, or `KESHA_DIARIZE_TIMEOUT_SECS` cut the run short. The message names the phase: model load, reading the audio, or processing chunks. | Model load: re-run once warm (`kesha install --diarize`), or `KESHA_DIARIZE_COMPUTE_UNITS=cpu-and-gpu`, or raise `KESHA_DIARIZE_LOAD_TIMEOUT_SECS` (default 300). Own cap: raise or unset `KESHA_DIARIZE_TIMEOUT_SECS`. Otherwise file a bug. |
+| `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, or a fixed window of a long file failed. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so). |
 | `E_ENGINE_SPAWN` | platform | no | The Engine binary is missing or failed to start (CLI-side). The message names the path the CLI looked at, and the hint names `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR` or `KESHA_HOME` when one of them chose that path. | `kesha install`; or set `KESHA_ENGINE_BIN`; or fix or unset the variable the hint names. |
 | `E_ENGINE_PROTOCOL` | platform | no | The installed Engine speaks a protocol version this CLI does not (CLI-side). | `kesha install` for a stale Engine; `bun add -g @drakulavich/kesha-voice-kit@latest` for a stale CLI. |
 | `E_INSTALL_RACE` | internal | yes | Another `kesha install` reached the same cache: it overwrote the engine during our run, or it still holds the cache and we gave up waiting. [Details](#e_install_race). | Re-run the install once no other one is in flight; give concurrent jobs private state via `KESHA_HOME`. |
@@ -61,7 +60,6 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 - `--no-vad` on audio past the single-pass ceiling, 24 minutes on CoreML and 5 on ONNX (drop the flag; VAD or fixed windows take over);
 - `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);
 - `--asr` or `KESHA_ASR` with anything but `parakeet`, `cohere` or `gigaam`;
-- `--speakers` with GigaAM named by `--asr` or `KESHA_ASR` (add `--asr parakeet`);
 - `kesha install --gigaam` with an engine older than v2.11.0, such as one named by `--engine-version`;
 - `kesha init` without a terminal on stdin and stdout and without `--yes` or `--plan`;
 - a `kesha record --out` path that cannot be written (a directory, an unwritable location; the message carries the OS reason);
@@ -102,7 +100,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
   request cancellation. An engine that exits 130 or 143 because the CLI forwarded the
   signal is reported as `E_INTERRUPTED`, never as `E_INTERNAL`.
 - The CLI also raises some engine codes itself, before or around the engine run; all render exactly like the engine's own:
-  - `E_MODEL_MISSING` before spawning when `--speakers` needs a diarization or VAD model that `kesha install --diarize` / `--vad` has not placed, and from `kesha status --check` when the engine binary or the ASR model is not installed (plain `status` and `status --json` exit `0`);
+  - `E_MODEL_MISSING` from `kesha status --check` when the engine binary or the ASR model is not installed (plain `status` and `status --json` exit `0`);
   - `E_TEXT_EMPTY` and `E_TEXT_TOO_LONG` from `kesha say` before any engine runs;
   - `E_INTERNAL` when the engine's transcription JSON cannot be read, the engine writes a line that is not an event, or it exits non-zero without reporting an error event. When a signal killed the engine, the message names it (`kesha-engine transcribe was killed by SIGSEGV`, likewise for `record` and `install`).
 - Each of these `E_INTERNAL` failures carries a hint to re-run with `KESHA_DEBUG=1` and file a bug with the `kesha support-bundle` archive; for an off-protocol line it first suggests `kesha install`, since an engine and CLI that do not match is the usual cause. Transcription still exits `1`.
@@ -125,7 +123,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
   `--model` / `--voice-file`, or a malformed `--format`).
 - **`E_UNSUPPORTED_PLATFORM`** is likewise emitted by both: the engine when a
   build lacks what a request needs, and the CLI from the `kesha install`
-  pre-check, which refuses macOS older than 15, `--diarize` and `--cohere` off darwin-arm64 and `--gigaam` on an Intel Mac
+  pre-check, which refuses macOS older than 15, `--cohere` off darwin-arm64 and `--gigaam` on an Intel Mac
   before any engine exists.
 
 ## Stability
@@ -180,7 +178,7 @@ From the engine:
 - a `record` without `--out` or `--live`, a `record --max-seconds 0` or an `--auto-stop-*` value out of range;
 - malformed SSML (`E_SSML_INVALID`).
 
-Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe, and `--asr gigaam --speakers`, are refused before any model loads and exit `2`.
+Transcription exits `1` instead for an `E_INVALID_ARG` the engine raises at run time, such as `--no-vad` on audio past the single-pass ceiling (24 minutes on CoreML, 5 on ONNX, 30 seconds on GigaAM). `--asr cohere --lang <code>` with a language Cohere does not transcribe is refused before any model loads and exits `2`.
 
 ### Exit 4
 
@@ -200,7 +198,7 @@ the CLI raised before the spawn — a flag the installed build lacks, a missing
 engine, a protocol mismatch, a backend this platform's release does not ship, an
 engine directory the CLI cannot write — maps its code through the table above.
 Two edges of that rule are worth knowing. A CLI-raised `E_UNSUPPORTED_PLATFORM`
-(no engine is published for this host, macOS older than 15, `--diarize` off darwin-arm64, or `--gigaam` on an Intel Mac) is the
+(no engine is published for this host, macOS older than 15, `--cohere` off darwin-arm64, or `--gigaam` on an Intel Mac) is the
 operational `1`: the remedy is another machine, not another command line. And
 an engine that exits non-zero without reporting anything has no code of its own:
 all three report it as `E_INTERNAL`, naming the signal when one killed the engine;

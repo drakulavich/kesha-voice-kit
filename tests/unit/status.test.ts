@@ -224,7 +224,7 @@ describe("collectStatus + renderStatus", () => {
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ backend: "fake-coreml", features: ["transcribe.segments", "transcribe.diarize"] })}'
+  printf '%s\\n' '${describeJson({ backend: "fake-coreml", features: ["transcribe.segments", "transcribe.cohere"] })}'
   exit 0
 fi
 exit 2
@@ -253,7 +253,7 @@ exit 2
       const output = lines.join("\n");
       expect(output).toContain("Backend: fake-coreml");
       expect(output).toContain("Protocol: v4");
-      expect(output).toContain("Features: transcribe.segments, transcribe.diarize");
+      expect(output).toContain("Features: transcribe.segments, transcribe.cohere");
       expect(output).toContain("Mirror: https://mirror.example.com/kesha");
       expect(output).toContain("TTS voices:");
       expect(output).toContain("en-am_michael");
@@ -578,13 +578,13 @@ describe("renderStatus turns a report into the states a user acts on", () => {
         engine: {
           installed: true,
           path: "/bin/e",
-          capabilities: { protocolVersion: 4, backend: "onnx", features: ["tts", "diarize"] },
+          capabilities: { protocolVersion: 4, backend: "onnx", features: ["tts", "detect-lang"] },
         },
       }),
     );
     expect(output).toContain("✓ Backend: onnx");
     expect(output).toContain("✓ Protocol: v4");
-    expect(output).toContain("✓ Features: tts, diarize");
+    expect(output).toContain("✓ Features: tts, detect-lang");
     expect(output).not.toContain("probe failed");
   });
 
@@ -639,7 +639,6 @@ describe("renderStatus turns a report into the states a user acts on", () => {
       externalRoots: [],
       externalTotalBytes: 0,
       grandTotalBytes: 10_000,
-      staleSortformerBytes: 0,
       unusedAsrEncoder: null,
       ...overrides,
     };
@@ -1047,7 +1046,7 @@ exit 2
         "ASR (Parakeet)",
         "TTS (Kokoro ANE)",
         "TTS (Kokoro G2P)",
-        "Diarization (Sortformer)",
+        "Speaker labels, compiled model (not read)",
       ]);
       expect(disk.grandTotalBytes).toBe(statSync(binPath).size + 64 + 380);
     } finally {
@@ -1066,27 +1065,6 @@ exit 2
       expect(disk.components.find((c) => c.label === "FluidAudio (in cache)")?.sizeBytes).toBe(128);
       expect(disk.externalRoots).toEqual([]);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
-    }
-  });
-
-  posixEngineTest("stale Sortformer compilations are sized with the command that removes them", async () => {
-    const { dir, fluidHome } = stage("kesha-status-fluid-stale-sortformer-");
-    write(join(fluidHome, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled", "old.mlmodelc", "model.mil"), 234);
-
-    const originalLog = console.log;
-    const lines: string[] = [];
-    console.log = (msg: string) => {
-      lines.push(msg);
-    };
-    try {
-      const report = await collectStatus({ disk: true, homeDir: fluidHome });
-      expect(report.disk!.staleSortformerBytes).toBe(234);
-      renderStatus(report);
-      expect(lines.join("\n")).toContain("Stale Sortformer compilations: 234 B; run `kesha install --diarize` to remove them");
-    } finally {
-      console.log = originalLog;
       rmSync(dir, { recursive: true, force: true });
       rmSync(fluidHome, { recursive: true, force: true });
     }

@@ -18,7 +18,7 @@ import {
 } from "../../src/lib";
 // @ts-expect-error -- removed in 2.0.0; `transcribe` returns the structured result (docs/api.md#migrating-to-200)
 import type { TranscriptionOutput } from "../../src/lib";
-import { describeJson, isolateEngineCache, saveEngineEnv, writeFakeEngine, writeTranscribingEngine } from "../helpers/fake-engine";
+import { describeJson, isolateEngineCache, writeFakeEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { transcribeWithSegments, validateTranscribeRequest } from "../../src/transcribe";
 import { SIDECARS } from "../../src/engine-install";
 import { isDarwinArm64 } from "../../src/engine-targets";
@@ -66,25 +66,6 @@ describe("transcribe.ts internals", () => {
       }
       expect(hint).toContain("kesha install");
       expect(hint).not.toContain("bunx");
-    } finally {
-      if (saved === undefined) delete process.env.KESHA_ENGINE_BIN;
-      else process.env.KESHA_ENGINE_BIN = saved;
-    }
-  });
-
-  it("reports the missing engine even for an invalid combo like speakers + vad:off (#768)", async () => {
-    const saved = process.env.KESHA_ENGINE_BIN;
-    try {
-      process.env.KESHA_ENGINE_BIN = join(tempDir("kesha-no-engine-"), "absent");
-      let err: unknown;
-      try {
-        await validateTranscribeRequest({ speakers: true, vad: "off" });
-      } catch (e) {
-        err = e;
-      }
-      expect(err).toBeInstanceOf(KeshaError);
-      expect((err as KeshaError).code).toBe("E_ENGINE_SPAWN");
-      expect((err as KeshaError).hint).toContain("kesha install");
     } finally {
       if (saved === undefined) delete process.env.KESHA_ENGINE_BIN;
       else process.env.KESHA_ENGINE_BIN = saved;
@@ -400,34 +381,6 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     });
   });
 
-  fakeEngineIt("carries the segments when speakers are requested", async () => {
-    const audio = join(tempDir("kesha-lib-result-audio-"), "note.wav");
-    writeFileSync(audio, "");
-    const engine = writeTranscribingEngine(
-      "kesha-lib-speakers-",
-      ["transcribe.segments", "transcribe.diarize"],
-      `  printf '%s\n' '{"text":"${ENGLISH}","segments":[{"start":0,"end":2.5,"text":"${ENGLISH}","speaker":1}]}'`,
-    );
-    // --speakers checks for the diarize and VAD model files before the spawn; stage both instead of relying on the host cache.
-    const models = tempDir("kesha-lib-speakers-models-");
-    mkdirSync(join(models, "models", "silero-vad"), { recursive: true });
-    writeFileSync(join(models, "models", "silero-vad", "silero_vad.onnx"), "");
-    const restoreEnv = saveEngineEnv();
-    const savedDiarize = process.env.KESHA_DIARIZE_MODEL_PATH;
-    process.env.KESHA_CACHE_DIR = models;
-    process.env.KESHA_DIARIZE_MODEL_PATH = models;
-    try {
-      await withEngine(engine, async () => {
-        const result = await transcribe(audio, { speakers: true });
-        expect(result.segments).toEqual([{ start: 0, end: 2.5, text: ENGLISH, speaker: 1 }]);
-      });
-    } finally {
-      restoreEnv();
-      if (savedDiarize === undefined) delete process.env.KESHA_DIARIZE_MODEL_PATH;
-      else process.env.KESHA_DIARIZE_MODEL_PATH = savedDiarize;
-    }
-  });
-
   it("rejects a missing file with E_INPUT_NOT_FOUND naming the path", async () => {
     const err = await rejectionOf(transcribe("/nonexistent/ghost.ogg"));
     expect(err.code).toBe("E_INPUT_NOT_FOUND");
@@ -454,12 +407,12 @@ describe("transcribe() resolves to a TranscribeResult", () => {
 
 describe("capabilities() resolves to the describe document", () => {
   fakeEngineIt("names the installed engine's features and profile", async () => {
-    const bin = writeFakeEngine(join(tempDir("kesha-lib-caps-"), "bin"), ["tts", "transcribe.diarize"]);
+    const bin = writeFakeEngine(join(tempDir("kesha-lib-caps-"), "bin"), ["tts", "transcribe.cohere"]);
     await withEngine(bin, async () => {
       const doc = await capabilities();
-      expect(doc.features).toContain("transcribe.diarize");
+      expect(doc.features).toContain("transcribe.cohere");
       expect(doc.profile).toBe("darwin");
-      expect(doc.commands.install?.flags.diarize).toBeDefined();
+      expect(doc.commands.install?.flags.cohere).toBeDefined();
     });
   });
 
@@ -467,7 +420,7 @@ describe("capabilities() resolves to the describe document", () => {
     const bin = writeFakeEngine(join(tempDir("kesha-lib-caps-copy-"), "bin"), ["tts"]);
     await withEngine(bin, async () => {
       const first = await capabilities();
-      first.features.push("transcribe.diarize");
+      first.features.push("transcribe.cohere");
       expect((await capabilities()).features).toEqual(["tts"]);
     });
   });
@@ -608,17 +561,17 @@ exit 0
     expect(requested).toEqual([]);
   });
 
-  (isDarwinArm64() ? it.skip : it)("refuses diarize off darwin-arm64 with E_UNSUPPORTED_PLATFORM", async () => {
+  (isDarwinArm64() ? it.skip : it)("refuses cohere off darwin-arm64 with E_UNSUPPORTED_PLATFORM", async () => {
     stageAbsentEngine();
-    const err = await rejectionOf(install({ diarize: true }));
+    const err = await rejectionOf(install({ cohere: true }));
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
     expect(requested).toEqual([]);
   });
 
-  (isDarwinArm64() || !platformBackend ? it.skip : it)("reports diarize before an unavailable backend, in the CLI's order", async () => {
+  (isDarwinArm64() || !platformBackend ? it.skip : it)("reports cohere before an unavailable backend, in the CLI's order", async () => {
     stageAbsentEngine();
     const other: InstallOptions["backend"] = platformBackend === "coreml" ? "onnx" : "coreml";
-    const err = await rejectionOf(install({ diarize: true, backend: other }));
+    const err = await rejectionOf(install({ cohere: true, backend: other }));
     expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
   });
 });

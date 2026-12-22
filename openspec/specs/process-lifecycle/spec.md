@@ -26,8 +26,7 @@ her agent and needs a distinguishable outcome rather than an empty transcript.
   [installation](../installation/spec.md).
 - Cooperative stop conditions that are not interruptions: `kesha record` ending
   on stdin EOF or `--max-seconds`
-  ([audio-recording](../audio-recording/spec.md)), and Diarization's adaptive
-  timeout ([speaker-diarization](../speaker-diarization/spec.md)).
+  ([audio-recording](../audio-recording/spec.md)).
 - Signal handling inside the Engine itself; this spec covers what the CLI does
   to the Engine.
 

@@ -6,7 +6,7 @@
  * drives that recording through the seams every consumer reads it by — the
  * parser behind `transcribeWithSegments`, the CLI's `--json`, and `--toon`.
  * A field the Rust side gains and the TS side drops is red here, which is what
- * `words` (#905) and `speaker` (#199) each needed and neither had.
+ * `words` (#905) needed and did not have.
  */
 import { decode as decodeToon } from "@toon-format/toon";
 import { describe, expect, it } from "bun:test";
@@ -18,7 +18,7 @@ const FIXTURE = "tests/fixtures/transcribe-schema.json";
 
 /**
  * Paths the parser drops on purpose, in `fieldPaths` notation
- * (`segments[].speaker`), each with its reason. Empty means the seam forwards
+ * (`segments[].words`), each with its reason. Empty means the seam forwards
  * everything the engine emits; an entry here is the reviewed alternative to a
  * field silently going missing, so it must say why the user does not need it.
  */

@@ -265,7 +265,6 @@ mod tests {
             start,
             end,
             text: text.to_string(),
-            speaker: None,
             words: None,
         }
     }
@@ -385,17 +384,6 @@ mod tests {
         });
         assert_eq!(out.text, "42 tests passed");
         assert_eq!(out.text, join_segment_texts(&out.segments));
-    }
-
-    #[test]
-    fn speaker_labels_survive_the_pass() {
-        let mut labelled = segment(0.0, 1.0, "forty two");
-        labelled.speaker = Some(3);
-        let out = normalize_output(TranscriptionOutput {
-            text: "forty two".into(),
-            segments: vec![labelled],
-        });
-        assert_eq!(out.segments[0].speaker, Some(3));
     }
 
     #[test]

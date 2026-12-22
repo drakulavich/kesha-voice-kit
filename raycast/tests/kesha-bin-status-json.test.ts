@@ -201,7 +201,7 @@ describe("probeEngineAvailability — structured status (#647)", () => {
 
   it("does not read the marker off a line other than Binary", async () => {
     const execFile = textStdout(
-      "Engine:\n  ✓ Binary: /opt/homebrew/bin/kesha-engine\n  ✗ Diarization: not installed\n",
+      "Engine:\n  ✓ Binary: /opt/homebrew/bin/kesha-engine\n  ✗ VAD: not installed\n",
     );
     expect(await probeEngineAvailability(kesha, { execFile })).toEqual({ ok: true });
   });

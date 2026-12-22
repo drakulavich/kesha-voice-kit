@@ -172,7 +172,7 @@ that names the `kesha install` command needed to fix the situation: in its
 
 ### Requirement: `transcribe(path, opts?)` returns a `TranscribeResult`
 
-`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor), and `segments` present only when `opts.timestamps` or `opts.speakers` was set. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
+`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor), and `segments` present only when `opts.timestamps` was set. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
 
 #### Scenario: Sona transcribes a voice note
 
@@ -225,9 +225,9 @@ that names the `kesha install` command needed to fix the situation: in its
 
 > *Technical Note — the path checks are `src/transcribe.ts::assertAudioFileArgument`; Engine failures surface through `KeshaError` in `src/engine/events.ts`.*
 
-### Requirement: `install(opts?)` is the one programmatic installer
+### Requirement: `install(opts?)` is the only programmatic installer
 
-The Core API SHALL expose `install(opts?)`, which performs what `kesha install` performs for the same options: `tts` (language codes, `--tts <langs>`, default none), `vad` (`--vad`), `diarize` (`--diarize`), `noCache` (`--no-cache`), `backend` (`"coreml"` or `"onnx"`, `--coreml`/`--onnx`), `engineVersion` (`--engine-version`). It SHALL make the refusals `kesha install` makes before any download, with the same Error codes, and SHALL be the only exported function that downloads anything.
+The Core API SHALL expose `install(opts?)`, which performs what `kesha install` performs with the flags of the same names: `tts` (language codes, default none), `vad`, `cohere`, `gigaam`, `noCache`, `backend` (`"coreml"` or `"onnx"`) and `engineVersion`. It SHALL make the refusals `kesha install` makes before any download, with the same Error codes, and SHALL be the only exported function that downloads anything.
 
 #### Scenario: Sona installs the Engine and English TTS from her setup script
 
@@ -240,10 +240,10 @@ The Core API SHALL expose `install(opts?)`, which performs what `kesha install` 
 - WHEN Sona calls `await install()`
 - THEN the Engine binary and the ASR models are present in the Model cache
 
-#### Scenario: Diarize requested where it cannot be served
+#### Scenario: Cohere requested where it cannot be served
 
 - GIVEN the platform is not darwin-arm64
-- WHEN Sona calls `await install({ diarize: true })`
+- WHEN Sona calls `await install({ cohere: true })`
 - THEN the promise rejects with a `KeshaError` whose `code` is `E_UNSUPPORTED_PLATFORM`
 - AND nothing was downloaded
 
@@ -255,15 +255,15 @@ The Core API SHALL expose `install(opts?)`, which performs what `kesha install` 
 
 > *Technical Note — Wraps `installEngine` in `src/engine-install.ts`, after the refusals `src/cli/install.ts` makes: `resolveEngineVersionFlag`, `unavailableBackendRefusal`, and the TTS language check against the Engine's list or `installableTtsLangs()`. The platform pre-check stays where it is, per the engine-contract rule that platform pre-checks precede schema validation (protocol-v4): with no Engine on disk there is no describe document to validate against, so the platform pre-check reports `E_UNSUPPORTED_PLATFORM` (`assertPlatformCanInstall`) rather than `E_INVALID_ARG`. `--plan` has no counterpart: it installs nothing.*
 
-### Requirement: `capabilities()` exposes the Engine's schema
+### Requirement: `capabilities()` returns the Engine's describe document
 
 The Core API SHALL expose `capabilities()`, resolving to the describe document of the installed Engine (`EngineDescription`), so Sona can feature-gate her agent without spawning the Engine herself. Changing the returned object SHALL NOT change what later calls see.
 
-#### Scenario: Sona checks for diarization before offering it
+#### Scenario: Sona checks for Cohere before offering it
 
 - GIVEN a darwin-arm64 Engine is installed
 - WHEN Sona calls `await capabilities()`
-- THEN `features` contains `transcribe.diarize` and `profile` is `darwin`
+- THEN `features` contains `transcribe.cohere` and `profile` is `darwin`
 
 #### Scenario: No Engine installed
 
