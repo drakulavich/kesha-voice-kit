@@ -13,6 +13,7 @@ feats | grep -q '"tts"' || {
   exit 1
 }
 if [ "${RUNNER_IMAGE:?}" = "macos-15" ]; then
+  "./$binary" say --list-voices
   # describe lists ja only when system_kokoro is compiled in; without it, say falls back to ONNX Kokoro and synthesis smokes still pass.
   echo "$caps" | grep -q '"code":"ja"' || {
     echo "expected FluidAudio Kokoro (tts language ja) in describe, got: $caps" >&2

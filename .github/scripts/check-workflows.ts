@@ -18,6 +18,7 @@ import { engineTargetEntries, targetKey } from "../../src/engine-targets";
 
 const dirs = [".github/workflows", ".github/actions"];
 const RUST_TOOLCHAIN_FILE = "rust-toolchain.toml";
+const FLAKE_NIX = "flake.nix";
 const RUST_BUILD_SCRIPT = "rust/build.rs";
 const SCRIPTS_DIR = ".github/scripts";
 
@@ -793,6 +794,18 @@ export function requireManifestSourcesInSeedFilter(path: string, document: unkno
     );
 }
 
+/** Fails when ci.yml stops routing flake.nix changes to workflow-lint, the only lane that runs checkFlakeNix (#1088). */
+export function requireFlakeNixInWorkflowsFilter(path: string, document: unknown): string[] {
+  if (!path.endsWith("ci.yml")) return [];
+
+  const filter = namedFilterOf(path, document, "workflows");
+  if ("errors" in filter) return filter.errors;
+
+  return filter.entries.includes(FLAKE_NIX)
+    ? []
+    : [`${path}: \`workflows\` filter must include \`${FLAKE_NIX}\`, or checkFlakeNix's guard never runs in CI (#1088)`];
+}
+
 /** Fails when ci.yml's `coreml` filter stops covering rust/build.rs: `coreml-regression` is the only lane that links and runs the coreml feature, and CLAUDE.md's build triple makes the build script's `/usr/lib/swift` rpath emit part of that link surface (#1145). */
 export function requireBuildScriptInCoremlFilter(path: string, document: unknown): string[] {
   if (!path.endsWith("ci.yml")) return [];
@@ -1166,6 +1179,7 @@ export function checkFile(
       ...requireRustSourcesInCodeFilter(path, document, sources.rustSources),
       ...requireRustReferenceTargetsInCodeFilter(path, document, sources.referenceTargets),
       ...requireManifestSourcesInSeedFilter(path, document, sources.manifestSources),
+      ...requireFlakeNixInWorkflowsFilter(path, document),
       ...requireBuildScriptInCoremlFilter(path, document),
       ...(rustToolchain ? requirePinnedRustToolchain(path, document, rustToolchain) : []),
     ];
@@ -1175,6 +1189,15 @@ export function checkFile(
 }
 
 const SEED_WORKFLOW = ".github/workflows/cache-seed.yml";
+
+/**
+ * flake.nix holds shell under the same `find | head` SIGPIPE race (#1088), but it isn't YAML, so it
+ * can't go through `checkFile`'s `parse(contents)`. `forbidFindPipedToHead` is plain-text already.
+ */
+export function checkFlakeNix(path: string): string[] {
+  if (!existsSync(path)) return [];
+  return forbidFindPipedToHead(path, readFileSync(path, "utf8"));
+}
 
 /** Extracted `run:` bodies leave the YAML the step-level pipefail and find|head rules read, so each script answers for both itself (#1083, #1088). */
 export function checkShellScripts(dir: string): string[] {
@@ -1217,6 +1240,7 @@ function main(): void {
   const errors = [
     ...rustToolchainErrors,
     ...files.flatMap((path) => checkFile(path, testedScripts, cacheWriters, rustToolchain, sources)),
+    ...checkFlakeNix(FLAKE_NIX),
     ...checkShellScripts(SCRIPTS_DIR),
   ];
   for (const error of errors) console.error(error);

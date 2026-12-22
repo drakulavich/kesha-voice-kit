@@ -151,6 +151,8 @@ workflows:
   - ".bun-version"
   # The file check:engine-targets guards; without it an asset-name edit never runs the check.
   - "src/engine-targets.ts"
+  # checkFlakeNix (#1088) scans this file; without it here workflow-lint never runs on a flake.nix-only change.
+  - "flake.nix"
   # A ModelFile pin moving out of the filtered set must fire the coverage guard on ITS OWN PR (#950).
   - "rust/src/**"
 # check:recipes reads the justfile on one side and the prose on the other, so either

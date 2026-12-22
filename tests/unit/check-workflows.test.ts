@@ -6,6 +6,7 @@ import { parse } from "yaml";
 import {
   checkFile,
   namedFilterOf,
+  checkFlakeNix,
   checkShellScripts,
   collectCacheWriters,
   collectManifestSources,
@@ -33,6 +34,7 @@ import {
   requireOfflineBeforeOnlineSpeech,
   requireSynthesisSourcesInOfflineFilter,
   requireDepsBeforeBunTest,
+  requireFlakeNixInWorkflowsFilter,
   requireManifestSourcesInCodeFilter,
   requireRustReferenceTargetsInCodeFilter,
   requireRustSourcesInCodeFilter,
@@ -279,18 +281,40 @@ describe("forbidFindPipedToHead", () => {
     writeFileSync(path, yaml);
     expect(checkFile(path, [], [], undefined, NO_SOURCES).filter((e) => e.includes("#1088"))).toHaveLength(1);
   });
+});
 
-  // Drives the real entry point, unlike every other test here: it pins main()'s wiring.
-  test("check:workflows fails end-to-end when a workflow reintroduces find|head", async () => {
+describe("checkFlakeNix", () => {
+  const dir = () => tempDir("kesha-flake-");
+
+  test("catches find piped to head", () => {
+    const path = join(dir(), "flake.nix");
+    writeFileSync(path, "sidecar=$(find . -path '*/out/kesha-textlang' -type f | head -1)\n");
+    expect(checkFlakeNix(path)).toHaveLength(1);
+  });
+
+  test("accepts the -print -quit replacement", () => {
+    const path = join(dir(), "flake.nix");
+    writeFileSync(path, "sidecar=$(find . -path '*/out/kesha-textlang' -type f -print -quit)\n");
+    expect(checkFlakeNix(path)).toEqual([]);
+  });
+
+  test("a missing file is not an error", () => {
+    expect(checkFlakeNix(join(dir(), "does-not-exist.nix"))).toEqual([]);
+  });
+
+  test("the repo's own flake.nix is clean", () => {
+    expect(checkFlakeNix(repoPath("flake.nix"))).toEqual([]);
+  });
+
+  // Drives the real entry point, unlike every other test here — pins main()'s wiring, not just checkFlakeNix itself.
+  test("check:workflows fails end-to-end when flake.nix reintroduces find|head", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-main-"));
     try {
       mkdirSync(join(dir, ".github/workflows"), { recursive: true });
       mkdirSync(join(dir, ".github/actions"), { recursive: true });
       mkdirSync(join(dir, "tests/unit"), { recursive: true });
-      writeFileSync(
-        join(dir, ".github/workflows/probe.yml"),
-        "on: push\njobs:\n  probe:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - run: find . -name x | head -1\n",
-      );
+      writeFileSync(join(dir, ".github/workflows/probe.yml"), "on: push\njobs:\n  probe:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps: []\n");
+      writeFileSync(join(dir, "flake.nix"), "sidecar=$(find . -name x | head -1)\n");
 
       const proc = Bun.spawn(["bun", join(REPO_ROOT, ".github/scripts/check-workflows.ts")], {
         cwd: dir,
@@ -300,7 +324,7 @@ describe("forbidFindPipedToHead", () => {
       const stderr = await new Response(proc.stderr).text();
 
       expect(await proc.exited).toBe(1);
-      expect(stderr).toContain("probe.yml:7:");
+      expect(stderr).toContain("flake.nix:1:");
       expect(stderr).toContain("#1088");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -351,6 +375,7 @@ describe("every paths-filter rule surfaces the shared parser's errors", () => {
     ["requireManifestSourcesInCodeFilter", (d) => requireManifestSourcesInCodeFilter(CI, d, ["rust/src/models.rs"]), "code"],
     ["requireRustSourcesInCodeFilter", (d) => requireRustSourcesInCodeFilter(CI, d, ["rust/src/models.rs"]), "code"],
     ["requireRustReferenceTargetsInCodeFilter", (d) => requireRustReferenceTargetsInCodeFilter(CI, d, ["rust/build.rs"]), "code"],
+    ["requireFlakeNixInWorkflowsFilter", (d) => requireFlakeNixInWorkflowsFilter(CI, d), "workflows"],
   ];
 
   test.each(rules)("%s reports a missing list", (_name, rule, expectedList) => {
@@ -711,6 +736,44 @@ describe("cross-reference targets stay inside the code filter", () => {
     expect(normalise(referenceTargets)).toContain("rust/vendor/gigaedge-text/src/lib.rs");
     expect(normalise(manifestSources)).toContain("rust/src/models/manifest.rs");
     expect(normalise(manifestSources)).not.toContain("rust/build.rs");
+  });
+});
+
+const workflowsFilter = (paths: string[]) => job("changes", [{ with: { filters: `workflows:\n${paths.map((p) => `  - '${p}'`).join("\n")}\n` } }]);
+
+describe("requireFlakeNixInWorkflowsFilter", () => {
+  test("passes on the real ci.yml", () => {
+    expect(requireFlakeNixInWorkflowsFilter(CI, parseRepoYaml(CI))).toEqual([]);
+  });
+
+  test("ignores every other workflow", () => {
+    expect(requireFlakeNixInWorkflowsFilter(PATH, workflowsFilter([]))).toEqual([]);
+  });
+
+  test("fails when flake.nix is missing from the workflows filter", () => {
+    const errors = requireFlakeNixInWorkflowsFilter(CI, workflowsFilter([".github/workflows/**"]));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("must include `flake.nix`");
+  });
+
+  test("accepts flake.nix in the workflows filter", () => {
+    expect(requireFlakeNixInWorkflowsFilter(CI, workflowsFilter(["flake.nix"]))).toEqual([]);
+  });
+
+  test("fails when the workflows list is gone", () => {
+    const document = job("changes", [{ with: { filters: "code:\n  - 'src/**'\n" } }]);
+    expect(requireFlakeNixInWorkflowsFilter(CI, document)[0]).toContain("missing a `workflows` list");
+  });
+
+  test("fails when the changes job has no inline filters", () => {
+    expect(requireFlakeNixInWorkflowsFilter(CI, { jobs: { changes: {} } })[0]).toContain("expected a `changes` job");
+  });
+
+  test("the file gate actually runs it", () => {
+    const yaml = "jobs:\n  changes:\n    steps:\n      - with:\n          filters: |\n            workflows:\n              - '.github/workflows/**'\n";
+    const path = join(tempDir("kesha-wf-"), "ci.yml");
+    writeFileSync(path, yaml);
+    expect(checkFile(path, [], [], undefined, NO_SOURCES).filter((e) => e.includes("#1088"))).toHaveLength(1);
   });
 });
 
