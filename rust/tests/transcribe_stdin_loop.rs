@@ -206,7 +206,7 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
         long["error"]["message"], "the request line is over 64 KB",
         "{long}"
     );
-    let after_a_blank_line = resident.send_line("\nnot json");
-    assert_eq!(after_a_blank_line["id"], 0, "{after_a_blank_line}");
+    let blank = resident.send_line("");
+    assert_eq!(blank["error"]["code"], "E_INVALID_ARG", "{blank}");
     resident.close();
 }

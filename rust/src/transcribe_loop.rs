@@ -46,7 +46,6 @@ pub fn run() -> i32 {
                 refused(0, "the request line is over 64 KB")
             }
             Ok(_) => match std::str::from_utf8(&buf) {
-                Ok(line) if line.trim().is_empty() => continue,
                 Ok(line) => answer(line),
                 Err(_) => refused(0, "the request is not UTF-8"),
             },

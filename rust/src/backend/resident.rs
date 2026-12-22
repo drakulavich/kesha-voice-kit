@@ -39,8 +39,10 @@ pub fn holds(asr: &AsrChoice) -> bool {
             AsrChoice::GigaAm { .. } => m.gigaam.is_some(),
             #[cfg(feature = "coreml")]
             AsrChoice::Cohere { .. } => m.cohere.is_some(),
-            #[allow(unreachable_patterns)]
-            _ => false,
+            #[cfg(not(any(portable, darwin_native)))]
+            AsrChoice::GigaAm { .. } => false,
+            #[cfg(not(feature = "coreml"))]
+            AsrChoice::Cohere { .. } => false,
         }
     })
 }
@@ -84,8 +86,10 @@ pub fn backend_for(model_dir: &Path, asr: &AsrChoice) -> Result<Box<dyn Transcri
                 language.clone(),
             )))
         }
-        #[allow(unreachable_patterns)]
-        _ => super::create_backend_for(model_dir, asr),
+        #[cfg(not(any(portable, darwin_native)))]
+        AsrChoice::GigaAm { .. } => super::create_backend_for(model_dir, asr),
+        #[cfg(not(feature = "coreml"))]
+        AsrChoice::Cohere { .. } => super::create_backend_for(model_dir, asr),
     }
 }
 
