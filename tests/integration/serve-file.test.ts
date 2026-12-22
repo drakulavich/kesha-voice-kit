@@ -45,7 +45,7 @@ async function sameAsOwnEngine(serve: Serve, args: string[]): Promise<{ code: nu
 
 type Row = [input: string, check: () => Promise<void>];
 
-// The rows of the Examples table in openspec/changes/file-over-serve-socket/design.md.
+// The rows of the Examples table in openspec/changes/archive/2026-12-22-file-over-serve-socket/design.md.
 const rows: Row[] = [
   [
     "kesha <file> twice",
