@@ -142,6 +142,18 @@ fn gigaam_or_skip() -> bool {
     false
 }
 
+fn lang_id_or_skip() -> bool {
+    if kesha_engine::models::is_cached(kesha_engine::models::ModelKind::LangId) {
+        return true;
+    }
+    assert!(
+        std::env::var_os("KESHA_REQUIRE_GIGAAM_TESTS").is_none(),
+        "the lang-id model is not staged while KESHA_REQUIRE_GIGAAM_TESTS is set"
+    );
+    eprintln!("the lang-id model is not installed — skipping the loaded list");
+    false
+}
+
 #[test]
 fn each_loop_text_equals_a_cold_run_of_the_same_file_and_flags() {
     if !gigaam_or_skip() {
@@ -169,6 +181,10 @@ fn each_loop_text_equals_a_cold_run_of_the_same_file_and_flags() {
         .map(|args| {
             let answer = resident.ask(args);
             assert_eq!(answer["ok"], true, "{args:?}: {answer}");
+            if args[1] == "cohere" {
+                let all = serde_json::json!(["parakeet", "gigaam", "cohere", "lang-id"]);
+                assert_eq!(answer["loaded"], all, "{answer}");
+            }
             answer["text"].as_str().unwrap().to_owned()
         })
         .collect();
@@ -204,7 +220,7 @@ const AUTO: [&str; 3] = ["--asr", "auto", "--lang-id"];
 
 #[test]
 fn an_unsure_file_leaves_the_parakeet_that_read_its_opening_loaded() {
-    if !gigaam_or_skip() {
+    if !gigaam_or_skip() || !lang_id_or_skip() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -237,6 +253,7 @@ fn an_unsure_file_leaves_the_parakeet_that_read_its_opening_loaded() {
 #[test]
 fn a_failed_request_and_a_failed_detection_name_the_loaded_models() {
     if !common::asr_model_or_skip("a_failed_request_and_a_failed_detection_name_the_loaded_models")
+        || !lang_id_or_skip()
     {
         return;
     }
