@@ -170,7 +170,6 @@ function missingAudio(out: string | undefined, stdoutBytes: number, before: stri
   return `nothing to ${out}`;
 }
 
-/** `sayRouted` without the voice id. */
 export async function say(opts: SayOptions): Promise<Uint8Array> {
   return (await sayRouted(opts)).audio;
 }
