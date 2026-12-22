@@ -12,7 +12,7 @@ use clap::Parser;
 use serde_json::{json, Value};
 
 use crate::cli::args::{Cli, Commands};
-use crate::cli::transcribe::{self, Failed, Request};
+use crate::cli::transcribe::{self, Failed, Request, Transcribed};
 use crate::errors::{self, ErrorCode};
 use crate::protocol::events;
 
@@ -86,15 +86,17 @@ fn answer(line: &str) -> Value {
         Ok(request) => request,
         Err(message) => return refused(req.id, &message),
     };
+    answer_with(req.id, || transcribe::execute(request))
+}
+
+fn answer_with(id: u32, run: impl FnOnce() -> Result<Transcribed, Failed>) -> Value {
     events::capture_warnings();
-    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        transcribe::execute(request)
-    }));
+    let done = errors::catch_panic(run);
     let warnings = events::take_warnings();
     match done {
         Ok(Ok(done)) => {
             let mut ok = json!({
-                "id": req.id,
+                "id": id,
                 "ok": true,
                 "text": done.stdout.unwrap_or_default().trim_end_matches('\n'),
                 "warnings": warnings
@@ -111,15 +113,15 @@ fn answer(line: &str) -> Value {
             ok
         }
         Ok(Err(Failed::Route(err) | Failed::Run(err))) => failed(
-            req.id,
+            id,
             errors::code_of(&err),
             format!("{err:#}"),
             errors::hint_of(&err),
         ),
-        Err(_) => failed(
-            req.id,
+        Err(message) => failed(
+            id,
             ErrorCode::Internal,
-            "kesha-engine panicked on this request".into(),
+            format!("engine panicked: {message}"),
             Some(errors::FILE_A_BUG_HINT),
         ),
     }
@@ -162,4 +164,18 @@ fn parse(args: &[String]) -> Result<Request, String> {
         lang,
         lang_id,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_that_panics_answers_with_the_panic_message() {
+        let answer = answer_with(7, || panic!("bad tensor"));
+        assert_eq!(answer["id"], 7);
+        assert_eq!(answer["ok"], false);
+        assert_eq!(answer["error"]["code"], "E_INTERNAL");
+        assert_eq!(answer["error"]["message"], "engine panicked: bad tensor");
+    }
 }
