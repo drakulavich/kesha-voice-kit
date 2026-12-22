@@ -73,7 +73,7 @@ What this loses with Parakeet alone: `kesha --json` on Chinese speech no longer 
 
 **D4. `--lang` without a voice is `E_VOICE_UNKNOWN`, exit 1.** `kesha say --voice de-x` fails that way already. The message lists the languages with a voice on this platform; the hint is the way to one: an Apple Silicon Mac for `hi`, `ja` and `zh` elsewhere, else `--voice` with an id from `kesha say --list-voices`, for who wants the text read by another language's voice.
 
-**D5. A failed detection warns whenever the routing ran it.** Dropping `--lang-id` from `--json` runs and uploads would otherwise hide the failure, and the file would go to Parakeet unsaid. `execute` returns the warning with the payload and the `asr` event, for the caller to print after success, since a failed run's stderr is its one error event.
+**D5. A failed detection warns whenever the routing ran it.** Dropping `--lang-id` from `--json` runs and uploads would otherwise hide the failure, and the file would go to Parakeet unsaid. `execute` warns once the Transcription has succeeded, since a failed run's stderr is its one error event.
 
 The consult's answer: `--lang` authoritative, an install hint for an unsupported one, detection only for routing or on request. D1 to D3 follow it. Its point on speaker labels fell away with them (#1862).
 

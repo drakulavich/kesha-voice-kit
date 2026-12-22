@@ -30,8 +30,8 @@ import { diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
-import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, wantsAudioLanguage, withInstallHint } from "../asr-routing";
+import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning } from "../language-routing";
+import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, withInstallHint } from "../asr-routing";
 import type { AsrModelCapability } from "../engine/describe";
 import { langFlagError, renderInvalidArg } from "./options";
 
@@ -124,12 +124,6 @@ export function resolveOutputFormat(input: { json?: boolean; toon?: boolean; for
   return { ok: true, format: input.json ? "json" : input.toon ? "toon" : (input.format ?? "text") };
 }
 
-export function checkLanguageMismatch(expected: string | undefined, detected: string): string | null {
-  if (!expected || !detected) return null;
-  if (primaryLanguageSubtag(expected) === primaryLanguageSubtag(detected)) return null;
-  return `warning: expected language "${expected}" but detected "${detected}"`;
-}
-
 export function shouldReportTranscribeProgress(input: { stderrIsTty: boolean; stdoutIsTty: boolean; debugEnabled: boolean; quiet?: boolean }): boolean {
   if (input.quiet) return false;
   if (input.debugEnabled) return false;
@@ -204,7 +198,6 @@ async function detectLanguages(
   options: {
     wantsLangId: boolean;
     wantsAudioLangId: boolean;
-    expectedLang?: string;
     warn: (message: string) => void;
     stats: StatsRecorder;
     transcriptDurationSeconds: number | null;
@@ -223,8 +216,7 @@ async function detectLanguages(
   ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, wantsAudioLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } =
-    options;
+  const { wantsLangId, wantsAudioLangId, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
@@ -246,15 +238,6 @@ async function detectLanguages(
     audioLanguage = audioResult;
   }
 
-  // Detection calls one clear Russian clip in eight Belarusian above this confidence (#1769).
-  const russianHeardAsBelarusian = audioLanguage?.code === "be" && primaryLanguageSubtag(expectedLang ?? "") === "ru";
-  if (audioLanguage && expectedLang && audioLanguage.confidence > 0.8 && !russianHeardAsBelarusian) {
-    const mismatch = checkLanguageMismatch(expectedLang, audioLanguage.code);
-    if (mismatch) {
-      warn(`${file}: ${mismatch} (from audio)`);
-    }
-  }
-
   const tinyldResult = wantsLangId ? detectTextLanguageFallback(text) : undefined;
   let textLanguage: TextLangDetectResult | undefined;
 
@@ -271,14 +254,7 @@ async function detectLanguages(
     warn(`${file}: ${languageWarning}`);
   }
 
-  const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
-  const { lang } = route;
-
-  // A lang taken from audio was already judged by the audio check above; warning again would double it.
-  const mismatchWarning = route.source === "audio" ? null : checkLanguageMismatch(expectedLang, lang);
-  if (mismatchWarning) {
-    warn(`${file}: ${mismatchWarning}`);
-  }
+  const { lang } = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
 
   return {
     audioLanguage,
@@ -294,6 +270,7 @@ type ProcessFileOptions = {
   timestamps: boolean;
   itn: boolean;
   wantsLangId: boolean;
+  wantsAudioLangId: boolean;
   expectedLang?: string;
   asr?: AsrModel;
   reportProgress: boolean;
@@ -319,9 +296,8 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
+  const { vadMode, timestamps, itn, wantsLangId, wantsAudioLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
-  const wantsAudioLangId = wantsLangId && wantsAudioLanguage(asr);
 
   if (file === "-") {
     const err = new KeshaError("E_INVALID_ARG", "reading audio from stdin is not supported", {
@@ -429,7 +405,6 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
       wantsAudioLangId,
-      expectedLang,
       warn,
       stats,
       transcriptDurationSeconds,
@@ -542,7 +517,7 @@ const BRIEF_HELP_DESCRIPTION =
 const BRIEF_HELP_ARGS: ArgsDef = {
   json: { type: "boolean", description: "Output results as JSON" },
   format: { type: "string", description: "transcript | json | toon" },
-  lang: { type: "string", description: "Expected language code, e.g. en" },
+  lang: { type: "string", description: "Language of the audio, e.g. en" },
   timestamps: { type: "boolean", description: "Timestamped segments in JSON/TOON" },
   quiet: { type: "boolean", alias: "q", description: "Print only results and errors" },
 };
@@ -616,7 +591,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       },
       verbose: {
         type: "boolean",
-        description: "Show language detection details",
+        description: "Show the speech model, the time, the language of the text and, without --lang, of the audio",
         default: false,
       },
       format: {
@@ -625,7 +600,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       },
       lang: {
         type: "string",
-        description: "Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch",
+        description: "Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it",
       },
       asr: {
         type: "string",
@@ -699,7 +674,8 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         }
       }
 
-      const wantsLangId = !!(args.lang || args.verbose || outputFormat !== "text");
+      const wantsLangId = args.verbose || outputFormat !== "text";
+      const wantsAudioLangId = args.verbose && !args.lang;
       const reportProgress = shouldReportTranscribeProgress({
         stderrIsTty: process.stderr.isTTY === true,
         stdoutIsTty: process.stdout.isTTY === true,
@@ -738,6 +714,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 timestamps: args.timestamps,
                 itn: args.itn,
                 wantsLangId,
+                wantsAudioLangId,
                 expectedLang: args.lang,
                 asr,
                 reportProgress,

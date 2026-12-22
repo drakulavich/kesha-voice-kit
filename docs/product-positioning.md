@@ -46,7 +46,7 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 |---|---|---|
 | Transcribe a voice message to plain text | Stable | `kesha audio.ogg` |
 | Transcribe to structured output for an agent | Stable | `kesha --json audio.ogg`, `kesha --toon audio.ogg`, `kesha --format transcript audio.ogg` |
-| Detect likely audio/text language during transcription | Stable | `--lang`, `--verbose`, JSON/TOON language fields |
+| Detect likely audio/text language during transcription | Stable | `--verbose`, JSON/TOON language fields |
 | Skip silence in long audio | Beta | `kesha --vad voice.ogg`, auto-on for long audio when VAD is installed |
 | Synthesize supported languages locally | Beta | `kesha say "text"`, `kesha install --tts` |
 | Integrate with OpenClaw as a local voice model | Stable integration surface, user-configured route | `docs/openclaw.md` |
@@ -70,7 +70,7 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 |---|---|---|
 | Core STT CLI | Stable | Main product path; stdout transcript, stderr progress/errors. |
 | JSON / TOON / transcript output formats | Stable | Structured output for an agent to read. |
-| Audio language detection | Stable | Used for warnings and structured metadata. |
+| Audio language detection | Stable | Picks the speech model, and gives metadata with `--verbose`. |
 | VAD preprocessing | Beta | Useful for long or silence-heavy audio; short voice messages stay on the fast path. |
 | Kokoro and GigaEdge TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
 | SSML subset | Preview | `<prosody rate>`, Russian stress markers, and IPA support are engine-specific. |

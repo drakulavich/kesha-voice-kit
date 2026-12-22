@@ -18,7 +18,7 @@
 - [ ] 2.4 `kesha --json F` has no `audioLanguage`, and `kesha --json --verbose F` has it (both have `be` 0.85)
 - [ ] 2.5 `kesha say --lang de "Guten Tag"` exits 1 with `E_VOICE_UNKNOWN` and an empty stdout (`Voice: en-am_michael`, exit 0)
 - [ ] 2.6 An upload of `F` to `kesha serve` with Parakeet alone logs no `lang=` (`model=parakeet reason=default lang=be`)
-- [ ] 2.7 Each row of design Examples has a test: routing and refusals as `route` tests in nextest, what `execute` returns for row 20 as a Rust test of the function that builds it, and through a built Engine on 10 ms of silence, and the CLI's part on the fake Engine in `tests/`
+- [ ] 2.7 Each row of design Examples has a test: routing and refusals as `route` tests in nextest, row 20 as a Rust test of the function that warns and through a built Engine on 10 ms of silence, and the CLI's part on the fake Engine in `tests/`
 - [ ] 2.8 Those tests go red under `just mutate` of: the refusal of a stated language, the failed-detection warning in the Engine, the `--verbose` condition of `--lang-id`, the flags of an upload, the voice refusal
 - [ ] 2.9 The `route` tests `auto_routes_by_the_models_installed_and_their_thresholds` and `unsure_speech_goes_to_gigaam_by_the_group_or_by_its_russian_letters` pass with their cases unedited, so the three steps are as they were
 - [ ] 2.10 `bunx openspec validate no-silent-substitution --strict` passes, and the spec is synced and archived

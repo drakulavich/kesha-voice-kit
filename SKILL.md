@@ -132,12 +132,11 @@ kesha --json voice.ogg
   "file": "voice.ogg",
   "text": "Привет, как дела?",
   "lang": "ru",
-  "audioLanguage": { "code": "ru", "confidence": 0.98 },
   "textLanguage": { "code": "ru", "confidence": 0.99, "source": "engine" }
 }]
 ```
 
-Use `lang` (or the more detailed `audioLanguage`/`textLanguage`) to decide how to respond.
+Use `lang` (or the more detailed `textLanguage`) to decide how to respond. `audioLanguage`, the language heard in the audio, is there when Kesha listened to pick the model (GigaAM or Cohere is installed) or with `--verbose`.
 
 **Read `textLanguage.source` before you compare its `confidence` to a threshold.** `"engine"` (macOS `NLLanguageRecognizer`) and `"tinyld"` (the CLI fallback used on Linux/Windows) score on different scales — the same correct detection reads ~0.98 from the engine and ~0.2 from `tinyld`, so a fixed `> 0.5` gate discards every correct fallback result. `audioLanguage` has one detector and carries no `source`.
 
@@ -157,8 +156,8 @@ Each segment has `start`, `end`, and `text` fields. `--timestamps` is available 
 - `kesha --format transcript audio.ogg` — transcript + `[lang: ru, confidence: 0.99]` footer
 - `kesha --json --timestamps audio.ogg` — JSON with timestamped `segments`
 - `kesha --toon audio.ogg` — TOON (compact, LLM-friendly JSON encoding); preferred when piping multi-file results to an LLM/agent
-- `kesha --verbose audio.ogg` — human-readable with language info
-- `kesha --lang en audio.ogg` — warn if detected language differs (useful sanity check)
+- `kesha --verbose audio.ogg` — the transcript, with the speech model and the text and audio languages on stderr
+- `kesha --lang kk audio.ogg` — name the language: it picks the model with no detection, and fails when no installed model transcribes it (`E_MODEL_MISSING` with the install command)
 
 **Long audio:** files ≥ 120 s auto-engage Silero VAD chunking; force on with `--vad` or off with `--no-vad`. Short files use full-file ASR by default.
 
@@ -198,7 +197,7 @@ Format is also inferred from `--out` extension (`.ogg` / `.opus` / `.oga` → OG
 
 ## Language detection standalone
 
-`kesha --json audio.ogg` includes both audio-based (`audioLanguage`) and text-based (`textLanguage`) detection. Use audio detection to identify the language before running language-specific logic. `textLanguage` also names its detector in `source` — see the threshold rule under [STT](#stt-transcribe-audio).
+`kesha --json --verbose audio.ogg` includes both audio-based (`audioLanguage`) and text-based (`textLanguage`) detection. `textLanguage` also names its detector in `source` — see the threshold rule under [STT](#stt-transcribe-audio).
 
 ## Install
 

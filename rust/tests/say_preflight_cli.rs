@@ -290,7 +290,7 @@ fn native_script_text_that_falls_to_the_default_voice_exits_4_and_writes_no_audi
     std::fs::create_dir_all(&voices).unwrap();
     std::fs::write(voices.join("am_michael.bin"), b"").unwrap();
     std::fs::write(tmp.path().join("models/kokoro-82m/model.onnx"), b"").unwrap();
-    let out = say(&["水を飲む", "--voice", "auto", "--lang", "de"], tmp.path());
+    let out = say(&["水を飲む", "--voice", "auto", "--lang", "en"], tmp.path());
     assert_eq!(out.status.code(), Some(4), "{:?}", out.status);
     assert!(out.stdout.is_empty());
     let v = common::sole_error_event(&out);
@@ -299,6 +299,30 @@ fn native_script_text_that_falls_to_the_default_voice_exits_4_and_writes_no_audi
         v["message"].as_str().unwrap().contains("'en-am_michael'"),
         "{v}"
     );
+}
+
+#[test]
+fn a_stated_language_without_a_voice_is_refused_before_any_voice_is_looked_up() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (lang, text) in [("de", "Guten Tag"), ("uk", "Привіт")] {
+        let out = say(&[text, "--voice", "auto", "--lang", lang], tmp.path());
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "--lang {lang}: {:?}",
+            out.status
+        );
+        assert!(out.stdout.is_empty(), "--lang {lang}");
+        let v = common::sole_error_event(&out);
+        assert_eq!(v["code"], "E_VOICE_UNKNOWN", "{v}");
+        assert!(
+            v["hint"]
+                .as_str()
+                .unwrap()
+                .contains("kesha say --list-voices"),
+            "{v}"
+        );
+    }
 }
 
 /// The routed voice reaches the resolver, and a failed `auto` run leaves its error event alone.

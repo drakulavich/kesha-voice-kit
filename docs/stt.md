@@ -31,7 +31,7 @@ The key is simply absent where a segment has none — any segment `--itn` rewrot
 
 ## Text-language detection
 
-JSON and TOON results include `textLanguage` with a language code, confidence, and its `source`. On macOS Kesha uses Apple `NLLanguageRecognizer`; elsewhere it uses the bundled `tinyld` fallback, whose confidence scale is different. This is separate from `audioLanguage`, which identifies the spoken audio when available.
+JSON and TOON results include `textLanguage` with a language code, confidence, and its `source`. On macOS Kesha uses Apple `NLLanguageRecognizer`; elsewhere it uses the bundled `tinyld` fallback, whose confidence scale is different. This is separate from `audioLanguage`, the language heard in the audio: it is there when Kesha detected it to pick the model, or when `--verbose` asked, and never with `--lang`.
 
 ## The speech model in JSON and TOON
 
@@ -47,7 +47,7 @@ In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that 
 
 ## Warnings in JSON and TOON
 
-In `--json` and `--toon` output, a file's entry carries `warnings`: the warnings Kesha printed to stderr for that file, verbatim, such as a truncated WAV or a `--lang` mismatch. The field is absent when there were none ([#1581](https://github.com/drakulavich/kesha-voice-kit/issues/1581)).
+In `--json` and `--toon` output, a file's entry carries `warnings`: the warnings Kesha printed to stderr for that file, verbatim, such as a truncated WAV or a failed audio language detection. The field is absent when there were none ([#1581](https://github.com/drakulavich/kesha-voice-kit/issues/1581)).
 
 ## Written-form numbers (`--itn`)
 
