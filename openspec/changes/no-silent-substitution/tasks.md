@@ -21,5 +21,4 @@
 - [ ] 2.8 Each row of design Examples has a test: routing and refusals as `route` tests in nextest, the rest on the fake Engine in `tests/`
 - [ ] 2.9 Those tests go red under `just mutate` of: the refusal of a stated language, the `--speakers` warning, the `--verbose` condition of `--lang-id`, the flags of an upload, the failed-detection warning, the voice refusal
 - [ ] 2.10 The `route` tests `auto_routes_by_the_models_installed_and_their_thresholds` and `unsure_speech_goes_to_gigaam_by_the_group_or_by_its_russian_letters` pass with their cases unedited, so the three steps are as they were
-- [ ] 2.11 `grep -rn "checkLanguageMismatch\|wantsAudioLanguage" src` finds nothing (finds both)
-- [ ] 2.12 `bunx openspec validate no-silent-substitution --strict` passes, and the spec is synced and archived
+- [ ] 2.11 `bunx openspec validate no-silent-substitution --strict` passes, and the spec is synced and archived

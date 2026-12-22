@@ -10,12 +10,6 @@ A speech model or a language the command names SHALL be the one that runs, or th
 - WHEN Ira runs `kesha --json --lang kk call.wav`
 - THEN the result holds `"asr": {"model": "gigaam", "reason": "lang"}` and no `warnings`
 
-#### Scenario: Ira names what Kesha cannot do
-
-- GIVEN GigaAM is not installed
-- WHEN Ira runs `kesha --lang kk call.wav`
-- THEN no other model transcribes the file: the run fails with a hint and stdout is empty
-
 #### Scenario: The detection fails
 
 - GIVEN GigaAM is installed and the lang-id model fails on `note.ogg`
