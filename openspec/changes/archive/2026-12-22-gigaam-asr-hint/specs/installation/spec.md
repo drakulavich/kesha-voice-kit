@@ -31,10 +31,10 @@ A successful `kesha install --gigaam` SHALL end with one line on stderr: `If you
 
 ### Requirement: `kesha init` is the interactive guided setup
 
-`kesha init` SHALL present an interactive guided setup: a description of optional
+`kesha init` SHALL present a guided setup: a description of optional
 features, a multi-select TTS language picker (English pre-checked), yes/no prompts for
 VAD, diarization on darwin-arm64, and GigaAM (No by default), then the Install plan and a
-confirmation before installing. `--yes` SHALL install the current defaults without prompting, and `--plan`
+confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
 SHALL print the overview and plan without prompting or downloading. `--diarize` off
 darwin-arm64 is dropped with a warning; the install proceeds.
 
