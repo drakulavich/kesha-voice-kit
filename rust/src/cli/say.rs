@@ -573,7 +573,10 @@ mod tests {
         #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
         {
             let err = stated.unwrap_err();
-            assert_eq!(crate::errors::code_of(&err), C::VoiceUnknown);
+            assert_eq!(
+                crate::errors::code_of(&err),
+                crate::errors::ErrorCode::VoiceUnknown
+            );
             let hint = crate::errors::hint_of(&err).expect("a hint");
             assert!(hint.contains("Apple Silicon Mac"), "{hint}");
             assert_eq!(detected.unwrap(), tts::voices::DEFAULT_VOICE_ID);
