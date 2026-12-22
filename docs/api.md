@@ -15,7 +15,7 @@ const { features } = await capabilities();              // the engine's describe
 | Export | What it does |
 |--------|--------------|
 | `transcribe(path, opts?)` | Resolves to a `TranscribeResult`: `file`, `text`, `lang`, `sttTimeMs`, `asr` (the speech model that ran and [why](stt.md#the-speech-model-in-json-and-toon)), and `textLanguage` when detected. |
-| `say(opts)` | Resolves to the audio bytes, or to an empty array when `opts.out` names a file. |
+| `say(opts)` | Resolves to the audio bytes, or to an empty array when `opts.out` names a file. Without `voice` it picks the voice as `kesha say` does: by `lang`, else by the text; a `lang` no voice speaks rejects with `E_VOICE_UNKNOWN`. |
 | `install(opts?)` | The one call that downloads. With no options it does what `kesha install` does; each option is one of its flags (below). |
 | `capabilities()` | Resolves to a copy of the installed engine's describe document (`EngineDescription`): `backend`, `profile`, `features`, per-command flags, TTS languages. |
 | `toToon(results, errors?)` | Encodes a `TranscribeResult[]` exactly as `kesha --toon` prints it. |

@@ -48,7 +48,7 @@ impl Script {
         match self {
             Script::Latin => &["en-am_michael"],
             Script::Cyrillic => &["ru-giga-m01"],
-            Script::Han => &["zh-zm_050"],
+            Script::Han if super::voices::ANE_VOICES => &["zh-zm_050"],
             _ => &[],
         }
     }
@@ -248,7 +248,7 @@ pub fn ensure_supported(voice_id: &str, text: &str) -> anyhow::Result<()> {
             let target = supported_names(supported);
             let hint = if alts.is_empty() {
                 format!(
-                    "Transliterate the text into {target} script; no Kesha voice speaks it as written."
+                    "Transliterate the text into {target} script; no voice here speaks it as written."
                 )
             } else {
                 format!(
@@ -336,7 +336,7 @@ mod tests {
                 format!(
                     "the text is mostly {script} script, which voice '{voice}' cannot phonemize \
                      (it handles Latin). Transliterate the text into Latin script; \
-                     no Kesha voice speaks it as written. \
+                     no voice here speaks it as written. \
                      See https://github.com/drakulavich/kesha-voice-kit/issues/492"
                 )
             );
@@ -344,12 +344,19 @@ mod tests {
     }
 
     #[test]
-    fn kanji_alone_is_offered_the_voice_that_reads_han() {
-        let err = ensure_supported("ja-jm_kumo", "東京都庁").expect_err("refused");
+    fn kanji_alone_is_offered_the_han_voice_only_by_a_build_that_has_it() {
+        let msg = ensure_supported("en-am_michael", "東京都庁")
+            .expect_err("refused")
+            .to_string();
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
         assert!(
-            err.to_string()
-                .contains("or pick a voice that speaks it: zh-zm_050."),
-            "{err}"
+            msg.contains("or pick a voice that speaks it: zh-zm_050."),
+            "{msg}"
+        );
+        #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+        assert!(
+            msg.contains("no voice here speaks it as written.") && !msg.contains("zh-zm_050"),
+            "{msg}"
         );
     }
 

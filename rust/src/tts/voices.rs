@@ -60,14 +60,15 @@ fn base_lang(code: &str) -> String {
         .to_string()
 }
 
-/// Every language [`voice_for_lang`] maps on some platform.
+/// Whether this build has the FluidAudio pack, the only one with `hi`, `ja` and `zh` voices.
+/// A portable build lacks it on an Apple Silicon Mac too.
+pub const ANE_VOICES: bool = cfg!(all(system_kokoro, target_arch = "aarch64"));
+
+/// Every language [`voice_for_lang`] maps in some build.
 const VOICED_LANGS: &[&str] = &["en", "es", "fr", "hi", "it", "ja", "pt", "ru", "zh"];
 
-/// One cell of the `tts-synthesis` routing table. `os`/`arch` are `std::env::consts` values;
-/// `hi`, `ja` and `zh` have a voice only on the darwin-arm64 FluidAudio pack.
-fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
-    let darwin = os == "macos";
-    let ane = darwin && arch == "aarch64";
+/// One cell of the `tts-synthesis` routing table; `ane` is [`ANE_VOICES`] outside tests.
+fn voice_for_lang(code: &str, ane: bool) -> Option<&'static str> {
     match base_lang(code).as_str() {
         "en" => Some(DEFAULT_VOICE_ID),
         "ru" => Some("ru-giga-m01"),
@@ -84,26 +85,26 @@ fn voice_for_lang(code: &str, os: &str, arch: &str) -> Option<&'static str> {
 
 /// The voice `say --voice auto` speaks with, `None` for the Default voice. `lang` is the
 /// detected language (`""` for none) at `confidence`.
-pub fn route_voice(lang: &str, confidence: f64, os: &str, arch: &str) -> Option<&'static str> {
+pub fn route_voice(lang: &str, confidence: f64, ane: bool) -> Option<&'static str> {
     if confidence < 0.5 {
         return None;
     }
-    voice_for_lang(lang, os, arch)
+    voice_for_lang(lang, ane)
 }
 
 /// The voice of a language stated by `--lang`, or a refusal that says where one is.
-pub fn stated_voice(lang: &str, os: &str, arch: &str) -> anyhow::Result<&'static str> {
-    if let Some(voice) = voice_for_lang(lang, os, arch) {
+pub fn stated_voice(lang: &str, ane: bool) -> anyhow::Result<&'static str> {
+    if let Some(voice) = voice_for_lang(lang, ane) {
         return Ok(voice);
     }
     let code = base_lang(lang);
     let voiced: Vec<_> = VOICED_LANGS
         .iter()
         .copied()
-        .filter(|lang| voice_for_lang(lang, os, arch).is_some())
+        .filter(|lang| voice_for_lang(lang, ane).is_some())
         .collect();
     let hint = if VOICED_LANGS.contains(&code.as_str()) {
-        format!("The \"{code}\" voice needs an Apple Silicon Mac.")
+        format!("The \"{code}\" voice needs an Apple Silicon Mac and the Engine `kesha install` downloads there.")
     } else {
         "To read the text with another language's voice, pass --voice with an id from `kesha say --list-voices`.".to_string()
     };
@@ -661,36 +662,31 @@ mod tests {
         }
     }
 
-    const DARWIN_ARM64: (&str, &str) = ("macos", "aarch64");
-    const DARWIN_X64: (&str, &str) = ("macos", "x86_64");
-    const LINUX: (&str, &str) = ("linux", "x86_64");
-    const WINDOWS: (&str, &str) = ("windows", "x86_64");
+    const MAC: bool = true;
+    const PORTABLE: bool = false;
 
-    fn route_stated(lang: &str, (os, arch): (&str, &str)) -> Option<&'static str> {
-        route_voice(lang, 1.0, os, arch)
+    /// A language stated or detected with certainty.
+    fn route_stated(lang: &str, ane: bool) -> Option<&'static str> {
+        route_voice(lang, 1.0, ane)
     }
 
-    /// The `tts-synthesis` routing table, one row per language:
-    /// darwin-arm64, darwin-x64, Linux, Windows.
+    /// The `tts-synthesis` routing table, one row per language: the Mac Engine, a portable build.
     #[test]
     fn route_voice_maps_every_row_of_the_routing_table() {
-        let rows: &[(&str, [Option<&str>; 4])] = &[
-            ("en", [Some("en-am_michael"); 4]),
-            ("ru", [Some("ru-giga-m01"); 4]),
-            ("es", [Some("es-em_alex"); 4]),
-            ("fr", [Some("fr-ff_siwis"); 4]),
-            ("hi", [Some("hi-hm_omega"), None, None, None]),
-            ("it", [Some("it-im_nicola"); 4]),
-            ("ja", [Some("ja-jm_kumo"), None, None, None]),
-            ("pt", [Some("pt-pm_alex"); 4]),
-            ("zh", [Some("zh-zm_050"), None, None, None]),
+        let rows: &[(&str, [Option<&str>; 2])] = &[
+            ("en", [Some("en-am_michael"); 2]),
+            ("ru", [Some("ru-giga-m01"); 2]),
+            ("es", [Some("es-em_alex"); 2]),
+            ("fr", [Some("fr-ff_siwis"); 2]),
+            ("hi", [Some("hi-hm_omega"), None]),
+            ("it", [Some("it-im_nicola"); 2]),
+            ("ja", [Some("ja-jm_kumo"), None]),
+            ("pt", [Some("pt-pm_alex"); 2]),
+            ("zh", [Some("zh-zm_050"), None]),
         ];
         for (lang, expected) in rows {
-            for (column, want) in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS]
-                .into_iter()
-                .zip(expected)
-            {
-                assert_eq!(route_stated(lang, column), *want, "{lang} on {column:?}");
+            for (ane, want) in [MAC, PORTABLE].into_iter().zip(expected) {
+                assert_eq!(route_stated(lang, ane), *want, "{lang}, ane {ane}");
             }
         }
     }
@@ -705,28 +701,28 @@ mod tests {
             ("EN_us", "en-am_michael"),
             ("en-US", "en-am_michael"),
         ] {
-            assert_eq!(route_stated(tag, DARWIN_ARM64), Some(want), "{tag}");
+            assert_eq!(route_stated(tag, MAC), Some(want), "{tag}");
         }
     }
 
     #[test]
     fn route_voice_gives_the_default_voice_to_an_unmapped_or_missing_language() {
-        assert_eq!(route_stated("de", LINUX), None);
-        assert_eq!(route_stated("ko", DARWIN_ARM64), None);
-        assert_eq!(route_stated("xx", DARWIN_ARM64), None);
-        assert_eq!(route_stated("", DARWIN_ARM64), None);
+        assert_eq!(route_stated("de", PORTABLE), None);
+        assert_eq!(route_stated("ko", MAC), None);
+        assert_eq!(route_stated("xx", MAC), None);
+        assert_eq!(route_stated("", MAC), None);
     }
 
     #[test]
     fn stated_voice_refuses_a_language_without_one_and_says_where_to_find_it() {
-        let refusal = |lang, (os, arch)| {
-            let err = stated_voice(lang, os, arch).unwrap_err();
+        let refusal = |lang, ane| {
+            let err = stated_voice(lang, ane).unwrap_err();
             assert_eq!(code_of(&err), ErrorCode::VoiceUnknown, "{lang}: {err:#}");
             let hint = hint_of(&err).expect("a hint").to_string();
             (format!("{err:#}"), hint)
         };
         for lang in ["de", "uk"] {
-            let (message, hint) = refusal(lang, DARWIN_ARM64);
+            let (message, hint) = refusal(lang, MAC);
             assert!(
                 message.contains(&format!("\"{lang}\""))
                     && message.contains("en, es, fr, hi, it, ja, pt, ru, zh"),
@@ -735,24 +731,22 @@ mod tests {
             assert!(hint.contains("kesha say --list-voices"), "{hint}");
         }
         for lang in ["hi", "ja-JP", "zh"] {
-            let (message, hint) = refusal(lang, LINUX);
+            let (message, hint) = refusal(lang, PORTABLE);
             assert!(message.contains("en, es, fr, it, pt, ru"), "{message}");
             assert!(hint.contains("Apple Silicon Mac"), "{hint}");
         }
-        let (os, arch) = DARWIN_ARM64;
-        assert_eq!(stated_voice("ja", os, arch).unwrap(), "ja-jm_kumo");
+        assert_eq!(stated_voice("ja", MAC).unwrap(), "ja-jm_kumo");
     }
 
     #[test]
     fn route_voice_ignores_a_detection_below_half_confidence() {
-        let (os, arch) = DARWIN_ARM64;
-        assert_eq!(route_voice("es", 0.3, os, arch), None);
-        assert_eq!(route_voice("es", 0.5, os, arch), Some("es-em_alex"));
+        assert_eq!(route_voice("es", 0.3, MAC), None);
+        assert_eq!(route_voice("es", 0.5, MAC), Some("es-em_alex"));
     }
 
     #[test]
     fn route_voice_gives_a_stated_cyrillic_language_without_a_voice_no_voice() {
-        assert_eq!(route_stated("uk", LINUX), None);
+        assert_eq!(route_stated("uk", PORTABLE), None);
     }
 
     /// The default for every language a build advertises is male, bar the documented exceptions (#791).
@@ -765,11 +759,11 @@ mod tests {
             })
         };
         let mut offenders = Vec::new();
-        for column in [DARWIN_ARM64, DARWIN_X64, LINUX, WINDOWS] {
+        for ane in [MAC, PORTABLE] {
             for lang in ["en", "ru", "es", "fr", "hi", "it", "ja", "pt", "zh"] {
-                if let Some(voice) = route_stated(lang, column) {
+                if let Some(voice) = route_stated(lang, ane) {
                     if !male(voice) && voice != female_by_design {
-                        offenders.push(format!("{column:?} {lang} -> {voice}"));
+                        offenders.push(format!("ane {ane}: {lang} -> {voice}"));
                     }
                 }
             }
@@ -781,17 +775,14 @@ mod tests {
     /// and a route to a language it cannot synthesise would only ever be refused.
     #[test]
     fn route_voice_covers_exactly_what_this_build_can_synthesise() {
-        let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
-        let advertised = crate::models::tts_languages();
-        for lang in &advertised {
-            let voice = route_stated(lang, (os, arch))
-                .unwrap_or_else(|| panic!("{lang} is advertised but routes nowhere"));
-            let prefix = voice.split('-').next().unwrap();
-            assert!(
-                advertised.contains(&prefix),
-                "{lang} -> {voice}, which this build does not advertise"
-            );
-        }
+        let mut advertised = crate::models::tts_languages();
+        advertised.sort_unstable();
+        let routed: Vec<_> = VOICED_LANGS
+            .iter()
+            .copied()
+            .filter(|lang| route_stated(lang, ANE_VOICES).is_some())
+            .collect();
+        assert_eq!(routed, advertised);
     }
 
     // Test the "voice file present but model.onnx missing" branch in resolve_multilang_kokoro.

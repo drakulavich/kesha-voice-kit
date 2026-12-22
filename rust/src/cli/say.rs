@@ -257,7 +257,7 @@ fn route_auto_voice_with(
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
 ) -> Result<&'static str> {
     if let Some(code) = lang {
-        return tts::voices::stated_voice(code, std::env::consts::OS, std::env::consts::ARCH);
+        return tts::voices::stated_voice(code, tts::voices::ANE_VOICES);
     }
     // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
     let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
@@ -280,13 +280,10 @@ fn route_auto_voice_with(
             }
         }
     };
-    Ok(tts::voices::route_voice(
-        &code,
-        confidence,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
+    Ok(
+        tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES)
+            .unwrap_or(tts::voices::DEFAULT_VOICE_ID),
     )
-    .unwrap_or(tts::voices::DEFAULT_VOICE_ID))
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
