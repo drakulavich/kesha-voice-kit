@@ -763,6 +763,25 @@ mod tests {
     }
 
     #[test]
+    fn each_token_is_predicted_from_the_one_before_it() {
+        let tokens = rnnt_search(
+            30,
+            BLANK,
+            |token, _| Ok(token),
+            |t, last| {
+                Ok(match (t, *last) {
+                    (5, BLANK) => 0,
+                    (10, 0) => 1,
+                    (25, 1) => 2,
+                    _ => BLANK,
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(tokens, [0, 1, 2]);
+    }
+
+    #[test]
     fn a_blank_keeps_the_prediction_state() {
         let mut seen = Vec::new();
         rnnt_search(
