@@ -112,7 +112,7 @@ pub(super) fn normalize_text(text: &str) -> String {
                 events::warn(
                     events::W_GENERIC,
                     format!(
-                        "warning: --itn left a segment unnormalized: the text pass returned {} of {} protected-word placeholders, \
+                        "warning: --itn left the transcript unnormalized: the text pass returned {} of {} protected-word placeholders, \
                          so this text-processing-rs version no longer treats U+FFFC as inert. Report this against #822.",
                         normalized.matches(PROTECTED_MASK).count(),
                         names.len()
