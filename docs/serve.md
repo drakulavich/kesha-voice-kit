@@ -37,7 +37,7 @@ stopped
 works. `kesha stop` frees the models now; a running request finishes first, and `ps` shows `stopping` until it has.
 With no server running both print `kesha serve is not running`.
 
-They talk to the server over a Unix socket, `serve.sock` beside the Stats DB (`<KESHA_HOME>/serve.sock` when
+They talk to the server over a Unix socket, `serve.sock` beside the default Stats DB (`<KESHA_HOME>/serve.sock` when
 `KESHA_HOME` is set), readable only by you. On Windows there is no socket, so no `kesha ps` or `kesha stop`;
 keep-alive works the same. A client that disconnects while its request runs stops the Resident Engine, and the
 next request starts a fresh one.
