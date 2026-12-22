@@ -70,6 +70,27 @@ const rows: Row[] = [
     },
   ]),
   [
+    "KESHA_ASR=gigaam kesha serve, an upload, then kesha <file> without the variable",
+    async () => {
+      const serve = await startServe([], { KESHA_ASR: "gigaam" });
+      expect(await post(serve, wav(1, "flags"))).toEqual({ status: 200, json: { text: "--asr gigaam" } });
+      expect((await runKesha([await audioFile(serve, "flags")], { ...serve.env, KESHA_ASR: undefined })).out).toBe("--asr auto");
+      expect(cold(serve)).toEqual([]);
+    },
+  ],
+  [
+    "KESHA_ASR=whisper with kesha serve and with kesha <file>",
+    async () => {
+      const serve = await startServe();
+      for (const args of [["serve", "--port", "0"], [await audioFile(serve, "note")]]) {
+        const run = await runKesha(args, { ...serve.env, KESHA_ASR: "whisper" });
+        expect(run).toMatchObject({ code: 2, out: "" });
+        expect(run.err).toContain('KESHA_ASR "whisper" is not a speech model; use parakeet, cohere or gigaam.');
+      }
+      expect(calls(serve.dir)).toEqual([]);
+    },
+  ],
+  [
     "an answer that carries a warning",
     async () => {
       const serve = await startServe();

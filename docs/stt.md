@@ -43,7 +43,7 @@ In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that 
 
 | `reason` | What picked the model |
 |---|---|
-| `asked` | `--asr` |
+| `asked` | `--asr` or `KESHA_ASR` |
 | `lang` | `--lang` |
 | `audio` | audio language detection |
 | `text` | Russian letters in the 10 s Parakeet read: the first ones, or from the first speech when it comes 5 to 60 s in |

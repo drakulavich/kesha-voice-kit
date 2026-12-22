@@ -11,6 +11,9 @@ kesha serve --port 9951
 
 It keeps running until Ctrl-C. One Transcription runs at a time, and the others wait in order.
 
+If you only dictate in Russian or another of [GigaAM's languages](languages.md#russian-and-eleven-more-languages), `KESHA_ASR=gigaam kesha serve` skips the language detection.
+A file from `kesha <file>` follows the variable of its own shell, not the server's.
+
 ## Keep-alive, `kesha ps` and `kesha stop`
 
 The first request starts one Engine, the Resident Engine, and every later request runs in it with its speech models
@@ -66,7 +69,7 @@ kesha serve --uninstall
 ```
 
 On macOS its log is `~/Library/Logs/kesha-serve.log`; on Linux, `journalctl --user -u kesha-serve`. After upgrading
-Kesha, run `kesha serve --install` again so the service runs the new version. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
+Kesha, run `kesha serve --install` again so the service runs the new version. The service keeps the `KESHA_*` variables set when you ran `--install`, `KESHA_ASR` among them. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
 
 ## Orca
 

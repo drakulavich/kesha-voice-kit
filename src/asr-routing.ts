@@ -1,8 +1,9 @@
 import type { AsrModelCapability } from "./engine/describe";
-import type { AsrReason } from "./engine/events";
+import { type AsrReason, KeshaError } from "./engine/events";
 
+const ASR_MODELS = ["parakeet", "cohere", "gigaam"] as const;
 /** The models a Transcription can run on. */
-export type AsrModel = "parakeet" | "cohere" | "gigaam";
+export type AsrModel = (typeof ASR_MODELS)[number];
 /** The speech model that ran; `reason` is absent when the Engine is older than 2.12.0. */
 export interface RanAsr {
   model: AsrModel;
@@ -11,10 +12,20 @@ export interface RanAsr {
 
 export type CohereState = "installed" | "missing" | "unsupported";
 
-/** The usage error `--asr` raises before anything runs; null when the value is valid. The Engine checks `--lang`. */
-export function asrFlagError(asr: unknown): string | null {
-  if (asr === undefined || asr === "parakeet" || asr === "cohere") return null;
-  return `--asr ${JSON.stringify(asr)} is not a speech model; pass parakeet or cohere.`;
+/** The model `--asr` names, or else `KESHA_ASR`; undefined lets the Engine pick it by language. */
+export function resolveAsr(flag?: string, env: Record<string, string | undefined> = process.env): AsrModel | undefined {
+  const value = flag ?? (env.KESHA_ASR || undefined);
+  const model = ASR_MODELS.find((name) => name === value);
+  if (value === undefined || model) return model;
+  throw new KeshaError(
+    "E_INVALID_ARG",
+    `${flag === undefined ? "KESHA_ASR" : "--asr"} ${JSON.stringify(value)} is not a speech model; use parakeet, cohere or gigaam.`,
+  );
+}
+
+/** Whether a run asks for the audio language: naming GigaAM is how a user skips the detection. */
+export function wantsAudioLanguage(asr: AsrModel | undefined): boolean {
+  return asr !== "gigaam";
 }
 
 function languagesOf(models: AsrModelCapability[], name: AsrModel): string[] {

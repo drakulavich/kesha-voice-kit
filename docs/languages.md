@@ -10,9 +10,10 @@ Kesha transcribes 25 languages out of the box, 36 with GigaAM and 41 on an Apple
 
 ```mermaid
 flowchart TB
-  start([audio file]) --> asr{"--asr?"}
+  start([audio file]) --> asr{"--asr or KESHA_ASR?"}
   asr -- parakeet --> P1["Parakeet · asked"]
   asr -- cohere --> C1["Cohere · asked"]
+  asr -- gigaam --> G0["GigaAM · asked"]
   asr -- not given --> lang{"--lang?"}
   lang -- "one of GigaAM's 12" --> G1["GigaAM · lang"]
   lang -- "ar, zh, ja, ko, vi" --> C2["Cohere · lang"]
@@ -110,6 +111,10 @@ kesha note.ogg                    # detected as Russian, transcribed by GigaAM
 kesha --lang kk call.wav          # Kazakh, without language detection
 kesha --asr parakeet note.ogg     # Russian through Parakeet
 ```
+
+If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, mostly without a warning, and `--json` has no `audioLanguage`. GigaAM tells its languages apart itself, so `--lang` does not change the text. `--speakers` needs another model: add `--asr parakeet`.
+
+`KESHA_ASR` takes what `--asr` takes (`parakeet`, `cohere`, `gigaam`), and `--asr` outranks it. `KESHA_ASR= kesha note.ogg` picks the model by language for one run.
 
 ## Text-to-speech
 
