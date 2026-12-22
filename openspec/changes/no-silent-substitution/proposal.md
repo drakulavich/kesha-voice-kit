@@ -28,7 +28,7 @@ It serves the maintainer and his agents first (dictation through `kesha serve`, 
 - Another way to pick the model, one threshold instead of five, a settings file.
 - The Language detection (text) after a Transcription, so plain text output still judges the unsupported-language warning by the audio alone.
 - The voice for text without `--lang`: #1857 follows the same rule as its own change.
-- `kesha say --voice X --lang Y`, where `--lang` is the G2P override.
+- `kesha say --voice X --lang Y` and the Core API's `say({ lang })`, where the language is the G2P override and picks no voice.
 
 ## Capabilities
 
@@ -44,5 +44,5 @@ It serves the maintainer and his agents first (dictation through `kesha serve`, 
 
 - Engine: `route` and `execute` in `rust/src/cli/transcribe.rs`, `route_auto_voice` in `rust/src/cli/say.rs`. No new Error code, event kind, flag or feature.
 - CLI: `src/cli/main.ts`, `src/asr-routing.ts`, `src/language-routing.ts`, `src/serve/resident.ts`, `src/serve/server.ts`. `checkLanguageMismatch` and `wantsAudioLanguage` go.
-- The Core API gets the refusals through the Engine: `transcribe({ expectedLang })` and `say({ lang })` reject.
+- The Core API gets the refusals of Transcription through the Engine: `transcribe({ expectedLang })` rejects. Its `say({ lang })` does not use voice routing and is not changed.
 - Docs: `docs/languages.md`, `docs/stt.md`, `docs/tts.md`, `docs/serve.md`, `docs/api.md`, `docs/errors.md`, `docs/use-cases.md`, `docs/product-positioning.md`, `SKILL.md`, README, CHANGELOG.

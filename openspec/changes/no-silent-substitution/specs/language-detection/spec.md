@@ -39,7 +39,7 @@ Without `--lang`, `kesha <file>` and `kesha serve` SHALL run Language detection 
 
 An Engine with `transcribe.lang_id` SHALL report the audio language `--verbose` asks for whatever the duration. With an Engine without it, the CLI SHALL skip that detection, with a diagnostic, when the transcript is over 10 minutes (600 s). The transcription completes either way; without an audio result the language fields come from the text.
 
-#### Scenario: Ira transcribes a 90-minute lecture with --json
+#### Scenario: Ira asks for the language of a 90-minute lecture
 
 - GIVEN a 90-minute audio file and an Engine without `transcribe.lang_id`
 - WHEN Ira runs `kesha --json --verbose lecture.mp3`
