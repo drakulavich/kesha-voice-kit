@@ -21,14 +21,12 @@ code never needs sanitizing.
 | `E_CACHE_CORRUPT` | model | no | A cached model file, a freshly downloaded engine binary, or a cached engine file in a read-only engine directory failed its SHA-256 check. [Details](#e_cache_corrupt). | `kesha install --no-cache` to re-fetch; the other cases are under [details](#e_cache_corrupt). |
 | `E_MODEL_LOAD` | model | no | A model file exists but failed to load, including a truncated Kokoro voice file and an ASR decoder whose output does not match its vocabulary; the message names the file. | Reinstall the model the message names: `kesha install --no-cache` for the speech-recognition model, `kesha install --tts` for a TTS model or voice file; check disk space. |
 | `E_UNSUPPORTED_PLATFORM` | platform | no | The feature isn't supported on this OS/arch (e.g. microphone recording off macOS), or `kesha install` found no published engine for it or runs on macOS older than 15, before any download; an engine already installed there keeps working. | Use a supported platform (see the [platform matrix](product-positioning.md#platform-matrix)). |
-| `E_SIDECAR_MISSING` | platform | no | A helper sidecar is missing or exited nonzero (e.g. `say-avspeech`). | Reinstall; ensure the sidecar sits beside the engine (macOS). |
 | `E_NO_BACKEND` | platform | no | The binary was built without an ASR backend. | Use an official release build. |
 | `E_MIC_UNAVAILABLE` | platform | no | `kesha record` could not use a microphone: macOS reports no default input device, or the default input device failed to open or start. Exits `1`. | Connect a microphone and select it in System Settings > Sound > Input; allow your terminal in System Settings > Privacy & Security > Microphone. |
 | `E_TEXT_EMPTY` | tts | no | Synthesis text was empty. | Pass non-empty text. |
 | `E_TEXT_TOO_LONG` | tts | no | Text exceeded the maximum length. | Split into shorter requests. |
-| `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, or a `macos-*` voice is not downloaded on this Mac. | `kesha say --list-voices`; for a `macos-*` voice, download it in System Settings > Accessibility > Spoken Content. |
+| `E_VOICE_UNKNOWN` | tts | no | The voice id wasn't recognized, or it is a `macos-*` one: the system voices were removed in 2.13.0. | `kesha say --list-voices` |
 | `E_SSML_INVALID` | tts | no | SSML was malformed (missing `<speak>` root, a second root or text after `</speak>`, an unclosed tag, DOCTYPE, or unsupported relative rate). | Fix the SSML; see [docs/tts.md](tts.md). |
-| `E_SSML_UNSUPPORTED` | tts | no | SSML isn't supported for this engine/voice. | Use a plain-text request or a supported voice. |
 | `E_SCRIPT_UNSUPPORTED` | tts | no | The text is mostly in a script the chosen voice's G2P can't phonemize (Latin for the FluidAudio Kokoro voices, Cyrillic or Latin for `ru-giga-*`, Han or Latin for `zh-*`; the message names both), or it has nothing pronounceable, or one token the FluidAudio G2P rejects. | Transliterate the text into a script the voice handles (the message names it), or use a voice whose engine supports the script. See [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). |
 | `E_TRANSCRIBE_FAILED` | transcribe | no | The ASR pipeline failed: the model ran and errored, or a fixed window of a long file failed. | Re-run with `KESHA_DEBUG=1`, then file a bug with the `kesha support-bundle` archive (the engine's hint says so). |
 | `E_ENGINE_SPAWN` | platform | no | The Engine binary is missing or failed to start (CLI-side). The message names the path the CLI looked at, and the hint names `KESHA_ENGINE_BIN`, `KESHA_CACHE_DIR` or `KESHA_HOME` when one of them chose that path. | `kesha install`; or set `KESHA_ENGINE_BIN`; or fix or unset the variable the hint names. |
@@ -144,7 +142,7 @@ status that lets scripts branch without parsing stderr:
 | `0` | Success. |
 | `1` | Operational error: something is not installed, could not be downloaded, or a device or helper is missing. [Details](#exit-1). |
 | `2` | Invalid arguments, usage, or configuration refused before anything runs, and malformed SSML. [Details](#exit-2). |
-| `4` | Unexpected/uncoded internal failure (`E_INTERNAL`), and the two refusals that mean the request cannot be served as written rather than that anything is missing: `E_SCRIPT_UNSUPPORTED` and `E_SSML_UNSUPPORTED`. [Details](#exit-4). |
+| `4` | Unexpected/uncoded internal failure (`E_INTERNAL`), and the refusal that means the request cannot be served as written rather than that anything is missing: `E_SCRIPT_UNSUPPORTED`. [Details](#exit-4). |
 | `5` | `kesha say` text exceeds the length limit. |
 | `130` | Interrupted — Ctrl-C (`SIGINT`) reached the CLI mid-run and the engine subprocess was terminated, the interrupted files reporting `E_INTERRUPTED`; or a `kesha init` prompt was cancelled (nothing was installed). |
 | `143` | Terminated — a `SIGTERM` reached the CLI mid-run (a cancelled CI job, a stopped container); the engine subprocess was terminated and the interrupted files report `E_INTERRUPTED`. |
@@ -159,12 +157,10 @@ For fine-grained handling, match on the stable `error [CODE]` line — it is the
 ### Exit 1
 
 - engine/model not installed, a download or install failed;
-- a `macos-*` voice this Mac has not downloaded;
-- a helper sidecar that is missing or failed;
 - a microphone `kesha record` cannot use (`E_MIC_UNAVAILABLE`);
 - an engine that exited 0 from `kesha say` without writing any audio (`E_INTERNAL`).
 
-`kesha say` derives this from the code, so `E_MODEL_MISSING`, `E_MODEL_DOWNLOAD`, `E_CACHE_CORRUPT`, `E_MODEL_LOAD`, `E_SIDECAR_MISSING` and `E_VOICE_UNKNOWN` exit `1` whichever engine raised them.
+`kesha say` derives this from the code, so `E_MODEL_MISSING`, `E_MODEL_DOWNLOAD`, `E_CACHE_CORRUPT`, `E_MODEL_LOAD` and `E_VOICE_UNKNOWN` exit `1` whichever engine raised them.
 
 ### Exit 2
 

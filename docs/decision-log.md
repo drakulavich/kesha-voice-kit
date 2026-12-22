@@ -85,12 +85,13 @@ issue/PR that drove it). Newest concerns first within each section.
 
 ## Text-to-speech (TTS)
 
-### Three engines selected by voice-id prefix
-- **Decision:** `en-*` → Kokoro-82M (24 kHz), `ru-*` → GigaEdge (24 kHz),
-  `macos-*` → an AVSpeech Swift sidecar (zero model download).
-- **Rationale:** best-in-class small models per language plus a zero-install OS option
-  on macOS. Prefix routing keeps the selection explicit and testable.
-- **Status:** active ([#141] AVSpeech sidecar, [#1763] GigaEdge, which replaced Vosk-TTS from [#214]).
+### Two engines selected by voice-id prefix
+- **Decision:** `en-*` → Kokoro-82M (24 kHz), `ru-*` → GigaEdge (24 kHz).
+- **Rationale:** best-in-class small models per language. Prefix routing keeps the
+  selection explicit and testable.
+- **Status:** active ([#1763] GigaEdge, which replaced Vosk-TTS from [#214]). The third
+  engine, the macOS system voices ([#141]), was removed in [#1863]: Kesha is the voice of
+  an agent, and that voice is one of its own neural ones.
 
 ### Russian voice: Vosk → GigaEdge
 - **Decision:** Russian speaks with Sber's GigaEdge TTS. Its C++ text preparation is
@@ -111,8 +112,7 @@ issue/PR that drove it). Newest concerns first within each section.
 
 ### Default voices must be male
 - **Decision:** every language's default voice is male (`en-am_michael`,
-  `ru-giga-m01`), except two deliberate female routes: `fr-ff_siwis`, and AVSpeech
-  Lekha for Devanagari `hi` on darwin. Female voices remain selectable via explicit `--voice`.
+  `ru-giga-m01`), except one deliberate female route, `fr-ff_siwis`. Female voices remain selectable via explicit `--voice`.
 - **Rationale:** Kesha (Кеша) is a male name — this is the brand voice. New defaults
   are chosen by ear from the `m_*` set, not alphabetically.
 - **Status:** active (hard rule).
@@ -136,10 +136,10 @@ issue/PR that drove it). Newest concerns first within each section.
 ### TTS engine pivot: Silero → Piper → (removed)
 - **Decision:** the original spec assumed Silero TTS; it was dropped during the M3
   spike because Silero ships PyTorch-only with no public ONNX export. Piper was adopted
-  as the interim path and later removed in favor of the Kokoro/Vosk/AVSpeech split.
+  as the interim path and later removed in favor of an engine per voice-id prefix.
 - **Rationale / lesson:** verify third-party model formats with a throwaway end-to-end
   spike *before* committing a plan to them — now a standing rule in CLAUDE.md.
-- **Status:** superseded by the three-engine split.
+- **Status:** superseded by the voice-id prefix split.
 
 ### Web-playable output: FLAC over MP3/AAC; OGG/Opus for messengers
 - **Decision:** `kesha say --format flac` (pure-Rust `flacenc`) is the lossless,
@@ -204,14 +204,13 @@ issue/PR that drove it). Newest concerns first within each section.
   runners. The #1105 minutes audit ranked dropping `macos-latest` as the cheapest 10x
   saving available *if* the unit suite had no darwin-specific assertions, and asked for that
   to be checked rather than assumed. It was checked; it has them.
-- **Context:** 15 unit cases assert on `macos-latest` and assert nothing, or less, on
-  `ubuntu-latest` — 9 skipped outright via `isDarwinArm64() ? test : test.skip`, 1 via
-  `process.platform === "darwin" ? test : test.skip` (the AVSpeech tail, #1386), 5 more
+- **Context:** 14 unit cases assert on `macos-latest` and assert nothing, or less, on
+  `ubuntu-latest` — 9 skipped outright via `isDarwinArm64() ? test : test.skip`, 5 more
   cut short by an in-body early return. They cover the darwin sidecars, Gatekeeper
   unblocking, the Kokoro ANE staging and the warm-up, all of which production code reaches
   through `isDarwinArm64` in `src/engine-targets.ts`. The
   ubuntu row runs the suite through `coverage:ts` → `test:cli-fast`, so this matrix row is
-  the sole place those 15 cases assert.
+  the sole place those 14 cases assert.
 - **Rationale:** the saving is $0 — the repository is public — and 0 s of latency, since
   `windows-latest` is the slowest row and gates the same downstream jobs. Neither ubuntu
   nor macOS is a subset of the other: one case runs on ubuntu and windows and not on macOS.
@@ -242,7 +241,7 @@ issue/PR that drove it). Newest concerns first within each section.
   Attributes are read by name rather than by position, and a file that yields no testcases
   throws instead of reporting zero — a silent `0` here would tell a future audit there are no
   darwin-specific assertions, which is the exact false conclusion this entry exists to prevent.
-  On run `33244355718` (`d738b0b`), before #1386 added the AVSpeech case, it printed the
+  On run `33244355718` (`d738b0b`) it printed the
   14 cases of that time and their per-row counts. Row totals there
   were 3021 / 3052 / 2664 assertions and 9 / 0 / 186 skipped for ubuntu / macos / windows, over
   1399 cases each.
@@ -262,6 +261,7 @@ issue/PR that drove it). Newest concerns first within each section.
 [#1758]: https://github.com/drakulavich/kesha-voice-kit/issues/1758
 [#1759]: https://github.com/drakulavich/kesha-voice-kit/issues/1759
 [#1763]: https://github.com/drakulavich/kesha-voice-kit/issues/1763
+[#1863]: https://github.com/drakulavich/kesha-voice-kit/issues/1863
 [#1767]: https://github.com/drakulavich/kesha-voice-kit/issues/1767
 [#223]: https://github.com/drakulavich/kesha-voice-kit/issues/223
 [#242]: https://github.com/drakulavich/kesha-voice-kit/issues/242

@@ -42,7 +42,7 @@ pub mod models;
 pub mod ort_env;
 pub mod parent_watch;
 pub mod platform;
-#[cfg(any(test, system_tts, system_text_lang))]
+#[cfg(any(test, system_text_lang))]
 mod process_tree;
 pub mod protocol;
 pub mod record;

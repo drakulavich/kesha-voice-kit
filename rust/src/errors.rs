@@ -40,14 +40,12 @@ error_codes! {
     CacheCorrupt => "E_CACHE_CORRUPT",
     ModelLoad => "E_MODEL_LOAD",
     UnsupportedPlatform => "E_UNSUPPORTED_PLATFORM",
-    SidecarMissing => "E_SIDECAR_MISSING",
     NoBackend => "E_NO_BACKEND",
     MicUnavailable => "E_MIC_UNAVAILABLE",
     TextEmpty => "E_TEXT_EMPTY",
     TextTooLong => "E_TEXT_TOO_LONG",
     VoiceUnknown => "E_VOICE_UNKNOWN",
     SsmlInvalid => "E_SSML_INVALID",
-    SsmlUnsupported => "E_SSML_UNSUPPORTED",
     ScriptUnsupported => "E_SCRIPT_UNSUPPORTED",
     TranscribeFailed => "E_TRANSCRIBE_FAILED",
     InvalidArg => "E_INVALID_ARG",
@@ -75,14 +73,12 @@ impl ErrorCode {
             ErrorCode::CacheCorrupt => "Cached model failed verification",
             ErrorCode::ModelLoad => "Model failed to load",
             ErrorCode::UnsupportedPlatform => "Feature unsupported on this platform",
-            ErrorCode::SidecarMissing => "Helper sidecar missing or failed",
             ErrorCode::NoBackend => "No ASR backend compiled in",
             ErrorCode::MicUnavailable => "Microphone unavailable",
             ErrorCode::TextEmpty => "Empty synthesis text",
             ErrorCode::TextTooLong => "Synthesis text too long",
             ErrorCode::VoiceUnknown => "Unknown voice id",
             ErrorCode::SsmlInvalid => "Malformed SSML",
-            ErrorCode::SsmlUnsupported => "SSML not supported for this engine",
             ErrorCode::ScriptUnsupported => "Text script not supported for this voice",
             ErrorCode::TranscribeFailed => "Transcription failed",
             ErrorCode::InvalidArg => "Invalid command-line argument",
@@ -99,15 +95,13 @@ impl ErrorCode {
             | ErrorCode::ModelDownload
             | ErrorCode::CacheCorrupt
             | ErrorCode::ModelLoad => Category::Model,
-            ErrorCode::UnsupportedPlatform
-            | ErrorCode::SidecarMissing
-            | ErrorCode::NoBackend
-            | ErrorCode::MicUnavailable => Category::Platform,
+            ErrorCode::UnsupportedPlatform | ErrorCode::NoBackend | ErrorCode::MicUnavailable => {
+                Category::Platform
+            }
             ErrorCode::TextEmpty
             | ErrorCode::TextTooLong
             | ErrorCode::VoiceUnknown
             | ErrorCode::SsmlInvalid
-            | ErrorCode::SsmlUnsupported
             | ErrorCode::ScriptUnsupported => Category::Tts,
             ErrorCode::TranscribeFailed => Category::Transcribe,
             ErrorCode::Internal => Category::Internal,
@@ -315,14 +309,12 @@ mod tests {
             ErrorCode::UnsupportedPlatform.category(),
             Category::Platform
         );
-        assert_eq!(ErrorCode::SidecarMissing.category(), Category::Platform);
         assert_eq!(ErrorCode::NoBackend.category(), Category::Platform);
         assert_eq!(ErrorCode::MicUnavailable.category(), Category::Platform);
         assert_eq!(ErrorCode::TextEmpty.category(), Category::Tts);
         assert_eq!(ErrorCode::TextTooLong.category(), Category::Tts);
         assert_eq!(ErrorCode::VoiceUnknown.category(), Category::Tts);
         assert_eq!(ErrorCode::SsmlInvalid.category(), Category::Tts);
-        assert_eq!(ErrorCode::SsmlUnsupported.category(), Category::Tts);
         assert_eq!(ErrorCode::ScriptUnsupported.category(), Category::Tts);
         assert_eq!(ErrorCode::TranscribeFailed.category(), Category::Transcribe);
         assert_eq!(ErrorCode::Internal.category(), Category::Internal);

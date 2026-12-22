@@ -15,7 +15,7 @@
 <p align="center"><b>Kesha listens and talks back.</b><br>Your agent gets a voice message, Kesha turns it into text on your machine, and speaks the reply once you add <code>kesha install --tts</code> (<a href="docs/use-cases.md#sending-voice-replies">voice replies</a>). Fastest on Apple Silicon with CoreML, and it runs on Linux and Windows through ONNX.</p>
 
 - **Transcribe locally** — [25 languages out of the box](docs/languages.md#speech-to-text), 36 with [GigaAM](docs/languages.md#russian-and-eleven-more-languages) for Russian and eleven more, 41 on a Mac with [Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) for Arabic, Chinese, Japanese, Korean and Vietnamese; Kesha picks the model by the language it hears
-- **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech) with Kesha's own voices (6 on Linux and Windows), and in the system voices already on a Mac (180+ on a typical one)
+- **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech) with Kesha's own voices (6 on Linux and Windows)
 - **Plug into agents** — ship voice workflows as CLI commands, an MCP server, an <a href="docs/openclaw.md">OpenClaw</a> skill, a <a href="docs/hermes.md">Hermes</a> agent, or an OpenAI-compatible server for dictation apps such as <a href="docs/serve.md">Orca</a> (`kesha serve`)
 - **Small Rust engine** — single ~74 MB binary, no ffmpeg, no Python, no native Node addons
 
@@ -59,7 +59,7 @@ All three targets transcribe, detect the spoken language, run VAD, and speak. Th
 | Arabic, Chinese, Japanese, Korean, Vietnamese speech ([Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon)) | ✅ | — | — |
 | Better Russian, and Belarusian, Kazakh and nine more languages ([GigaAM](docs/languages.md#russian-and-eleven-more-languages)) | ✅ | ✅ | ✅ |
 | TTS — `en` `ru` `es` `fr` `it` `pt` | ✅ | ✅ | ✅ |
-| TTS — `hi` `ja` `zh` and macOS system voices | ✅ | — | — |
+| TTS — `hi` `ja` `zh` | ✅ | — | — |
 | Mic capture and live dictation (`kesha record`) | ✅ | — | — |
 | Word-level timestamps (`words` in `--json`) | ✅ | ✅ | ✅ |
 | Voice auto-routing from the text's language | ✅ | Russian (Cyrillic) only; else pass `--lang` | Russian (Cyrillic) only; else pass `--lang` |
@@ -109,7 +109,7 @@ $ kesha freedom.ogg tahiti.ogg
 
 ## Text-to-speech
 
-Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Sber's GigaEdge voice, while `macos-*` system voices need no model download. Mostly Cyrillic text gets the Russian voice everywhere. On macOS Kesha picks the voice for other text from its own language; on Linux and Windows, for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
+Kesha speaks back in [9 languages](docs/languages.md#text-to-speech). Kokoro runs natively through FluidAudio CoreML/ANE on Apple Silicon and through ONNX on Linux and Windows; Russian uses Sber's GigaEdge voice. Mostly Cyrillic text gets the Russian voice everywhere. On macOS Kesha picks the voice for other text from its own language; on Linux and Windows, for any other language you state it with `--lang <code>` (or the voice with `--voice <id>`), otherwise the engine default speaks.
 
 ```bash
 kesha install --tts                              # English voices; sizes differ per platform — preview: kesha install --plan
@@ -128,11 +128,11 @@ kesha say "Hello" --format ogg-opus --out hi.ogg  # OGG/Opus — messenger voice
 kesha say "Hello" --format flac --out hi.flac     # FLAC — lossless, plays in every browser incl. Safari/iOS
 ```
 
-`kesha say --list-voices` lists the installed voices; `kesha install --tts <lang>` adds a language. Voices, the full catalogue, macOS system voices, SSML, speaking rate (`--rate`, `<prosody>`), Russian word stress, and Russian/English abbreviation handling are all in **[docs/tts.md](docs/tts.md)**.
+`kesha say --list-voices` lists the installed voices; `kesha install --tts <lang>` adds a language. Voices, the full catalogue, SSML, speaking rate (`--rate`, `<prosody>`), Russian word stress, and Russian/English abbreviation handling are all in **[docs/tts.md](docs/tts.md)**.
 
 ## Languages
 
-**Speech-to-text** covers 25 languages out of the box, 36 after `kesha install --gigaam` (eleven more, from Belarusian to Uzbek), and 41 on a Mac after `kesha install --cohere` (Arabic, Chinese, Japanese, Korean and Vietnamese). **Text-to-speech** covers 9 with Kesha's own voices, plus the system voices of a Mac. Tables with codes, flags and platforms, and a diagram of which model gets a file: **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
+**Speech-to-text** covers 25 languages out of the box, 36 after `kesha install --gigaam` (eleven more, from Belarusian to Uzbek), and 41 on a Mac after `kesha install --cohere` (Arabic, Chinese, Japanese, Korean and Vietnamese). **Text-to-speech** covers 9 with Kesha's own voices. Tables with codes, flags and platforms, and a diagram of which model gets a file: **[docs/languages.md](docs/languages.md)**. Audio language detection identifies [107 languages](https://huggingface.co/speechbrain/lang-id-voxlingua107-ecapa).
 
 ## Performance
 

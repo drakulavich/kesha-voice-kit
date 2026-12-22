@@ -297,10 +297,7 @@ function collectCache(redact: boolean, backend?: string, homeDir?: string): Doct
   };
 }
 
-const SIDECAR_COMPONENTS = [
-  { name: "AVSpeech sidecar", note: "macOS voices", file: "say-avspeech" },
-  { name: "Text language sidecar", note: "darwin text language fast path", file: "kesha-textlang" },
-];
+const SIDECAR_COMPONENTS = [{ name: "Text language sidecar", note: "darwin text language fast path", file: "kesha-textlang" }];
 
 /** Reporting a truncated sidecar as "installed" is a false clean — spawn it instead (#770). */
 async function sidecarComponent(spec: (typeof SIDECAR_COMPONENTS)[number], sidecarDir: string): Promise<OptionalComponent> {

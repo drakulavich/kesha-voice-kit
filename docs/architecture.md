@@ -156,7 +156,7 @@ rust/src/             kesha-engine (Rust)
   backend/           ASR backends — onnx.rs, gigaam.rs (both), coreml.rs (coreml: GigaAM's encoder), fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
   transcribe/        transcribe pipeline
   tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), gigaedge.rs (ru),
-                     avspeech.rs (macos), charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
+                     charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
 
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
 rust/tests/           nextest integration binaries (tts_e2e, ssml_integration, ...)
@@ -223,12 +223,11 @@ per-platform variants selected by cargo features: every `build` row of
   - `en-*` → ONNX Kokoro (`kokoro.rs`), or FluidAudio Kokoro (`fluid_kokoro.rs`) on darwin-arm64 `system_kokoro`;
   - `es-*` `fr-*` `it-*` `pt-*` → ONNX Kokoro with CharsiuG2P (`charsiu/`), or FluidAudio Kokoro on darwin-arm64;
   - `hi-*` `ja-*` `zh-*` → FluidAudio Kokoro, darwin-arm64 only;
-  - `ru-*` → GigaEdge (`gigaedge.rs`, text prepared by the C++ in `rust/vendor/gigaedge-text`);
-  - `macos-*` → AVSpeech (`avspeech.rs`).
+  - `ru-*` → GigaEdge (`gigaedge.rs`, text prepared by the C++ in `rust/vendor/gigaedge-text`).
 
 **Sidecars** are resolved at runtime sibling-first (next to the engine binary,
-then build-time `$OUT_DIR`): the `say-avspeech` Swift helper (`system_tts`,
-darwin) and the native `fluidaudio-rs` CoreML path (`coreml` / `system_kokoro`).
+then build-time `$OUT_DIR`): the `kesha-textlang` Swift helper
+(`system_text_lang`, darwin) and the native `fluidaudio-rs` CoreML path (`coreml` / `system_kokoro`).
 
 ## Models: cache + pinning
 

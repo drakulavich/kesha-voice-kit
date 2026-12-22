@@ -120,8 +120,8 @@ Native packages, Docker and the Nix `x86_64-linux` path share one feature set:
 
 - **Speech-to-text**: ONNX CPU backend (no CoreML/ANE), the same 25 Parakeet languages as macOS; `kesha install --gigaam` adds eleven more and better Russian, as on Apple Silicon, where its encoder runs on Core ML; the opt-in Cohere languages (`kesha install --cohere`) are darwin-arm64 only.
 - **Text-to-speech**: English, Spanish, French, Italian, Portuguese and Russian
-  (`kesha install --tts en es fr it pt ru`). Hindi, Japanese, Chinese and macOS
-  system voices are darwin-arm64 only.
+  (`kesha install --tts en es fr it pt ru`). Hindi, Japanese and Chinese are
+  darwin-arm64 only.
 - **VAD**: supported (`kesha install --vad`).
 
 The full breakdown is the
@@ -166,8 +166,7 @@ mismatch. Populating it (or adopting `bun2nix`) is tracked in
 [#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820); until then,
 install the CLI with Bun.
 
-The flake builds the engine from the `portable` profile (plus `system_tts` on
-darwin, for the AVSpeech Sidecar).
+The flake builds the engine from the `portable` profile.
 
 ## Release manifest
 

@@ -178,7 +178,7 @@ export function registerTools(server: McpServer): void {
         voices: z.array(
           z.object({
             voiceId: z.string(),
-            modelId: z.enum(["kokoro", "gigaedge", "avspeech", "unknown"]),
+            modelId: z.enum(["kokoro", "gigaedge", "unknown"]),
             modelName: z.string(),
             languageCode: z.string(),
             languageName: z.string(),

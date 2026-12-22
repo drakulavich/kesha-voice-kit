@@ -153,43 +153,15 @@ export function requirePreUploadSynthesisSmoke(path: string, document: unknown):
   return [];
 }
 
-/**
- * Fails when the darwin smoke lane stops covering both of the engines a macOS build ships.
- * They fail independently — Kokoro is CoreML in-process, AVSpeech is the Swift sidecar — and the
- * lane downloaded `say-avspeech-darwin-arm64` for a year without ever routing through it (#678).
- * The Kokoro arm carries the shorter sentence a runner's CPU CoreML survives (#742); AVSpeech,
- * which needs no accelerator, carries the full one.
- */
-export function requireDarwinSmokeCoversBothEngines(path: string, document: unknown): string[] {
+/** Fails when the darwin smoke lane stops synthesising: it is the one release lane that runs CoreML Kokoro (#678). */
+export function requireDarwinSynthesisSmoke(path: string, document: unknown): string[] {
   if (!engineReleaseWorkflow(path)) return [];
 
   const job = "darwin-synthesis-smoke";
   const steps = jobSteps(document, job);
   if (!steps) return [`${path}: expected a \`${job}\` job with steps`];
 
-  const smokes = runsMatching(steps, /^\s*bun\s+\S*smoke-synthesis\.ts\b/m);
-  const isAvspeech = (at: number) => /--voice\s+macos-/.test(String(steps[at]?.run));
-  const avspeech = smokes.find(isAvspeech);
-  const kokoro = smokes.some((at) => !isAvspeech(at));
-
-  const errors: string[] = [];
-  if (!kokoro) {
-    errors.push(`${path}: \`${job}\` must synthesise through Kokoro — a smoke-synthesis.ts run on a non-\`macos-*\` voice (#678)`);
-  }
-  const avspeechStep = avspeech === undefined ? undefined : steps[avspeech];
-  if (avspeechStep === undefined) {
-    errors.push(`${path}: \`${job}\` must synthesise through the AVSpeech sidecar — a smoke-synthesis.ts run with \`--voice macos-*\` (#678)`);
-    return errors;
-  }
-  if (/--text\b/.test(String(avspeechStep.run))) {
-    errors.push(
-      `${path}: \`${job}\`'s AVSpeech arm must carry the default pangram, not a \`--text\` override — it is the only long-utterance darwin coverage (#678)`,
-    );
-  }
-  if (!/!\s*cancelled\(\)/.test(condition(avspeechStep))) {
-    errors.push(`${path}: \`${job}\`'s AVSpeech arm needs \`if: \${{ !cancelled() }}\`, or a red Kokoro arm hides whether the sidecar works (#678)`);
-  }
-  return errors;
+  return runsMatching(steps, /^\s*bun\s+\S*smoke-synthesis\.ts\b/m).length > 0 ? [] : [`${path}: \`${job}\` must run smoke-synthesis.ts (#678)`];
 }
 
 const OFFLINE_LANES = ["published-engine-smoke", "integration-tests-full"];
@@ -1180,7 +1152,7 @@ export function checkFile(
     return [
       ...requirePinnedActions(path, contents),
       ...requirePreUploadSynthesisSmoke(path, document),
-      ...requireDarwinSmokeCoversBothEngines(path, document),
+      ...requireDarwinSynthesisSmoke(path, document),
       ...requireOfflineBeforeOnlineSpeech(path, document),
       ...requireSynthesisSourcesInOfflineFilter(path, document),
       ...forbidFindPipedToHead(path, contents),
@@ -1219,9 +1191,8 @@ export function checkFile(
 const SEED_WORKFLOW = ".github/workflows/cache-seed.yml";
 
 /**
- * flake.nix stages the same `say-avspeech` sidecar as release.yml's steps, under the same
- * `find | head` SIGPIPE race (#1088) — but it isn't YAML, so it can't go through `checkFile`'s
- * `parse(contents)`. `forbidFindPipedToHead` is plain-text already; run it here directly instead.
+ * flake.nix holds shell under the same `find | head` SIGPIPE race (#1088), but it isn't YAML, so it
+ * can't go through `checkFile`'s `parse(contents)`. `forbidFindPipedToHead` is plain-text already.
  */
 export function checkFlakeNix(path: string): string[] {
   if (!existsSync(path)) return [];

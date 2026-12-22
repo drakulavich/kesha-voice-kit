@@ -899,7 +899,7 @@ mod mirror_tests {
 
     #[test]
     fn non_hf_urls_pass_through_unchanged() {
-        // github.com release assets (engine binary + avspeech sidecar) must
+        // github.com release assets (engine binary + text-lang sidecar) must
         // NOT be redirected — KESHA_MODEL_MIRROR only covers model files.
         let _lock = crate::util::test_env::lock();
         let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", "https://mirror.example.com");

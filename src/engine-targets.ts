@@ -26,11 +26,11 @@ const ENGINE_TARGETS: Record<string, EngineTarget> = {
   },
 };
 
-/** Sidecar spec — centralises AVSpeech (#141) and future sidecars so each is one entry. */
+/** A Swift helper installed next to the Engine; each is one entry. */
 export interface SidecarSpec {
   /** Written next to the engine binary; Rust probes this exact name. */
   fileBasename: string;
-  /** Release asset name — may differ from fileBasename (e.g. `say-avspeech-darwin-arm64` vs `say-avspeech`). */
+  /** Release asset name — may differ from fileBasename (e.g. `kesha-textlang-darwin-arm64` vs `kesha-textlang`). */
   assetName: string;
   displayName: string;
   availableHint: string;
@@ -38,13 +38,6 @@ export interface SidecarSpec {
 }
 
 export const SIDECARS: SidecarSpec[] = [
-  {
-    fileBasename: "say-avspeech",
-    assetName: "say-avspeech-darwin-arm64",
-    displayName: "AVSpeech sidecar",
-    availableHint: "macOS voices available",
-    unavailableHint: "macos-* voices unavailable",
-  },
   {
     // Runtime resolver looks for plain `kesha-textlang` next to the engine
     // (see `rust/src/text_lang.rs::helper_path`), not the platform-suffixed

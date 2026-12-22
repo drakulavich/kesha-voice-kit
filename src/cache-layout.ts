@@ -7,7 +7,7 @@ import { predatesV211, readInstalledEngineVersion } from "./engine-version-marke
 export const KOKORO_ONNX_UNUSED_NOTE = "not used on darwin-arm64, where Kokoro runs from the TTS (Kokoro ANE) bundle";
 
 /** The sidecar executables the engine spawns from its own directory. */
-const SIDECAR_FILES = ["say-avspeech", "kesha-textlang"] as const;
+const SIDECAR_FILES = ["kesha-textlang"] as const;
 
 export interface CacheComponentSize {
   label: string;
