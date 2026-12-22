@@ -125,8 +125,32 @@ impl<'a> Event<'a> {
     }
 
     pub fn emit(&self) {
+        if let Event::Warn { code, message } = self {
+            let mut captured = CAPTURED_WARNINGS.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(warnings) = captured.as_mut() {
+                warnings.push(((*code).to_owned(), message.clone()));
+                return;
+            }
+        }
         let _ = write_line(&mut std::io::stderr().lock(), &self.render());
     }
+}
+
+/// While set, `warn` events from any thread go here instead of stderr: `transcribe --stdin-loop` answers them on stdout.
+static CAPTURED_WARNINGS: std::sync::Mutex<Option<Vec<(String, String)>>> =
+    std::sync::Mutex::new(None);
+
+pub fn capture_warnings() {
+    *CAPTURED_WARNINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
+}
+
+/// The warnings since `capture_warnings`; later ones go to stderr again.
+pub fn take_warnings() -> Vec<(String, String)> {
+    CAPTURED_WARNINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .unwrap_or_default()
 }
 
 pub fn progress(phase: Option<&str>, message: impl Into<String>) {
@@ -143,7 +167,24 @@ pub fn error(code: ErrorCode, message: impl Into<String>, hint: Option<&str>) {
 
 /// Put back a line that is already a rendered event, captured from a descriptor this process redirected.
 pub fn emit_rendered(line: &str) {
-    let _ = write_line(&mut std::io::stderr().lock(), line);
+    let _ = emit_rendered_to(&mut std::io::stderr().lock(), line);
+}
+
+/// [`emit_rendered`] onto `out`: a `warn` line goes to the capture instead while one is on.
+pub fn emit_rendered_to(out: &mut impl Write, line: &str) -> std::io::Result<()> {
+    if let Ok(serde_json::Value::Object(event)) = serde_json::from_str(line) {
+        let text = |key: &str| event.get(key).and_then(serde_json::Value::as_str);
+        if let (Some("warn"), Some(code), Some(message)) =
+            (text("kind"), text("code"), text("message"))
+        {
+            let mut captured = CAPTURED_WARNINGS.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(warnings) = captured.as_mut() {
+                warnings.push((code.to_owned(), message.to_owned()));
+                return Ok(());
+            }
+        }
+    }
+    write_line(out, line)
 }
 
 /// One `write` per event: a library writing to the same pipe cannot land between the line and its newline.
@@ -157,6 +198,17 @@ pub fn write_line(out: &mut impl Write, line: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relayed_warning_is_captured_like_an_emitted_one() {
+        capture_warnings();
+        emit_rendered(r#"{"kind":"warn","code":"W_LIBRARY","message":"fluidaudio said so"}"#);
+        emit_rendered(r#"{"kind":"progress","message":"loading"}"#);
+        assert_eq!(
+            take_warnings(),
+            vec![("W_LIBRARY".to_owned(), "fluidaudio said so".to_owned())]
+        );
+    }
 
     #[test]
     fn a_progress_line_is_one_json_object() {

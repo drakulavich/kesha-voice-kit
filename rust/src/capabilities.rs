@@ -49,6 +49,7 @@ pub fn get_capabilities() -> Capabilities {
         TRANSCRIBE_SEGMENTS_FEATURE,
         TRANSCRIBE_ITN_FEATURE,
         crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
+        crate::transcribe::TRANSCRIBE_STDIN_LOOP_FEATURE,
         "detect-lang",
         "vad",
         crate::cli::models::MODELS_FEATURE,

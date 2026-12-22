@@ -56,6 +56,7 @@ pub mod say_loop;
 pub mod streaming_asr;
 pub mod text_lang;
 pub mod transcribe;
+pub mod transcribe_loop;
 pub mod util;
 pub mod vad;
 

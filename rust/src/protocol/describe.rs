@@ -111,6 +111,11 @@ pub fn gate_rows() -> Vec<GateRow> {
             "lang-id",
             Gate::One(crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE),
         ),
+        row(
+            "transcribe",
+            "stdin-loop",
+            Gate::One(crate::transcribe::TRANSCRIBE_STDIN_LOOP_FEATURE),
+        ),
         GateRow {
             conflicts: &["live"],
             ..row("record", "out", Gate::None)

@@ -44,6 +44,8 @@ pub const TRANSCRIBE_GIGAAM_FEATURE: &str = "transcribe.gigaam";
 
 /// Capability flag for `transcribe --lang-id`: audio lang-id in the transcribing process, its result in the `asr` event.
 pub const TRANSCRIBE_LANG_ID_FEATURE: &str = "transcribe.lang_id";
+/// `transcribe --stdin-loop`: one Engine answers request after request with its models loaded.
+pub const TRANSCRIBE_STDIN_LOOP_FEATURE: &str = "transcribe.stdin_loop";
 
 /// Which speech model a Transcription runs on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -521,10 +523,12 @@ fn create_timed_backend(
     asr: &AsrChoice,
 ) -> Result<Box<dyn backend::TranscribeBackend>> {
     // A cold ASR load runs into tens of seconds; without a live event a wired-up spinner reads as a hang (Exploratory S8-8).
-    events::progress(Some("transcribe"), "loading the speech model");
+    if !backend::resident::holds(asr) {
+        events::progress(Some("transcribe"), "loading the speech model");
+    }
     let t0 = Instant::now();
     let be: Box<dyn backend::TranscribeBackend> = Box::new(backend::SilenceGuard(
-        backend::create_backend_for(model_dir, asr)?,
+        backend::resident::backend_for(model_dir, asr)?,
     ));
     let dt_ms = t0.elapsed().as_millis() as u64;
     dtrace!("asr::backend_loaded dt={dt_ms}ms");

@@ -14,6 +14,7 @@ pub mod fluidaudio;
 pub mod gigaam;
 #[cfg(any(portable, darwin_native))]
 pub mod onnx;
+pub mod resident;
 
 /// One backend pass over a waveform. `words` is `None` on backends that cannot
 /// produce word timings — never `Some(vec![])` for "unsupported", so callers can

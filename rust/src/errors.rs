@@ -258,7 +258,7 @@ pub fn hint_for(code: ErrorCode) -> Option<&'static str> {
     matches!(code, ErrorCode::Internal | ErrorCode::TranscribeFailed).then_some(FILE_A_BUG_HINT)
 }
 
-fn hint_of(err: &anyhow::Error) -> Option<&str> {
+pub fn hint_of(err: &anyhow::Error) -> Option<&str> {
     err.chain()
         .find_map(|e| e.downcast_ref::<HintedError>().map(|h| h.hint.as_str()))
         .or(hint_for(code_of(err)))
