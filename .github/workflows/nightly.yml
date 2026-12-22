@@ -576,6 +576,12 @@ jobs:
         shell: bash
         run: bun scripts/serve-latency.ts tests/fixtures/benchmark --runs 100 --limit 1100 --stages
 
+      - name: ⏱️ GigaAM named, no language detection
+        env:
+          KESHA_ASR: gigaam
+        shell: bash
+        run: bun scripts/serve-latency.ts tests/fixtures/benchmark --runs 20
+
   # The PR lanes run rust/tests/properties.rs on a fixed seed; this one draws a new seed each night (#1479).
   property-tests:
     name: "🎲 Property Tests"
