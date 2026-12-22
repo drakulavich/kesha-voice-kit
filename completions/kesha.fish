@@ -32,6 +32,7 @@ complete -c kesha -n '__fish_use_subcommand' -l asr -r -d 'Speech model: parakee
 complete -c kesha -n '__fish_use_subcommand' -l debug -d 'Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)'
 complete -c kesha -n '__fish_use_subcommand' -l vad -d 'Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s.'
 complete -c kesha -n '__fish_use_subcommand' -l no-vad -d 'Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers'
+complete -c kesha -n '__fish_use_subcommand' -l no-server -d 'Transcribe in an Engine of its own even while `kesha serve` runs'
 complete -c kesha -n '__fish_use_subcommand' -l quiet -d 'Suppress progress output; print only results and errors'
 complete -c kesha -n '__fish_use_subcommand' -l no-color -d 'Disable ANSI colors (also via NO_COLOR=1; auto-off when CI=true)'
 complete -c kesha -n '__fish_seen_subcommand_from completions' -l help -d 'Show help'

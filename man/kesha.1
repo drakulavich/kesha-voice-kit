@@ -99,6 +99,9 @@ Force Silero VAD preprocessing (kesha install \-\-vad first). Without this, VAD 
 .B \-\-no\-vad
 Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with \-\-speakers
 .TP
+.B \-\-no\-server
+Transcribe in an Engine of its own even while `kesha serve` runs
+.TP
 .B \-\-quiet
 Suppress progress output; print only results and errors
 .TP

@@ -105,7 +105,7 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 
 ### Requirement: One Transcription runs at a time, and a request has limits
 
-The server SHALL run one Transcription at a time in its Resident Engine and keep the other requests waiting in arrival order. A request whose client disconnects while it waits SHALL leave the queue. A request whose client disconnects while it runs SHALL be stopped together with the Resident Engine, and the next waiting request SHALL start a new one. A client that disconnects after its answer SHALL stop nothing. Audio over 25 MB SHALL get 413.
+The server SHALL run one Transcription at a time in its Resident Engine and keep the other uploads waiting in arrival order. A request whose client disconnects while it waits SHALL leave the queue. A request whose client disconnects while it runs SHALL be stopped together with the Resident Engine, and the next waiting request SHALL start a new one. A client that disconnects after its answer SHALL stop nothing. Audio over 25 MB SHALL get 413.
 
 #### Scenario: Two clients at once
 
@@ -142,7 +142,7 @@ The server SHALL run one Transcription at a time in its Resident Engine and keep
 
 ### Requirement: Each request leaves one log line
 
-The server SHALL write one line to stderr per upload that reaches the Engine queue: protocol, model, routing reason, audio language, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response carries its reason.
+The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
 
 #### Scenario: Maks checks how a note was routed
 
@@ -318,3 +318,81 @@ A request that fails in the Resident Engine with an Error code SHALL get that co
 - THEN it exits 2 with `E_INVALID_ARG` naming the path, and listens on nothing
 
 > *Technical Note — the models come from `loaded` in the last answer (`src/serve/resident.ts`, engine-contract); `Bun.serve({ unix })` beside the TCP listener in `src/serve/server.ts`; the path resolves through `src/state-paths.ts` (design D8); `ps` and `stop` are new commands in `src/cli/dispatch.ts`. Windows has no socket in this change.*
+
+### Requirement: `kesha <file>` runs on a running `kesha serve`
+
+While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, `--speakers`, debug output and files over 2 MB SHALL not use the server.
+
+#### Scenario: Maks transcribes a voice note
+
+- GIVEN `kesha serve` runs and its Resident Engine holds the models
+- WHEN Maks runs `kesha note.ogg`
+- THEN stdout holds the text a run with `--no-server` prints
+- AND the Resident Engine answered it
+
+#### Scenario: Not audio
+
+- GIVEN `kesha serve` runs
+- WHEN Ira runs `kesha notes.txt`
+- THEN stderr shows `E_BAD_AUDIO` naming `notes.txt` and the exit code is 1, as without the server
+
+#### Scenario: The Engine dies mid-run
+
+- GIVEN `kesha note.ogg` runs in the Resident Engine
+- WHEN that Engine is killed by SIGKILL
+- THEN an Engine of its own transcribes the file, and the exit code is 0
+
+#### Scenario: Ira keeps a run off the server
+
+- GIVEN `kesha serve` runs
+- WHEN Ira runs `kesha --no-server note.ogg`
+- THEN an Engine of its own transcribes it, and the server logs nothing
+
+#### Scenario: Ctrl-C
+
+- GIVEN `kesha note.ogg` runs in the Resident Engine
+- WHEN Maks presses Ctrl-C
+- THEN `kesha` exits 130 without starting an Engine, and the server keeps listening
+
+> *Technical Note — `src/engine.ts::transcribeEngine` and `transcribeEngineWithSegments` share the function that tries the server (design D5).*
+
+### Requirement: The server refuses a file from `kesha` when it is busy or not the same
+
+On the Unix socket only, `kesha serve` SHALL transcribe a file for `kesha <file>`. It SHALL refuse it at once, without queueing it, while another request has no answer yet, and when the CLI version, Engine binary, Model cache or home directory differ from its own.
+
+#### Scenario: A dictation is running
+
+- GIVEN Orca's upload runs in the Resident Engine
+- WHEN Maks runs `kesha note.ogg`
+- THEN an Engine of its own transcribes it, and Orca's upload gets its text
+
+#### Scenario: Another Model cache
+
+- GIVEN `kesha serve` runs with the default Model cache
+- WHEN Ira runs `KESHA_CACHE_DIR=/tmp/other kesha note.ogg`
+- THEN the run uses `/tmp/other`
+
+#### Scenario: The route stays off TCP
+
+- WHEN Sona posts to `http://127.0.0.1:9950/api/transcribe`
+- THEN the answer is 404
+
+> *Technical Note — a route beside `/api/ps` in `src/serve/server.ts::handle`; the identity adds to `src/engine.ts::fileIdentity` (design Data).*
+
+### Requirement: `kesha install` frees the models a running server holds
+
+After it changed the Engine or a model, `kesha install` SHALL stop the Resident Engine of a running `kesha serve` as `kesha stop` does. Without a server it SHALL finish as it does today.
+
+#### Scenario: Maks adds GigaAM
+
+- GIVEN a Resident Engine is idle
+- WHEN Maks runs `kesha install --gigaam`
+- THEN that Engine exits, and the next upload gets its text from a new one
+
+#### Scenario: No server runs
+
+- GIVEN no `kesha serve` runs
+- WHEN Maks runs `kesha install`
+- THEN the output does not mention `kesha serve`
+
+> *Technical Note — `src/serve/socket.ts::askServer` with `/api/stop`, from `src/cli/install.ts`.*

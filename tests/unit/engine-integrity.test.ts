@@ -393,7 +393,8 @@ describe("a cached install of the pinned engine is held to the pin", () => {
           `import { engineChecksums } from ${JSON.stringify(join(import.meta.dir, "../../src/engine-install.ts"))};\n` +
           `engineChecksums.pins = ${JSON.stringify(pins)};\n` +
           `const body = ${JSON.stringify(ENGINE)};\n` +
-          `globalThis.fetch = (async (u) => String(u).includes("/releases/download/") && !String(u).endsWith("/SHA256SUMS")\n` +
+          `const realFetch = globalThis.fetch;\n` +
+          `globalThis.fetch = (async (u, init) => init?.unix ? realFetch(u, init) : String(u).includes("/releases/download/") && !String(u).endsWith("/SHA256SUMS")\n` +
           `  ? new Response(body, { status: 200 }) : new Response("Not Found", { status: 404 })) as typeof fetch;\n` +
           `await performInstall({ noCache: false, ttsLangs: [], engineVersion: ${JSON.stringify(PINNED)} });\n`,
       );
@@ -406,6 +407,27 @@ describe("a cached install of the pinned engine is held to the pin", () => {
       expect(exitCode).toBe(expectedExit);
       return stderr;
     }
+
+    test.skipIf(process.platform === "win32")(
+      "kesha install asks a running kesha serve to stop its Engine",
+      async () => {
+        const home = tempDir("kesha-stop-");
+        process.env.KESHA_HOME = home;
+        const asked: string[] = [];
+        using _server = Bun.serve({
+          unix: join(home, "serve.sock"),
+          fetch: (req) => {
+            asked.push(`${req.method} ${new URL(req.url).pathname}`);
+            return Response.json({ result: "stopped" });
+          },
+        });
+
+        await keshaInstall();
+
+        expect(asked).toEqual(["POST /api/stop"]);
+      },
+      30_000,
+    );
 
     darwinTest(
       "a repeat install keeps the engine and sidecars it installed instead of downloading them again",

@@ -42,6 +42,21 @@ They talk to the server over a Unix socket, `serve.sock` beside the default Stat
 keep-alive works the same. A client that disconnects while its request runs stops the Resident Engine, and the
 next request starts a fresh one.
 
+## `kesha <file>` while the server runs
+
+`kesha note.ogg` then goes to the Resident Engine and skips loading the models. The output is the same. Kesha runs
+the file in an Engine of its own, as without a server, when the server is busy, fails, or runs another version,
+Engine or Model cache, and always for:
+
+- `--no-server`, `--speakers`, `--debug` and `KESHA_DEBUG`;
+- files over 2 MB, so a dictation never waits long for one;
+- Windows.
+
+The Engine's progress lines are not shown for a file the server transcribes. The server logs it as `serve: file …`.
+`kesha install` stops the Resident Engine when it is done, so the next request uses the models now on disk.
+
+## Login service
+
 To keep it running without a terminal, install it as a login service; it starts now, at every login, and again
 if it exits:
 

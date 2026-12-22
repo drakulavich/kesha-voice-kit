@@ -5,6 +5,7 @@ import { engineTarget, isDarwinArm64 } from "../engine-targets";
 import { getEngineBinPath, getEngineCapabilities, type EngineCapabilities } from "../engine";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { renderInstallPlan } from "../install-plan";
+import { askServer, serveSocketPath } from "../serve/socket";
 import { maybeAskForStar } from "../star";
 import { renderInvalidArg } from "./options";
 import { isFalsey, log } from "../log";
@@ -224,6 +225,8 @@ export async function performInstall(options: PerformInstallOptions) {
       throw backendError;
     }
     await installEngine({ noCache, backend, ttsLangs, vad, diarize, cohere, gigaam, version: engineVersion });
+    const socket = serveSocketPath();
+    if (socket) await askServer(socket, "/api/stop", "POST");
     if (!log.quietEnabled) await maybeAskForStar(getEngineBinPath(), packageVersion, { info: log.progress, warn: log.warn });
     finishInstallDiagnostic(diagnosticLog, startedAt, "success");
   } catch (err: unknown) {
