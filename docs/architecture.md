@@ -59,7 +59,7 @@ Users / agents
 |  Symphonia decode            TTS preprocessing           runtime probes |
 |       |                           |                                     |
 |       +--> optional VAD           +--> voice routing                    |
-|       |                           |    Kokoro / GigaEdge / macOS voices |
+|       |                           |    Kokoro / GigaEdge                |
 |       |                           |                                     |
 |       +--> audio lang ID          +--> speech synthesis                 |
 |       |    SpeechBrain ONNX                                             |
