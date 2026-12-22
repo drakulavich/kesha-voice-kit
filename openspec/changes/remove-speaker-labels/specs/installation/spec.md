@@ -2,7 +2,8 @@
 
 ### Requirement: VAD install is an opt-in flag
 
-The CLI SHALL install the Silero VAD model only when `--vad` is passed (~2.3 MB).
+The CLI SHALL install the Silero VAD model only when `--vad` or
+`--gigaam` is passed (~2.3 MB).
 
 #### Scenario: Ira installs VAD for long-audio CI jobs
 
@@ -75,7 +76,7 @@ SHALL print the overview and plan without prompting or downloading.
 
 ### Requirement: Any install removes the model of the removed speaker labels
 
-Every `kesha install` SHALL delete the speaker-label model an earlier version left in the Model cache and its compiled copy there, once the required models are in place, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
+A `kesha install` that runs an Engine of 2.13.0 or newer SHALL delete the speaker-label model an earlier version left in the Model cache and its compiled copy there, once the required models are in place, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
 
 #### Scenario: Maks upgrades a Mac that labelled speakers
 
