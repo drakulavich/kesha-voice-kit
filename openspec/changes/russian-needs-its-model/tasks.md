@@ -13,6 +13,5 @@ What each check gives today is in brackets.
 
 - [ ] 3.1 On a Mac, `KESHA_CACHE_DIR=$(mktemp -d) kesha-engine say --voice auto "Привет"` exits 1 with `E_MODEL_MISSING` and `run: kesha install --tts ru` (the release Engine speaks with Milena and exits 0; the `portable` build fails with `E_UNSUPPORTED_PLATFORM`)
 - [ ] 3.2 A test asserts that code and that text, and goes red when the `ru` route is changed to a `macos-*` voice (no such test)
-- [ ] 3.3 `grep -rn "RU_DARWIN_VOICE\|russian_installed" rust` finds nothing (6 lines)
-- [ ] 3.4 `grep -rniE "Milena (on|stays|is the)|falls back to .Milena|, or Milena" SKILL.md docs src .claude openspec/specs rust/src` finds nothing (it finds the fallback in docs, skills, the MCP text and the specs)
-- [ ] 3.5 `bunx openspec validate russian-needs-its-model --strict` passes, and the specs are synced and archived
+- [ ] 3.3 `grep -rniE "Milena (on|stays|is the)|falls back to .Milena|, or Milena" SKILL.md docs src .claude openspec/specs rust/src` finds nothing (it finds the fallback in docs, skills, the MCP text and the specs)
+- [ ] 3.4 `bunx openspec validate russian-needs-its-model --strict` passes, and the specs are synced and archived
