@@ -1,5 +1,5 @@
 Tracking issue: #1843
-Consult: c-d3b539e42bce, c-0ef1f4f3cc53
+Consult: c-d3b539e42bce
 
 ## Why
 
