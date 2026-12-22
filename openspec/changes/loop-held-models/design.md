@@ -21,15 +21,16 @@ One more field on each stdout line of D5 (`archive/2026-12-22-serve-keep-alive/d
 
 ## Examples
 
-Each Engine row starts from a new loop, with GigaAM, Parakeet and lang-id installed. `auto` stands for `--asr auto --lang-id`.
+Two loops, each started new, with GigaAM, Parakeet and lang-id installed; the requests of a loop run in the order given. `auto` stands for `--asr auto --lang-id`. Loop A opens Parakeet only through the probe.
 
 | Input | Expected |
 |---|---|
-| `auto` on `benchmark/01-poverkhnost-luny.ogg` (detection sure) | `loaded` is `["gigaam","lang-id"]` |
-| `auto` on the first 1.2 s of the same file (Russian at 0.37, `asr.reason` is `text`) | `loaded` is `["parakeet","gigaam","lang-id"]` |
-| `auto` on 10 ms of silence (detection fails, no `asr.language`) | `loaded` is `["parakeet","lang-id"]` |
-| `--asr parakeet` on `benchmark-en/01-check-email.ogg`, then on `benchmark/README.md` | the second answer is `E_BAD_AUDIO` with `loaded` `["parakeet"]` |
-| `not json` as the first line | `E_INVALID_ARG` with `loaded` `[]` |
+| A1: `not json` | `E_INVALID_ARG` with `loaded` `[]` |
+| A2: `auto` on `benchmark/01-poverkhnost-luny.ogg` (detection sure) | `loaded` is `["gigaam","lang-id"]` |
+| A3: `auto` on the first 1.2 s of the same file (Russian at 0.37, `asr.reason` is `text`) | `loaded` is `["parakeet","gigaam","lang-id"]` |
+| B1: `--asr parakeet` on `benchmark-en/01-check-email.ogg` | `loaded` is `["parakeet"]` |
+| B2: `--asr parakeet` on `benchmark/README.md` | `E_BAD_AUDIO` with `loaded` `["parakeet"]` |
+| B3: `auto` on 10 ms of silence (detection fails, no `asr.language`) | `loaded` is `["parakeet","lang-id"]` |
 | CLI: an answer with `asr.model` `gigaam` and `loaded` `["parakeet","gigaam","lang-id"]`, then `kesha ps` | MODELS is `parakeet, gigaam, lang-id` |
 | CLI: a failed answer with `loaded` `["parakeet"]` as the first one, then `kesha ps` | MODELS is `parakeet` |
 | CLI: an answer with `asr` and no `loaded`, then `kesha ps` | MODELS is `gigaam, lang-id`, inferred as now |

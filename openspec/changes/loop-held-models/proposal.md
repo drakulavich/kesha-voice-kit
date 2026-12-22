@@ -3,9 +3,9 @@ Consult: c-ff66a35696d1
 
 ## Why
 
-`kesha ps` can leave out a model that is loaded. The CLI infers the list from the `asr` event of each answer, which names the model that transcribed and the language found, not what was opened on the way. Two cases, both reproduced with fixtures from this repo on Engine 2.13.0-beta.1:
+`kesha ps` can leave out a model that is loaded. The CLI infers the list from the `asr` event of each answer, which names the model that transcribed and the language found, not what was opened on the way. Two cases, both reproduced on Work Mac New with fixtures from this repo and an Engine built from b2d6bdcd:
 
-- Detection is unsure, so routing reads the opening with Parakeet and then picks GigaAM. The `asr` event names `gigaam`; Parakeet stays loaded unseen.
+- Detection is unsure, so routing reads the opening with Parakeet and then picks GigaAM. The `asr` event names `gigaam`; Parakeet stays loaded, and `kesha ps` prints `gigaam, lang-id`.
 - The lang-id model runs and fails, for example on a 10 ms file. The `asr` event has no `language`, so `kesha ps` omits `lang-id`.
 
 A failed request has no `asr` event at all, so whatever it loaded is missing too. The wire has not been released yet, so changing it now needs no migration.
