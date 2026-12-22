@@ -144,7 +144,7 @@ The CLI SHALL populate language fields in transcription output whenever any of
 
 ### Requirement: Only a confident detection names `lang`
 
-The top-level `lang` SHALL NOT be named by a `tinyld` guess whose confidence is below 0.5; an Engine text result is not floored. `audioLanguage` SHALL name `lang` only when no text result did and its confidence is at least 0.5; otherwise `lang` is `""`. A floored guess stays unchanged in `textLanguage` or `audioLanguage`, and `--verbose` marks its line "below the 0.5 floor, ignored for lang".
+The top-level `lang` SHALL NOT be named by a `tinyld` guess whose confidence is below 0.5; an Engine text result is not floored. `audioLanguage` SHALL name `lang` when the unsupported-language warning fires, or when no text result did and its confidence is at least 0.5; otherwise `lang` is `""`. A floored guess stays unchanged in `textLanguage` or `audioLanguage`, and `--verbose` marks its line "below the 0.5 floor, ignored for lang".
 
 #### Scenario: A confident tinyld guess names the language
 
@@ -158,6 +158,12 @@ The top-level `lang` SHALL NOT be named by a `tinyld` guess whose confidence is 
 - WHEN Ira runs `kesha --json --verbose fr.ogg`
 - THEN `lang` is `fr`, because the floor applies only to `tinyld`
 - AND stderr's `Text language` line carries no floor mark
+
+#### Scenario: Speech Kesha cannot transcribe is named by the audio
+
+- GIVEN Parakeet is the only speech model
+- WHEN Maks runs `kesha --json --verbose memo.ogg`, audio lang-id finds `zh` at 0.99 and the Engine calls the unreliable text `vi` at 0.63
+- THEN `lang` is `zh` and stderr carries the unsupported-language warning
 
 #### Scenario: Silence stays out of `lang`
 

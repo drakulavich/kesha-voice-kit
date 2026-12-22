@@ -39,6 +39,7 @@ It serves the maintainer and his agents first (dictation through `kesha serve`, 
 - `language-detection`: when the audio is listened to; the mismatch comparison goes.
 - `local-server`: an upload asks for no detection of its own.
 - `tts-synthesis`: `--lang` without a voice.
+- `cli-shell-integration`: the warning `--quiet` keeps is another one, since the mismatch warning goes.
 
 ## Impact
 

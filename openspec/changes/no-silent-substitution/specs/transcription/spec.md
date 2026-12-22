@@ -92,7 +92,7 @@ With GigaAM installed, `--speakers` and no model named, the model SHALL be picke
 #### Scenario: Kazakh is detected
 
 - GIVEN GigaAM and diarization are installed on an Apple Silicon Mac
-- WHEN Ira runs `kesha --json --speakers call.wav` on speech detected as Kazakh at 0.99
+- WHEN Ira runs `kesha --json --speakers call.wav` on speech detected as Kazakh at 0.99, and text detection names no language Parakeet lists
 - THEN Parakeet transcribes it, the process exits 0, and stderr carries this warning and the unsupported-language one
 
 > *Technical Note — `route` in `rust/src/cli/transcribe.rs`; design D2, D3.*
@@ -179,7 +179,7 @@ On darwin-arm64 with Cohere Transcribe 2.0 Nano installed, a Transcription SHALL
 #### Scenario: Japanese audio without Cohere installed
 
 - GIVEN neither Cohere nor GigaAM is installed and `memo.ogg` holds Japanese speech
-- WHEN Maks runs `kesha --verbose memo.ogg` on an Apple Silicon Mac
+- WHEN Maks runs `kesha --verbose memo.ogg` on an Apple Silicon Mac, detection gives `ja` 0.99, and text detection names no language Parakeet lists
 - THEN the Transcription runs on Parakeet
 - AND stderr carries the unsupported-language warning, which names `kesha install --cohere`
 

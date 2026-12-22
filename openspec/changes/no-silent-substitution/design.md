@@ -19,15 +19,15 @@ P: only Parakeet is installed. G: GigaAM too. C: Cohere too. `ru`, `en`, `kk`, `
 | 13 | `kesha --json --speakers ru` | P | Parakeet | the same, no warning |
 | 14 | `kesha --json --speakers --lang ru ru` | G | Parakeet; nothing said | Parakeet; the warning of 11; no detection |
 | 15 | `kesha --json --speakers --lang kk kk` | P or G | Parakeet's text | `E_INVALID_ARG`: only GigaAM transcribes it and it does not label speakers; hint: drop `--speakers`; exit 2 |
-| 16 | `kesha --json --speakers kk` | G | Parakeet's text, the unsupported-language warning | the same, and the warning of 11 |
+| 16 | `kesha --json --speakers kk`, detected at 0.95 or more, the text in no language of Parakeet | G | Parakeet's text, the unsupported-language warning | the same, and the warning of 11 |
 | 17 | `kesha --json --speakers --asr parakeet ru` | G | Parakeet, `asked` | the same, no warning: the model was named |
 | 18 | `kesha --json ru` † | P | `audioLanguage` `be` 0.85, `lang` `ru` | no `audioLanguage`; `lang` `ru` |
 | 19 | `kesha --json --verbose ru` † | P | `audioLanguage`, and the `Audio language` line | the same |
 | 20 | `kesha --json ru`, `kesha ru` | G | detected once; `audioLanguage` in `--json` | the same |
 | 21 | `kesha --json --asr parakeet ru` | any | `audioLanguage` | no `audioLanguage`; with `--verbose`, it is there |
 | 22 | `kesha --verbose --asr gigaam ru` | G | no `Audio language` line | the line: `--verbose` asked |
-| 23 | `kesha --json ja` | P | `audioLanguage`, `lang` `ja`, the unsupported-language warning | none of the three: nothing listened; with `--verbose`, all three |
-| 24 | `kesha ja` | G, no Cohere | the unsupported-language warning | the same |
+| 23 | `kesha --json ja`, detected at 0.95 or more, the text in no language of Parakeet | P | `audioLanguage`, `lang` `ja`, the unsupported-language warning | none of the three: nothing listened; with `--verbose`, all three |
+| 24 | `kesha ja`, detected at 0.95 or more | G, no Cohere | the unsupported-language warning | the same |
 | 25 | upload of `ru` to `kesha serve` † | P | log `model=parakeet reason=default lang=be` | log `model=parakeet reason=default` |
 | 26 | upload of `ru` to `kesha serve` | G | log `model=gigaam reason=audio lang=ru` | the same |
 | 27 | `kesha ru`, or an upload, when the lang-id model fails | G | Parakeet; only a run with `--lang-id` warns | Parakeet; the warning `Audio language detection failed`, `warnings=1` in the log |
@@ -59,7 +59,7 @@ Nothing is stored and no field, flag or event kind is added. What changes is whe
 |---|---|---|
 | `audioLanguage` in `--json` and `--toon` | absent with `--lang`, and where neither the routing nor `--verbose` asked (rows 2, 3, 18, 21, 23) | `src/format.ts`; the examples in `docs/use-cases.md`, `SKILL.md`, README. `src/mcp/` and the Core API return none. Hermes runs `kesha {input_path}` and OpenClaw reads the transcript, so neither reads it |
 | `lang` | with no `audioLanguage` it comes from the text alone, so it is `""` or the text's guess where the audio used to name it | the same, and the `[lang: …]` trailer of `--format transcript` |
-| `warnings` | no mismatch entry; no unsupported-language entry where nothing listened; new entries for rows 11 and 27 | scripts over `--json` |
+| `warnings` | no mismatch entry; no unsupported-language entry where nothing listened; new entries for rows 11 and 27 | scripts over `--json`. The Core API's result has no such field, but its `onWarning` callback gets the two new ones |
 | `textLanguage`, `asr`, `segments`, `sttTimeMs` | none | |
 | `kesha serve` log line | `lang=` only when the routing detected; `warnings=` counts row 27 | a person; `docs/serve.md` |
 | Diagnostic log, `engine.exit` | `ranAudioLangId` is `false` and `audioLang`, `audioConfidence` are `null` in the same runs | `kesha support-bundle` |
@@ -70,7 +70,7 @@ Nothing is stored and no field, flag or event kind is added. What changes is whe
 
 **D1. The Engine refuses, in `route`.** It holds the language lists and the install state, so `kesha <file>`, a file handed to `kesha serve` and the Core API give the same answer. The codes are the ones a missing model has today: `E_MODEL_MISSING` when an install would help, `E_UNSUPPORTED_PLATFORM` when only another platform would, `E_INVALID_ARG` when nothing would.
 
-**D2. The `--speakers` warning fires only when the file would have gone to GigaAM.** `route` takes its steps as if `--speakers` were absent; when the answer is GigaAM, Parakeet runs instead and `execute` warns after success, since a failed run's stderr is its one error event. The three steps are called, not changed. Rejected: a warning whenever GigaAM is installed. It saves the detection (0.1 to 0.2 s) but fires on every English meeting, where nothing was taken away. The `reason` stays `default`.
+**D2. The `--speakers` warning fires only when the file would have gone to GigaAM.** `route` takes its steps as if `--speakers` were absent; when the answer is GigaAM, Parakeet runs instead and `execute` returns the warning with the payload and the `asr` event, for the caller to print after success, since a failed run's stderr is its one error event. The three steps are called, not changed. Rejected: a warning whenever GigaAM is installed. It saves the detection (0.1 to 0.2 s) but fires on every English meeting, where nothing was taken away. The `reason` stays `default`.
 
 **D3. A detected language warns; only a stated one is an error.** Detection is a guess: it calls clear Russian Belarusian on 37% of FLEURS clips (`docs/use-cases.md`), so a file it calls Kazakh is not known to be Kazakh. Rule 3 applies when the language is known, which is when it was named.
 
