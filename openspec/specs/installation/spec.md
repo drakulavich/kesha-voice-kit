@@ -743,10 +743,10 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 
 ### Requirement: `kesha init` is the interactive guided setup
 
-`kesha init` SHALL present an interactive guided setup: a description of optional
+`kesha init` SHALL present a guided setup: a description of optional
 features, a multi-select TTS language picker (English pre-checked), yes/no prompts for
-VAD and, on darwin-arm64, diarization, then the Install plan and a confirmation before
-installing. `--yes` SHALL install the current defaults without prompting, and `--plan`
+VAD, diarization on darwin-arm64, and GigaAM (No by default), then the Install plan and a
+confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
 SHALL print the overview and plan without prompting or downloading. `--diarize` off
 darwin-arm64 is dropped with a warning; the install proceeds.
 
@@ -755,9 +755,22 @@ darwin-arm64 is dropped with a warning; the install proceeds.
 - GIVEN the machine is darwin-arm64 with a TTY
 - WHEN Maks runs `kesha init`
 - THEN the CLI displays available optional features, prompts for TTS language
-  selection (English pre-checked), prompts for VAD and diarization
+  selection (English pre-checked), prompts for VAD, diarization and GigaAM
 - AND shows the Install plan for the selected components
 - AND asks for confirmation before starting the download
+
+#### Scenario: Maks chooses GigaAM in the guided setup
+
+- GIVEN a TTY
+- WHEN Maks runs `kesha init`, answers Yes to `Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)` and confirms the plan
+- THEN the Install plan lists GigaAM and `kesha install … --gigaam`
+- AND the install ends with the line that names `KESHA_ASR=gigaam`, as after `kesha install --gigaam`
+
+#### Scenario: Maks leaves GigaAM out
+
+- GIVEN a TTY
+- WHEN Maks runs `kesha init` and answers No to the GigaAM question
+- THEN neither the plan nor the install includes GigaAM, and nothing names `KESHA_ASR`
 
 #### Scenario: Ira runs init in a CI pipeline (no TTY)
 
@@ -1306,7 +1319,7 @@ before it downloads anything, and SHALL print the freed size. A failed deletion 
 
 ### Requirement: `kesha install --gigaam` installs GigaAM Multilingual v2
 
-`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model and the VAD model into the Model cache on Linux, Windows and darwin-arm64, every file checked against its Pinned hash. Each platform gets only the files its Engine loads. No other command downloads the model.
+`kesha install --gigaam` SHALL download the GigaAM Multilingual v2 model and the VAD model into the Model cache on Linux, Windows and darwin-arm64, every file checked against its Pinned hash. Each platform gets only the files its Engine loads. `kesha init` SHALL download it the same way once chosen and confirmed; no other command downloads the model.
 
 #### Scenario: Ira installs GigaAM on Linux
 
@@ -1372,6 +1385,33 @@ before it downloads anything, and SHALL print the freed size. A failed deletion 
 
 > *Technical Note — `assertPlatformCanInstall` in `src/engine-install.ts`; the build's floor is
 > `MACOSX_DEPLOYMENT_TARGET` in `release.yml`. Why 15: design.md D5 of gigaam-on-coreml.*
+
+### Requirement: Installing GigaAM ends with how to skip language detection
+
+A successful `kesha install --gigaam` SHALL end with one line on stderr: `If you only speak GigaAM's languages (Russian and 11 more), set KESHA_ASR=gigaam to skip language detection; speech in other languages then comes out unreliable.` An install without `--gigaam`, a failed one and `--plan` SHALL not print it, nor one with `--quiet`. Kesha never sets the variable itself.
+
+#### Scenario: Maks installs GigaAM
+
+- WHEN Maks runs `kesha install --gigaam` and it succeeds
+- THEN the last line on stderr is `If you only speak GigaAM's languages (Russian and 11 more), set KESHA_ASR=gigaam to skip language detection; speech in other languages then comes out unreliable.`
+- AND `KESHA_ASR` is set nowhere: the next Transcription is routed by language
+
+#### Scenario: Ira installs without GigaAM
+
+- WHEN Ira runs `kesha install`
+- THEN nothing in the output names `KESHA_ASR`
+
+#### Scenario: Ira installs GigaAM quietly
+
+- WHEN Ira runs `kesha --quiet install --gigaam` and it succeeds
+- THEN nothing in the output names `KESHA_ASR`
+
+#### Scenario: The GigaAM download fails
+
+- WHEN `kesha install --gigaam` fails
+- THEN the output has the error and does not name `KESHA_ASR`
+
+> *Technical Note — `src/cli/install.ts::performInstall`, which `kesha init` installs through.*
 
 ## Open Issues
 

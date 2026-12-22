@@ -83,8 +83,8 @@ describe("init onboarding", () => {
       expect(selection.diarize).toBe(false);
       expect(selection.ttsLangs).toEqual([]);
       expect(initInstallArgs(selection)).toEqual(["kesha", "install"]);
-      // TTS is a multiselect, diarize is skipped off darwin — only VAD is a yes/no here.
-      expect(prompts).toHaveLength(1);
+      // TTS is a multiselect, diarize is skipped off darwin — only VAD and GigaAM are a yes/no here.
+      expect(prompts).toHaveLength(2);
       expect(prompts.join("\n")).not.toContain("diarization");
       expect(ttsPreselects).toEqual([[]]);
     } finally {
@@ -125,7 +125,7 @@ describe("init onboarding", () => {
       async () => [],
     );
 
-    expect(initialValues).toEqual([true]);
+    expect(initialValues).toEqual([true, false]);
     expect(selection.vad).toBe(true);
   });
 

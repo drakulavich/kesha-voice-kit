@@ -64,6 +64,7 @@ export interface InitSelection {
   ttsLangs: string[];
   vad: boolean;
   diarize: boolean;
+  gigaam?: boolean;
 }
 
 export function canInstallDiarizeOnPlatform(platform = process.platform, arch = process.arch): boolean {
@@ -104,6 +105,7 @@ export function renderInitOverview(canDiarize = canInstallDiarizeOnPlatform()): 
     canDiarize
       ? "  - Speaker diarization: labels speakers in JSON/TOON transcript segments (~245MB, darwin-arm64; installs VAD too, since labels attach to VAD segments)."
       : "  - Speaker diarization: labels speakers, but the install is currently darwin-arm64 only.",
+    "  - GigaAM: transcribes speech in Russian and 11 more languages (~804MB, ~786MB on a Mac; installs VAD too).",
     "",
     "Nothing downloads until you confirm the final install plan.",
   ];
@@ -126,6 +128,7 @@ export async function promptInitSelection(
   } else if (args.diarize) {
     log.warn("--diarize is currently darwin-arm64 only; omitting it from the interactive install.");
   }
+  const gigaam = await prompt("Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)", false);
 
   return {
     noCache,
@@ -133,19 +136,12 @@ export async function promptInitSelection(
     ttsLangs,
     vad,
     diarize,
+    gigaam,
   };
 }
 
 async function printPlan(selection: InitSelection): Promise<void> {
-  log.info(
-    await renderInstallPlan({
-      noCache: selection.noCache,
-      backend: selection.backend,
-      ttsLangs: selection.ttsLangs,
-      vad: selection.vad,
-      diarize: selection.diarize,
-    }),
-  );
+  log.info(await renderInstallPlan(selection));
 }
 
 export const initCommand = defineCommand({
