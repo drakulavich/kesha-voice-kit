@@ -113,7 +113,7 @@ kesha --lang kk call.wav          # Kazakh, without language detection
 kesha --asr parakeet note.ogg     # Russian through Parakeet
 ```
 
-If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, without a warning unless `--verbose` asks for the detection. GigaAM tells its languages apart itself, so a `--lang` of its twelve does not change the text; any other is an error.
+If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, mostly without a warning. GigaAM tells its languages apart itself, so a `--lang` of its twelve does not change the text; any other is an error.
 
 `KESHA_ASR` takes what `--asr` takes (`parakeet`, `cohere`, `gigaam`), and `--asr` outranks it. `KESHA_ASR= kesha note.ogg` picks the model by language for one run.
 

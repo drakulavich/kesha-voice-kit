@@ -161,6 +161,8 @@ pub fn route(
             Ok(route(AsrChoice::Parakeet, Reason::Asked))
         }
         AsrArg::Cohere => {
+            let languages = cohere_languages();
+            require_language("cohere", "Cohere Transcribe", given.as_deref(), &languages)?;
             match cohere {
                 CohereState::Unsupported => crate::coded_bail!(
                     ErrorCode::UnsupportedPlatform,
@@ -172,18 +174,16 @@ pub fn route(
                 ),
                 CohereState::Installed => {}
             }
-            let languages = cohere_languages();
-            require_language("cohere", "Cohere Transcribe", given.as_deref(), &languages)?;
             Ok(route(AsrChoice::Cohere { language: given }, Reason::Asked))
         }
         AsrArg::Gigaam => {
+            require_language("gigaam", "GigaAM Multilingual v2", given.as_deref(), GIGAAM)?;
             if !gigaam_installed {
                 crate::coded_bail!(
                     ErrorCode::ModelMissing,
                     "--asr gigaam: the GigaAM Multilingual v2 or the VAD model is not installed. Run: kesha install --gigaam"
                 );
             }
-            require_language("gigaam", "GigaAM Multilingual v2", given.as_deref(), GIGAAM)?;
             let hint = "auto".into();
             Ok(route(AsrChoice::GigaAm { hint }, Reason::Asked))
         }
@@ -497,13 +497,20 @@ mod tests {
                 "ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh",
             ),
         ];
+        let installs = [
+            (CohereState::Installed, true),
+            (CohereState::Missing, false),
+            (CohereState::Unsupported, false),
+        ];
         for (asr, lang, named, languages) in cases {
-            let (code, message, _) = refusal(asr, lang, CohereState::Installed, true);
-            assert_eq!(code, ErrorCode::InvalidArg, "{message}");
-            assert!(
-                message.contains(named) && message.contains(languages),
-                "{message}"
-            );
+            for (cohere, gigaam) in installs {
+                let (code, message, _) = refusal(asr, lang, cohere, gigaam);
+                assert_eq!(code, ErrorCode::InvalidArg, "{cohere:?}: {message}");
+                assert!(
+                    message.contains(named) && message.contains(languages),
+                    "{message}"
+                );
+            }
         }
     }
 

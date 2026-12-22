@@ -796,7 +796,7 @@ A speech model or a language the command names SHALL be the one that runs, or th
 
 ### Requirement: A named model refuses a language it lacks
 
-A run that names both a model, by `--asr` or `KESHA_ASR`, and a `--lang` that model does not list SHALL fail with `E_INVALID_ARG` before any model loads, naming the language and the languages of the model.
+A run that names both a model, by `--asr` or `KESHA_ASR`, and a `--lang` that model does not list SHALL fail with `E_INVALID_ARG` before any model loads, whether or not the model is installed, naming the language and the languages of the model.
 
 #### Scenario: Ira names a pair that works
 
