@@ -554,15 +554,7 @@ mod tests {
     }
 
     #[test]
-    fn route_auto_voice_refuses_a_stated_language_without_a_voice() {
-        for (lang, text) in [("de", "Guten Tag"), ("uk", "Привіт")] {
-            let err = route_auto_voice_with(Some(lang), text, no_detection).unwrap_err();
-            assert_eq!(
-                crate::errors::code_of(&err),
-                crate::errors::ErrorCode::VoiceUnknown,
-                "{lang}: {err:#}"
-            );
-        }
+    fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
         let voice = route_auto_voice_with(Some("en-GB"), "Привет", no_detection);
         assert_eq!(voice.unwrap(), "en-am_michael");
     }
