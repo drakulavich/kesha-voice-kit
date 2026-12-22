@@ -19,6 +19,7 @@ interface Serve {
   dir: string;
   env: Record<string, string | undefined>;
   url: string;
+  socket: string;
   /** What the server has written to stderr so far. */
   stderr: () => string;
 }
@@ -81,7 +82,7 @@ async function startServe(args: string[] = [], extra: Record<string, string | un
   void (async () => {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) text += decoder.decode(chunk.value, { stream: true });
   })();
-  const serve: Serve = { proc, dir, env, url: `http://127.0.0.1:${port}`, stderr: () => text };
+  const serve: Serve = { proc, dir, env, url: `http://127.0.0.1:${port}`, socket: join(dir, "serve.sock"), stderr: () => text };
   servers.push(serve);
   return serve;
 }
@@ -89,6 +90,12 @@ async function startServe(args: string[] = [], extra: Record<string, string | un
 async function post(serve: Serve, blob: Blob, init: RequestInit = {}): Promise<{ status: number; json: unknown }> {
   const res = await fetch(`${serve.url}${ENDPOINT}`, { method: "POST", body: upload(blob), ...init });
   return { status: res.status, json: await res.json().catch(() => null) };
+}
+
+async function kesha(command: string, env: Record<string, string | undefined>): Promise<{ code: number; out: string }> {
+  const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), command], { cwd: REPO, env, stdout: "pipe", stderr: "pipe" });
+  const out = await new Response(proc.stdout).text();
+  return { code: await proc.exited, out: out.trim() };
 }
 
 function calls(dir: string): string[] {
@@ -124,15 +131,20 @@ async function stderrHas(serve: Serve, text: string): Promise<string> {
   return serve.stderr();
 }
 
+async function ps(serve: Serve): Promise<string> {
+  return (await kesha("ps", serve.env)).out;
+}
+
 type Row = [input: string, check: () => Promise<void>];
 
-// The rows of the Examples table in openspec/changes/serve-keep-alive/design.md that need no socket; the late-abort row and the clock are in tests/unit/serve-resident.test.ts.
+// The rows of the Examples table in openspec/changes/archive/2026-12-22-serve-keep-alive/design.md; the late-abort row and the clock are in tests/unit/serve-resident.test.ts.
 const rows: Row[] = [
   [
-    "kesha serve, then a 3 s Russian upload",
+    "kesha serve, then a 3 s Russian upload, then kesha ps",
     async () => {
       const serve = await startServe();
       expect(await post(serve, wav(3, "ru"))).toEqual({ status: 200, json: { text: "текст ru" } });
+      expect(await ps(serve)).toMatch(/^MODELS\s+MEMORY\s+UNTIL\ngigaam, lang-id\s+(\d+\.\d GB|\?)\s+(5m 0s|4m [45]\ds) from now$/);
     },
   ],
   [
@@ -151,6 +163,7 @@ const rows: Row[] = [
       await post(serve, wav(1, "one"));
       const [pid] = spawned(serve.dir);
       expect(await waitForPidExit(pid!)).toBe(true);
+      expect(await ps(serve)).toBe("no model loaded");
       expect(await post(serve, wav(1, "again"))).toEqual({ status: 200, json: { text: "текст again" } });
     },
   ],
@@ -160,6 +173,7 @@ const rows: Row[] = [
       const serve = await startServe(["--keep-alive", "0"]);
       await post(serve, wav(1, "one"));
       expect(await waitForPidExit(spawned(serve.dir)[0]!)).toBe(true);
+      expect(await ps(serve)).toBe("no model loaded");
     },
   ],
   [
@@ -179,6 +193,22 @@ const rows: Row[] = [
     },
   ],
   [
+    "KESHA_KEEP_ALIVE=10s kesha serve --keep-alive 1h",
+    async () => {
+      const serve = await startServe(["--keep-alive", "1h"], { KESHA_KEEP_ALIVE: "10s" });
+      await post(serve, wav(1, "one"));
+      expect(await ps(serve)).toMatch(/(60m 0s|59m \d+s) from now$/);
+    },
+  ],
+  [
+    "kesha serve --keep-alive -1, one upload, then kesha ps",
+    async () => {
+      const serve = await startServe(["--keep-alive", "-1"]);
+      await post(serve, wav(1, "one"));
+      expect(await ps(serve)).toMatch(/forever$/);
+    },
+  ],
+  [
     "kesha serve --keep-alive 5x",
     async () => {
       const dir = tempDir("kesha-keep-bad-");
@@ -188,6 +218,69 @@ const rows: Row[] = [
       expect(err).toContain("E_INVALID_ARG");
       expect(err).toContain("--keep-alive 5x");
       expect(err).not.toContain("/v1\n");
+    },
+  ],
+  [
+    "kesha stop while idle",
+    async () => {
+      const serve = await startServe();
+      await post(serve, wav(1, "one"));
+      const [pid] = spawned(serve.dir);
+      expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
+      expect(await waitForPidExit(pid!)).toBe(true);
+      expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
+      expect(spawned(serve.dir)).toHaveLength(2);
+    },
+  ],
+  [
+    "kesha stop while a request runs",
+    async () => {
+      const serve = await startServe();
+      const running = post(serve, wav(1, "slow"));
+      const pid = await firstSpawn(serve);
+      await waitForPidFile(join(serve.dir, `${pid}.slow`));
+      expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
+      expect(await ps(serve)).toMatch(/stopping$/);
+      expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
+      expect(await running).toEqual({ status: 200, json: { text: "текст slow" } });
+      expect(await waitForPidExit(pid)).toBe(true);
+    },
+  ],
+  [
+    "kesha ps with no server",
+    async () => {
+      const dir = tempDir("kesha-keep-none-");
+      expect(await kesha("ps", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+      expect(await kesha("stop", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+    },
+  ],
+  [
+    "GET /api/ps over TCP",
+    async () => {
+      const serve = await startServe();
+      expect((await fetch(`${serve.url}/api/ps`)).status).toBe(404);
+    },
+  ],
+  [
+    "curl --unix-socket <serve.sock> http://kesha/api/ps, and a socket request with Origin",
+    async () => {
+      const serve = await startServe();
+      const res = await fetch("http://kesha/api/ps", { unix: serve.socket });
+      expect({ status: res.status, json: await res.json() }).toEqual({ status: 200, json: { engine: null } });
+      expect((await fetch("http://kesha/api/ps", { unix: serve.socket, headers: { Origin: "https://example.com" } })).status).toBe(403);
+      expect(statSync(serve.socket).mode & 0o777).toBe(0o600);
+    },
+  ],
+  [
+    "KESHA_HOME that exists with mode 0755, and one that does not exist yet",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      chmodSync(dir, 0o755);
+      await startServe([], {}, dir);
+      expect(statSync(dir).mode & 0o777).toBe(0o755);
+      const home = join(tempDir("kesha-keep-"), "new");
+      await startServe([], { KESHA_HOME: home });
+      expect(statSync(home).mode & 0o777).toBe(0o700);
     },
   ],
   [
@@ -314,6 +407,74 @@ const rows: Row[] = [
     },
   ],
   [
+    "a second kesha serve while one runs",
+    async () => {
+      const serve = await startServe();
+      const second = launch([], serve.env);
+      expect(await second.exited).toBe(2);
+      const err = await new Response(second.stderr).text();
+      expect(err).toContain("E_INVALID_ARG");
+      expect(err).toContain(serve.socket);
+    },
+  ],
+  [
+    "serve.sock left over from a killed server",
+    async () => {
+      const first = await startServe();
+      first.proc.kill("SIGKILL");
+      await first.proc.exited;
+      expect(existsSync(first.socket)).toBe(true);
+      const again = await startServe([], {}, first.dir);
+      expect(await kesha("ps", again.env)).toEqual({ code: 0, out: "no model loaded" });
+    },
+  ],
+  [
+    "another program that speaks no HTTP listens on serve.sock",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      const path = join(dir, "serve.sock");
+      using _other = Bun.listen({ unix: path, socket: { data: (socket) => void socket.end("hello\n") } });
+      const inode = statSync(path).ino;
+      const proc = launch([], cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir) }));
+      expect(await proc.exited).toBe(2);
+      expect(await new Response(proc.stderr).text()).toContain(`E_INVALID_ARG]: another server listens on ${path}`);
+      expect(statSync(path).ino).toBe(inode);
+    },
+  ],
+  [
+    "kesha ps and kesha stop when serve.sock belongs to a server that answers 404 in JSON",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      using _other = Bun.serve({ unix: join(dir, "serve.sock"), fetch: () => Response.json({ error: "no" }, { status: 404 }) });
+      expect(await kesha("ps", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+      expect(await kesha("stop", cliEnv(dir))).toEqual({ code: 0, out: "kesha serve is not running" });
+    },
+  ],
+  [
+    "a regular file where serve.sock goes",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      writeFileSync(join(dir, "serve.sock"), "not a socket");
+      const proc = launch([], cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir) }));
+      expect(await proc.exited).toBe(2);
+      expect(await new Response(proc.stderr).text()).toContain(`E_INVALID_ARG]: ${join(dir, "serve.sock")} is not a socket`);
+      expect(readFileSync(join(dir, "serve.sock"), "utf8")).toBe("not a socket");
+    },
+  ],
+  [
+    "KESHA_HOME with a 110-byte socket path",
+    async () => {
+      const base = tempDir("kesha-keep-long-");
+      const home = join(base, "x".repeat(Math.max(1, 110 - base.length - "/serve.sock".length - 1)));
+      mkdirSync(home, { recursive: true });
+      const proc = launch([], cliEnv(home, { KESHA_ENGINE_BIN: writeLoopEngine(base) }));
+      expect(await proc.exited).toBe(2);
+      const err = await new Response(proc.stderr).text();
+      expect(err).toContain("E_INVALID_ARG");
+      expect(err).toContain(join(home, "serve.sock"));
+    },
+  ],
+  [
     "an Engine without transcribe.stdin_loop",
     async () => {
       const dir = tempDir("kesha-keep-old-");
@@ -322,6 +483,7 @@ const rows: Row[] = [
       const serve = await startServe([], { KESHA_ENGINE_BIN: writeLoopEngine(old, ["transcribe.gigaam", "transcribe.lang_id"]) }, dir);
       expect(await post(serve, wav(1, "old"))).toEqual({ status: 200, json: { text: "текст old" } });
       expect(calls(old)).toEqual(["cold old"]);
+      expect(await ps(serve)).toBe("no model loaded");
     },
   ],
   [
@@ -333,6 +495,22 @@ const rows: Row[] = [
       serve.proc.kill("SIGINT");
       expect(await serve.proc.exited).toBe(130);
       expect(await waitForPidExit(pid!)).toBe(true);
+      expect(existsSync(serve.socket)).toBe(false);
+    },
+  ],
+  [
+    "Ctrl-C after another server took over serve.sock",
+    async () => {
+      const serve = await startServe();
+      rmSync(serve.socket);
+      const other = Bun.serve({ unix: serve.socket, fetch: () => Response.json({ engine: null }) });
+      try {
+        serve.proc.kill("SIGINT");
+        expect(await serve.proc.exited).toBe(130);
+        expect(await kesha("ps", serve.env)).toEqual({ code: 0, out: "no model loaded" });
+      } finally {
+        void other.stop(true);
+      }
     },
   ],
 ];
@@ -346,6 +524,9 @@ const canListenOnLoopback = (() => {
   }
 })();
 
-describe.skipIf(process.platform === "win32" || !canListenOnLoopback)("kesha serve keeps one Resident Engine (needs a port on 127.0.0.1)", () => {
-  test.each(rows)("%s", async (_input, check) => check(), 30_000);
-});
+describe.skipIf(process.platform === "win32" || !canListenOnLoopback)(
+  "kesha serve keeps one Resident Engine (needs a port on 127.0.0.1 and a Unix socket)",
+  () => {
+    test.each(rows)("%s", async (_input, check) => check(), 30_000);
+  },
+);

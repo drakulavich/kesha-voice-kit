@@ -34,12 +34,20 @@ export function serveProgram(execPath: string, main: string): string[] {
   return main.startsWith("/$bunfs/") || main.startsWith("B:/~BUN/") ? [execPath] : [execPath, main];
 }
 
-const PATH_SETTINGS = new Set(["KESHA_HOME", "KESHA_CACHE_DIR", "KESHA_ENGINE_BIN", "KESHA_STATS_DB", "KESHA_LOG_DIR", "KESHA_DIARIZE_MODEL_PATH"]);
+const PATH_SETTINGS = new Set([
+  "XDG_DATA_HOME",
+  "KESHA_HOME",
+  "KESHA_CACHE_DIR",
+  "KESHA_ENGINE_BIN",
+  "KESHA_STATS_DB",
+  "KESHA_LOG_DIR",
+  "KESHA_DIARIZE_MODEL_PATH",
+]);
 
-/** The KESHA_* settings of this shell, which a login service would not otherwise see; a relative path becomes absolute, since the service runs in the home directory. */
+/** The settings a login service would not see: KESHA_*, and XDG_DATA_HOME, which places serve.sock on Linux. A relative path becomes absolute, since the service runs in the home directory. */
 const serviceEnvironment = (env: Record<string, string | undefined>) =>
   Object.entries(env)
-    .filter((entry): entry is [string, string] => entry[0].startsWith("KESHA_") && entry[1] !== undefined)
+    .filter((entry): entry is [string, string] => (entry[0].startsWith("KESHA_") || entry[0] === "XDG_DATA_HOME") && entry[1] !== undefined)
     .map(([key, value]): [string, string] => [key, PATH_SETTINGS.has(key) && value !== "" ? resolve(value) : value]);
 
 /** systemd reads `%` as a specifier and `\\` and `"` as quoting even inside double quotes; a raw line break would start a new directive. */

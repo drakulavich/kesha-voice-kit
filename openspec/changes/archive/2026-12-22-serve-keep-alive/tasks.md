@@ -38,4 +38,4 @@ What each command prints today is in brackets.
 - [x] 6.9 The table test of 3.4 passes, and goes red under `just mutate` of each: the timer started at the answer instead of at an empty queue, the abort that stops the running Engine, the release of a request's abort when its answer arrives, the stale-socket removal, the binary check
 - [x] 6.10 "Serve Latency": 10 s Parakeet p95 under 1100 ms in Linux CI (cold 3282 ms, #1822) and under 250 ms on Work Mac New; the 500 ms budget moves to #1833
 - [x] 6.11 Task 4.1's figures are in design Data
-- [ ] 6.12 `bunx openspec validate serve-keep-alive --strict` passes, and the spec is synced and archived
+- [x] 6.12 `bunx openspec validate serve-keep-alive --strict` passes, and the spec is synced and archived

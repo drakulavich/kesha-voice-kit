@@ -11,11 +11,13 @@ _kesha() {
     'logs:Manage local privacy-safe diagnostic logs'
     'manpage:Print the kesha(1) manpage'
     'mcp:Run a Model Context Protocol server over stdio (transcribe_audio, synthesize_speech, list_voices, list_languages). Configure an MCP client with: { command: '\''kesha'\'', args: \['\''mcp'\''\] }.'
+    'ps:Show what the Engine of a running `kesha serve` holds, its memory and until when'
     'record:Record microphone audio to a WAV file, or transcribe it live'
     'say:Synthesize speech from text (TTS). Writes audio to stdout (or --out file). Defaults to WAV; use --format ogg-opus for messenger-ready voice notes.'
     'serve:Serve OpenAI'\''s POST /v1/audio/transcriptions on 127.0.0.1 for dictation apps such as Orca, one Transcription at a time. Point the app'\''s OpenAI-compatible speech model at the URL it prints.'
     'stats:Manage local anonymous Kesha Stats'
     'status:Show backend installation status'
+    'stop:Free the models of a running `kesha serve`; the server keeps listening'
     'support-bundle:Create a redacted diagnostics archive for support'
     'uninstall:Remove the engine, models, logs, stats and MCP audio Kesha created (the CLI package stays)'
   )
@@ -98,6 +100,10 @@ _kesha() {
       _arguments '--help[Show help]' \
         '-h[Show help]'
       ;;
+    ps)
+      _arguments '--help[Show help]' \
+        '-h[Show help]'
+      ;;
     record)
       _arguments '--help[Show help]' \
         '-h[Show help]' \
@@ -145,6 +151,10 @@ _kesha() {
         '--check[Print nothing; exit 1 with E_MODEL_MISSING unless the engine and ASR model are installed]' \
         '--disk[Include recursive cache disk usage]' \
         '--json[Output status as JSON]'
+      ;;
+    stop)
+      _arguments '--help[Show help]' \
+        '-h[Show help]'
       ;;
     support-bundle)
       _arguments '--help[Show help]' \

@@ -70,7 +70,7 @@ Intel Macs get no published engine binary. Full matrix with maturity labels: [do
 ## Plug into your agent
 
 - **MCP server** — `kesha mcp` exposes transcribe/synthesize/list tools to any MCP client (Claude, Cursor, Codex, Gemini). Setup: [docs/mcp.md](docs/mcp.md).
-- **Local server** — `kesha serve` answers OpenAI's `POST /v1/audio/transcriptions` on `127.0.0.1`, so Orca and other apps that dictate through an OpenAI-compatible server get Kesha's routing. Setup: [docs/serve.md](docs/serve.md).
+- **Local server** — `kesha serve` answers OpenAI's `POST /v1/audio/transcriptions` on `127.0.0.1`, so Orca and other apps that dictate through an OpenAI-compatible server get Kesha's routing. It keeps the speech models loaded for 5 minutes after the last request (`--keep-alive`); `kesha ps` and `kesha stop` show and free them. Setup: [docs/serve.md](docs/serve.md).
 - **OpenClaw** — give your LLM agent ears. Install & config: [docs/openclaw.md](docs/openclaw.md).
 - **Hermes Agent** — local STT/TTS through Hermes command providers. Setup: [docs/hermes.md](docs/hermes.md).
 - **Raycast** (macOS) — offline microphone dictation from the launcher: *Dictate to Clipboard* records with a live signal meter, auto-stops on silence, transcribes locally, and copies the text. [Install from the Raycast Store](https://www.raycast.com/drakulavich/kesha-voice-kit) · source: [`raycast/`](raycast/).

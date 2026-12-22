@@ -72,7 +72,7 @@
 
 ### Requirement: Requests from web pages and unknown hosts are refused before any work
 
-The server SHALL answer 403, before reading a body or starting an Engine, to any request that carries an `Origin` header or whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`. It SHALL never write the `Authorization` header, the query string or a transcript to its log, and SHALL pass none of them to the Engine.
+The server SHALL answer 403, before reading a body or starting an Engine, to any request that carries an `Origin` header, and to a TCP request whose `Host` is not `127.0.0.1:<port>` or `localhost:<port>`. A request on the Unix socket SHALL pass with any `Host`. It SHALL never write the `Authorization` header, the query string or a transcript to its log, and SHALL pass none of them to the Engine.
 
 #### Scenario: A web page tries the endpoint
 
@@ -85,37 +85,60 @@ The server SHALL answer 403, before reading a body or starting an Engine, to any
 - WHEN a request arrives with `Host: evil.example`
 - THEN the answer is 403
 
+#### Scenario: The socket takes any Host
+
+- WHEN Maks runs `curl --unix-socket <serve.sock> http://kesha/api/ps`
+- THEN the answer is 200, though curl sent `Host: kesha`
+
+#### Scenario: A web page header on the socket
+
+- WHEN a request on the socket carries `Origin: https://example.com`
+- THEN the answer is 403
+
 #### Scenario: The token stays out of the log
 
 - GIVEN a client posts an upload with `Authorization: Bearer <token>`
 - WHEN the request ends
 - THEN neither the token nor the transcript appears in the server's output
 
-> *Technical Note — one check in `src/serve/` before routing; the `Origin` check is the #1812 bridge's, the Host check is new (consult c-2c7dbaa2b187).*
+> *Technical Note — one check in `src/serve/` before routing; the `Origin` check is the #1812 bridge's, the Host check is new (consult c-2c7dbaa2b187). The socket is `0600` to its user, and a Unix socket has no host name to rebind, so only the Origin check runs there.*
 
 ### Requirement: One Transcription runs at a time, and a request has limits
 
-The server SHALL run one Transcription at a time, each in its own Engine subprocess, and keep the other requests waiting in arrival order. A request SHALL be stopped, with its Engine, when its client disconnects. Audio over 25 MB SHALL get 413.
+The server SHALL run one Transcription at a time in its Resident Engine and keep the other requests waiting in arrival order. A request whose client disconnects while it waits SHALL leave the queue. A request whose client disconnects while it runs SHALL be stopped together with the Resident Engine, and the next waiting request SHALL start a new one. A client that disconnects after its answer SHALL stop nothing. Audio over 25 MB SHALL get 413.
 
 #### Scenario: Two clients at once
 
 - GIVEN Orca's upload is being transcribed
 - WHEN Sona posts another upload
 - THEN Sona's audio is transcribed after Orca's, and both get their text
-- AND each ran in an Engine subprocess of its own, and none is left when both are done
+- AND both ran in the same Resident Engine process
 
 #### Scenario: The client disconnects mid-run
 
-- GIVEN a Transcription runs for an upload
-- WHEN the client closes the connection
-- THEN its Engine is stopped and the next waiting request starts
+- GIVEN a Transcription runs for an upload and Sona's upload waits
+- WHEN the first client closes the connection
+- THEN the Resident Engine's process tree is stopped
+- AND Sona's upload gets its text from a new Resident Engine
+
+#### Scenario: A waiting client disconnects
+
+- GIVEN Orca's upload runs and Sona's waits
+- WHEN Sona closes the connection
+- THEN Sona's upload leaves the queue and Orca's upload gets its text from the same Engine
+
+#### Scenario: A client leaves after its answer
+
+- GIVEN Orca's upload was answered and Sona's upload now runs in the same Engine
+- WHEN Orca closes its connection
+- THEN Sona's upload gets its text and the Engine process is the same
 
 #### Scenario: An over-long upload
 
 - WHEN Sona posts a 26 MB file
 - THEN the answer is 413 before the Engine starts
 
-> *Technical Note — in `src/serve/`; the abort goes through the `signal` that `src/transcribe.ts::transcribeWithSegments` already takes, so the process-tree kill of process-lifecycle applies.*
+> *Technical Note — in `src/serve/`; the queue is `oneAtATime` in `src/serve/server.ts`, and the abort of a running request kills the Resident Engine through the process-tree kill of process-lifecycle (`src/engine/spawn.ts::runEngineProcess`). The Resident Engine itself is new in `src/serve/`.*
 
 ### Requirement: Each request leaves one log line
 
@@ -132,3 +155,154 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 - THEN stderr shows `serve: http error=E_BAD_AUDIO` with the audio length and the times
 
 > *Technical Note — fields from `RoutedTranscription.asr` and `audioLanguage` (`src/transcribe.ts::RoutedTranscription`).*
+
+### Requirement: The Resident Engine stays for the keep-alive after the last request
+
+`kesha serve` SHALL keep its Resident Engine for `--keep-alive` after the queue empties: `KESHA_KEEP_ALIVE` when the flag is absent, `5m` when both are. Then the Engine SHALL exit while the server keeps listening. `0` SHALL stop it as soon as the queue empties, and a negative value SHALL keep it until the server stops. A request in time SHALL reuse it. An Engine without `transcribe.stdin_loop` SHALL get a cold Engine per request. An invalid duration SHALL exit 2 with `E_INVALID_ARG`.
+
+#### Scenario: Maks dictates twice in a minute
+
+- GIVEN Maks runs `kesha serve` and Orca uploads a 3 s Russian WAV
+- WHEN Orca uploads another one 30 s later
+- THEN the same Engine process answers, with no `loading the speech model` progress event
+
+#### Scenario: The keep-alive runs out
+
+- GIVEN Ira runs `KESHA_KEEP_ALIVE=10s kesha serve` and posts one upload
+- WHEN 11 s pass with no request
+- THEN the Engine process is gone and `kesha ps` prints `no model loaded`
+- AND the next upload still gets its text
+
+#### Scenario: Keep-alive zero
+
+- GIVEN Ira runs `kesha serve --keep-alive 0`
+- WHEN one upload is answered
+- THEN no Engine process is left
+
+#### Scenario: Keep-alive zero with a request waiting
+
+- GIVEN Ira runs `kesha serve --keep-alive 0`
+- WHEN a second upload arrives while the first runs
+- THEN both are answered by the same Engine process, which exits after the second
+
+#### Scenario: An Engine without the loop
+
+- GIVEN `KESHA_ENGINE_BIN` points at an Engine whose describe does not list `transcribe.stdin_loop`
+- WHEN Ira runs `kesha serve` and posts an upload
+- THEN the upload gets its text from a cold Engine, and `kesha ps` prints `no model loaded` after it
+
+#### Scenario: The flag outranks the variable
+
+- GIVEN `KESHA_KEEP_ALIVE=10s`
+- WHEN Maks runs `kesha serve --keep-alive 1h` and posts one upload
+- THEN `kesha ps` shows UNTIL near 1h from now
+
+#### Scenario: A negative keep-alive
+
+- GIVEN Maks runs `kesha serve --keep-alive -1` and posts one upload
+- WHEN Maks runs `kesha ps` an hour later
+- THEN UNTIL reads `forever` and the same Engine process answers the next upload
+
+#### Scenario: A bad duration
+
+- WHEN Maks runs `kesha serve --keep-alive 5x`
+- THEN it exits 2 with `E_INVALID_ARG` naming `--keep-alive`, and listens on nothing
+
+#### Scenario: The Mac slept past the keep-alive
+
+- GIVEN the keep-alive is 5m and the Mac slept for an hour with an idle Resident Engine
+- WHEN Orca uploads after the wake
+- THEN the upload gets its text from a new Engine process
+
+> *Technical Note — the timer and the deadline in `src/serve/`; durations as Ollama's `keep_alive` (design D2). The cold path is today's `transcribeWithSegments` call in `src/serve/server.ts`.*
+
+### Requirement: A failed request on the Resident Engine fails alone
+
+A request that fails in the Resident Engine with an Error code SHALL get that code, and the Engine SHALL answer the next request. An Engine that exits during a request SHALL fail only that request, which SHALL not be retried. The next request SHALL start a new Engine. An Engine that exits while idle SHALL be replaced at the next request, as SHALL one whose binary was replaced since it started.
+
+#### Scenario: Not audio, then audio
+
+- GIVEN a Resident Engine is idle
+- WHEN Sona posts a text file and then a WAV
+- THEN the first answer is 400 with `E_BAD_AUDIO`, and the second is 200 with its text from the same Engine process
+
+#### Scenario: The Engine crashes mid-request
+
+- GIVEN a request runs in the Resident Engine
+- WHEN the Engine is killed by SIGKILL
+- THEN that request gets 500 with `E_INTERNAL` naming the signal
+- AND the next upload gets its text from a new Engine
+
+#### Scenario: The Engine dies while idle
+
+- GIVEN a Resident Engine is idle
+- WHEN it is killed by SIGKILL and Orca uploads
+- THEN the upload gets its text from a new Engine
+
+#### Scenario: An upgrade while the Engine is idle
+
+- GIVEN a Resident Engine is idle
+- WHEN `kesha install` replaces the Engine binary and Orca uploads
+- THEN the old Engine is stopped and the upload runs on the new binary
+
+> *Technical Note — the binary check reuses the describe cache's key, path, inode, size and `ctimeMs` (`src/engine.ts::fileIdentity`), and its test of a binary replaced with its `mtime` restored; the exit cause is `src/engine/spawn.ts::engineExitCause`.*
+
+### Requirement: A private socket serves `kesha ps` and `kesha stop`
+
+`kesha serve` SHALL also listen on `serve.sock`, a `0600` socket, and remove the file on SIGINT or SIGTERM. `kesha ps` SHALL show the Resident Engine's models, memory and time left, or `no model loaded`. `kesha stop` SHALL stop it after its running request, and the server keeps listening. With no server, both SHALL print `kesha serve is not running` and exit 0. A live socket, or a path too long for one, SHALL fail the start with `E_INVALID_ARG`. A stale one SHALL be removed.
+
+#### Scenario: Maks checks what is loaded
+
+- GIVEN `kesha serve` answered a 3 s Russian upload a minute ago
+- WHEN Maks runs `kesha ps`
+- THEN it prints a row with `gigaam, lang-id`, the Engine's memory, and UNTIL near 4m from now
+
+#### Scenario: Maks frees the memory
+
+- GIVEN a Resident Engine is idle
+- WHEN Maks runs `kesha stop`
+- THEN it prints `stopped`, the Engine process is gone, and the next upload still gets its text
+
+#### Scenario: No server
+
+- GIVEN no `kesha serve` runs
+- WHEN Ira runs `kesha ps`
+- THEN it prints `kesha serve is not running` and exits 0
+
+#### Scenario: Control stays off TCP
+
+- WHEN Sona sends `GET /api/ps` to `127.0.0.1:9950`
+- THEN the answer is 404
+
+#### Scenario: Maks stops a busy Engine
+
+- GIVEN Orca's upload runs in the Resident Engine
+- WHEN Maks runs `kesha stop`, then `kesha ps`, then `kesha stop` again
+- THEN each `kesha stop` prints `stopped` at once, and `kesha ps` shows UNTIL `stopping`
+- AND Orca's upload gets its text, after which the Engine process is gone
+
+#### Scenario: Ctrl-C with an idle Engine
+
+- GIVEN a Resident Engine is idle
+- WHEN Maks presses Ctrl-C
+- THEN the Engine is stopped, `serve.sock` is removed, and `kesha serve` exits 130
+
+#### Scenario: A socket left by a killed server
+
+- GIVEN `kesha serve` was killed with SIGKILL and its `serve.sock` remains
+- WHEN Maks runs `kesha serve`
+- THEN it removes the old file and listens
+
+#### Scenario: A second server
+
+- GIVEN `kesha serve` runs
+- WHEN Maks runs `kesha serve --port 9951`
+- THEN it exits 2 with `E_INVALID_ARG` naming the socket path
+
+#### Scenario: A socket path too long
+
+- GIVEN `KESHA_HOME` makes the socket path 110 bytes long
+- WHEN Ira runs `kesha serve`
+- THEN it exits 2 with `E_INVALID_ARG` naming the path, and listens on nothing
+
+> *Technical Note — `Bun.serve({ unix })` beside the TCP listener in `src/serve/server.ts`; the path resolves through `src/state-paths.ts` (design D8); `ps` and `stop` are new commands in `src/cli/dispatch.ts`. Windows has no socket in this change.*
