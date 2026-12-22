@@ -172,6 +172,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_engine_warning_lands_in_its_answer_and_not_in_the_next() {
+        let run = |warning: Option<&'static str>| {
+            answer_with(7, || {
+                if let Some(message) = warning {
+                    events::warn(events::W_GENERIC, message);
+                }
+                Ok(Transcribed {
+                    stdout: Some("hello\n".into()),
+                    asr: None,
+                })
+            })
+        };
+        assert_eq!(
+            run(Some("segment 2 skipped"))["warnings"],
+            json!([{ "code": "W_GENERIC", "message": "segment 2 skipped" }])
+        );
+        assert_eq!(run(None)["warnings"], json!([]));
+    }
+
+    #[test]
     fn a_request_that_panics_answers_with_the_panic_message() {
         let answer = answer_with(7, || panic!("bad tensor"));
         assert_eq!(answer["id"], 7);
