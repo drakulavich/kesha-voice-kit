@@ -8,8 +8,8 @@ Nothing is added. On disk an install that had speaker labels loses `models/diari
 Rejected: the bare `unknown option --speakers`, which reads like a typo in a script that worked yesterday; and `--speakers` kept as a declared option that always fails, which would stay in `--help`, the completions and the man page.
 The Engine has no text of its own: clap refuses the flag with `E_INVALID_ARG`, exit 2. The Core API has none either: `speakers` and `diarize` become type errors, and like any other key it does not know they are ignored at run time.
 
-**D2. The next `kesha install`, with any flags, deletes the old model.** It does so after the required models are in place, as it already does for the fp32 weights (#1767), and prints the freed size as for the Vosk voice (#1763). Three directories: `models/diarize` and `fluidaudio/fluidaudio-rs/SortformerCompiled` in the Model cache, and `~/Library/Application Support/fluidaudio-rs/SortformerCompiled`, where versions before #688 compiled. The step runs in every build, so the ordinary Rust lane tests it; where the directories do not exist it does nothing.
-`kesha uninstall` keeps removing all three: the first two with the Model cache, the third by name, labelled as a leftover.
+**D2. The next `kesha install`, with any flags, deletes the old model.** It does so after the required models are in place, as it already does for the fp32 weights (#1767), and prints the freed size as for the Vosk voice (#1763). Two directories, both in the Model cache: `models/diarize` and `fluidaudio/fluidaudio-rs/SortformerCompiled`. The step runs in every build, so the ordinary Rust lane tests it; where the directories do not exist it does nothing.
+Versions before #688 compiled to `~/Library/Application Support/fluidaudio-rs/SortformerCompiled`. An install leaves that one alone, since it is outside the cache the install works on and another cache's Engine may still read it; `kesha status --disk` lists it as not read, as it does the older Parakeet and G2P copies, and `kesha uninstall` keeps removing it.
 Rejected: only a line in the changelog, which leaves at least 245 MB that no command names any more; and removal by `kesha uninstall` alone, which nobody runs to go on using Kesha.
 
 **D3. The protocol stays 4 and `MIN_ENGINE_VERSION` stays 1.26.0.** `protocolVersion` is an equality gate (engine-contract, "The protocol version is a gate, not a label"): a bump makes every older CLI refuse the new Engine and the new CLI refuse every older Engine, for a flag most runs never pass. What an Engine accepts is what `describe` lists, and 2.11.0 dropped `tts.ru_acronym_expansion` and renamed an engine in that document under protocol 4 (#1763).
@@ -38,6 +38,7 @@ Rejected: protocol 5.
 | `kesha install` without them | no such line |
 | `kesha install`, `models/diarize` cannot be deleted | a warning `could not remove the unused <path>: <reason>`; exit 0 |
 | `kesha install` whose model download fails | exit 1; the old model is still there |
-| `kesha uninstall` with only the Application Support copy | the plan lists it; it is removed |
+| `kesha status --disk` with the Application Support copy | lists `Speaker labels, compiled model (not read)` |
+| `kesha uninstall` with only that copy | the plan lists it; it is removed |
 | Russian speech with GigaAM installed, `--json --timestamps` | GigaAM, as today; Segments have no `speaker` |
 | `kesha-engine describe` | no `speakers`, `diarize`, `transcribe.diarize` or `E_DIARIZE_TIMEOUT`; `protocolVersion` 4 |

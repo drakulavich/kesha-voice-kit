@@ -75,7 +75,7 @@ SHALL print the overview and plan without prompting or downloading.
 
 ### Requirement: Any install removes the model of the removed speaker labels
 
-Every `kesha install` SHALL delete the speaker-label model an earlier version left in the Model cache and its compiled copies, inside the Model cache or in the user's Application Support, once the required models are in place, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
+Every `kesha install` SHALL delete the speaker-label model an earlier version left in the Model cache and its compiled copy there, once the required models are in place, and SHALL print the freed size. A failed deletion SHALL warn and let the install go on.
 
 #### Scenario: Maks upgrades a Mac that labelled speakers
 
@@ -98,8 +98,9 @@ Every `kesha install` SHALL delete the speaker-label model an earlier version le
 - AND the install goes on and exits 0
 
 > *Technical Note — `rust/src/models/download.rs::remove_speaker_model`, called by
-> `rust/src/models/mod.rs::install`. `kesha uninstall` removes the same directories
-> (`src/fluid-roots.ts::fluidLegacySubsystemDirs` names the one outside the Model cache).*
+> `rust/src/models/mod.rs::install`. The compiled copy a version before
+> #688 left outside the Model cache stays until `kesha uninstall`; `kesha status --disk` names it
+> (`src/fluid-roots.ts`).*
 
 ## MODIFIED Requirements
 
