@@ -14,11 +14,16 @@ const jobs = Object.entries(nightly.jobs).filter(([, job]) => !job.needs);
 describe("nightly.yml", () => {
   // The whole condition, not a substring: `… || true` would otherwise pass while running on every cron.
   test("every job runs only on its own cron or its own dispatch, and every cron has exactly one job", () => {
-    const owned = jobs.map(([name, job]) => {
+    const owned = jobs.flatMap(([name, job]) => {
+      const dispatch = `github.event_name == 'workflow_dispatch' && inputs.job == '${name}'`;
       const mine = crons.filter((cron) => job.if?.includes(`github.event.schedule == '${cron}'`));
+      if (mine.length === 0) {
+        expect([name, job.if]).toEqual([name, dispatch]);
+        return [];
+      }
       expect([name, mine.length]).toEqual([name, 1]);
-      expect([name, job.if]).toEqual([name, `github.event.schedule == '${mine[0]}' || (github.event_name == 'workflow_dispatch' && inputs.job == '${name}')`]);
-      return mine[0];
+      expect([name, job.if]).toEqual([name, `github.event.schedule == '${mine[0]}' || (${dispatch})`]);
+      return mine;
     });
     expect([...owned].sort()).toEqual([...crons].sort());
   });
