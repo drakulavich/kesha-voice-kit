@@ -121,3 +121,40 @@ Engine process besides the cached `describe`.
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
 > elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The routing function takes
 > the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
+
+### Requirement: Native-script Japanese and Hindi are refused, never spoken
+
+Text that is mostly in Devanagari, kana or kanji and routes as Hindi or Japanese SHALL NOT be spoken by any
+voice. A published Engine SHALL refuse it with `E_SCRIPT_UNSUPPORTED`, with `E_MODEL_MISSING` where the
+route's voice is looked up on disk first and is not installed, or with `E_VOICE_UNKNOWN` where `--lang` names the
+language and the platform has no voice for it. The same languages in Latin letters SHALL go to
+their Kokoro voice where the platform has one.
+
+#### Scenario: Maks pastes Hindi in Devanagari
+
+- GIVEN Maks's Apple Silicon Mac
+- WHEN Maks runs `kesha say "नमस्ते दुनिया"`
+- THEN stderr says the text is mostly Devanagari script, which voice `hi-hm_omega` cannot phonemize, and
+  `Transliterate the text into Latin script; no Kesha voice speaks it as written.`
+- AND stdout is empty and the process exits 4
+
+#### Scenario: Sona's agent answers in Japanese
+
+- WHEN Sona runs `kesha say --lang ja "こんにちは世界"` or `kesha say --lang ja "水を飲む"` on darwin-arm64
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming `ja-jm_kumo` and exits 4
+
+#### Scenario: Ira pipes Japanese on Linux
+
+- GIVEN `kesha install --tts en` has run on Ira's Linux runner
+- WHEN Ira runs `kesha say --lang ja "こんにちは"`
+- THEN the run fails with `E_VOICE_UNKNOWN` and exits 1, since `ja` has no voice there, and the hint says that the Japanese voice needs an Apple Silicon Mac
+- AND `kesha say "こんにちは"` without `--lang` fails with `E_SCRIPT_UNSUPPORTED` naming the Default voice `en-am_michael` and exits 4, or with `E_MODEL_MISSING` and exit 1 without the English model
+
+#### Scenario: Romanized Hindi speaks
+
+- GIVEN `kesha install --tts hi` has run on Maks's Mac
+- WHEN Maks runs `kesha say --lang hi "Namaste dost, kaise ho?"`
+- THEN synthesis uses `hi-hm_omega` and exits 0
+
+> *Technical Note — the Kokoro `ja`/`hi` voices read Latin input only (#492). Route:
+> `rust/src/tts/voices.rs::route_voice`; refusal: `rust/src/tts/script.rs::ensure_supported`.*

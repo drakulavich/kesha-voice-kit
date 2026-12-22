@@ -29,6 +29,8 @@ P: only Parakeet is installed. G: GigaAM too. C: Cohere too. `ru`, `en`, `kk`, `
 | 23 | `kesha say --lang uk "Привіт"` † | a Mac | `E_SCRIPT_UNSUPPORTED` about `en-am_michael`, exit 4 | as 21 |
 | 24 | `kesha say --lang en-GB "Hi"` | any | `en-am_michael` | the same |
 | 25 | `kesha say "Guten Tag"` | any | as #1857 describes | the same: not this change |
+| 26 | `kesha say --lang ja "こんにちは"` | Linux | `E_SCRIPT_UNSUPPORTED` about `en-am_michael`, exit 4 | as 22 |
+| 27 | `kesha say --lang ja "こんにちは"` | an Apple Silicon Mac | `E_SCRIPT_UNSUPPORTED` about `ja-jm_kumo`, exit 4 | the same: the language has a voice, the script does not |
 
 ## When Kesha listens
 
