@@ -34,3 +34,19 @@
 - THEN the answer is 400 with `{"error":{"message":"POST a form with the audio in \`file\`"}}` and no Engine starts
 
 > *Technical Note — the handler sends the flags of the model `KESHA_ASR` names, or `--asr auto`, with `--lang-id` unless that model is GigaAM (design D3), to `src/serve/resident.ts::ResidentEngine` on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
+
+### Requirement: Each request leaves one log line
+
+The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language when it was detected, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
+
+#### Scenario: Maks checks how a note was routed
+
+- WHEN Orca's 3 s Russian upload is transcribed
+- THEN stderr shows `serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=` followed by the milliseconds
+
+#### Scenario: A failed request
+
+- WHEN an upload fails with `E_BAD_AUDIO`
+- THEN stderr shows `serve: http error=E_BAD_AUDIO` with the audio length and the times
+
+> *Technical Note — fields from `RoutedTranscription.asr` and `audioLanguage` (`src/transcribe.ts::RoutedTranscription`).*

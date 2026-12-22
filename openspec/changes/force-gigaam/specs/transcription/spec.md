@@ -85,7 +85,7 @@ The CLI SHALL accept `--asr parakeet`, `--asr cohere` and `--asr gigaam`; any ot
 - THEN the error code is `E_INVALID_ARG`, and the hint names `--asr parakeet`
 - AND the process exits 2 before any model loads
 
-> *Technical Note — the value check and the platform check: `asrFlagError` in
-> `src/asr-routing.ts`; the language check, the `--speakers` check and `E_MODEL_MISSING`: `route` in
+> *Technical Note — the value check: `resolveAsr` in `src/asr-routing.ts`;
+> the platform check: `src/transcribe.ts::transcribeWithSegments`; the language check, the `--speakers` check and `E_MODEL_MISSING`: `route` in
 > `rust/src/cli/transcribe.rs`, which holds the list of Cohere's languages from
 > the model card.*

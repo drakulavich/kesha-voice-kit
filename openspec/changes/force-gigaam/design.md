@@ -18,7 +18,7 @@ Nothing is stored. The one new value travels in the argv the CLI already sends, 
 
 **D1. `KESHA_ASR` is the default value of `--asr` (c-b501d99a9b5c, 1A).** One function in `src/asr-routing.ts` resolves the flag, then the variable, then nothing, and refuses an unknown value with `E_INVALID_ARG`, as `src/serve/keep-alive.ts::resolveKeepAlive` does. `kesha <file>` and `kesha serve` both call it. `kesha serve` calls it at the start, so a wrong value ends it there, `--install` included.
 
-**D2. A named GigaAM keeps its own `auto` hint, whatever `--lang` says (2B).** `--asr parakeet` ignores `--lang` the same way, and no language needs a refusal. `--lang` still gives the mismatch warning, from the text. Who wants the hint of one language passes `--lang kk` without `--asr`, which skips the detection for routing too.
+**D2. A named GigaAM keeps its own `auto` hint, whatever `--lang` says (2B).** `--asr parakeet` ignores `--lang` the same way, and no language needs a refusal. `--lang` still gives the mismatch warning, from the text. Who wants the hint of one language runs `KESHA_ASR= kesha --lang kk note.ogg`, which skips the detection for routing too.
 
 **D3. One predicate says whether to ask for the audio language (3A):** the model named is not GigaAM. `kesha <file>` uses it for `--lang-id` and for the `detect-lang` fallback; `kesha serve` for `--lang-id`. The text detection does not depend on it.
 
