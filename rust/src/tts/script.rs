@@ -345,19 +345,21 @@ mod tests {
 
     #[test]
     fn kanji_alone_is_offered_the_han_voice_only_by_a_build_that_has_it() {
-        let msg = ensure_supported("en-am_michael", "東京都庁")
-            .expect_err("refused")
-            .to_string();
-        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
-        assert!(
-            msg.contains("or pick a voice that speaks it: zh-zm_050."),
-            "{msg}"
-        );
-        #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
-        assert!(
-            msg.contains("no voice here speaks it as written.") && !msg.contains("zh-zm_050"),
-            "{msg}"
-        );
+        for voice in ["en-am_michael", "ja-jm_kumo"] {
+            let msg = ensure_supported(voice, "東京都庁")
+                .expect_err("refused")
+                .to_string();
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            assert!(
+                msg.contains("or pick a voice that speaks it: zh-zm_050."),
+                "{msg}"
+            );
+            #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+            assert!(
+                msg.contains("no voice here speaks it as written.") && !msg.contains("zh-zm_050"),
+                "{msg}"
+            );
+        }
     }
 
     #[test]

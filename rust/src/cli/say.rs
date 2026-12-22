@@ -557,6 +557,30 @@ mod tests {
     }
 
     #[test]
+    fn route_auto_voice_picks_hindi_only_in_a_build_that_has_its_voice() {
+        let stated = route_auto_voice_with(Some("hi"), "namaste", no_detection);
+        let detected = route_auto_voice_with(None, "namaste", |_| {
+            Ok(crate::text_lang::TextLangResult {
+                code: "hi".into(),
+                confidence: 0.9,
+            })
+        });
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+        {
+            assert_eq!(stated.unwrap(), "hi-hm_omega");
+            assert_eq!(detected.unwrap(), "hi-hm_omega");
+        }
+        #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+        {
+            let err = stated.unwrap_err();
+            assert_eq!(crate::errors::code_of(&err), C::VoiceUnknown);
+            let hint = crate::errors::hint_of(&err).expect("a hint");
+            assert!(hint.contains("Apple Silicon Mac"), "{hint}");
+            assert_eq!(detected.unwrap(), tts::voices::DEFAULT_VOICE_ID);
+        }
+    }
+
+    #[test]
     fn route_auto_voice_detects_text_that_is_not_mostly_cyrillic() {
         let mut detected = None;
         let voice =
