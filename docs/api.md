@@ -23,8 +23,8 @@ const { features } = await capabilities();              // the engine's describe
 | `KeshaError` | The only rejection type (below). |
 
 The exported types are `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`,
-`TranscribeJsonOutput`, `TranscriptionSegment`, `WordTiming`, `SayOptions`,
-`InstallOptions`, `EngineDescription` and `VadMode`; all of them are typed in
+`TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription` and
+`VadMode`; all of them are typed in
 [`src/lib.ts`](../src/lib.ts).
 
 `transcribe`'s `lang` and `textLanguage` come from the same text detector as
