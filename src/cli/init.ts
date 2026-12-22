@@ -118,7 +118,7 @@ export async function promptInitSelection(
   noCache = resolveNoCacheFlag(args),
   promptTts: TtsLangPrompt = promptTtsLangs,
 ): Promise<InitSelection> {
-  const ttsLangs = await promptTts(args.tts ? ["en"] : []);
+  const ttsLangs = await promptTts(["en"]);
   const vad = await prompt("Install VAD for long or silence-heavy audio?", args.vad);
   let diarize = false;
   if (canDiarize) {

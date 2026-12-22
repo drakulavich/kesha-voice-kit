@@ -86,7 +86,30 @@ describe("init onboarding", () => {
       // TTS is a multiselect, diarize is skipped off darwin — only VAD is a yes/no here.
       expect(prompts).toHaveLength(1);
       expect(prompts.join("\n")).not.toContain("diarization");
-      expect(ttsPreselects).toEqual([[]]);
+      expect(ttsPreselects).toEqual([["en"]]);
+    } finally {
+      console.error = savedError;
+    }
+  });
+
+  test("interactive TTS picker pre-checks English without --tts", async () => {
+    const ttsPreselects: string[][] = [];
+    const savedError = console.error;
+    console.error = () => {};
+    try {
+      await promptInitSelection(
+        initArgs({ tts: false }),
+        async (_message, initialValue) => initialValue,
+        undefined,
+        false,
+        false,
+        async (preselect) => {
+          ttsPreselects.push(preselect);
+          return [];
+        },
+      );
+
+      expect(ttsPreselects).toEqual([["en"]]);
     } finally {
       console.error = savedError;
     }
