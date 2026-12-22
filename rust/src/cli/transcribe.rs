@@ -188,6 +188,98 @@ pub fn route(
     }
 }
 
+/// One `transcribe` request, as its flags give it.
+pub struct Request {
+    pub audio_path: String,
+    pub json: bool,
+    pub vad: bool,
+    pub no_vad: bool,
+    pub speakers: bool,
+    pub itn: bool,
+    pub asr: Option<AsrArg>,
+    pub lang: Option<String>,
+    pub lang_id: bool,
+}
+
+/// What a successful request prints: its stdout payload, and the rendered `asr` event when the flags ask for one.
+pub struct Transcribed {
+    /// `None` when the diarization path already wrote it through its stdout shield.
+    pub stdout: Option<String>,
+    pub asr: Option<String>,
+}
+
+pub enum Failed {
+    /// The request itself rules the model out: a usage error.
+    Route(anyhow::Error),
+    Run(anyhow::Error),
+}
+
+/// Routes the request and transcribes it; the caller prints what it gets back.
+pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
+    let cohere = crate::models::cohere_state();
+    // Only a CLI that sends --asr or --lang-id knows the asr event; protocol 4 CLIs reject unknown kinds.
+    let announce = req.asr.is_some() || req.lang_id;
+    let audio_path = req.audio_path;
+    let detected = std::cell::OnceCell::new();
+    let detect = || {
+        detected
+            .get_or_init(|| {
+                crate::lang_id::detect_for_routing(&audio_path).map_err(|err| format!("{err:#}"))
+            })
+            .clone()
+    };
+    let routed = route(
+        req.asr,
+        req.lang.as_deref(),
+        cohere,
+        crate::models::gigaam_installed(),
+        req.speakers,
+        || detect().ok(),
+        || match transcribe::opening_text(&audio_path) {
+            Ok(text) => Some(text),
+            Err(err) => {
+                crate::dtrace!("asr::opening_text failed: {err:#}");
+                None
+            }
+        },
+    )
+    .map_err(Failed::Route)?;
+    let model = match routed.choice {
+        AsrChoice::Parakeet => "parakeet",
+        AsrChoice::Cohere { .. } => "cohere",
+        AsrChoice::GigaAm { .. } => "gigaam",
+    };
+    let stdout = run(
+        audio_path.clone(),
+        req.json,
+        req.vad,
+        req.no_vad,
+        req.speakers,
+        req.itn,
+        routed.choice,
+    )
+    .map_err(Failed::Run)?;
+    // After success only: a failed run's stderr is its one error event.
+    let asr = announce.then(|| {
+        let language = if req.lang_id {
+            lang_id_language(detect(), |message| {
+                crate::protocol::events::warn(crate::protocol::events::W_GENERIC, message)
+            })
+        } else {
+            routed.language
+        };
+        crate::protocol::events::Event::asr(
+            model,
+            language.as_ref(),
+            cohere.as_str(),
+            routed.reason.as_str(),
+        )
+        .render()
+    });
+    Ok(Transcribed { stdout, asr })
+}
+
+/// The stdout payload of one run, newline included.
 pub fn run(
     audio_path: String,
     json: bool,
@@ -196,7 +288,7 @@ pub fn run(
     speakers: bool,
     itn: bool,
     asr: AsrChoice,
-) -> Result<()> {
+) -> Result<Option<String>> {
     if speakers && !json {
         crate::coded_bail!(
             crate::errors::ErrorCode::InvalidArg,
@@ -227,16 +319,15 @@ pub fn run(
         let output = transcribe::transcribe_with_options(&audio_path, &opts)?;
         let payload = format!("{}\n", serde_json::to_string(&output)?);
         shield.write_stdout(payload.as_bytes())?;
-        return Ok(());
+        return Ok(None);
     }
 
     let output = transcribe::transcribe_with_options(&audio_path, &opts)?;
-    if json {
-        println!("{}", serde_json::to_string(&output)?);
+    Ok(Some(if json {
+        format!("{}\n", serde_json::to_string(&output)?)
     } else {
-        println!("{}", output.text);
-    }
-    Ok(())
+        format!("{}\n", output.text)
+    }))
 }
 
 #[cfg(test)]
