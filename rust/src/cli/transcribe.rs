@@ -1,6 +1,7 @@
 use anyhow::Result;
 
 use crate::cli::args::AsrArg;
+use crate::errors::CodedContext as _;
 use crate::lang_id::{Detection, LangDetectResult};
 use crate::models::CohereState;
 use crate::transcribe::{self, AsrChoice, TranscribeOptionsBuilder, VadMode};
@@ -137,6 +138,25 @@ pub fn route(
                 }
             }
             Ok(route(AsrChoice::Cohere { language: given }, Reason::Asked))
+        }
+        AsrArg::Gigaam => {
+            if speakers {
+                return Err(anyhow::anyhow!(
+                    "--asr gigaam does not label speakers; --speakers cannot be combined with it"
+                ))
+                .coded_with_hint(
+                    crate::errors::ErrorCode::InvalidArg,
+                    "pass --asr parakeet for this file",
+                );
+            }
+            if !gigaam_installed {
+                crate::coded_bail!(
+                    crate::errors::ErrorCode::ModelMissing,
+                    "--asr gigaam: the GigaAM Multilingual v2 or the VAD model is not installed. Run: kesha install --gigaam"
+                );
+            }
+            let hint = "auto".into();
+            Ok(route(AsrChoice::GigaAm { hint }, Reason::Asked))
         }
         AsrArg::Auto => {
             let cohere = cohere == CohereState::Installed;
@@ -760,6 +780,52 @@ mod tests {
             panic!("warned on success: {m}")
         });
         assert_eq!(got, top(&det("ru", 0.97)));
+    }
+
+    #[test]
+    fn a_named_gigaam_keeps_its_auto_hint_and_never_detects() {
+        for lang in [None, Some("ru"), Some("en")] {
+            let asr = Some(AsrArg::Gigaam);
+            let cohere = CohereState::Installed;
+            let got = route(asr, lang, cohere, true, false, no_detect, no_opening_text).unwrap();
+            let want = (gigaam("auto"), "asked", None);
+            assert_eq!(
+                (got.choice, got.reason.as_str(), got.language),
+                want,
+                "--lang {lang:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_named_gigaam_refuses_speakers_and_needs_its_model() {
+        let refused = |installed, speakers| {
+            let asr = Some(AsrArg::Gigaam);
+            let cohere = CohereState::Missing;
+            route(
+                asr,
+                None,
+                cohere,
+                installed,
+                speakers,
+                no_detect,
+                no_opening_text,
+            )
+            .unwrap_err()
+        };
+        let err = refused(true, true);
+        assert_eq!(code_of(&err), ErrorCode::InvalidArg, "{err:#}");
+        assert!(format!("{err:#}").contains("--speakers"), "{err:#}");
+        assert_eq!(
+            crate::errors::hint_of(&err),
+            Some("pass --asr parakeet for this file")
+        );
+        let err = refused(false, false);
+        assert_eq!(code_of(&err), ErrorCode::ModelMissing, "{err:#}");
+        assert!(
+            format!("{err:#}").contains("kesha install --gigaam"),
+            "{err:#}"
+        );
     }
 
     #[test]

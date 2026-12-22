@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync, type Stats } from "node:fs";
+import type { AsrModel } from "./asr-routing";
 import { errorMessage } from "./error-utils";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -305,8 +306,8 @@ export interface TranscribeEngineOptions {
   onProgressLine?: (line: string) => void;
   /** See {@link RunEngineOptions.onWarning}. */
   onWarning?: (message: string) => void;
-  /** The speech model; `auto` picks it by language, and only `auto` can pick GigaAM. */
-  asr?: "auto" | "parakeet" | "cohere";
+  /** The speech model; `auto` picks it by language. */
+  asr?: "auto" | AsrModel;
   /** The audio's language; it picks the model, and Cohere and GigaAM are told it. Only for an Engine with `transcribe.cohere` or `transcribe.gigaam`. */
   lang?: string;
   /** Ask the Engine for the audio language in its `asr` event. Only for an Engine with `transcribe.lang_id`. */

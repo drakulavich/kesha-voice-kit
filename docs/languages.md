@@ -10,9 +10,10 @@ Kesha transcribes 25 languages out of the box, 36 with GigaAM and 41 on an Apple
 
 ```mermaid
 flowchart TB
-  start([audio file]) --> asr{"--asr?"}
+  start([audio file]) --> asr{"--asr or KESHA_ASR?"}
   asr -- parakeet --> P1["Parakeet · asked"]
   asr -- cohere --> C1["Cohere · asked"]
+  asr -- gigaam --> G0["GigaAM · asked"]
   asr -- not given --> lang{"--lang?"}
   lang -- "one of GigaAM's 12" --> G1["GigaAM · lang"]
   lang -- "ar, zh, ja, ko, vi" --> C2["Cohere · lang"]
@@ -27,7 +28,7 @@ flowchart TB
   draft -- no --> P3["Parakeet · default"]
 ```
 
-A branch for GigaAM or Cohere is there only when that model is installed. The word after the model is the `reason` that `kesha --verbose` and `--json` report. With `--speakers`, a file goes to the model it would get without GigaAM.
+A branch for GigaAM or Cohere is there only when that model is installed. The word after the model is the `reason` that `kesha --verbose` and `--json` report. With `--speakers` and no model named, a file goes to the model it would get without GigaAM.
 
 Parakeet TDT 0.6B Ultra on ONNX builds (Linux, Windows), NVIDIA Parakeet TDT 0.6B v3 on CoreML (macOS); both cover the same 25 languages. Language is auto-detected; `--lang <code>` warns if the detected language differs. The comparison is case-insensitive and ignores a region subtag, so `en-US`, `EN` and `en_us` all match a detected `en`. Three-letter codes such as `eng` are not recognised and will warn.
 
@@ -102,7 +103,7 @@ On a Mac the encoder runs on Core ML: on the CPU for a file up to 30 s, on the C
 | 11 | Turkmen | `tk` | 🇹🇲 |
 | 12 | Uzbek | `uz` | 🇺🇿 |
 
-The language comes from `--lang`, or from audio language detection. Detection splits short Russian speech between related languages, so Kesha adds up its probabilities for the twelve: from 0.6 the file goes to GigaAM. Below that, unless detection is at least 0.8 sure of another language, Parakeet transcribes 10 s, and Russian letters in that text send the file to GigaAM. Unsure Ukrainian and Bulgarian mostly stay on Parakeet (4 of 750 and 3 of 658 FLEURS clips went to GigaAM); Serbian and Macedonian were not measured. Detection hears the first 10 s. Parakeet's 10 s start at the first speech when that comes 5 to 60 s in, so Russian after a long pause or music can still reach GigaAM; for the other eleven languages, or when the speech is very quiet, name the language. `kesha --verbose` says which model ran and why. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause, and one over 30 s goes in equal parts of at most 30 s. `--asr parakeet` keeps a file on Parakeet whatever its language; with `--speakers` a file goes to the model it would get without GigaAM. Accuracy on Bashkir, Tatar and Turkmen is not measured.
+The language comes from `--lang`, or from audio language detection. Detection splits short Russian speech between related languages, so Kesha adds up its probabilities for the twelve: from 0.6 the file goes to GigaAM. Below that, unless detection is at least 0.8 sure of another language, Parakeet transcribes 10 s, and Russian letters in that text send the file to GigaAM. Unsure Ukrainian and Bulgarian mostly stay on Parakeet (4 of 750 and 3 of 658 FLEURS clips went to GigaAM); Serbian and Macedonian were not measured. Detection hears the first 10 s. Parakeet's 10 s start at the first speech when that comes 5 to 60 s in, so Russian after a long pause or music can still reach GigaAM; for the other eleven languages, or when the speech is very quiet, name the language. `kesha --verbose` says which model ran and why. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause, and one over 30 s goes in equal parts of at most 30 s. `--asr parakeet` keeps a file on Parakeet whatever its language; with `--speakers` and no model named, a file goes to the model it would get without GigaAM. Accuracy on Bashkir, Tatar and Turkmen is not measured.
 
 ```bash
 kesha install --gigaam
@@ -110,6 +111,10 @@ kesha note.ogg                    # detected as Russian, transcribed by GigaAM
 kesha --lang kk call.wav          # Kazakh, without language detection
 kesha --asr parakeet note.ogg     # Russian through Parakeet
 ```
+
+If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, mostly without a warning, and `--json` has no `audioLanguage`. GigaAM tells its languages apart itself, so `--lang` does not change the text. `--speakers` needs another model: add `--asr parakeet`.
+
+`KESHA_ASR` takes what `--asr` takes (`parakeet`, `cohere`, `gigaam`), and `--asr` outranks it. `KESHA_ASR= kesha note.ogg` picks the model by language for one run.
 
 ## Text-to-speech
 

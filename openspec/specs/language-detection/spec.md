@@ -75,11 +75,7 @@ stdout. Progress and errors go to stderr.
 
 ### Requirement: Audio language detection is skipped for long transcripts
 
-During transcription with an Engine that lacks `transcribe.lang_id`, the CLI SHALL skip the Language detection (audio)
-call and log a diagnostic when the estimated transcript duration exceeds
-10 minutes (600 s). With an Engine that has it, the CLI SHALL get the audio language from the
-transcribing Engine for any duration. Either way the transcription completes; without an audio result the language
-fields come from the text-language result or `tinyld`.
+With GigaAM named by `--asr` or `KESHA_ASR`, the CLI SHALL ask for no Language detection (audio), and the result has no `audioLanguage`. Otherwise an Engine with `transcribe.lang_id` reports the audio language for any duration, and without it the CLI skips the detection, with a diagnostic, when the transcript is over 10 minutes (600 s). The transcription completes either way; without an audio result the language fields come from the text.
 
 #### Scenario: Ira transcribes a 90-minute lecture with --json
 
@@ -112,13 +108,24 @@ fields come from the text-language result or `tinyld`.
 - WHEN Maks runs `kesha --json note.ogg`
 - THEN audio lang-id runs and the result populates the `lang` field
 
+#### Scenario: Maks named GigaAM
+
+- WHEN Maks runs `kesha --json --asr gigaam note.ogg` on Russian speech
+- THEN no Language detection (audio) runs and the result has no `audioLanguage`
+- AND `lang` is `ru`, from the text
+
+#### Scenario: The expected language with GigaAM named
+
+- WHEN Ira runs `kesha --asr gigaam --lang en note.ogg` on Russian speech
+- THEN the transcript is printed, stderr carries the language-mismatch warning from the text, and the process exits 0
+
 > *Technical Note — threshold: `AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS =
 > 10 * 60` (600 s), guard `shouldRunAudioLanguageDetection` in
 > `src/cli/main.ts`, used only on the `detect-lang` fallback. In-process
 > lang-id: `transcribe --lang-id` in `rust/src/cli/transcribe.rs`, result in the
 > `asr` event (`rust/src/protocol/events.rs`). Audio lang-id is wanted when any of
 > `--lang`, `--verbose`, `--json`, `--toon`, or `--format transcript` is
-> active (`wantsLangId`, `src/cli/main.ts`).*
+> active (`wantsLangId`, `src/cli/main.ts`) and GigaAM is not named.*
 
 ### Requirement: Text language detection returns a language code and confidence on macOS
 

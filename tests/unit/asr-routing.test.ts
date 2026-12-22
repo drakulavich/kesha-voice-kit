@@ -1,19 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { asrFlagError, transcribableLanguages, withInstallHint } from "../../src/asr-routing";
+import { resolveAsr, transcribableLanguages, withInstallHint } from "../../src/asr-routing";
 import { buildTranscribeArgs } from "../../src/engine";
 import { parseEventLine } from "../../src/engine/events";
 
-describe("asrFlagError", () => {
-  test("accepts the two models and absence", () => {
-    expect(asrFlagError(undefined)).toBeNull();
-    expect(asrFlagError("parakeet")).toBeNull();
-    expect(asrFlagError("cohere")).toBeNull();
+describe("resolveAsr", () => {
+  test.each([
+    ["parakeet", undefined, "parakeet"],
+    ["cohere", undefined, "cohere"],
+    ["gigaam", undefined, "gigaam"],
+    [undefined, "gigaam", "gigaam"],
+    ["parakeet", "gigaam", "parakeet"],
+    ["parakeet", "whisper", "parakeet"],
+    [undefined, "", undefined],
+    [undefined, undefined, undefined],
+  ] as const)("--asr %p with KESHA_ASR=%p gives %p", (flag, KESHA_ASR, want) => {
+    expect(resolveAsr(flag, { KESHA_ASR })).toBe(want);
   });
 
-  test("an unknown model names both accepted values", () => {
-    const error = asrFlagError("whisper") ?? "";
-    expect(error).toContain('"whisper"');
-    expect(error).toContain("parakeet or cohere");
+  test("an unknown model names its source and the accepted values", () => {
+    expect(() => resolveAsr("whisper", {})).toThrow('--asr "whisper" is not a speech model; use parakeet, cohere or gigaam.');
+    expect(() => resolveAsr("", { KESHA_ASR: "gigaam" })).toThrow('--asr "" is not a speech model');
+    expect(() => resolveAsr(undefined, { KESHA_ASR: "whisper" })).toThrow('KESHA_ASR "whisper" is not a speech model; use parakeet, cohere or gigaam.');
   });
 });
 

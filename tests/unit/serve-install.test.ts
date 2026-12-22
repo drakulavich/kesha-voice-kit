@@ -82,6 +82,14 @@ describe("kesha serve --install", () => {
     expect(calls(home)).toEqual([]);
   });
 
+  test("--install with an unknown model in KESHA_ASR is refused before anything is installed", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install"], { KESHA_ASR: "whisper" });
+    expect(run.exitCode).toBe(2);
+    expect(run.stderr).toContain('error [E_INVALID_ARG]: KESHA_ASR "whisper"');
+    expect(calls(home)).toEqual([]);
+  });
+
   test("--install --port 0 is refused: the service needs a port that stays the same", () => {
     const home = fakeHome();
     const run = kesha(home, ["--install", "--port", "0"]);

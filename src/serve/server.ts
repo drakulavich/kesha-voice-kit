@@ -1,12 +1,13 @@
 import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { type AsrModel, wantsAudioLanguage } from "../asr-routing";
 import { getDescribe, installationIdentity, SERVER_FILE_ROUTE, STDIN_LOOP_FEATURE } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
 import { transcribeWithSegments, wavSeconds } from "../transcribe";
-import { type Answered, ResidentEngine } from "./resident";
+import { type Answered, ResidentEngine, uploadFlags } from "./resident";
 import { listenOnSocket } from "./socket";
 
 export const DEFAULT_PORT = 9950;
@@ -21,18 +22,20 @@ type InTurn = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
 interface Serving {
   inTurn: InTurn;
   resident: ResidentEngine;
+  /** The model uploads run on; undefined picks it by language. */
+  asr?: AsrModel;
   /** Requests that have arrived and have no answer yet, those still sending their audio included. */
   open: number;
 }
 
 /** The Resident Engine when the Engine has the loop; an older Engine gets a cold Engine per request, as before. */
-async function transcribeOnce(path: string, signal: AbortSignal, resident: ResidentEngine, flags?: string[]): Promise<Answered> {
+async function transcribeOnce(path: string, signal: AbortSignal, { resident, asr }: Serving, flags = uploadFlags(asr)): Promise<Answered> {
   const doc = await getDescribe({ signal });
   if (doc.features.includes(STDIN_LOOP_FEATURE)) return resident.transcribe(path, signal, flags);
   await resident.shutdown();
   const warnings: Answered["warnings"] = [];
   const onWarning = (message: string) => void warnings.push({ code: "W_GENERIC", message });
-  const out = await transcribeWithSegments(path, { langId: true, signal, onProgressLine: () => {}, onWarning });
+  const out = await transcribeWithSegments(path, { asr, langId: wantsAudioLanguage(asr), signal, onProgressLine: () => {}, onWarning });
   return { text: out.text, warnings, asr: { kind: "asr", ...out.asr, language: out.audioLanguage, cohere: out.cohere ?? "unsupported" } };
 }
 
@@ -81,7 +84,7 @@ function logLine(source: "http" | "file", fields: string[], audio: number | null
 }
 
 /** `flags` come with a file from `kesha <file>`, which gets the Engine's whole answer; an upload gets OpenAI's. */
-async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, { inTurn, resident }: Serving, flags?: string[]): Promise<Response> {
+async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSignal, serving: Serving, flags?: string[]): Promise<Response> {
   const source = flags ? "file" : "http";
   const dir = mkdtempSync(join(tmpdir(), "kesha-serve-"));
   const path = join(dir, `upload${audioExtension(file.name ?? "")}`);
@@ -91,9 +94,9 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   try {
     await Bun.write(path, file);
     audio = wavSeconds(path);
-    const out = await inTurn(signal, () => {
+    const out = await serving.inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeOnce(path, signal, resident, flags);
+      return transcribeOnce(path, signal, serving, flags);
     });
     const fields = [`model=${out.asr?.model ?? "parakeet"}`];
     if (out.asr?.reason) fields.push(`reason=${out.asr.reason}`);
@@ -155,12 +158,13 @@ async function transcribeRequest(req: Request, serving: Serving): Promise<Respon
 export interface ServeOptions {
   keepAliveMs: number;
   socketPath: string | null;
+  asr?: AsrModel;
 }
 
 /** Listens on 127.0.0.1:`port` (0 picks a free one) and on the socket; throws what `Bun.serve` throws when it cannot bind. */
 export async function startServer(port: number, opts: ServeOptions): Promise<Bun.Server<undefined>> {
   const resident = new ResidentEngine(opts.keepAliveMs);
-  const serving: Serving = { resident, inTurn: oneAtATime(), open: 0 };
+  const serving: Serving = { resident, asr: opts.asr, inTurn: oneAtATime(), open: 0 };
   const tcp = startTcp(port, serving);
   const socketPath = opts.socketPath;
   let bound: number | null = null;
