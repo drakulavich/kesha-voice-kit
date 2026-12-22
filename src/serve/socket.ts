@@ -41,7 +41,14 @@ export async function listenOnSocket(path: string, fetchHandler: (req: Request) 
   const bind = () => {
     const previous = process.umask(0o177);
     try {
-      return Bun.serve({ unix: path, fetch: fetchHandler });
+      return Bun.serve({
+        unix: path,
+        fetch: (req, server) => {
+          // A cold model load outlasts Bun's 10 s default.
+          server.timeout(req, 0);
+          return fetchHandler(req);
+        },
+      });
     } finally {
       process.umask(previous);
     }
