@@ -315,8 +315,8 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     const audio = join(tempDir("kesha-lib-result-audio-"), "note.wav");
     writeFileSync(audio, "");
     await withEngine(englishEngine(), async () => {
-      // @ts-expect-error -- a JavaScript caller can still pass it
-      const result = await transcribe(audio, { timestamps: true });
+      const removed: "timestamps" extends keyof TranscribeOptions ? never : { timestamps: true } = { timestamps: true };
+      const result = await transcribe(audio, { vad: "auto", ...removed });
       expect(result.text).toBe(ENGLISH);
       expect(result).not.toHaveProperty("segments");
     });
