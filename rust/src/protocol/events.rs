@@ -125,8 +125,32 @@ impl<'a> Event<'a> {
     }
 
     pub fn emit(&self) {
+        if let Event::Warn { code, message } = self {
+            let mut captured = CAPTURED_WARNINGS.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(warnings) = captured.as_mut() {
+                warnings.push(((*code).to_owned(), message.clone()));
+                return;
+            }
+        }
         let _ = write_line(&mut std::io::stderr().lock(), &self.render());
     }
+}
+
+/// While set, the Engine's own `warn` events go here instead of stderr, a relayed library line does not: `transcribe --stdin-loop` answers them on stdout.
+static CAPTURED_WARNINGS: std::sync::Mutex<Option<Vec<(String, String)>>> =
+    std::sync::Mutex::new(None);
+
+pub fn capture_warnings() {
+    *CAPTURED_WARNINGS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Vec::new());
+}
+
+/// The warnings since `capture_warnings`; later ones go to stderr again.
+pub fn take_warnings() -> Vec<(String, String)> {
+    CAPTURED_WARNINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .unwrap_or_default()
 }
 
 pub fn progress(phase: Option<&str>, message: impl Into<String>) {

@@ -247,9 +247,9 @@ pub fn install_panic_hook() {
 
 /// Runs `f`, returning a panic as its message instead of unwinding past the caller.
 pub fn catch_panic<T>(f: impl FnOnce() -> T) -> Result<T, String> {
-    EXPECTING_PANIC.with(|c| c.set(true));
+    let outer = EXPECTING_PANIC.with(|c| c.replace(true));
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    EXPECTING_PANIC.with(|c| c.set(false));
+    EXPECTING_PANIC.with(|c| c.set(outer));
     result.map_err(|payload| panic_message(&*payload))
 }
 
@@ -258,7 +258,7 @@ pub fn hint_for(code: ErrorCode) -> Option<&'static str> {
     matches!(code, ErrorCode::Internal | ErrorCode::TranscribeFailed).then_some(FILE_A_BUG_HINT)
 }
 
-fn hint_of(err: &anyhow::Error) -> Option<&str> {
+pub fn hint_of(err: &anyhow::Error) -> Option<&str> {
     err.chain()
         .find_map(|e| e.downcast_ref::<HintedError>().map(|h| h.hint.as_str()))
         .or(hint_for(code_of(err)))
@@ -402,6 +402,15 @@ mod tests {
         let err = catch_panic(|| -> u8 { panic!("rate {} is invalid", 0) }).unwrap_err();
         assert_eq!(err, "rate 0 is invalid");
         assert!(!EXPECTING_PANIC.with(std::cell::Cell::get));
+    }
+
+    #[test]
+    fn a_nested_catch_panic_leaves_the_outer_one_silent() {
+        let expecting = catch_panic(|| {
+            let _ = catch_panic(|| 7);
+            EXPECTING_PANIC.with(std::cell::Cell::get)
+        });
+        assert_eq!(expecting, Ok(true));
     }
 
     #[test]

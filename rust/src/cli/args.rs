@@ -19,7 +19,8 @@ pub enum Commands {
     /// Transcribe an audio file
     Transcribe {
         /// Path to audio file
-        audio_path: String,
+        #[arg(required_unless_present = "stdin_loop")]
+        audio_path: Option<String>,
         /// Output structured JSON with text and timestamped segments.
         #[arg(long)]
         json: bool,
@@ -58,6 +59,9 @@ pub enum Commands {
         /// flag writes even without `--asr`. Reuses the detection `--asr auto` ran.
         #[arg(long = "lang-id")]
         lang_id: bool,
+        /// Serve requests from stdin, one JSON line each, with the models kept loaded; for `kesha serve`.
+        #[arg(long = "stdin-loop", hide = true, conflicts_with = "audio_path")]
+        stdin_loop: bool,
     },
     /// Detect spoken language from audio
     DetectLang {

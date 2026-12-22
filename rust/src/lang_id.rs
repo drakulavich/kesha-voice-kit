@@ -50,24 +50,38 @@ pub fn detect_for_routing(audio_path: &str) -> Result<Detection> {
     }
 }
 
+/// The ECAPA session and its labels.
+pub struct LangIdModel {
+    session: std::cell::RefCell<ort::session::Session>,
+    labels: Vec<String>,
+}
+
+impl LangIdModel {
+    fn open() -> Result<Self> {
+        let dir = lang_id_model_dir(models::cache_dir())?;
+        let session = crate::ort_env::session_builder()
+            .context("failed to create lang-id session builder")
+            .coded(ErrorCode::ModelLoad)?
+            .commit_from_file(dir.join("lang-id-ecapa.onnx"))
+            .context("failed to load lang-id model")
+            .coded(ErrorCode::ModelLoad)?;
+        let labels: Vec<String> = {
+            let data = std::fs::read_to_string(dir.join("labels.json"))?;
+            serde_json::from_str(&data)?
+        };
+        Ok(Self {
+            session: std::cell::RefCell::new(session),
+            labels,
+        })
+    }
+}
+
 pub fn detect_audio_language(audio_path: &str) -> Result<Detection> {
     audio::ensure_audio_track(audio_path)?;
 
-    let dir = lang_id_model_dir(models::cache_dir())?;
-
-    // Load ONNX session
-    let mut session = crate::ort_env::session_builder()
-        .context("failed to create lang-id session builder")
-        .coded(ErrorCode::ModelLoad)?
-        .commit_from_file(dir.join("lang-id-ecapa.onnx"))
-        .context("failed to load lang-id model")
-        .coded(ErrorCode::ModelLoad)?;
-
-    // Load labels
-    let labels: Vec<String> = {
-        let data = std::fs::read_to_string(dir.join("labels.json"))?;
-        serde_json::from_str(&data)?
-    };
+    let model = crate::backend::resident::lang_id(LangIdModel::open)?;
+    let mut session = model.session.borrow_mut();
+    let labels = &model.labels;
 
     // Load audio (first 10s)
     let samples = audio::load_audio_truncated(audio_path, MAX_SECONDS)?;
@@ -101,7 +115,11 @@ pub fn detect_audio_language(audio_path: &str) -> Result<Detection> {
             code: labels.get(best_idx).cloned().unwrap_or_default(),
             confidence: best_val,
         },
-        probabilities: labels.into_iter().zip(probs_data.iter().copied()).collect(),
+        probabilities: labels
+            .iter()
+            .cloned()
+            .zip(probs_data.iter().copied())
+            .collect(),
     })
 }
 

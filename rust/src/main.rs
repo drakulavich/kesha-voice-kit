@@ -44,10 +44,14 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             asr,
             lang,
             lang_id,
+            stdin_loop,
         }) => {
+            if stdin_loop {
+                std::process::exit(kesha_engine::transcribe_loop::run());
+            }
             kesha_engine::parent_watch::exit_when_parent_exits();
             let request = cli::transcribe::Request {
-                audio_path,
+                audio_path: audio_path.expect("clap requires it without --stdin-loop"),
                 json,
                 vad,
                 no_vad,
