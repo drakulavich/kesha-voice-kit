@@ -9,8 +9,6 @@ use crate::fluid_stdout::with_silenced_stdout;
 
 use super::{TranscribeBackend, TranscriptionChunk};
 
-/// Cohere Transcribe 2.0 Nano through FluidAudio's `CoherePipeline`. It keeps no
-/// word timings, so every chunk's `words` is `None` (FluidInference/FluidAudio#1237).
 /// The loaded Cohere pipeline; each request brings its own language.
 pub struct CohereModel {
     audio: FluidAudio,
@@ -19,6 +17,8 @@ pub struct CohereModel {
     _stderr: crate::fluid_stderr::StderrRelay,
 }
 
+/// Cohere Transcribe 2.0 Nano through FluidAudio's `CoherePipeline`. It keeps no
+/// word timings, so every chunk's `words` is `None` (FluidInference/FluidAudio#1237).
 pub struct CohereBackend {
     model: Rc<RefCell<CohereModel>>,
     /// ISO 639-1; `None` lets the model detect the language.
