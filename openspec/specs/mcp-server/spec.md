@@ -386,5 +386,4 @@ The `transcribe_audio` tool SHALL document that paths resolve against the MCP se
 ## Open Issues
 
 - `transcribe_audio` does not expose a `lang` hint parameter; callers cannot
-  influence language detection or trigger the expected-language mismatch warning
-  via MCP.
+  name the language of the audio via MCP.

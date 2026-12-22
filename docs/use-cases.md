@@ -38,7 +38,7 @@ kesha voice.ogg
 
 ```bash
 kesha --json voice.ogg
-# → [{"file":"voice.ogg","text":"Привет, как дела?","lang":"ru","audioLanguage":{"code":"ru","confidence":0.98},"textLanguage":{"code":"ru","confidence":0.99,"source":"engine"}}]
+# → [{"file":"voice.ogg","text":"Привет, как дела?","lang":"ru","textLanguage":{"code":"ru","confidence":0.99,"source":"engine"}}]
 ```
 
 **Batch transcribe a folder of voice notes:**
@@ -101,7 +101,7 @@ kesha say --format ogg-opus --bitrate 48000 --sample-rate 48000 --out hq.ogg "Go
 
 ## Language detection pipeline
 
-Identify the language of an audio file *before* deciding what to do with it.
+Identify the language of an audio file *before* deciding what to do with it. `--verbose` asks for the audio language; without it, `--json` has `audioLanguage` only when Kesha listened to pick the model.
 
 **Detect language with confidence scores:**
 
@@ -132,15 +132,15 @@ esac
 **Guard against wrong-language input:**
 
 ```bash
-kesha --lang en voice.ogg
-# Warns if detected language ≠ en, but still transcribes
+kesha --json voice.ogg | jq -e '.[0].lang == "en"'
+# Exits 1 when the transcript is in another language
 ```
 
 💡 **Tips:**
 
 - Audio-language detection (`audioLanguage`) analyzes acoustic features — works even on short clips. Text-language detection (`textLanguage`) kicks in after transcription and is more reliable for long audio. Audio detection calls clear Russian speech Belarusian on 37% of FLEURS clips, so read the top-level `lang`, which prefers the text.
 - `textLanguage.source` names the detector: `"engine"` (macOS `NLLanguageRecognizer`) or `"tinyld"` (the CLI fallback used everywhere else). The two score on different scales, so branch on `source` before you compare a `confidence` against a threshold.
-- 25 European languages supported for STT. Use `--lang` to sanity-check expectations in CI/testing pipelines.
+- 25 European languages supported for STT out of the box. `--lang` names the language of the audio and checks nothing.
 
 ## Batch meeting transcription
 
@@ -218,7 +218,7 @@ kesha say --out test.wav "Hello world"
 checksum=$(shasum -a 256 test.wav | cut -d' ' -f1)   # macOS; on Linux either shasum or sha256sum works
 
 # Verify language detection accuracy in test suite
-kesha --json test-samples/de_sample.ogg | jq -e '.[0].audioLanguage.code == "de"'
+kesha --json --verbose test-samples/de_sample.ogg | jq -e '.[0].audioLanguage.code == "de"'
 ```
 
 💡 **Tips:**

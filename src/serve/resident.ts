@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { type AsrModel, wantsAudioLanguage } from "../asr-routing";
+import type { AsrModel } from "../asr-routing";
 import { fileIdentity, getEngineBinPath } from "../engine";
 import { type AsrEvent, KeshaError, readEvents } from "../engine/events";
 import { engineExitCause, spawnEngineProcess } from "../engine/spawn";
@@ -29,7 +29,7 @@ export interface Answered {
 }
 
 /** The Engine's flags for a request that brings none. */
-export const uploadFlags = (asr?: AsrModel) => ["--asr", asr ?? "auto", ...(wantsAudioLanguage(asr) ? ["--lang-id"] : [])];
+export const uploadFlags = (asr?: AsrModel) => ["--asr", asr ?? "auto"];
 
 export interface Clock {
   now(): number;

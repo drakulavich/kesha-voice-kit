@@ -23,11 +23,6 @@ export function resolveAsr(flag?: string, env: Record<string, string | undefined
   );
 }
 
-/** Whether a run asks for the audio language: naming GigaAM is how a user skips the detection. */
-export function wantsAudioLanguage(asr: AsrModel | undefined): boolean {
-  return asr !== "gigaam";
-}
-
 function languagesOf(models: AsrModelCapability[], name: AsrModel): string[] {
   return models.find((m) => m.name === name)?.languages ?? [];
 }

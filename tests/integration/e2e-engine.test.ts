@@ -294,11 +294,10 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
     expect(stdout).not.toContain("Text language:");
   }, 60_000);
 
-  test("kesha --lang en warns on Russian audio", async () => {
+  test("kesha --lang en on Russian audio prints the transcript and compares nothing", async () => {
     const { stdout, stderr, exitCode } = await runCli(["--lang", "en", FIXTURE_RU]);
     expect(exitCode).toBe(0);
-    expect(stderr).toContain("expected language");
-    // The warning must not suppress the transcript, which a length check never showed.
+    expect(stderr).not.toContain("expected language");
     expect(stdout).toContain("динозавры");
   }, 60_000);
 
@@ -348,8 +347,8 @@ describe.skipIf(!engineInstalled)("e2e-transcribe", () => {
 });
 
 describe.skipIf(!engineInstalled)("e2e-lang-detection", () => {
-  test("--json audioLanguage is present for Russian audio", async () => {
-    const { stdout, exitCode } = await runCli(["--json", FIXTURE_RU]);
+  test("--json --verbose has audioLanguage for Russian audio", async () => {
+    const { stdout, exitCode } = await runCli(["--json", "--verbose", FIXTURE_RU]);
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
     // Guarding the body on `if (audioLanguage)` made the named contract a silent pass.

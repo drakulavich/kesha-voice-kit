@@ -247,7 +247,7 @@ fn resolve_voice(
 }
 
 /// `--voice auto`: the stated `--lang`, else Russian for mostly Cyrillic text, else the detected language, routed by [`tts::voices::route_voice`].
-fn route_auto_voice(lang: Option<&str>, text: &str) -> &'static str {
+fn route_auto_voice(lang: Option<&str>, text: &str) -> Result<&'static str> {
     route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
 }
 
@@ -255,12 +255,15 @@ fn route_auto_voice_with(
     lang: Option<&str>,
     text: &str,
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
-) -> &'static str {
-    let (code, confidence) = match lang {
-        Some(code) => (code.to_string(), 1.0),
-        // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
-        None if crate::util::mostly_cyrillic_words(text) => ("ru".to_string(), 1.0),
-        None => match detect(text) {
+) -> Result<&'static str> {
+    if let Some(code) = lang {
+        return tts::voices::stated_voice(code, std::env::consts::OS, std::env::consts::ARCH);
+    }
+    // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
+    let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
+        ("ru".to_string(), 1.0)
+    } else {
+        match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
                 // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
@@ -275,15 +278,15 @@ fn route_auto_voice_with(
                 }
                 (String::new(), 0.0)
             }
-        },
+        }
     };
-    tts::voices::route_voice(
+    Ok(tts::voices::route_voice(
         &code,
         confidence,
         std::env::consts::OS,
         std::env::consts::ARCH,
     )
-    .unwrap_or(tts::voices::DEFAULT_VOICE_ID)
+    .unwrap_or(tts::voices::DEFAULT_VOICE_ID))
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -474,8 +477,14 @@ pub fn run(a: SayArgs) -> i32 {
     };
 
     let overridden = a.model.is_some() || a.voice_file.is_some();
-    let routed = (a.voice.as_deref() == Some("auto") && !overridden)
-        .then(|| route_auto_voice(a.lang.as_deref(), &text));
+    let routed = if a.voice.as_deref() == Some("auto") && !overridden {
+        match route_auto_voice(a.lang.as_deref(), &text) {
+            Ok(voice) => Some(voice),
+            Err(err) => return crate::errors::report(&err),
+        }
+    } else {
+        None
+    };
     let voice_id = routed.or(a.voice.as_deref());
 
     let resolved = match resolve_voice(a.model, a.voice_file, voice_id) {
@@ -537,7 +546,7 @@ mod tests {
             "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.",
         ] {
             assert_eq!(
-                route_auto_voice_with(None, text, no_detection),
+                route_auto_voice_with(None, text, no_detection).unwrap(),
                 "ru-giga-m01",
                 "{text}"
             );
@@ -546,10 +555,8 @@ mod tests {
 
     #[test]
     fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
-        assert_eq!(
-            route_auto_voice_with(Some("uk"), "Привіт", no_detection),
-            tts::voices::DEFAULT_VOICE_ID
-        );
+        let voice = route_auto_voice_with(Some("en-GB"), "Привет", no_detection);
+        assert_eq!(voice.unwrap(), "en-am_michael");
     }
 
     #[test]
@@ -559,7 +566,8 @@ mod tests {
             route_auto_voice_with(None, "Say привет to the new release notes", |text| {
                 detected = Some(text.to_string());
                 anyhow::bail!("no detector in this test")
-            });
+            })
+            .unwrap();
         assert_eq!(
             detected.as_deref(),
             Some("Say привет to the new release notes")

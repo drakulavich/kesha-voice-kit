@@ -295,6 +295,28 @@ fn a_failed_request_and_a_failed_detection_name_the_loaded_models() {
 }
 
 #[test]
+fn a_failed_detection_of_the_routing_is_a_warning_in_the_answer() {
+    if !gigaam_or_skip() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ten_ms = write_wav(&dir.path().join("ten-ms.wav"), &[0.0; 160]);
+
+    let mut resident = Loop::spawn();
+    let answer = resident.ask(&["--asr", "auto", &ten_ms]);
+    assert_eq!(answer["asr"]["model"], "parakeet", "{answer}");
+    let warnings = answer["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), 1, "{answer}");
+    let message = warnings[0]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("Audio language detection failed:")
+            && message.contains("kesha install"),
+        "{answer}"
+    );
+    resident.close();
+}
+
+#[test]
 fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
     let mut resident = Loop::spawn();
     let answer = resident.send_line("not json");

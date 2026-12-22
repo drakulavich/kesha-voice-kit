@@ -2,7 +2,7 @@
 
 `kesha serve` answers OpenAI's transcription endpoint, `POST /v1/audio/transcriptions`, on `127.0.0.1`, so an app
 that dictates through an OpenAI-compatible server can use Kesha's model routing. Each recording runs the usual
-Transcription: Kesha detects the language and picks the model as `kesha <file>` does.
+Transcription: Kesha picks the model as `kesha <file>` does, and detects the language only when GigaAM or Cohere is installed.
 
 ```bash
 kesha serve               # http://127.0.0.1:9950/v1
@@ -86,7 +86,7 @@ serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=310ms
 ```
 
 `audio` comes from a WAV header, which is what Orca sends; another container shows `audio=?`. The language and model
-Orca sends are not used: Kesha detects the language.
+Orca sends are not used. `lang` is there when Kesha detected the language to pick the model, and `warnings=1` when that detection failed or a segment was left out.
 
 ## Any other client
 
