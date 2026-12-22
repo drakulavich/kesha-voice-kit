@@ -146,19 +146,7 @@ kesha --lang en voice.ogg
 
 ## Batch meeting transcription
 
-Transcribe meeting recordings with speaker labels and timestamps.
-
-**Full meeting transcript with speaker diarization (macOS Apple Silicon):**
-
-```bash
-kesha install --diarize                                     # one-time, ~245 MB (installs VAD too)
-kesha --json --speakers meeting.m4a > meeting.json           # --speakers engages VAD itself
-jq -r '.[0].segments[] | "[\(.speaker)] \(.start)-\(.end): \(.text)"' meeting.json
-# → [0] 0.0-2.3: Good morning everyone
-# → [1] 2.5-5.1: Let's start with Q3 results
-```
-
-**Simpler: transcript with timestamps, no speakers:**
+Transcribe meeting recordings with timestamps:
 
 ```bash
 kesha --json --timestamps meeting.m4a > meeting.json
@@ -177,14 +165,13 @@ kesha --vad lecture.m4a
 ```bash
 mkdir -p transcripts
 for f in meetings/*.m4a; do
-  kesha --json --speakers "$f" > "transcripts/$(basename "$f" .m4a).json"
+  kesha --json --timestamps "$f" > "transcripts/$(basename "$f" .m4a).json"
 done
 # → transcripts/standup.json, transcripts/retro.json, ...
 ```
 
 💡 **Tips:**
 
-- Speaker diarization is macOS arm64 only (preview feature). Cluster IDs are stable within a single file — speakers are labeled `0`, `1`, `2`, etc. No persistent voice profiles across files.
 - VAD (Voice Activity Detection) install: `kesha install --vad`. Once installed, it turns on automatically for audio of 120 s or more; skip for short voice messages on the fast path.
 - Combine with `--timestamps` for chapter markers in podcasts or YouTube transcripts.
 

@@ -9,7 +9,7 @@ import { engineTarget } from "../../src/engine-targets";
 import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
-import { DEFAULT_TIMEOUT_MS, installFakeDiarizeModel, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
+import { DEFAULT_TIMEOUT_MS, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
 // bun's 5 s per-test default sits below the harness budget, so a scenario dies by
 // opaque SIGTERM before it can report what the CLI had managed to do (#805).
@@ -77,7 +77,7 @@ if (args[0] === "describe") {
       ? ${JSON.stringify(
         describeJson({
           backend: "fake",
-          features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "transcribe.lang_id", "tts"],
+          features: ["transcribe.segments", "transcribe.cohere", "transcribe.lang_id", "tts"],
           asr: {
             models: [
               { name: "parakeet", languages: ["en", "ru"] },
@@ -86,7 +86,7 @@ if (args[0] === "describe") {
           },
         }),
       )}
-      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.gigaam", "tts"] }))},
+      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.gigaam", "tts"] }))},
   );
   process.exit(0);
 }
@@ -125,11 +125,11 @@ if (args[0] === "transcribe") {
   }
   if (process.env.KESHA_FAKE_ASR_EVENT) console.error(process.env.KESHA_FAKE_ASR_EVENT);
   const text = args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа";
-  if (args.includes("--speakers")) {
+  if (args.includes("--json")) {
     const end = Number(process.env.KESHA_FAKE_SEGMENT_END || "1.2");
     console.log(JSON.stringify({
       text,
-      segments: [{ start: 0, end, text, speaker: 0 }],
+      segments: [{ start: 0, end, text }],
     }));
   } else {
     console.log(text);
@@ -566,7 +566,7 @@ describe("CLI contracts", () => {
     const all = await runCli(["--help", "--all"]);
     expectContract(all, {
       exitCode: 0,
-      stdoutContains: ["kesha install", "logs", "support-bundle", "--speakers", "--include-errors"],
+      stdoutContains: ["kesha install", "logs", "support-bundle", "--timestamps", "--include-errors"],
       stderrEmpty: true,
     });
     for (const [, name] of help.stdout.matchAll(/^ {2}([a-z-]+) {2,}/gm)) expect(SUBCOMMAND_NAMES).toContain(name!);
@@ -684,12 +684,6 @@ describe("CLI contracts", () => {
         stderr: ["error [E_INVALID_ARG]: --timestamps requires --json"],
       },
       {
-        name: "speakers require machine output",
-        args: ["--speakers", "a.wav"],
-        exitCode: 2,
-        stderr: ["error [E_INVALID_ARG]: --speakers requires --json"],
-      },
-      {
         name: "include-errors requires a structured format",
         args: ["--include-errors", "a.wav"],
         exitCode: 2,
@@ -724,9 +718,19 @@ describe("CLI contracts", () => {
         line: "error [E_INVALID_ARG]: unknown option --timestamp (did you mean --timestamps?)",
       },
       {
-        args: [mediaPath, "--speaker", "--json"],
-        line: "error [E_INVALID_ARG]: unknown option --speaker (did you mean --speakers?)",
+        args: ["--json", "--speakers", mediaPath],
+        line: "error [E_INVALID_ARG]: unknown option --speakers (speaker labels were removed in 2.13.0)",
       },
+      { args: ["--speakers"], line: "error [E_INVALID_ARG]: unknown option --speakers (speaker labels were removed in 2.13.0)" },
+      {
+        args: ["install", "--diarize"],
+        line: "error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)",
+      },
+      {
+        args: ["init", "--yes", "--diarize"],
+        line: "error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)",
+      },
+      { args: [mediaPath, "--speaker", "--json"], line: "error [E_INVALID_ARG]: unknown option --speaker" },
       { args: ["--jsom", mediaPath], line: "error [E_INVALID_ARG]: unknown option --jsom (did you mean --json?)" },
       {
         args: ["--languge", "en", mediaPath],
@@ -748,10 +752,9 @@ describe("CLI contracts", () => {
       expectContract(run, {
         exitCode: 2,
         stdoutEmpty: true,
-        stderrContains: [entry.line],
         stderrNotContains: ["fake engine should not have been invoked", "Transcribing", ...(entry.stderrNotContains ?? [])],
       });
-      expect(run.stderr.split("\n")).toHaveLength(1);
+      expect(run.stderr).toBe(entry.line);
     }
   });
 
@@ -1523,26 +1526,24 @@ process.exit(99);
     expect(parsed.errors).toEqual([{ file: "missing.wav", code: "E_INPUT_NOT_FOUND", message: "File not found" }]);
   });
 
-  test("--json --include-errors --speakers reports diarization failures structurally", async () => {
-    const dir = makeTempDir("kesha-cli-contract-diarize-error-");
+  test("--json --include-errors reports a failure of several lines structurally", async () => {
+    const dir = makeTempDir("kesha-cli-contract-long-error-");
     const enginePath = createFakeEngine(dir);
     const mediaPath = join(dir, "workshop.mp4");
     writeFileSync(mediaPath, "fake media");
-    const diarizeError =
-      "speaker diarization failed\n\nCaused by:\n    kesha-diarize timed out after 600s for 12894s audio; try splitting the file or set KESHA_DIARIZE_TIMEOUT_SECS=1200 (or larger):";
+    const longError = "transcription failed\n\nCaused by:\n    no answer after 600s for 12894s audio; try splitting the file:";
     const env = {
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_TRANSCRIBE_ERROR: diarizeError,
+      KESHA_FAKE_TRANSCRIBE_ERROR: longError,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const run = await runCli(["--json", "--include-errors", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--include-errors", mediaPath], { env });
 
     expectContract(run, {
       exitCode: 1,
       stdoutNotContains: ["Transcribing"],
-      stderrContains: [`${mediaPath}: error [E_TRANSCRIBE_FAILED]: speaker diarization failed`, "kesha-diarize timed out after 600s for 12894s audio"],
+      stderrContains: [`${mediaPath}: error [E_TRANSCRIBE_FAILED]: transcription failed`, "no answer after 600s for 12894s audio"],
     });
     const parsed = JSON.parse(run.stdout);
     expect(parsed.results).toEqual([]);
@@ -1550,7 +1551,7 @@ process.exit(99);
       {
         file: mediaPath,
         code: "E_TRANSCRIBE_FAILED",
-        message: diarizeError,
+        message: longError,
       },
     ]);
   });
@@ -1560,16 +1561,14 @@ process.exit(99);
     const enginePath = createFakeEngine(dir);
     const mediaPath = join(dir, "workshop.mp4");
     writeFileSync(mediaPath, "fake media");
-    // E_DIARIZE_TIMEOUT is retryable — the CLI must not collapse it to E_TRANSCRIBE_FAILED.
-    const codedError = "error [E_DIARIZE_TIMEOUT]: speaker diarization timed out after 30s for 4s of audio";
+    const codedError = "error [E_MODEL_LOAD]: the model did not load in 30s";
     const env = {
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
       KESHA_FAKE_TRANSCRIBE_ERROR: codedError,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const run = await runCli(["--json", "--include-errors", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--include-errors", mediaPath], { env });
 
     expectContract(run, {
       exitCode: 1,
@@ -1580,8 +1579,8 @@ process.exit(99);
     expect(parsed.errors).toEqual([
       {
         file: mediaPath,
-        code: "E_DIARIZE_TIMEOUT",
-        message: "speaker diarization timed out after 30s for 4s of audio",
+        code: "E_MODEL_LOAD",
+        message: "the model did not load in 30s",
       },
     ]);
   });
@@ -1615,9 +1614,8 @@ process.exit(99);
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const json = await runCli([mediaPath, "--json", "--speakers"], { env });
+    const json = await runCli([mediaPath, "--json", "--timestamps"], { env });
     expectContract(json, {
       exitCode: 0,
       stderrContains: [`Transcribing ${mediaPath}`, "0%", `Transcribed ${mediaPath}`, "100%"],
@@ -1636,19 +1634,6 @@ process.exit(99);
       start: 0,
       end: 1.2,
       text: "Привет с воркшопа",
-      speaker: 0,
-    });
-
-    const missingDiarizeEnv: Record<string, string> = {
-      ...isolatedEnv(makeTempDir("kesha-cli-contract-missing-diarize-")),
-      KESHA_ENGINE_BIN: enginePath,
-    };
-    const missingDiarize = await runCli([mediaPath, "--json", "--speakers"], { env: missingDiarizeEnv });
-    expectContract(missingDiarize, {
-      exitCode: 1,
-      stderrContains: ["error [E_MODEL_MISSING]: ", "diarization model not found", "hint: run `kesha install --diarize`"],
-      stderrNotContains: ["Transcribing", "Transcribed"],
-      stdoutNotContains: ["Привет с воркшопа"],
     });
 
     const transcript = await runCli([mediaPath, "--format", "transcript"], { env });
@@ -1745,7 +1730,6 @@ process.exit(99);
       noCache: false,
       tts: false,
       vad: true,
-      diarize: false,
     });
     expect(events[1]).toMatchObject({
       command: "install",
@@ -2075,8 +2059,8 @@ process.exit(99);
     });
   });
 
-  test("long speaker transcripts skip whole-file audio language detection", async () => {
-    const dir = makeTempDir("kesha-cli-contract-long-speakers-");
+  test("long transcripts with timestamps skip whole-file audio language detection", async () => {
+    const dir = makeTempDir("kesha-cli-contract-long-timestamps-");
     const enginePath = createFakeEngine(dir);
     const mediaPath = join(dir, "meeting.mp4");
     const detectLangMarker = join(dir, "detect-lang-called");
@@ -2088,9 +2072,8 @@ process.exit(99);
       KESHA_FAKE_SEGMENT_END: "900",
       KESHA_DEBUG: "1",
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const run = await runCli(["--json", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--timestamps", mediaPath], { env });
 
     expectContract(run, {
       exitCode: 0,

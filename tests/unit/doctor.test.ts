@@ -17,7 +17,7 @@ import { tempDir } from "../helpers/temp-dir";
 
 const fakeCapabilities = describeDocument({
   backend: "fake-coreml",
-  features: ["transcribe.segments", "transcribe.diarize"],
+  features: ["transcribe.segments", "transcribe.cohere"],
 });
 
 function writeEngineStub(path: string, body: string): void {
@@ -340,7 +340,7 @@ exit 2
 
       const output = formatDoctorReport(report);
       expect(output).toContain("fake-coreml, protocol v4");
-      expect(output).toContain("transcribe.diarize");
+      expect(output).toContain("transcribe.cohere");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -373,7 +373,6 @@ describe("the human report states what each component is doing (#770)", () => {
       externalRoots: [],
       externalTotalBytes: 0,
       grandTotalBytes: 4096,
-      staleSortformerBytes: 0,
       ...overrides,
     };
   }
@@ -391,7 +390,7 @@ describe("the human report states what each component is doing (#770)", () => {
         pinnedVersion: "1.0.0",
         versionState: "matches-pin",
         runnable: true,
-        capabilities: { protocolVersion: 3, backend: "onnx", features: ["tts", "diarize"] },
+        capabilities: { protocolVersion: 3, backend: "onnx", features: ["tts", "detect-lang"] },
         probeError: null,
       },
       cache: cacheReport({ totalBytes: 4096 }),
@@ -490,7 +489,7 @@ describe("the human report states what each component is doing (#770)", () => {
 
   test("capabilities carry the probe error when there are none to report", () => {
     const engine = doctorReport().engine;
-    expect(formatDoctorReport(doctorReport())).toContain("Capabilities: onnx, protocol v3, tts, diarize");
+    expect(formatDoctorReport(doctorReport())).toContain("Capabilities: onnx, protocol v3, tts, detect-lang");
     expect(formatDoctorReport(doctorReport({ engine: { ...engine, capabilities: null, probeError: "it exploded" } }))).toContain("Capabilities: it exploded");
     expect(formatDoctorReport(doctorReport({ engine: { ...engine, capabilities: null, probeError: null } }))).toContain("Capabilities: not available");
   });
@@ -539,13 +538,6 @@ describe("the human report states what each component is doing (#770)", () => {
     expect(output).toContain("Grand total: 12.3 KB");
 
     expect(formatDoctorReport(doctorReport())).not.toContain("FluidAudio caches outside");
-  });
-
-  test("stale Sortformer compilations are sized with the command that removes them", () => {
-    const output = formatDoctorReport(doctorReport({ cache: cacheReport({ staleSortformerBytes: 5_300_000_000 }) }));
-    expect(output).toContain("Stale Sortformer compilations: 5.3 GB; run `kesha install --diarize` to remove them");
-
-    expect(formatDoctorReport(doctorReport({ cache: cacheReport({ staleSortformerBytes: 0 }) }))).not.toContain("Stale Sortformer");
   });
 
   test("stats report either their counters or the error that hid them", () => {
@@ -728,7 +720,7 @@ exit 2
     }
   });
 
-  posixEngineTest("a CoreML engine names diarization and the ONNX leftovers it does not use (#1473 S5-5)", async () => {
+  posixEngineTest("a CoreML engine names the ONNX leftovers it does not use (#1473 S5-5)", async () => {
     const { dir, cache, binDir } = stage("kesha-doctor-leftover-cache-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -740,13 +732,12 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3", "gigaam-multilingual-v2"]) {
+    for (const sub of ["g2p", "parakeet-tdt-v3", "gigaam-multilingual-v2"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }
     try {
       const rendered = formatDoctorReport(await collectDoctorReport());
-      expect(rendered).toContain("  Diarization (Sortformer): 2.0 KB");
       expect(rendered).toContain("  ASR (GigaAM): 2.0 KB");
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
@@ -792,8 +783,6 @@ exit 2
       );
       expect(byName("TTS (GigaEdge)")).toMatchObject({ exists: false, sizeBytes: 0 });
       expect(byName("TTS (GigaEdge)").note).toBe("enabled with `kesha install --tts ru`");
-      expect(byName("Diarization (Sortformer)")).toMatchObject({ exists: false, sizeBytes: 0 });
-      expect(byName("Diarization (Sortformer)").note).toContain("kesha install --diarize");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

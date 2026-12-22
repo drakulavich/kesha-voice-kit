@@ -18,7 +18,7 @@
 import { describe, expect, it } from "bun:test";
 import { existsSync } from "node:fs";
 import { pactPath, provenancePath, type PactProvenance } from "../../.github/scripts/record-capability-pacts";
-import { buildRecordArgs, buildTranscribeArgs, TRANSCRIBE_DIARIZE_FEATURE, textLangFailureWarning } from "../../src/engine";
+import { buildRecordArgs, buildTranscribeArgs, textLangFailureWarning } from "../../src/engine";
 import { parseDescribe, protocolMismatch, validateArgv, type DescribeDocument } from "../../src/engine/describe";
 import { KeshaError } from "../../src/engine/events";
 import { buildEngineInstallArgs } from "../../src/engine-install";
@@ -200,20 +200,13 @@ for (const t of TARGETS)
     const doc = t.pact;
 
     it("takes every transcribe flag its features allow", () => {
-      const argv = buildTranscribeArgs("a.wav", { vad: "on", itn: true, speakers: t.backend === "coreml" }, true);
+      const argv = buildTranscribeArgs("a.wav", { vad: "on", itn: true }, true);
       expect(validateArgv(argv, doc).argv).toEqual(argv);
     });
 
-    it("refuses --speakers unless it diarizes", () => {
-      const err = rejection(() => validateArgv(buildTranscribeArgs("a.wav", { speakers: true }, true), doc));
-      expect(err === null).toBe(t.pact.features.includes("transcribe.diarize"));
-    });
-
-    it("takes every install flag, refusing --diarize where the build lacks it", () => {
+    it("takes every install flag", () => {
       const base = buildEngineInstallArgs({ noCache: true, ttsLangs: ["en"], vad: true });
       expect(validateArgv(base, doc).argv).toEqual(base);
-      const err = rejection(() => validateArgv(buildEngineInstallArgs({ noCache: false, diarize: true }), doc));
-      expect(err === null).toBe(t.pact.features.includes("transcribe.diarize"));
     });
 
     it("advertises record.live only on the CoreML build", () => {
@@ -236,13 +229,6 @@ for (const t of TARGETS)
   });
 
 describe("capability pact — platform behaviour derived from the recordings", () => {
-  // "darwin-arm64 only" is repeated in five user-facing strings; this is the one place the
-  // claim meets the binaries, so a Linux diarize build turns it red instead of shipping a lie.
-  it("advertises diarization on darwin-arm64 alone", () => {
-    const advertising = TARGETS.filter((t) => t.pact.features.includes(TRANSCRIBE_DIARIZE_FEATURE));
-    expect(advertising.map((t) => t.key).sort()).toEqual(["darwin-arm64"]);
-  });
-
   for (const { key, platform, pact } of TARGETS) {
     it(`warns on failed text detection exactly where ${key} advertises detect-text-lang`, () => {
       // #770: swallowing the failure off darwin is deliberate, warning on it is deliberate on

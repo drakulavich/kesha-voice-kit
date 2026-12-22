@@ -93,10 +93,6 @@ describe("kesha init offers GigaAM (#1848)", () => {
     run.write("\r");
     await run.waitFor("Install VAD for long");
     run.write("n");
-    if (isDarwinArm64()) {
-      await run.waitFor("Install speaker diarization");
-      run.write("n");
-    }
     await run.waitFor(QUESTION);
     run.write(gigaam);
     await run.waitFor("` now?");

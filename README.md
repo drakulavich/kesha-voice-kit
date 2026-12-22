@@ -37,7 +37,7 @@ bun add -g kesha-cli
 kesha --version                                 # confirms `kesha` resolved on PATH
 
 # 3. Download the engine and models — pick one path
-kesha init                                      # guided: TTS languages and optional VAD / diarization / GigaAM
+kesha init                                      # guided: TTS languages and optional VAD / GigaAM
 kesha install --plan && kesha install           # manual: preview the sizes, then download
 
 # 4. Transcribe
@@ -61,7 +61,6 @@ All three targets transcribe, detect the spoken language, run VAD, and speak. Th
 | TTS — `en` `ru` `es` `fr` `it` `pt` | ✅ | ✅ | ✅ |
 | TTS — `hi` `ja` `zh` and macOS system voices | ✅ | — | — |
 | Mic capture and live dictation (`kesha record`) | ✅ | — | — |
-| Speaker diarization (`--speakers`) | ✅ | — | — |
 | Word-level timestamps (`words` in `--json`) | ✅ | ✅ | ✅ |
 | Voice auto-routing from the text's language | ✅ | Russian (Cyrillic) only; else pass `--lang` | Russian (Cyrillic) only; else pass `--lang` |
 
@@ -101,7 +100,6 @@ $ kesha freedom.ogg tahiti.ogg
 - **Record from the mic (macOS):** `kesha record --out hello.wav`, then `kesha hello.wav`. Linux and Windows do not capture the microphone; pass an existing audio file instead. See [docs/stt.md](docs/stt.md#recording-from-the-microphone-macos).
 - **Live dictation (darwin-arm64):** `kesha record --live | pbcopy` prints the transcript as you speak; `--auto-stop` ends it after silence once VAD is installed. Ctrl-C still prints what you dictated. See [docs/stt.md](docs/stt.md#live-dictation-darwin-arm64).
 - **Long / silence-heavy audio:** install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD, long audio falls back to fixed ASR chunks. See [docs/vad.md](docs/vad.md).
-- **Speaker diarization (darwin-arm64):** `kesha install --diarize`, then `kesha --json --speakers meeting.m4a` stamps each segment with a `speaker` id. See [docs/stt.md](docs/stt.md#speaker-diarization-darwin-arm64).
 - **Arabic, Chinese, Japanese, Korean and Vietnamese speech (darwin-arm64):** `kesha install --cohere` adds Cohere Transcribe 2.0 Nano (~530 MB). The engine then sends speech in those five languages to Cohere on its own, from `--lang` or the detected language; `--asr cohere` or `--asr parakeet` picks the model yourself. Cohere's transcripts have no word timings. See [docs/languages.md](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon).
 - **Russian and eleven more languages:** `kesha install --gigaam` adds GigaAM Multilingual v2 (~804 MB, ~786 MB on Apple Silicon, where its encoder runs on Core ML) and VAD. The engine then sends speech in those languages to GigaAM on its own; `--asr parakeet` keeps a file on Parakeet, and `--asr gigaam` or `KESHA_ASR=gigaam` skips the language detection. See [docs/languages.md](docs/languages.md#russian-and-eleven-more-languages).
 - **Word-level timestamps (every platform):** `kesha --json --timestamps audio.ogg` adds a `words` array to each segment. See [docs/stt.md](docs/stt.md#word-level-timestamps-every-platform).

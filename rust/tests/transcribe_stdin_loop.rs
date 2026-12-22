@@ -301,8 +301,8 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
     assert_eq!(answer["id"], 0, "{answer}");
     assert_eq!(answer["ok"], false, "{answer}");
     assert_eq!(answer["error"]["code"], "E_INVALID_ARG", "{answer}");
-    let speakers = resident.ask(&["--json", "--speakers", EN_4_2S]);
-    assert_eq!(speakers["error"]["code"], "E_INVALID_ARG", "{speakers}");
+    let unknown = resident.ask(&["--json", "--no-such-flag", EN_4_2S]);
+    assert_eq!(unknown["error"]["code"], "E_INVALID_ARG", "{unknown}");
     let long = resident.send_line(&"x".repeat(64 * 1024 + 1));
     assert_eq!(
         long["error"]["message"], "the request line is over 64 KB",
@@ -315,7 +315,7 @@ fn a_malformed_line_gets_id_zero_and_the_loop_reads_on() {
         bytes["error"]["message"], "the request is not UTF-8",
         "{bytes}"
     );
-    for refused in [answer, speakers, long, blank, bytes] {
+    for refused in [answer, unknown, long, blank, bytes] {
         assert_eq!(refused["loaded"], serde_json::json!([]), "{refused}");
     }
     resident.close();

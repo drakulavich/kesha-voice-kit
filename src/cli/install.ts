@@ -179,7 +179,6 @@ export interface PerformInstallOptions {
   backend?: string;
   ttsLangs: string[];
   vad?: boolean;
-  diarize?: boolean;
   cohere?: boolean;
   gigaam?: boolean;
   plan?: boolean;
@@ -188,7 +187,7 @@ export interface PerformInstallOptions {
 }
 
 export async function performInstall(options: PerformInstallOptions) {
-  const { noCache, backend, ttsLangs, vad = false, diarize = false, cohere = false, gigaam = false, plan = false, engineVersion } = options;
+  const { noCache, backend, ttsLangs, vad = false, cohere = false, gigaam = false, plan = false, engineVersion } = options;
   // A plan for an unavailable backend previews what its own printed command rejects (#684).
   const backendError = unavailableBackendRefusal(backend);
   if (plan) {
@@ -197,7 +196,7 @@ export async function performInstall(options: PerformInstallOptions) {
       process.exitCode = exitCodeFor(backendError);
       return;
     }
-    log.info(await renderInstallPlan({ noCache, backend, ttsLangs, vad, diarize, cohere, gigaam, engineVersion }));
+    log.info(await renderInstallPlan({ noCache, backend, ttsLangs, vad, cohere, gigaam, engineVersion }));
     return;
   }
 
@@ -212,14 +211,13 @@ export async function performInstall(options: PerformInstallOptions) {
       noCache,
       tts: ttsLangs.length > 0,
       vad,
-      diarize,
       cohere,
       gigaam,
       engineVersionOverride: engineVersion !== undefined,
     });
 
     try {
-      assertPlatformCanInstall({ diarize, cohere, gigaam });
+      assertPlatformCanInstall({ cohere, gigaam });
     } catch (err) {
       errorKind = "validation_failed";
       throw err;
@@ -228,7 +226,7 @@ export async function performInstall(options: PerformInstallOptions) {
       errorKind = "validation_failed";
       throw backendError;
     }
-    await installEngine({ noCache, backend, ttsLangs, vad, diarize, cohere, gigaam, version: engineVersion });
+    await installEngine({ noCache, backend, ttsLangs, vad, cohere, gigaam, version: engineVersion });
     const socket = serveSocketPath();
     if (socket) await askServer(socket, "/api/stop", "POST");
     if (!log.quietEnabled) await maybeAskForStar(getEngineBinPath(), packageVersion, { info: log.progress, warn: log.warn });
@@ -283,11 +281,6 @@ export const installCommand = defineCommand({
       description: "Also install Silero VAD (~2.3MB) for long-audio preprocessing",
       default: false,
     },
-    diarize: {
-      type: "boolean",
-      description: "Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199)",
-      default: false,
-    },
     cohere: {
       type: "boolean",
       description: "Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech",
@@ -327,7 +320,6 @@ export const installCommand = defineCommand({
       backend,
       ttsLangs,
       vad: args.vad,
-      diarize: args.diarize,
       cohere: args.cohere,
       gigaam: args.gigaam,
       plan: args.plan,

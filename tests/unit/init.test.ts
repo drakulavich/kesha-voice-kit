@@ -2,16 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../helpers/temp-dir";
-import {
-  canInstallDiarizeOnPlatform,
-  initCommand,
-  initInstallArgs,
-  omitUnsupportedDiarize,
-  promptInitSelection,
-  renderInitOverview,
-  resolveInitSelection,
-  type InitCommandArgs,
-} from "../../src/cli";
+import { initCommand, initInstallArgs, promptInitSelection, renderInitOverview, resolveInitSelection, type InitCommandArgs } from "../../src/cli";
 
 function initArgs(overrides: Partial<InitCommandArgs> = {}): InitCommandArgs {
   return {
@@ -22,7 +13,6 @@ function initArgs(overrides: Partial<InitCommandArgs> = {}): InitCommandArgs {
     no_cache: false,
     tts: false,
     vad: false,
-    diarize: false,
     plan: false,
     yes: false,
     ...overrides,
@@ -37,14 +27,13 @@ describe("init onboarding", () => {
       backend: undefined,
       ttsLangs: [],
       vad: false,
-      diarize: false,
     });
     expect(initInstallArgs(selection)).toEqual(["kesha", "install"]);
   });
 
   test("preselected feature flags map to install flags", () => {
-    const selection = resolveInitSelection(initArgs({ "no-cache": true, tts: true, vad: true, diarize: true }), "coreml");
-    expect(initInstallArgs(selection)).toEqual(["kesha", "install", "--no-cache", "--coreml", "--tts", "en", "--vad", "--diarize"]);
+    const selection = resolveInitSelection(initArgs({ "no-cache": true, tts: true, vad: true }), "coreml");
+    expect(initInstallArgs(selection)).toEqual(["kesha", "install", "--no-cache", "--coreml", "--tts", "en", "--vad"]);
   });
 
   test("multiple tts languages emit positional codes after --tts", () => {
@@ -54,42 +43,33 @@ describe("init onboarding", () => {
         backend: undefined,
         ttsLangs: ["en", "ru"],
         vad: false,
-        diarize: false,
       }),
     ).toEqual(["kesha", "install", "--tts", "en", "ru"]);
   });
 
-  test("interactive selection drops unsupported diarize preselection before confirmation", async () => {
+  test("the interactive setup asks about TTS, VAD and GigaAM, and nothing else", async () => {
     const prompts: string[] = [];
     const ttsPreselects: string[][] = [];
-    const savedError = console.error;
-    console.error = () => {};
-    try {
-      const selection = await promptInitSelection(
-        initArgs({ diarize: true }),
-        async (message, initialValue) => {
-          prompts.push(message);
-          return initialValue;
-        },
-        undefined,
-        false,
-        false,
-        async (preselect) => {
-          ttsPreselects.push(preselect);
-          return [];
-        },
-      );
+    const selection = await promptInitSelection(
+      initArgs(),
+      async (message, initialValue) => {
+        prompts.push(message);
+        return initialValue;
+      },
+      undefined,
+      false,
+      async (preselect) => {
+        ttsPreselects.push(preselect);
+        return [];
+      },
+    );
 
-      expect(selection.diarize).toBe(false);
-      expect(selection.ttsLangs).toEqual([]);
-      expect(initInstallArgs(selection)).toEqual(["kesha", "install"]);
-      // TTS is a multiselect, diarize is skipped off darwin — only VAD and GigaAM are a yes/no here.
-      expect(prompts).toHaveLength(2);
-      expect(prompts.join("\n")).not.toContain("diarization");
-      expect(ttsPreselects).toEqual([[]]);
-    } finally {
-      console.error = savedError;
-    }
+    expect(initInstallArgs(selection)).toEqual(["kesha", "install"]);
+    expect(prompts).toEqual([
+      "Install VAD for long or silence-heavy audio?",
+      "Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)",
+    ]);
+    expect(ttsPreselects).toEqual([[]]);
   });
 
   test("interactive TTS multiselect result flows into the selection", async () => {
@@ -100,7 +80,6 @@ describe("init onboarding", () => {
         initArgs({ tts: true }),
         async (_message, initialValue) => initialValue,
         undefined,
-        false,
         false,
         async () => ["en", "ru"],
       );
@@ -121,7 +100,6 @@ describe("init onboarding", () => {
       },
       undefined,
       false,
-      false,
       async () => [],
     );
 
@@ -138,33 +116,8 @@ describe("init onboarding", () => {
     expect(imported.filter((m) => m.startsWith("node:readline"))).toEqual([]);
   });
 
-  test("--yes install selection drops unsupported diarize preselection", () => {
-    const selection = {
-      noCache: true,
-      backend: "onnx",
-      ttsLangs: ["en"],
-      vad: true,
-      diarize: true,
-    };
-
-    expect(omitUnsupportedDiarize(selection, false)).toEqual({
-      noCache: true,
-      backend: "onnx",
-      ttsLangs: ["en"],
-      vad: true,
-      diarize: false,
-    });
-    expect(initInstallArgs(omitUnsupportedDiarize(selection, false))).toEqual(["kesha", "install", "--no-cache", "--onnx", "--tts", "en", "--vad"]);
-  });
-
-  test("diarization availability is darwin-arm64 only", () => {
-    expect(canInstallDiarizeOnPlatform("darwin", "arm64")).toBe(true);
-    expect(canInstallDiarizeOnPlatform("darwin", "x64")).toBe(false);
-    expect(canInstallDiarizeOnPlatform("linux", "x64")).toBe(false);
-  });
-
   test("overview explains base install and optional features", () => {
-    const overview = renderInitOverview(false);
+    const overview = renderInitOverview();
     expect(overview).toContain("The base install downloads the engine");
     expect(overview).toContain("Text-to-speech");
     expect(overview).toContain("VAD");

@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
-import { lstatSync, readdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { isInsideDir } from "./cache-layout";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
-import { humanBytes } from "./format";
 import { fluidAsrCacheReady, legacyFluidAsrCachePath } from "./fluid-asr-cache";
 import { keshaCacheDir } from "./paths";
 
@@ -89,8 +87,12 @@ function fluidVadDir(homeDir: string): string {
   return join(homeDir, "Library", "Application Support", "FluidAudio", "Models", "silero-vad");
 }
 
-function legacySortformerDir(homeDir: string): string {
-  return join(homeDir, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled");
+/** Where an engine before v2.13 may have compiled the model of the removed speaker labels. */
+function speakerModelCopy(homeDir: string): { label: string; path: string } {
+  return {
+    label: "Speaker labels, compiled model (not read)",
+    path: join(homeDir, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled"),
+  };
 }
 
 /** The three trees FluidAudio picks for itself, in the order `status` and `doctor` report them. */
@@ -105,35 +107,27 @@ export function fluidLegacyRootPaths(homeDir = diagnosticHomeDir()): string[] {
 /**
  * Where each FluidAudio subsystem's files are. Mirrors `models/paths.rs::fluidaudio_location` and
  * the per-subsystem probes it is called with — strong for ASR (`fluidaudio_asr_ready_in`),
- * `dir_has_entries` for Kokoro and Sortformer — so a legacy bundle that is still being read
+ * `dir_has_entries` for Kokoro — so a legacy bundle that is still being read
  * is counted where it is, and a relocated one is counted only inside the cache (#688).
  */
 export function fluidSubsystemDirs(options: FluidRootsOptions = {}): FluidSubsystem[] {
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const cacheRoot = options.cacheRoot ?? keshaCacheDir();
-  const modelsRoot = join(cacheRoot, "fluidaudio");
   const asrLegacy = legacyFluidAsrCachePath(homeDir);
-  const sortformerLegacy = legacySortformerDir(homeDir);
-
-  const at = (legacy: string, legacyReady: boolean, ...repoSubpath: string[]): string => (legacyReady ? legacy : join(modelsRoot, ...repoSubpath));
 
   return [
     {
       label: "ASR (Parakeet)",
-      path: at(asrLegacy, fluidAsrCacheReady(asrLegacy), "parakeet-tdt-0.6b-v3"),
+      path: fluidAsrCacheReady(asrLegacy) ? asrLegacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3"),
     },
     { label: "VAD (Silero, FluidAudio)", path: fluidVadDir(homeDir) },
     { label: "TTS (Kokoro ANE)", path: kokoroBundleRoot({ homeDir, cacheRoot }) },
     { label: "TTS (Kokoro G2P)", path: kokoroG2pDir({ homeDir, cacheRoot }) },
-    {
-      label: "Diarization (Sortformer)",
-      path: at(sortformerLegacy, dirHasEntries(sortformerLegacy), "fluidaudio-rs", "SortformerCompiled"),
-    },
   ].map((subsystem) => ({ ...subsystem, inCache: isInsideDir(subsystem.path, cacheRoot) }));
 }
 
 function unreadFluidCopies(homeDir: string, cacheRoot: string): { label: string; path: string }[] {
-  const copies = [{ label: "ASR, older Parakeet copy (not read)", path: `${legacyFluidAsrCachePath(homeDir)}-coreml` }];
+  const copies = [{ label: "ASR, older Parakeet copy (not read)", path: `${legacyFluidAsrCachePath(homeDir)}-coreml` }, speakerModelCopy(homeDir)];
   const g2p = legacyKokoroG2pDir(homeDir);
   if (kokoroG2pDir({ homeDir, cacheRoot }) !== g2p) copies.push({ label: "TTS, older Kokoro G2P copy (not read)", path: g2p });
   return copies;
@@ -147,7 +141,7 @@ export function fluidLegacySubsystemDirs(homeDir = diagnosticHomeDir()): { label
     { label: "VAD (Silero, FluidAudio)", path: fluidVadDir(homeDir) },
     { label: "TTS (Kokoro ANE)", path: legacyKokoroAneDir(homeDir) },
     { label: "TTS (Kokoro G2P)", path: legacyKokoroG2pDir(homeDir) },
-    { label: "Diarization (Sortformer)", path: legacySortformerDir(homeDir) },
+    speakerModelCopy(homeDir),
   ];
 }
 
@@ -178,51 +172,4 @@ export function fluidExternalRoots(options: FluidRootsOptions = {}): FluidExtern
 
 export function fluidExternalTotalBytes(roots: FluidExternalRoot[]): number {
   return roots.reduce((n, root) => n + root.sizeBytes, 0);
-}
-
-/**
- * The bundle name fluidaudio-rs compiles `modelPackage` to: SHA-256 of
- * `<path>|<bytes in files>|<newest mtime of files and dirs, whole seconds>`.
- * Mirrors `cacheKey(forModelPath:)` in its FluidAudioBridge.swift and `sortformer_compiled_name` in
- * `rust/src/models/download.rs`; a drift reports the bundle in use as stale.
- */
-export function sortformerCompiledName(modelPackage: string): string {
-  let size = 0n;
-  let newest = 0n;
-  const walk = (dir: string): void => {
-    for (const name of readdirSync(dir)) {
-      const st = lstatSync(join(dir, name), { bigint: true });
-      if (st.isFile()) size += st.size;
-      if (st.isFile() || st.isDirectory()) {
-        const mtime = st.mtimeNs / 1_000_000_000n;
-        if (mtime > newest) newest = mtime;
-      }
-      if (st.isDirectory()) walk(join(dir, name));
-    }
-  };
-  try {
-    walk(modelPackage);
-  } catch {
-    // A missing package compiles to nothing, so every bundle on disk is stale.
-  }
-  const material = `${resolve(modelPackage)}|${size}|${newest}`;
-  return `${createHash("sha256").update(material).digest("hex")}.mlmodelc`;
-}
-
-export function staleSortformerHint(bytes: number): string {
-  return `  Stale Sortformer compilations: ${humanBytes(bytes)}; run \`kesha install --diarize\` to remove them`;
-}
-
-/** Bytes in compiled Sortformer bundles other than the installed package's (#1473 S5-6). */
-export function staleSortformerBytes(options: FluidRootsOptions = {}): number {
-  const cacheRoot = options.cacheRoot ?? keshaCacheDir();
-  const dir = fluidSubsystemDirs({ ...options, cacheRoot }).find((s) => s.label === "Diarization (Sortformer)")!.path;
-  const current = sortformerCompiledName(join(cacheRoot, "models", "diarize", "SortformerNvidiaLow_v2.mlpackage"));
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return 0;
-  }
-  return names.filter((name) => name.endsWith(".mlmodelc") && name !== current).reduce((n, name) => n + dirSizeBytes(join(dir, name)), 0);
 }

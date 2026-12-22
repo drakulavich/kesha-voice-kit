@@ -60,44 +60,9 @@ pub(super) const VAD_FILES: &[ModelFile] = &[ModelFile {
     sha256: "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3",
 }];
 
-/// FluidAudio Sortformer streaming diarizer (`balancedV2` /
-/// `SortformerNvidiaLow_v2.mlpackage`). 4 files totalling ~245 MB. Opt-in
-/// via `kesha install --diarize` (#199) on darwin-arm64 only — the
-/// `system_diarize` cargo feature gates the engine, so non-darwin builds
-/// never reach this manifest.
-///
-/// `.mlpackage` is a directory; CoreML compiles it to `.mlmodelc` at first
-/// load via `MLModel.compileModel(at:)`. We pin the source-of-truth `.mlpackage`
-/// (Manifest.json + model.mlmodel + 2 weight blobs) rather than the
-/// alternative pre-compiled `.mlmodelc` form, since the upstream HF tree
-/// ships both and the .mlpackage is roughly half the bytes.
-#[cfg(any(feature = "system_diarize", test))]
-pub(super) const DIARIZE_FILES: &[ModelFile] = &[
-    ModelFile {
-        rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Manifest.json",
-        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Manifest.json",
-        sha256: "48005880c54b1b7f5b0ae81a33fead3a36e3e2a773eb3fbf1f61ebe08515bba6",
-    },
-    ModelFile {
-        rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/model.mlmodel",
-        sha256: "478267113144c0292a3db41fb22148b6c052d2399ae3dab0ca20cd3687880358",
-    },
-    ModelFile {
-        rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
-        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
-        sha256: "ad40d62ccd7a0943d2cd9cc8eeee7f27116e58cf6532ab43196b34142fc86583",
-    },
-    ModelFile {
-        rel_path: "models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
-        url: "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/1-weight.bin",
-        sha256: "e8ebd6767429fd224671b79ad2a3e3cd8bd34f83373ff84fca2f5387414191a0",
-    },
-];
-
 /// Cohere Transcribe 2.0 Nano (`q8/`), opt-in via `kesha install --cohere`.
 /// FluidAudio 0.18.7 `CoherePipeline.loadModels` opens the compiled `.mlmodelc`
-/// files, so unlike Sortformer these are not the `.mlpackage` copies.
+/// files, so these are not the `.mlpackage` copies.
 #[cfg(any(feature = "coreml", test))]
 pub(super) const COHERE_FILES: &[ModelFile] = &[
     ModelFile {
@@ -1524,7 +1489,6 @@ mod manifest_tests {
         assert_plan_paths(&plan, "langId", LANG_ID_FILES);
         assert_plan_paths(&plan, "vad", VAD_FILES);
 
-        assert_plan_paths(&plan, "diarize", DIARIZE_FILES);
         assert_plan_paths(&plan, "cohere", COHERE_FILES);
         assert_plan_paths(&plan, "gigaam", GIGAAM_ONNX_FILES);
         assert_plan_paths(&plan, "gigaamCoreml", GIGAAM_COREML_FILES);
@@ -1906,9 +1870,6 @@ mod manifest_tests {
     fn every_huggingface_url_pins_an_immutable_revision() {
         #[cfg(not(feature = "coreml"))]
         for f in ASR_FILES {
-            assert_pins_immutable_revision(f);
-        }
-        for f in DIARIZE_FILES {
             assert_pins_immutable_revision(f);
         }
         for f in COHERE_FILES {

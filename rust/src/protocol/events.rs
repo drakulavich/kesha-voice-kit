@@ -184,10 +184,10 @@ mod tests {
 
     #[test]
     fn a_progress_line_is_one_json_object() {
-        let s = Event::progress(Some("diarize"), "loading the CoreML model").render();
+        let s = Event::progress(Some("transcribe"), "loading the CoreML model").render();
         let v: serde_json::Value = serde_json::from_str(&s).unwrap();
         assert_eq!(v["kind"], "progress");
-        assert_eq!(v["phase"], "diarize");
+        assert_eq!(v["phase"], "transcribe");
         assert_eq!(v["message"], "loading the CoreML model");
         assert!(!s.contains('\n'));
     }

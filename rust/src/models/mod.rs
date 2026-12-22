@@ -11,23 +11,13 @@ pub use download::download_gigaam;
 #[cfg(feature = "tts")]
 pub use download::download_tts;
 pub use download::{apply_mirror, download_vad, init_mirror_logging, model_mirror};
-#[cfg(feature = "system_diarize")]
-pub use download::{
-    cleanup_diarize_compiled_sidecars, download_diarize, prune_stale_sortformer_compilations,
-};
 pub use manifest::{asr_languages, ModelFile};
 #[cfg(feature = "tts")]
 pub use manifest::{tts_engine_for, tts_languages, validate_tts_langs};
 #[cfg(test)]
 pub(crate) use paths::cache_dir_from;
-#[cfg(any(
-    feature = "coreml",
-    feature = "system_kokoro",
-    feature = "system_diarize"
-))]
+#[cfg(any(feature = "coreml", feature = "system_kokoro"))]
 pub use paths::fluidaudio_bridge;
-#[cfg(feature = "system_diarize")]
-pub use paths::fluidaudio_diarize_location;
 pub use paths::{
     cache_dir, cohere_state, component_states, fluidaudio_location, fluidaudio_models_root,
     gigaam_installed, is_cached, is_cached_in, join_rel, model_dir, model_dir_at,
@@ -49,13 +39,15 @@ pub use staging::{
     purge_incomplete_ane_bundles,
 };
 
+use std::path::Path;
+
 use anyhow::Result;
 
 #[cfg(unix)]
 use download::cleanup_orphan_staging;
-use download::parallel_download;
 #[cfg(not(feature = "coreml"))]
 use download::remove_fp32_weights;
+use download::{parallel_download, remove_speaker_model};
 use manifest::*;
 
 pub fn install(no_cache: bool) -> Result<()> {
@@ -72,11 +64,73 @@ pub fn install(no_cache: bool) -> Result<()> {
     let manifest: Vec<&ModelFile> = ASR_FILES.iter().chain(LANG_ID_FILES.iter()).collect();
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
-    parallel_download(&cache, &manifest, no_cache)?;
+    install_required(&cache, &manifest, no_cache)
+}
+
+fn install_required(cache: &Path, manifest: &[&ModelFile], no_cache: bool) -> Result<()> {
+    parallel_download(cache, manifest, no_cache)?;
+    for event in remove_speaker_model(cache) {
+        event.emit();
+    }
     #[cfg(not(feature = "coreml"))]
-    remove_fp32_weights(&cache);
+    remove_fp32_weights(cache);
 
     #[cfg(unix)]
-    cleanup_orphan_staging(&cache);
+    cleanup_orphan_staging(cache);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SPEAKER_MODEL_DIRS: [&str; 2] = [
+        "models/diarize",
+        "fluidaudio/fluidaudio-rs/SortformerCompiled",
+    ];
+
+    fn stage_speaker_model(cache: &Path) {
+        for dir in SPEAKER_MODEL_DIRS {
+            let dir = cache.join(dir).join("nested");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("weights.bin"), b"weights").unwrap();
+        }
+    }
+
+    #[test]
+    fn an_install_removes_the_speaker_model_and_nothing_beside_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        stage_speaker_model(tmp.path());
+        let kept = [
+            "models/silero-vad",
+            "fluidaudio/parakeet-tdt-0.6b-v3",
+            "fluidaudio/kokoro-82m-coreml",
+        ];
+        for dir in kept {
+            std::fs::create_dir_all(tmp.path().join(dir)).unwrap();
+        }
+
+        install_required(tmp.path(), &[], false).unwrap();
+
+        for dir in SPEAKER_MODEL_DIRS {
+            assert!(!tmp.path().join(dir).exists(), "{dir} is still there");
+        }
+        for dir in kept {
+            assert!(tmp.path().join(dir).exists(), "{dir} is gone");
+        }
+    }
+
+    #[test]
+    fn a_failed_required_download_keeps_the_speaker_model() {
+        let tmp = tempfile::tempdir().unwrap();
+        stage_speaker_model(tmp.path());
+        let blocked = tmp.path().join("models/lang-id-ecapa");
+        std::fs::write(&blocked, b"a file where the download needs a directory").unwrap();
+
+        install_required(tmp.path(), &[&LANG_ID_FILES[0]], false).unwrap_err();
+
+        for dir in SPEAKER_MODEL_DIRS {
+            assert!(tmp.path().join(dir).exists(), "{dir} is gone");
+        }
+    }
 }

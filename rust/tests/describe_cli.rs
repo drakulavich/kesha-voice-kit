@@ -18,12 +18,12 @@ fn describe_prints_one_json_object_and_nothing_on_stderr() {
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(v["protocolVersion"], 4);
     assert_eq!(
-        v["commands"]["transcribe"]["flags"]["speakers"]["gate"],
-        "transcribe.diarize"
+        v["commands"]["record"]["flags"]["auto-stop"]["gate"],
+        "record.live.auto-stop"
     );
     assert_eq!(
-        v["commands"]["transcribe"]["flags"]["speakers"]["requires"][0],
-        "json"
+        v["commands"]["record"]["flags"]["auto-stop"]["requires"][0],
+        "live"
     );
     assert!(v["errors"]
         .as_array()

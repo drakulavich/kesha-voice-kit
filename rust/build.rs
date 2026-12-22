@@ -1,19 +1,15 @@
 fn main() {
     emit_cfg_aliases();
 
-    // The `coreml`, `system_kokoro`, and `system_diarize` features all pull in
+    // The `coreml` and `system_kokoro` features both pull in
     // fluidaudio-rs, which links against the macOS Swift runtime
     // (libswift_Concurrency.dylib and friends). Without an explicit rpath the
     // dynamic linker fails at startup with
     // `Library not loaded: @rpath/libswift_Concurrency.dylib`. /usr/lib/swift is
     // the standard location on macOS 13+. CI also sets MACOSX_DEPLOYMENT_TARGET=15.0
-    // to elide the dep, but this rpath keeps local `system_kokoro`/`system_diarize`
-    // builds runnable without that env var.
-    #[cfg(any(
-        feature = "coreml",
-        feature = "system_kokoro",
-        feature = "system_diarize"
-    ))]
+    // to elide the dep, but this rpath keeps local `system_kokoro` builds
+    // runnable without that env var.
+    #[cfg(any(feature = "coreml", feature = "system_kokoro"))]
     {
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     }
@@ -127,7 +123,6 @@ fn emit_cfg_aliases() {
         ("darwin_native", macos && feature("coreml")),
         ("system_tts", macos && feature("system_tts")),
         ("system_kokoro", macos && feature("system_kokoro")),
-        ("system_diarize", macos && feature("system_diarize")),
         ("system_text_lang", macos && feature("system_text_lang")),
     ];
     for (name, on) in aliases {

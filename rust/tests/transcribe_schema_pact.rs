@@ -1,9 +1,8 @@
 //! Extractor side of the transcribe schema pact (#917).
 //!
 //! #905 added `words` to `TranscriptionSegment` and the TS parser kept copying
-//! only `start`/`end`/`text`/`speaker`, so the feature was invisible on every
-//! user path while the engine-direct e2e stayed green; `speaker` needed the same
-//! rescue in #199. Serde is the source of truth for what the engine puts on the
+//! only `start`/`end`/`text`, so the feature was invisible on every user path
+//! while the engine-direct e2e stayed green. Serde is the source of truth for what the engine puts on the
 //! wire, so this serializes a fully-populated output — every `Option` `Some` —
 //! and holds it against a committed recording.
 //!
@@ -31,7 +30,6 @@ fn fully_populated() -> TranscriptionOutput {
                 start: 0.0,
                 end: 1.5,
                 text: "hello world".to_string(),
-                speaker: Some(0),
                 words: Some(vec![
                     WordTiming {
                         word: "hello".to_string(),
@@ -49,7 +47,6 @@ fn fully_populated() -> TranscriptionOutput {
                 start: 1.5,
                 end: 3.0,
                 text: "goodbye now".to_string(),
-                speaker: Some(1),
                 words: Some(vec![
                     WordTiming {
                         word: "goodbye".to_string(),

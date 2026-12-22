@@ -14,7 +14,7 @@ import {
 export { isDirectoryPath };
 import { detectAudioLanguageEngine, detectTextLanguageEngine, isEngineInstalled } from "../engine";
 import { renderInstallPlan } from "../install-plan";
-import { canInstallDiarizeOnPlatform, promptConfirm } from "./init";
+import { promptConfirm } from "./init";
 import { performInstall } from "./install";
 import type { LangDetectResult } from "../engine";
 import { log } from "../log";
@@ -67,7 +67,6 @@ interface MainCommandArgs {
   "no-vad": boolean;
   "no-server"?: boolean;
   timestamps: boolean;
-  speakers: boolean;
   itn: boolean;
   "include-errors": boolean;
   format?: string;
@@ -181,19 +180,6 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
   if (args.timestamps && fmt.format !== "json" && fmt.format !== "toon") {
     return { ok: false, error: "--timestamps requires --json, --toon, or --format {json,toon}." };
   }
-  if (args.speakers && fmt.format !== "json" && fmt.format !== "toon") {
-    return { ok: false, error: "--speakers requires --json, --toon, or --format {json,toon}." };
-  }
-  // #768: diarization labels VAD-windowed segments, so --no-vad leaves nothing to label.
-  if (args.speakers && noVad) {
-    return {
-      ok: false,
-      error:
-        "--speakers cannot be combined with --no-vad: speaker labels attach to VAD-windowed " +
-        "speech segments, and --no-vad leaves the whole file as one segment. Drop --no-vad " +
-        "(VAD engages automatically for --speakers), or drop --speakers.",
-    };
-  }
   if (args["include-errors"] && fmt.format !== "json" && fmt.format !== "toon") {
     return { ok: false, error: "--include-errors requires --json, --toon, or --format {json,toon}." };
   }
@@ -306,7 +292,6 @@ async function detectLanguages(
 type ProcessFileOptions = {
   vadMode: "on" | "off" | "auto";
   timestamps: boolean;
-  speakers: boolean;
   itn: boolean;
   wantsLangId: boolean;
   expectedLang?: string;
@@ -334,7 +319,7 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
+  const { vadMode, timestamps, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
   const wantsAudioLangId = wantsLangId && wantsAudioLanguage(asr);
 
@@ -411,7 +396,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     warnings.push(message);
     warnAboveProgress(progress, message);
   };
-  // #1002: the bar sitting at 0% through a ~100 s diarization model load reads as a hang,
+  // #1002: the bar sitting at 0% through a slow model load reads as a hang,
   // so the engine's progress has to land while it happens, not once the run is over.
   const showProgressLine = (line: string) => {
     if (log.quietEnabled) return;
@@ -419,17 +404,16 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     else process.stderr.write(`${line}\n`);
   };
   try {
-    await validateTranscribeRequest({ vad: vadMode, timestamps, speakers, itn });
+    await validateTranscribeRequest({ vad: vadMode, timestamps, itn });
     progress = reportProgress
       ? createPercentProgress(`Transcribing ${file}`, {
-          estimatedTotalMs: speakers ? 60 * 60 * 1000 : 30 * 60 * 1000,
+          estimatedTotalMs: 30 * 60 * 1000,
         })
       : null;
     const transcript = await stats.timeStage("transcribe", () =>
       transcribeWithSegments(file, {
         vad: vadMode,
         timestamps,
-        speakers,
         itn,
         asr,
         expectedLang,
@@ -466,7 +450,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       asr: transcript.asr,
       sttTimeMs,
     };
-    if (timestamps || speakers) {
+    if (timestamps) {
       result.segments = segments;
     }
     if (warnings.length > 0) result.warnings = warnings;
@@ -535,7 +519,7 @@ export const MAIN_VAD_ARGS = {
   },
   "no-vad": {
     type: "boolean",
-    description: "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers",
+    description: "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused",
     default: false,
   },
 } as const;
@@ -617,12 +601,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       timestamps: {
         type: "boolean",
         description: "Include timestamped transcript segments in JSON/TOON output",
-        default: false,
-      },
-      speakers: {
-        type: "boolean",
-        description:
-          "Include speaker labels in segments. Needs --json/--toon and darwin-arm64; run `kesha install --diarize` first (it installs VAD too). Implies --timestamps, and engages VAD windowing at any duration (so it cannot be combined with --no-vad).",
         default: false,
       },
       itn: {
@@ -712,10 +690,9 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         process.stdin.isTTY &&
         process.stdout.isTTY &&
         process.stderr.isTTY &&
-        files.every((f) => existsSync(f) && !isDirectoryPath(f)) &&
-        (!args.speakers || canInstallDiarizeOnPlatform())
+        files.every((f) => existsSync(f) && !isDirectoryPath(f))
       ) {
-        const modules = { vad: vadMode === "on", diarize: Boolean(args.speakers) };
+        const modules = { vad: vadMode === "on" };
         log.info(await renderInstallPlan(modules));
         if (await promptConfirm("Kesha needs these downloads before it can transcribe. Download them now?", true)) {
           await performInstall({ noCache: false, ttsLangs: [], ...modules });
@@ -737,7 +714,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
           outputFormat,
           vadMode,
           timestamps: args.timestamps,
-          speakers: args.speakers,
           itn: args.itn,
           includeErrors: args["include-errors"],
           hasExpectedLang: Boolean(args.lang),
@@ -760,7 +736,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
               {
                 vadMode,
                 timestamps: args.timestamps,
-                speakers: args.speakers,
                 itn: args.itn,
                 wantsLangId,
                 expectedLang: args.lang,

@@ -21,10 +21,6 @@ describe("humanBytes", () => {
     expect(humanBytes(1000 ** 4)).toBe("1.0 TB");
   });
 
-  test("the Sortformer model reads as the ~245MB the help promises (#1473 S5-8)", () => {
-    expect(humanBytes(245_386_674)).toBe("245 MB");
-  });
-
   test("drops decimals at 100+ of a unit", () => {
     expect(humanBytes(150 * 1000)).toBe("150 KB");
     expect(humanBytes(99.4 * 1000)).toBe("99.4 KB");

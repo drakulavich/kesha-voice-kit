@@ -99,5 +99,5 @@ voices still fail fast (`E_SCRIPT_UNSUPPORTED`) — no FluidAudio KokoroAne vari
 yet; with `--voice auto`, `rust/src/tts/voices.rs::route_voice` routes that text on darwin to
 an installed AVSpeech voice (Lekha `hi-IN`, Otoya `ja-JP`) instead. The
 `-Wl,-rpath,/usr/lib/swift` link arg in `build.rs` is emitted under
-`coreml`/`system_kokoro`/`system_diarize` so the Swift runtime loads without
+`coreml`/`system_kokoro` so the Swift runtime loads without
 `MACOSX_DEPLOYMENT_TARGET=14.0` locally.

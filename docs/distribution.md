@@ -123,8 +123,6 @@ Native packages, Docker and the Nix `x86_64-linux` path share one feature set:
   (`kesha install --tts en es fr it pt ru`). Hindi, Japanese, Chinese and macOS
   system voices are darwin-arm64 only.
 - **VAD**: supported (`kesha install --vad`).
-- **Speaker diarization**: darwin-arm64 only
-  ([#199](https://github.com/drakulavich/kesha-voice-kit/issues/199)).
 
 The full breakdown is the
 [platform matrix](product-positioning.md#platform-matrix).
@@ -169,8 +167,7 @@ mismatch. Populating it (or adopting `bun2nix`) is tracked in
 install the CLI with Bun.
 
 The flake builds the engine from the `portable` profile (plus `system_tts` on
-darwin, for the AVSpeech Sidecar), so it has no speaker diarization:
-`kesha install --diarize` refuses and points at the Bun install.
+darwin, for the AVSpeech Sidecar).
 
 ## Release manifest
 

@@ -10,7 +10,7 @@ const LANE_SCRIPT = ".github/scripts/coreml-regression.sh";
 // Modules `cfg`-gated to features only `coreml-regression` builds: every other lane either
 // compiles default features, so these are gated out, or stops at cargo check / clippy. A
 // `#[test]` here that the lane's filter does not select executes in no lane at all (#951, #1072).
-const LANE_EXCLUSIVE = ["rust/src/fluid_stdout.rs", "rust/src/transcribe/diarize.rs"] as const;
+const LANE_EXCLUSIVE = ["rust/src/fluid_stdout.rs"] as const;
 
 function read(relative: string): string {
   return readFileSync(join(ROOT, relative), "utf8");
@@ -40,7 +40,7 @@ describe("a lane-exclusive test cannot run nowhere", () => {
     // If the gating ever widens, this file's premise is gone and its list must be revisited.
     expect(lib).toContain("mod fluid_stdout;");
     // The aliases are macOS-only features (rust/build.rs::emit_cfg_aliases); none is in the default `portable` profile.
-    expect(/#\[cfg\(any\(darwin_native, system_diarize, system_kokoro\)\)\]\s*mod fluid_stdout;/.test(lib)).toBe(true);
+    expect(/#\[cfg\(any\(darwin_native, system_kokoro\)\)\]\s*mod fluid_stdout;/.test(lib)).toBe(true);
   });
 
   test("every test in a lane-exclusive module is selected by the lane", () => {

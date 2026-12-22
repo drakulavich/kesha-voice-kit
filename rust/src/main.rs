@@ -39,7 +39,6 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             json,
             vad,
             no_vad,
-            speakers,
             itn,
             asr,
             lang,
@@ -55,7 +54,6 @@ fn run_command(command: Option<Commands>) -> Result<()> {
                 json,
                 vad,
                 no_vad,
-                speakers,
                 itn,
                 asr,
                 lang,
@@ -63,9 +61,7 @@ fn run_command(command: Option<Commands>) -> Result<()> {
             };
             match cli::transcribe::execute(request) {
                 Ok(done) => {
-                    if let Some(payload) = done.stdout {
-                        print!("{payload}");
-                    }
+                    print!("{}", done.stdout);
                     if let Some(asr) = done.asr {
                         events::emit_rendered(&asr);
                     }

@@ -1,6 +1,6 @@
 ---
 name: kesha-voice-kit
-description: Local multilingual voice toolkit — speech-to-text (STT), text-to-speech (TTS), speaker diarization, and language detection, over a CLI or an MCP server. Runs entirely offline on Apple Silicon, Linux, and Windows. No API keys, no cloud. NVIDIA Parakeet TDT for STT across 25 European languages, Kokoro-82M + GigaEdge for TTS in 9 languages, plus macOS AVSpeechSynthesizer for ~180 system voices with zero install.
+description: Local multilingual voice toolkit — speech-to-text (STT), text-to-speech (TTS), and language detection, over a CLI or an MCP server. Runs entirely offline on Apple Silicon, Linux, and Windows. No API keys, no cloud. NVIDIA Parakeet TDT for STT across 25 European languages, Kokoro-82M + GigaEdge for TTS in 9 languages, plus macOS AVSpeechSynthesizer for ~180 system voices with zero install.
 emoji: 🎙️
 
 requires:
@@ -17,7 +17,7 @@ install:
 
 Local voice toolkit: transcribe voice messages to text, synthesize speech, detect language of audio or text. Fully offline after `kesha install`. No API keys, no per-minute billing.
 
-**Trigger keywords for when to use this skill:** voice message, voice memo, voice note, .ogg, .opus, .wav, .mp3, audio file, transcribe, transcription, speech-to-text, STT, text-to-speech, TTS, synthesize speech, say, telegram voice note, whatsapp voice note, ogg-opus, opus, multilingual voice, multilingual ASR, language detection, speaker diarization, who said what, meeting transcript, MCP server, offline voice, privacy, Apple Silicon, CoreML.
+**Trigger keywords for when to use this skill:** voice message, voice memo, voice note, .ogg, .opus, .wav, .mp3, audio file, transcribe, transcription, speech-to-text, STT, text-to-speech, TTS, synthesize speech, say, telegram voice note, whatsapp voice note, ogg-opus, opus, multilingual voice, multilingual ASR, language detection, MCP server, offline voice, privacy, Apple Silicon, CoreML.
 
 ## When to use
 
@@ -150,16 +150,6 @@ jq '.[0].segments' voice.timestamps.json
 
 Each segment has `start`, `end`, and `text` fields. `--timestamps` is available for machine-readable output (`--json`, `--toon`, or `--format json`).
 
-**Speaker diarization** (darwin-arm64, post-v1.12.0). Add `--speakers` to label each segment with a cluster ID — useful for transcribing multi-person calls / meetings:
-
-```bash
-kesha install --diarize                                  # one-time, ~245MB (installs VAD too)
-kesha --json --speakers meeting.m4a > out.json           # --speakers engages VAD itself
-jq '.[0].segments[] | "\(.speaker)\t\(.text)"' out.json
-```
-
-Each `segment.speaker` is a number (cluster id, stable within one file). `--speakers` forces VAD windowing at any duration, so it cannot be combined with `--no-vad`. On Linux / Windows the engine returns a clear "currently darwin-arm64 only" error — see [#199](https://github.com/drakulavich/kesha-voice-kit/issues/199).
-
 **Formats:** .ogg, .opus, .mp3, .m4a, .wav, .flac, .webm — decoded via symphonia, no ffmpeg required.
 
 **Other output modes:**
@@ -218,7 +208,7 @@ Format is also inferred from `--out` extension (`.ogg` / `.opus` / `.oga` → OG
 ```bash
 bun add -g @drakulavich/kesha-voice-kit          # global CLI install (always first)
 
-# For humans: interactive setup that prompts for backend / TTS / VAD / diarize
+# For humans: interactive setup that prompts for backend / TTS / VAD / GigaAM
 kesha init
 
 # For agents and CI: explicit, scriptable install commands
@@ -226,7 +216,6 @@ kesha install                                    # engine only — ~0.6 GB on Ap
 kesha install --plan                             # preview exact download/disk sizes first — downloads nothing
 kesha install --tts                              # + English Kokoro; add langs additively: --tts en ru es
 kesha install --tts --vad                        # + Silero VAD (long-audio chunking)
-kesha install --tts --diarize                    # + speaker diarization, VAD included (darwin-arm64 only)
 kesha install --cohere                           # + Cohere Transcribe 2.0 Nano, ~530 MB (darwin-arm64 only): ar, zh, ja, ko, vi
 kesha install --gigaam                           # + GigaAM Multilingual v2 and VAD, ~804 MB (Linux, Windows only): ru, be, kk, ky, uz, tg, az, ka, hy, ba, tt, tk
 ```

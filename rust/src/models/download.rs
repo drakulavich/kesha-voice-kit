@@ -53,7 +53,7 @@ pub fn apply_mirror(url: &str) -> String {
 ///
 /// Call this once at the start of the install handler in `main.rs` rather
 /// than from each `download_*` function. Concentrating the side effect at
-/// one boundary keeps `download_tts`, `download_vad`, and `download_diarize`
+/// one boundary keeps `download_tts` and `download_vad`
 /// behaviourally pure-from-the-caller — they return `Result<()>` and don't
 /// hide a surprise stderr write behind it.
 pub fn init_mirror_logging() {
@@ -126,16 +126,6 @@ pub(super) fn parallel_download(
     Err(failures.remove(0).1.context(summary))
 }
 
-/// Download the Sortformer `.mlpackage`. Opt-in via `kesha install --diarize`
-/// (#199) — feature-gated to `system_diarize`, which release.yml's build only
-/// turns on for darwin-arm64. Non-darwin builds neither expose the flag nor
-/// reach this function. 4-file manifest, ~245 MB total; goes through the
-/// same hash-verify + retry path as the rest.
-#[cfg(feature = "system_diarize")]
-pub fn download_diarize(no_cache: bool) -> Result<()> {
-    download_manifest(DIARIZE_FILES, no_cache)
-}
-
 /// Download Cohere Transcribe 2.0 Nano (`kesha install --cohere`); only the `coreml` build runs it.
 #[cfg(feature = "coreml")]
 pub fn download_cohere(no_cache: bool) -> Result<()> {
@@ -153,146 +143,6 @@ fn download_manifest(files: &[ModelFile], no_cache: bool) -> Result<()> {
     let cache = cache_dir()?;
     let refs: Vec<&ModelFile> = files.iter().collect();
     parallel_download(&cache, &refs, no_cache)
-}
-
-/// Remove stale CoreML-compiled diarization sidecars after the current model
-/// was successfully warmed. Only deletes Kesha-owned siblings next to the
-/// active `.mlpackage`; never touches the source `.mlpackage` or Apple's e5rt
-/// cache.
-///
-/// Keeping the active sidecar is load-bearing, not just tidiness: e5rt is keyed
-/// by the compiled bundle's identity, not its path, so a recompiled `.mlmodelc`
-/// at the same path is a cache MISS that re-pays the ~98 s cold ANE compile
-/// (#444). Deleting only stale siblings preserves the warmed sidecar's cache hit.
-#[cfg(feature = "system_diarize")]
-pub fn cleanup_diarize_compiled_sidecars(keep_model_package: &Path) -> Result<usize> {
-    let Some(parent) = keep_model_package.parent() else {
-        return Ok(0);
-    };
-    if !parent.exists() {
-        return Ok(0);
-    }
-
-    let keep_sidecar = compiled_model_sidecar(keep_model_package);
-    let mut removed = 0;
-    for entry in
-        fs::read_dir(parent).with_context(|| format!("read diarize cache {}", parent.display()))?
-    {
-        let entry = entry?;
-        let path = entry.path();
-        if path == keep_sidecar || !is_compiled_mlpackage_sidecar(&path) {
-            continue;
-        }
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(&path)
-                .with_context(|| format!("remove stale diarize sidecar {}", path.display()))?;
-        } else {
-            fs::remove_file(&path)
-                .with_context(|| format!("remove stale diarize sidecar {}", path.display()))?;
-        }
-        removed += 1;
-    }
-    Ok(removed)
-}
-
-/// Remove compiled Sortformer bundles other than the one `model_package` maps to (#1473 S5-6).
-/// Removes nothing when that bundle is absent, since then nothing tells which one is in use.
-#[cfg(any(test, feature = "system_diarize"))]
-pub fn prune_stale_sortformer_compilations(
-    compiled_dir: &Path,
-    model_package: &Path,
-) -> Result<usize> {
-    let keep = sortformer_compiled_name(model_package);
-    if !compiled_dir.join(&keep).exists() {
-        return Ok(0);
-    }
-    let mut removed = 0;
-    for entry in fs::read_dir(compiled_dir)
-        .with_context(|| format!("read compiled diarize cache {}", compiled_dir.display()))?
-    {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name.to_str() == Some(keep.as_str())
-            || !name.to_str().is_some_and(|n| n.ends_with(".mlmodelc"))
-        {
-            continue;
-        }
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        }
-        .with_context(|| format!("remove stale diarize compilation {}", path.display()))?;
-        removed += 1;
-    }
-    Ok(removed)
-}
-
-/// The bundle name fluidaudio-rs compiles `model_package` to. Mirrors `cacheKey(forModelPath:)`
-/// in its FluidAudioBridge.swift and `sortformerCompiledName` in `src/fluid-roots.ts`.
-#[cfg(any(test, feature = "system_diarize"))]
-fn sortformer_compiled_name(model_package: &Path) -> String {
-    use sha2::{Digest, Sha256};
-    fn walk(dir: &Path, size: &mut u64, newest: &mut u64) {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
-                continue;
-            };
-            if meta.is_file() {
-                *size += meta.len();
-            }
-            if let Some(age) = meta
-                .modified()
-                .ok()
-                .filter(|_| meta.is_file() || meta.is_dir())
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            {
-                *newest = (*newest).max(age.as_secs());
-            }
-            if meta.is_dir() {
-                walk(&entry.path(), size, newest);
-            }
-        }
-    }
-    let (mut size, mut newest) = (0, 0);
-    walk(model_package, &mut size, &mut newest);
-    // Swift hashes `standardizedFileURL`: absolute, with `.` and `..` folded.
-    let mut standardized = PathBuf::new();
-    for part in std::path::absolute(model_package)
-        .unwrap_or_else(|_| model_package.to_path_buf())
-        .components()
-    {
-        match part {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                standardized.pop();
-            }
-            other => standardized.push(other),
-        }
-    }
-    let material = format!("{}|{size}|{newest}", standardized.display());
-    format!(
-        "{}.mlmodelc",
-        lower_hex(&Sha256::digest(material.as_bytes()))
-    )
-}
-
-#[cfg(feature = "system_diarize")]
-fn compiled_model_sidecar(model_package: &Path) -> PathBuf {
-    let mut sidecar = model_package.as_os_str().to_os_string();
-    sidecar.push(".mlmodelc");
-    PathBuf::from(sidecar)
-}
-
-#[cfg(feature = "system_diarize")]
-fn is_compiled_mlpackage_sidecar(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with(".mlpackage.mlmodelc"))
 }
 
 /// Removes the 2.4 GB of fp32 encoder weights only engines before v2.11 load; best-effort.
@@ -317,12 +167,28 @@ pub fn download_vad(no_cache: bool) -> Result<()> {
 /// Deletes the Russian model of engines before v2.11; a failure is a warning, never the end of the install.
 #[cfg(feature = "tts")]
 fn remove_vosk_model(cache: &Path) -> Option<events::Event<'static>> {
-    let dir = join_rel(cache, "models/vosk-ru");
-    let megabytes = dir_bytes(&dir) as f64 / 1e6;
-    match fs::remove_dir_all(&dir) {
+    remove_unused(&join_rel(cache, "models/vosk-ru"), "old Russian voice")
+}
+
+/// The speaker-label model of engines before v2.13, and what FluidAudio compiled from it.
+const SPEAKER_MODEL_DIRS: [&str; 2] = [
+    "models/diarize",
+    "fluidaudio/fluidaudio-rs/SortformerCompiled",
+];
+
+pub(super) fn remove_speaker_model(cache: &Path) -> Vec<events::Event<'static>> {
+    SPEAKER_MODEL_DIRS
+        .iter()
+        .filter_map(|dir| remove_unused(&join_rel(cache, dir), "unused speaker-label model"))
+        .collect()
+}
+
+fn remove_unused(dir: &Path, what: &str) -> Option<events::Event<'static>> {
+    let megabytes = dir_bytes(dir) as f64 / 1e6;
+    match fs::remove_dir_all(dir) {
         Ok(()) => Some(events::Event::progress(
             None,
-            format!("Removed the old Russian voice, freed {megabytes:.1} MB."),
+            format!("Removed the {what}, freed {megabytes:.1} MB."),
         )),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => Some(events::Event::warn(
@@ -332,7 +198,6 @@ fn remove_vosk_model(cache: &Path) -> Option<events::Event<'static>> {
     }
 }
 
-#[cfg(feature = "tts")]
 fn dir_bytes(dir: &Path) -> u64 {
     let entries = fs::read_dir(dir).into_iter().flatten().flatten();
     entries
@@ -932,216 +797,65 @@ pub(super) fn cleanup_orphan_staging(dir: &Path) {
 }
 
 #[cfg(test)]
-mod sortformer_compiled_tests {
+mod speaker_model_tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn at(secs: u64) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs(secs)
+    fn removal_events(cache: &Path) -> Vec<serde_json::Value> {
+        remove_speaker_model(cache)
+            .iter()
+            .map(|event| serde_json::from_str(&event.render()).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn the_removal_reports_the_freed_size_of_each_directory_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let package = tmp.path().join("models/diarize/nested");
+        let compiled = tmp
+            .path()
+            .join("fluidaudio/fluidaudio-rs/SortformerCompiled");
+        fs::create_dir_all(&package).unwrap();
+        fs::create_dir_all(&compiled).unwrap();
+        fs::write(package.join("weights.bin"), vec![0; 1_500_000]).unwrap();
+        fs::write(compiled.join("model.bin"), vec![0; 300_000]).unwrap();
+
+        let events = removal_events(tmp.path());
+
+        assert_eq!(
+            events,
+            [
+                serde_json::json!({
+                    "kind": "progress",
+                    "message": "Removed the unused speaker-label model, freed 1.5 MB."
+                }),
+                serde_json::json!({
+                    "kind": "progress",
+                    "message": "Removed the unused speaker-label model, freed 0.3 MB."
+                }),
+            ]
+        );
+        assert_eq!(removal_events(tmp.path()), Vec::<serde_json::Value>::new());
     }
 
     #[cfg(unix)]
     #[test]
-    fn compiled_name_is_the_one_fluidaudio_rs_derives_from_the_package() -> Result<()> {
-        use sha2::{Digest, Sha256};
-        let tmp = tempfile::tempdir()?;
-        let pkg = tmp.path().join("SortformerNvidiaLow_v2.mlpackage");
-        fs::create_dir_all(pkg.join("Data"))?;
-        fs::write(pkg.join("Manifest.json"), b"12345")?;
-        fs::write(pkg.join("Data/weights.bin"), b"1234567")?;
-        fs::File::options()
-            .write(true)
-            .open(pkg.join("Manifest.json"))?
-            .set_modified(at(1_700_000_000))?;
-        fs::File::options()
-            .write(true)
-            .open(pkg.join("Data/weights.bin"))?
-            .set_modified(at(1_700_000_100))?;
-        fs::File::open(pkg.join("Data"))?.set_modified(at(1_700_000_200))?;
-        fs::File::open(&pkg)?.set_modified(at(1_800_000_000))?;
+    fn a_speaker_model_that_cannot_be_deleted_is_a_warning() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("models/diarize");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("weights.bin"), b"weights").unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
 
-        let material = format!("{}|12|1700000200", pkg.display());
-        assert_eq!(
-            sortformer_compiled_name(&pkg),
-            format!(
-                "{}.mlmodelc",
-                lower_hex(&Sha256::digest(material.as_bytes()))
-            )
-        );
-        Ok(())
-    }
+        let events = removal_events(tmp.path());
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
 
-    #[test]
-    fn a_dotted_package_path_hashes_as_its_standardized_form() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let pkg = tmp.path().join("SortformerNvidiaLow_v2.mlpackage");
-        fs::create_dir_all(pkg.join("Data"))?;
-        assert_eq!(
-            sortformer_compiled_name(&pkg.join("Data").join("..")),
-            sortformer_compiled_name(&pkg)
-        );
-        assert_eq!(
-            sortformer_compiled_name(&pkg.join(".")),
-            sortformer_compiled_name(&pkg)
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn prune_keeps_the_installed_compilation_and_removes_the_rest() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let pkg = tmp.path().join("SortformerNvidiaLow_v2.mlpackage");
-        fs::create_dir_all(&pkg)?;
-        fs::write(pkg.join("Manifest.json"), b"{}")?;
-        let compiled = tmp.path().join("SortformerCompiled");
-        let current = compiled.join(sortformer_compiled_name(&pkg));
-        let stale = compiled.join("aaaa.mlmodelc");
-        let staging = compiled.join("bbbb.5C1D.tmp");
-        for dir in [&current, &stale, &staging] {
-            fs::create_dir_all(dir)?;
-        }
-
-        assert_eq!(prune_stale_sortformer_compilations(&compiled, &pkg)?, 1);
-        assert!(current.exists());
-        assert!(staging.exists());
-        assert!(!stale.exists());
-        Ok(())
-    }
-
-    #[test]
-    fn prune_removes_nothing_when_the_installed_compilation_is_missing() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let pkg = tmp.path().join("SortformerNvidiaLow_v2.mlpackage");
-        fs::create_dir_all(&pkg)?;
-        let compiled = tmp.path().join("SortformerCompiled");
-        let other = compiled.join("aaaa.mlmodelc");
-        fs::create_dir_all(&other)?;
-
-        assert_eq!(prune_stale_sortformer_compilations(&compiled, &pkg)?, 0);
-        assert!(other.exists());
-        Ok(())
-    }
-}
-
-#[cfg(all(test, feature = "system_diarize"))]
-mod diarize_sidecar_tests {
-    use super::*;
-
-    struct TempDir {
-        path: PathBuf,
-    }
-
-    impl TempDir {
-        fn new(name: &str) -> Result<Self> {
-            let path = std::env::temp_dir().join(format!(
-                "kesha-{name}-{}-{}",
-                std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
-                    .as_nanos()
-            ));
-            fs::create_dir_all(&path)?;
-            Ok(Self { path })
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.path);
-        }
-    }
-
-    #[test]
-    fn cleanup_diarize_sidecars_keeps_current_and_removes_stale() -> Result<()> {
-        let tmp = TempDir::new("diarize-sidecars")?;
-        let current = tmp.path.join("SortformerNvidiaLow_v2.mlpackage");
-        let current_sidecar = tmp.path.join("SortformerNvidiaLow_v2.mlpackage.mlmodelc");
-        let old_sidecar = tmp.path.join("SortformerNvidiaLow_v1.mlpackage.mlmodelc");
-        let old_sidecar_file = tmp.path.join("SortformerNvidiaLow_v0.mlpackage.mlmodelc");
-        let source_package = tmp.path.join("SortformerNvidiaLow_v1.mlpackage");
-        let unrelated = tmp.path.join("README.md");
-
-        fs::create_dir_all(&current)?;
-        fs::create_dir_all(&current_sidecar)?;
-        fs::create_dir_all(&old_sidecar)?;
-        fs::write(&old_sidecar_file, b"compiled")?;
-        fs::create_dir_all(&source_package)?;
-        fs::write(&unrelated, b"leave me")?;
-
-        let removed = cleanup_diarize_compiled_sidecars(&current)?;
-
-        assert_eq!(removed, 2);
-        assert!(current.exists());
-        assert!(current_sidecar.exists());
-        assert!(source_package.exists());
-        assert!(unrelated.exists());
-        assert!(!old_sidecar.exists());
-        assert!(!old_sidecar_file.exists());
-        Ok(())
-    }
-
-    #[test]
-    fn cleanup_diarize_sidecars_ignores_missing_parent() -> Result<()> {
-        let tmp = TempDir::new("diarize-sidecars-missing")?;
-        let missing = tmp.path.join("missing/Current.mlpackage");
-
-        assert_eq!(cleanup_diarize_compiled_sidecars(&missing)?, 0);
-        Ok(())
-    }
-
-    const DIARIZE_RUNTIME_FILES: [&str; 4] = [
-        "Manifest.json",
-        "Data/com.apple.CoreML/model.mlmodel",
-        "Data/com.apple.CoreML/weights/0-weight.bin",
-        "Data/com.apple.CoreML/weights/1-weight.bin",
-    ];
-
-    fn write_layout(dir: &Path, files: &[&str]) -> Result<()> {
-        for rel in files {
-            let path = dir.join(rel);
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            fs::write(&path, b"x")?;
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn diarize_layout_needs_every_runtime_file() -> Result<()> {
-        let tmp = TempDir::new("diarize-layout")?;
-        let complete = tmp.path.join("complete.mlpackage");
-        write_layout(&complete, &DIARIZE_RUNTIME_FILES)?;
-        assert!(has_diarize_layout(&complete), "complete bundle is ready");
-
-        for (i, missing) in DIARIZE_RUNTIME_FILES.iter().enumerate() {
-            let partial = tmp.path.join(format!("partial-{i}.mlpackage"));
-            let present: Vec<&str> = DIARIZE_RUNTIME_FILES
-                .iter()
-                .filter(|f| f != &missing)
-                .copied()
-                .collect();
-            write_layout(&partial, &present)?;
-            assert!(
-                !has_diarize_layout(&partial),
-                "{missing} missing must not read as ready"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn only_compiled_sidecars_are_removable() {
-        assert!(is_compiled_mlpackage_sidecar(Path::new(
-            "/cache/Sortformer.mlpackage.mlmodelc"
-        )));
-        assert!(!is_compiled_mlpackage_sidecar(Path::new(
-            "/cache/Sortformer.mlpackage"
-        )));
-        assert!(!is_compiled_mlpackage_sidecar(Path::new(
-            "/cache/Sortformer.mlmodelc"
-        )));
-        assert!(!is_compiled_mlpackage_sidecar(Path::new("/")));
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0]["kind"], "warn");
+        assert_eq!(events[0]["code"], "W_INSTALL");
+        let message = events[0]["message"].as_str().unwrap();
+        let expected = format!("could not remove the unused {}: ", dir.display());
+        assert!(message.starts_with(&expected), "{message}");
     }
 }
 
@@ -1567,11 +1281,8 @@ mod characterization_tests {
         let missing = PathBuf::from("/nonexistent");
         let asr = fluidaudio_location(&missing, false, "parakeet-tdt-0.6b-v3").unwrap();
         let kokoro = fluidaudio_location(&missing, false, "kokoro-82m-coreml").unwrap();
-        let sortformer =
-            fluidaudio_location(&missing, false, "fluidaudio-rs/SortformerCompiled").unwrap();
 
         assert_eq!(asr.root, kokoro.root);
-        assert_eq!(kokoro.root, sortformer.root);
         assert_eq!(asr.dir.parent(), kokoro.dir.parent());
     }
 

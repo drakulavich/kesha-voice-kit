@@ -1,8 +1,5 @@
 use serde::Serialize;
 
-// Mirror runtime gate: system_diarize on Linux has no code path; advertising without it would lie.
-#[cfg(system_diarize)]
-use crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE;
 #[cfg(any(feature = "coreml", feature = "onnx"))]
 use crate::transcribe::TRANSCRIBE_WORDS_FEATURE;
 use crate::transcribe::{TRANSCRIBE_ITN_FEATURE, TRANSCRIBE_SEGMENTS_FEATURE};
@@ -77,9 +74,6 @@ pub fn get_capabilities() -> Capabilities {
     features.push("tts.prosody_rate");
     #[cfg(feature = "tts")]
     features.push("tts.voice_routing");
-
-    #[cfg(system_diarize)]
-    features.push(TRANSCRIBE_DIARIZE_FEATURE);
 
     #[cfg(feature = "coreml")]
     features.push(crate::transcribe::TRANSCRIBE_COHERE_FEATURE);

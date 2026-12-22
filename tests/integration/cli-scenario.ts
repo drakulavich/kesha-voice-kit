@@ -97,20 +97,6 @@ export interface CliScenarioOptions {
   stdin?: Uint8Array | string | { openAfter: string } | Bun.BunFile;
 }
 
-export function installFakeDiarizeModel(cacheDir: string): void {
-  const model = join(cacheDir, "models", "diarize", "SortformerNvidiaLow_v2.mlpackage");
-  const weights = join(model, "Data", "com.apple.CoreML", "weights");
-  mkdirSync(weights, { recursive: true });
-  writeFileSync(join(model, "Manifest.json"), "{}");
-  writeFileSync(join(model, "Data", "com.apple.CoreML", "model.mlmodel"), "model");
-  writeFileSync(join(weights, "0-weight.bin"), "0");
-  writeFileSync(join(weights, "1-weight.bin"), "1");
-  // #768: --speakers preflight requires VAD too, and `kesha install --diarize` installs it.
-  const vad = join(cacheDir, "models", "silero-vad");
-  mkdirSync(vad, { recursive: true });
-  writeFileSync(join(vad, "silero_vad.onnx"), "vad");
-}
-
 function resolveStdin(stdin: CliScenarioOptions["stdin"]): "ignore" | "pipe" | Uint8Array | Bun.BunFile {
   if (stdin === undefined) return "ignore";
   if (stdin === "open" || (typeof stdin === "object" && "openAfter" in stdin)) return "pipe";

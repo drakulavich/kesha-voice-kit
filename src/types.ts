@@ -36,7 +36,7 @@ export type TranscribeErrorRecord = {
   /**
    * Taxonomy error code. The canonical set lives in Rust and is documented in
    * `docs/errors.md`; we type it as `string` so the precise engine code (e.g.
-   * `E_DIARIZE_TIMEOUT`, `E_MODEL_MISSING`) flows through to `--include-errors`
+   * `E_BAD_AUDIO`, `E_MODEL_MISSING`) flows through to `--include-errors`
    * output instead of being collapsed to a narrow union.
    */
   code: string;

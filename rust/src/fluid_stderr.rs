@@ -216,7 +216,7 @@ pub(crate) fn failure_detail(captured: &str) -> String {
 
 /// Holds fd 2 on a pipe while alive; a reader thread re-emits each line the moment it lands (#1316).
 ///
-/// For spans too long to capture to a file and read afterwards — a live session, a diarization run —
+/// For spans too long to capture to a file and read afterwards — a live session, a backend that keeps its model loaded —
 /// because that would hold back the engine's own progress events until the span ends. Relays nest:
 /// fd 2 goes back when the last one drops. Never start one inside [`with_captured_stderr`]'s closure,
 /// which holds the lock this needs.
@@ -532,7 +532,7 @@ mod tests {
         let out = relayed(|| {
             let outer = StderrRelay::start();
             drop(StderrRelay::start());
-            c_print_stderr(c"[WARN] [FluidAudio.Sortformer] after the inner relay ended\n");
+            c_print_stderr(c"[WARN] [FluidAudio.AsrManager] after the inner relay ended\n");
             drop(outer);
         });
         let lines: Vec<&str> = out.lines().collect();
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn a_line_longer_than_the_relay_holds_is_capped_and_the_next_line_still_relays() {
         let mut input = "x".repeat(1 << 20);
-        input.push_str("\n[WARN] [FluidAudio.Sortformer] next\n");
+        input.push_str("\n[WARN] [FluidAudio.AsrManager] next\n");
         let mut out = Vec::new();
         relay_stream(std::io::Cursor::new(input), &mut out);
         let out = String::from_utf8(out).expect("utf-8");
@@ -557,6 +557,6 @@ mod tests {
             lines[0]["message"].as_str().map(|m| m.chars().count()),
             Some(MAX_LINE_CHARS + 1)
         );
-        assert_eq!(lines[1]["message"], "[WARN] [FluidAudio.Sortformer] next");
+        assert_eq!(lines[1]["message"], "[WARN] [FluidAudio.AsrManager] next");
     }
 }

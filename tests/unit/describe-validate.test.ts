@@ -13,7 +13,6 @@ const DOC: DescribeDocument = {
         json: { gate: null },
         vad: { gate: null, conflicts: ["no-vad"] },
         "no-vad": { gate: null, conflicts: ["vad"] },
-        speakers: { gate: "transcribe.diarize", requires: ["json"], conflicts: ["no-vad"] },
         itn: { gate: "transcribe.itn" },
       },
     },
@@ -62,48 +61,26 @@ describe("validateArgv", () => {
   });
 
   test("a flag the schema does not list is E_INVALID_ARG with no subprocess", () => {
-    const err = failure(() => validateArgv(["transcribe", "a.wav", "--diarize"], DOC));
+    const err = failure(() => validateArgv(["transcribe", "a.wav", "--words"], DOC));
     expect(err.code).toBe("E_INVALID_ARG");
-    expect(err.message).toContain("--diarize");
+    expect(err.message).toContain("--words");
     expect(err.message).toContain("transcribe");
-    expect(err.hint).toBe("the installed kesha-engine is older than this CLI and lacks --diarize; run `kesha install` to fetch the engine this CLI expects");
-  });
-
-  test("a flag whose gate the build lacks is E_INVALID_ARG naming the feature and the build", () => {
-    const err = failure(() => validateArgv(["transcribe", "a.wav", "--json", "--speakers"], DOC));
-    expect(err.code).toBe("E_INVALID_ARG");
-    expect(err.message).toContain("--speakers");
-    expect(err.message).toContain("transcribe.diarize");
-    expect(err.message).toContain("onnx");
-    expect(err.hint).toContain("darwin-arm64");
+    expect(err.hint).toBe("the installed kesha-engine is older than this CLI and lacks --words; run `kesha install` to fetch the engine this CLI expects");
   });
 
   test("requires and conflicts are enforced by name", () => {
-    const withDiarize = { ...DOC, features: [...DOC.features, "transcribe.diarize"] };
-    expect(failure(() => validateArgv(["transcribe", "a.wav", "--speakers"], withDiarize)).message).toContain("--speakers requires --json");
-    expect(failure(() => validateArgv(["transcribe", "a.wav", "--json", "--speakers", "--no-vad"], withDiarize)).message).toContain(
-      "--speakers cannot be combined with --no-vad",
-    );
-    expect(failure(() => validateArgv(["transcribe", "a.wav", "--vad", "--no-vad"], DOC)).message).toContain("--vad cannot be combined with --no-vad");
-    expect(failure(() => validateArgv(["record", "--auto-stop"], DOC)).code).toBe("E_INVALID_ARG");
+    const withAutoStop = { ...DOC, features: [...DOC.features, "record.live.auto-stop"] };
+    expect(failure(() => validateArgv(["record", "--auto-stop"], withAutoStop)).message).toBe("--auto-stop requires --live");
+    expect(failure(() => validateArgv(["transcribe", "a.wav", "--vad", "--no-vad"], DOC)).message).toBe("--vad cannot be combined with --no-vad");
   });
 
-  test("a conflict with a documented remedy carries it as a hint (#768)", () => {
-    const withDiarize = { ...DOC, features: [...DOC.features, "transcribe.diarize"] };
-    const err = failure(() => validateArgv(["transcribe", "a.wav", "--json", "--speakers", "--no-vad"], withDiarize));
-    expect(err.hint).toContain("VAD engages automatically");
-  });
-
-  test("a gate hint names its remedy (record --auto-stop)", () => {
+  test("a flag whose gate the build lacks is E_INVALID_ARG naming the feature, the build and the remedy", () => {
     const err = failure(() => validateArgv(["record", "--live", "--auto-stop"], DOC));
     expect(err.code).toBe("E_INVALID_ARG");
+    expect(err.message).toContain("--auto-stop");
     expect(err.message).toContain("record.live.auto-stop");
+    expect(err.message).toContain("onnx");
     expect(err.hint).toContain("kesha install");
-  });
-
-  test("an unlisted conflict pair carries no hint", () => {
-    const err = failure(() => validateArgv(["transcribe", "a.wav", "--vad", "--no-vad"], DOC));
-    expect(err.hint).toBeUndefined();
   });
 
   test("a whenUngated: drop flag is omitted with one warning and the command proceeds", () => {
