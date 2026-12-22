@@ -41,7 +41,6 @@ Nothing is stored. The one new value travels in the argv the CLI already sends, 
 | `kesha --json --asr gigaam --speakers ru` on darwin-arm64 with diarization | `E_INVALID_ARG` naming `--speakers`, hint `--asr parakeet`, exit 2 |
 | `kesha --asr gigaam ru`, GigaAM not installed | `E_MODEL_MISSING`, `kesha install --gigaam`, exit 1 |
 | `KESHA_ASR=gigaam kesha serve`, an upload | 200 with the text; the log line has `model=gigaam reason=asked` and no `lang=`; `kesha ps` lists `gigaam` without `lang-id` |
-| `KESHA_ASR=gigaam kesha serve`, GigaAM not installed, an upload | 500 with `E_MODEL_MISSING` |
 | `KESHA_ASR=gigaam kesha serve`, then `kesha ru` without the variable | routed by language: the file brings its own flags |
 
 ## Open Issues

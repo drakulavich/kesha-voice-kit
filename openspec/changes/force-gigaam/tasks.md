@@ -7,7 +7,7 @@
 - [ ] 2.1 Engine: `--asr gigaam` in `AsrArg` and `route`, with the two refusals (D2, D4)
 - [ ] 2.2 CLI: the resolver of `--asr` and `KESHA_ASR`, and the predicate for the audio language (D1, D3)
 - [ ] 2.3 `kesha serve` sends the flags of the resolved model
-- [ ] 2.4 Completions, the man page, the docs of the proposal, CHANGELOG; the `serve-latency` job gets a run with `KESHA_ASR=gigaam`
+- [ ] 2.4 Completions, the man page, the docs of the proposal, CHANGELOG; the `serve-latency` job gets a run with `KESHA_ASR=gigaam` and `--runs 20`, without `--stages`
 
 ## 3. Definition of Done
 

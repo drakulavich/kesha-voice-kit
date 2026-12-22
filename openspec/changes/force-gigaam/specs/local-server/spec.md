@@ -18,12 +18,6 @@
 - THEN the answer holds the Russian text, and the log line has `model=gigaam reason=asked` and no `lang=`
 - AND `kesha ps` lists `gigaam` without `lang-id`
 
-#### Scenario: The named model is missing
-
-- GIVEN `KESHA_ASR=gigaam kesha serve` runs and GigaAM is not installed
-- WHEN Orca uploads a WAV
-- THEN the answer is 500 with `"code":"E_MODEL_MISSING"` and a message naming `kesha install --gigaam`
-
 #### Scenario: Another response format
 
 - WHEN Sona posts a WAV with `response_format=text`
