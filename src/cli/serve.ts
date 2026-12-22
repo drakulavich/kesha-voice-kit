@@ -1,6 +1,8 @@
 import { defineCommand } from "citty";
 import { resolveAsr } from "../asr-routing";
+import { getEngineCapabilities } from "../engine";
 import { KeshaError } from "../engine/events";
+import { log } from "../log";
 import { DEFAULT_KEEP_ALIVE, resolveKeepAlive } from "../serve/keep-alive";
 import { DEFAULT_PORT, startServer } from "../serve/server";
 import { serveSocketPath } from "../serve/socket";
@@ -37,7 +39,12 @@ export const serveCommand = defineCommand({
     const keepAliveMs = resolveKeepAlive(keepAlive);
     const asr = resolveAsr();
     if (args.install && port === 0) throw new KeshaError("E_INVALID_ARG", "--install needs a fixed --port: 0 would pick a new one at every start");
-    if (args.install) return installService(port, keepAlive);
+    if (args.install) {
+      installService(port, keepAlive);
+      const models = (await getEngineCapabilities())?.asr?.models;
+      if (models?.some((m) => m.name === "gigaam" && m.state === "installed")) log.progress(`kesha serve: speech model: ${asr ?? "picked by language"}`);
+      return;
+    }
     await validateTranscribeRequest();
     let server: Awaited<ReturnType<typeof startServer>>;
     try {

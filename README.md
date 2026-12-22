@@ -37,7 +37,7 @@ bun add -g kesha-cli
 kesha --version                                 # confirms `kesha` resolved on PATH
 
 # 3. Download the engine and models — pick one path
-kesha init                                      # guided: TTS languages and optional VAD / diarization
+kesha init                                      # guided: TTS languages and optional VAD / diarization / GigaAM
 kesha install --plan && kesha install           # manual: preview the sizes, then download
 
 # 4. Transcribe

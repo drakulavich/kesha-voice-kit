@@ -24,6 +24,10 @@ export interface InstallCommandArgs extends SharedInstallArgs {
   gigaam?: boolean;
 }
 
+const GIGAAM_HINT =
+  "If you only speak GigaAM's languages (Russian and 11 more), set KESHA_ASR=gigaam to skip language detection; " +
+  "speech in other languages then comes out unreliable.";
+
 /** TTS languages every build installs. */
 const TTS_LANGS_EVERYWHERE = ["en", "es", "fr", "it", "pt", "ru"];
 
@@ -228,6 +232,7 @@ export async function performInstall(options: PerformInstallOptions) {
     const socket = serveSocketPath();
     if (socket) await askServer(socket, "/api/stop", "POST");
     if (!log.quietEnabled) await maybeAskForStar(getEngineBinPath(), packageVersion, { info: log.progress, warn: log.warn });
+    if (gigaam) log.progress(GIGAAM_HINT);
     finishInstallDiagnostic(diagnosticLog, startedAt, "success");
   } catch (err: unknown) {
     const signalExitCode = getPendingSignalExitCode();

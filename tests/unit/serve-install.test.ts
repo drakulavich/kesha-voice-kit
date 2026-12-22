@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { quoteSystemd, serveProgram } from "../../src/serve/service";
+import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
 
 const REPO = join(import.meta.dir, "../..");
@@ -254,5 +255,68 @@ describe("kesha serve --install", () => {
     const run = kesha(fakeHome(), ["--install"]);
     expect(run.exitCode).toBe(1);
     expect(run.stderr).toContain("error [E_UNSUPPORTED_PLATFORM]: kesha serve --install supports macOS and Linux");
+  });
+});
+
+describe("kesha serve --install names the speech model when GigaAM is installed (#1848)", () => {
+  const posixTest = test.if(process.platform !== "win32");
+  const MODEL_LINE = "kesha serve: speech model: ";
+
+  function engine(home: string, gigaam: "installed" | "missing"): Record<string, string> {
+    const path = join(home, "bin/kesha-engine");
+    const asr = { models: [{ name: "gigaam", languages: ["ru"], state: gigaam }] };
+    writeFileSync(path, `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ features: ["transcribe.gigaam"], asr })}'\n`);
+    chmodSync(path, 0o755);
+    return { KESHA_ENGINE_BIN: path };
+  }
+
+  for (const [asr, model] of [
+    ["gigaam", "gigaam"],
+    ["parakeet", "parakeet"],
+    ["", "picked by language"],
+    [undefined, "picked by language"],
+  ] as const) {
+    posixTest(`KESHA_ASR ${asr === undefined ? "unset" : JSON.stringify(asr)}: ${model}, after the line that names the service`, () => {
+      const home = fakeHome();
+      const run = kesha(home, ["--install"], { ...engine(home, "installed"), ...(asr === undefined ? {} : { KESHA_ASR: asr }) });
+      expect(run.exitCode).toBe(0);
+      const lines = run.stderr.trimEnd().split("\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toStartWith("kesha serve: installed ");
+      expect(lines[1]).toBe(`${MODEL_LINE}${model}`);
+    });
+  }
+
+  posixTest("without GigaAM there is no model line", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install"], { ...engine(home, "missing"), KESHA_ASR: "gigaam" });
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toStartWith("kesha serve: installed ");
+    expect(run.stderr).not.toContain(MODEL_LINE);
+  });
+
+  posixTest("an Engine that does not answer leaves the service installed, with no model line", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install"], { KESHA_ENGINE_BIN: join(home, "no-engine") });
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toStartWith("kesha serve: installed ");
+    expect(run.stderr).not.toContain(MODEL_LINE);
+  });
+
+  posixTest("--quiet leaves out the model line", () => {
+    const home = fakeHome();
+    const run = kesha(home, ["--install", "--quiet"], engine(home, "installed"));
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).toStartWith("kesha serve: installed ");
+    expect(run.stderr).not.toContain(MODEL_LINE);
+  });
+
+  posixTest("a service that is refused prints only the error", () => {
+    const home = fakeHome();
+    if (process.platform === "darwin") refuse(home, "launchctl", "bootstrap", 5);
+    else refuse(home, "systemctl", "daemon-reload", 1);
+    const run = kesha(home, ["--install"], engine(home, "installed"));
+    expect(run.exitCode).toBe(4);
+    expect(run.stderr).not.toContain(MODEL_LINE);
   });
 });
