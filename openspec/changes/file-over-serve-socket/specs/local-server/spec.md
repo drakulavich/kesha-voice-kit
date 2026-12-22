@@ -51,7 +51,7 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 
 ### Requirement: The server takes a file from `kesha` only when it is free and runs the same Engine
 
-On the Unix socket only, `kesha serve` SHALL take a file of up to 2 MB from `kesha <file>` when no request runs or waits, and otherwise refuse it at once instead of queueing it. `kesha <file>` SHALL send the file only after the server has shown, within 1 s, that it has the same CLI version, Engine binary, Model cache and home directory.
+On the Unix socket only, `kesha serve` SHALL take a file of up to 2 MB from `kesha <file>` when no request runs or waits and both sides have the same CLI version, Engine binary, Model cache and home directory. Otherwise it SHALL refuse it at once instead of queueing it. `kesha <file>` SHALL send the file only after the server has shown within 1 s that these are the same.
 
 #### Scenario: A dictation is running
 
@@ -80,7 +80,7 @@ On the Unix socket only, `kesha serve` SHALL take a file of up to 2 MB from `kes
 
 ### Requirement: `kesha install` frees the models a running server holds
 
-After it changed the Engine or a model, `kesha install` SHALL stop the Resident Engine of a running `kesha serve` as `kesha stop` does, so the next request loads what is on disk. Without a server it SHALL say nothing about one.
+After it changed the Engine or a model, `kesha install` SHALL stop the Resident Engine of a running `kesha serve` as `kesha stop` does, so the next request loads what is on disk. Without a server, or with one that does not answer within 1 s, it SHALL finish as it does today.
 
 #### Scenario: Maks adds GigaAM
 
