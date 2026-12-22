@@ -297,7 +297,7 @@ fn relay_stream(mut reader: impl std::io::BufRead, out: &mut impl std::io::Write
             .lines()
             .filter_map(relayed_line)
         {
-            let _ = events::emit_rendered_to(out, &rendered);
+            let _ = events::write_line(out, &rendered);
         }
     }
 }
@@ -314,21 +314,6 @@ mod tests {
     fn libc_stderr() -> *mut libc::FILE {
         // SAFETY: fdopen on a descriptor this process owns; the stream is flushed by the guard and leaked deliberately.
         unsafe { libc::fdopen(libc::STDERR_FILENO, c"w".as_ptr()) }
-    }
-
-    #[test]
-    fn a_library_line_the_live_relay_reads_while_capture_is_on_is_captured() {
-        events::capture_warnings();
-        let mut out = Vec::new();
-        relay_stream("[WARN] [FluidAudio] test\n".as_bytes(), &mut out);
-        assert_eq!(
-            events::take_warnings(),
-            vec![(
-                "W_GENERIC".to_owned(),
-                "[WARN] [FluidAudio] test".to_owned()
-            )]
-        );
-        assert!(out.is_empty(), "{:?}", String::from_utf8_lossy(&out));
     }
 
     #[test]

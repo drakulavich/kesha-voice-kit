@@ -3,7 +3,8 @@
 //! Request: `{"id": 7, "args": ["--asr", "auto", "--lang-id", "/path/upload.ogg"]}`, `args` parsed as
 //! `transcribe` parses its own. Answer: `{"id":7,"ok":true,"text":…,"asr":{…},"warnings":[…]}` or
 //! `{"id":7,"ok":false,"error":{"code","message","hint"}}`. Everything the CLI needs is on that line:
-//! stdout and stderr have no order between them, so stderr carries only progress and debug events.
+//! stdout and stderr have no order between them, so stderr carries only progress and debug events,
+//! and a library's log lines as warn events, which no answer waits for.
 //! Models stay loaded between requests (`backend::resident`); nothing of a request does.
 
 use std::io::{BufRead, Read, Write};
