@@ -269,7 +269,18 @@ const rows: Row[] = [
       expect({ status: res.status, json: await res.json() }).toEqual({ status: 200, json: { engine: null } });
       expect((await fetch("http://kesha/api/ps", { unix: serve.socket, headers: { Origin: "https://example.com" } })).status).toBe(403);
       expect(statSync(serve.socket).mode & 0o777).toBe(0o600);
-      expect(statSync(serve.dir).mode & 0o777).toBe(0o700);
+    },
+  ],
+  [
+    "KESHA_HOME that exists with mode 0755, and one that does not exist yet",
+    async () => {
+      const dir = tempDir("kesha-keep-");
+      chmodSync(dir, 0o755);
+      await startServe([], {}, dir);
+      expect(statSync(dir).mode & 0o777).toBe(0o755);
+      const home = join(tempDir("kesha-keep-"), "new");
+      await startServe([], { KESHA_HOME: home });
+      expect(statSync(home).mode & 0o777).toBe(0o700);
     },
   ],
   [

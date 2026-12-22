@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { KeshaError } from "../engine/events";
 import { resolveStatePaths } from "../state-paths";
@@ -28,7 +28,6 @@ export async function listenOnSocket(path: string, fetchHandler: (req: Request) 
     throw new KeshaError("E_INVALID_ARG", `the socket path ${path} is over ${MAX_SOCKET_PATH_BYTES} bytes`, { hint: "set KESHA_HOME to a shorter directory" });
   }
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  chmodSync(dirname(path), 0o700);
   const bind = () => {
     const previous = process.umask(0o177);
     try {

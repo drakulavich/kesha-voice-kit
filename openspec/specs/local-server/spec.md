@@ -249,7 +249,7 @@ A request that fails in the Resident Engine with an Error code SHALL get that co
 
 ### Requirement: A private socket serves `kesha ps` and `kesha stop`
 
-`kesha serve` SHALL also listen on `serve.sock`, `0600` in a `0700` directory, and remove the file on SIGINT or SIGTERM. `kesha ps` SHALL show the Resident Engine's models, memory and time left, or `no model loaded`. `kesha stop` SHALL stop it after its running request, and the server keeps listening. With no server, both SHALL print `kesha serve is not running` and exit 0. A live socket, or a path too long for one, SHALL fail the start with `E_INVALID_ARG`. A stale one SHALL be removed.
+`kesha serve` SHALL also listen on `serve.sock`, a `0600` socket, and remove the file on SIGINT or SIGTERM. `kesha ps` SHALL show the Resident Engine's models, memory and time left, or `no model loaded`. `kesha stop` SHALL stop it after its running request, and the server keeps listening. With no server, both SHALL print `kesha serve is not running` and exit 0. A live socket, or a path too long for one, SHALL fail the start with `E_INVALID_ARG`. A stale one SHALL be removed.
 
 #### Scenario: Maks checks what is loaded
 
