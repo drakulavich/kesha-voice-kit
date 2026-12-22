@@ -34,6 +34,7 @@ describe("buildUninstallPlan", () => {
       put(join(home, "tmp", "kesha-mcp", "0b6c5a1e-2f7d-4c1a-9e3b-5d8f7a6c4b21.ogg"));
       put(join(home, "Library", "Application Support", "FluidAudio", "Models", "silero-vad", "vad.mlmodelc"));
       put(join(home, ".cache", "fluidaudio", "Models", "kokoro", "g2p.bin"));
+      put(join(home, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled", "a.mlmodelc"));
 
       const p = plan(home, {}, "darwin");
 
@@ -49,6 +50,7 @@ describe("buildUninstallPlan", () => {
           join(home, "tmp", "kesha-mcp", "0b6c5a1e-2f7d-4c1a-9e3b-5d8f7a6c4b21.ogg"),
           join(home, "Library", "Application Support", "FluidAudio", "Models", "silero-vad"),
           join(home, ".cache", "fluidaudio", "Models", "kokoro"),
+          join(home, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled"),
         ].sort(),
       );
       expect(p.entries.find((e) => e.path === join(cache, "recordings"))?.bytes).toBe(7);

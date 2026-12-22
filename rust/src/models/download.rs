@@ -836,27 +836,6 @@ mod speaker_model_tests {
         );
         assert_eq!(removal_events(tmp.path()), Vec::<serde_json::Value>::new());
     }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_speaker_model_that_cannot_be_deleted_is_a_warning() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("models/diarize");
-        fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("weights.bin"), b"weights").unwrap();
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
-
-        let events = removal_events(tmp.path());
-        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
-
-        assert_eq!(events.len(), 1, "{events:?}");
-        assert_eq!(events[0]["kind"], "warn");
-        assert_eq!(events[0]["code"], "W_INSTALL");
-        let message = events[0]["message"].as_str().unwrap();
-        let expected = format!("could not remove the unused {}: ", dir.display());
-        assert!(message.starts_with(&expected), "{message}");
-    }
 }
 
 #[cfg(test)]

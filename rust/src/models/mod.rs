@@ -120,6 +120,29 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_speaker_model_that_cannot_be_deleted_is_a_warning_and_the_install_goes_on() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        stage_speaker_model(tmp.path());
+        let dir = tmp.path().join("models/diarize");
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        crate::protocol::events::capture_warnings();
+        let installed = install_required(tmp.path(), &[], false);
+        let warnings = crate::protocol::events::take_warnings();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        installed.unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let (code, message) = &warnings[0];
+        assert_eq!(code, "W_INSTALL");
+        let expected = format!("could not remove the unused {}: ", dir.display());
+        assert!(message.starts_with(&expected), "{message}");
+        assert!(!tmp.path().join(SPEAKER_MODEL_DIRS[1]).exists());
+    }
+
     #[test]
     fn a_failed_required_download_keeps_the_speaker_model() {
         let tmp = tempfile::tempdir().unwrap();
