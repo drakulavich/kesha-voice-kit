@@ -215,7 +215,7 @@ No system deps — English G2P is embedded (`misaki-rs`); Russian text preparati
 
 ## Performance
 
-- ASR: ~19× faster than OpenAI Whisper on Apple Silicon (CoreML via FluidAudio), ~2.5× on CPU (ONNX via `ort`).
+- ASR: 4–5× faster than mlx-whisper on an Apple M5 Max with a process per file (CoreML via FluidAudio); see BENCHMARK.md.
 - TTS: sub-second latency for short utterances on Apple Silicon.
 
 ## Troubleshooting

@@ -7,7 +7,8 @@
  * <dir>/stock and <dir>/gigaam are KESHA_HOME directories installed beforehand; FLEURS audio is unpacked
  * next to each test.tsv into audio/test. Per-clip results hold transcripts and stay in <dir>, never in the repository.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { rtf, score, type Clip, type Timing } from "./benchmark-score";
@@ -281,21 +282,34 @@ const output = (command: string[], env: Record<string, string> = {}) =>
     .stdout.toString()
     .trim();
 
+const speedPath = join(outDir, "speed.json");
+const measured = existsSync(speedPath);
+const cached = (path: string) => join(homedir(), ".cache", path);
+const models = {
+  kesha: "Parakeet TDT v3, Core ML: int8 encoder, fp16 decoder and joint",
+  "kesha gigaam": "as kesha, plus GigaAM Multilingual v2 for its languages: Core ML encoder with int8 weights, int8 ONNX decoder and joint",
+  "mlx-whisper": `mlx-community/whisper-large-v3-turbo@${readdirSync(cached("huggingface/hub/models--mlx-community--whisper-large-v3-turbo/snapshots")).join(",")}, fp16`,
+  "openai-whisper": `large-v3-turbo.pt sha256 ${output(["shasum", "-a", "256", cached("whisper/large-v3-turbo.pt")]).split(" ")[0]}, fp32 on the CPU`,
+};
+
 const versions = {
-  date: new Date().toISOString(),
+  // The timing pass dates the results: a rerun that reuses it keeps its date.
+  date: (measured ? statSync(speedPath).mtime : new Date()).toISOString(),
   chip: output(["sysctl", "-n", "machdep.cpu.brand_string"]),
   memoryBytes: Number(output(["sysctl", "-n", "hw.memsize"])),
   macos: output(["sw_vers", "-productVersion"]),
   kesha: output([keshaBin, "--version"]),
-  whisperTools: output(["uv", "tool", "list"]),
-  keshaStatus: output([keshaBin, "status"], { KESHA_HOME: join(work, "gigaam") }),
+  whisperTools: output(["uv", "tool", "list"])
+    .split("\n")
+    .filter((line) => /^(mlx|openai)-whisper /.test(line)),
+  keshaStatus: output([keshaBin, "status"], { KESHA_HOME: join(work, "gigaam") }).replaceAll(work, "<work>"),
+  models,
 };
 
 rmSync(join(outDir, "whisper-txt"), { recursive: true, force: true });
 // A rerun after a failure in the accuracy pass keeps the timings it already measured.
-const speedPath = join(outDir, "speed.json");
-const timings = existsSync(speedPath) ? (JSON.parse(readFileSync(speedPath, "utf8")) as Awaited<ReturnType<typeof speed>>) : await speed();
-writeFileSync(speedPath, JSON.stringify(timings));
+const timings = measured ? (JSON.parse(readFileSync(speedPath, "utf8")) as Awaited<ReturnType<typeof speed>>) : await speed();
+if (!measured) writeFileSync(speedPath, JSON.stringify(timings));
 const scores = await accuracy();
 const results = { versions, accuracy: scores, speed: timings };
 writeFileSync(join(outDir, "benchmark-results.json"), `${JSON.stringify(results, null, 2)}\n`);
