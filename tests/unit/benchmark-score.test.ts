@@ -35,13 +35,14 @@ describe("benchmark scoring", () => {
       { id: "2", speaker: "s1", reference: "room 12", text: "room twelve" },
       { id: "3", speaker: "s2", reference: "x y", error: "timeout" },
       { id: "4", reference: "a b c d e", text: "a" },
+      { id: "5", reference: "\u0663 z", text: "\u0663 z" },
     ];
 
     expect(score(clips)).toEqual({
-      clips: 4,
-      words: 15,
+      clips: 5,
+      words: 17,
       errors: 12,
-      wer: 0.8,
+      wer: 12 / 17,
       werWithoutDigits: 11 / 13,
       empty: 1,
       droppedStretch: 1,

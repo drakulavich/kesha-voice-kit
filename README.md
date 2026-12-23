@@ -133,7 +133,7 @@ kesha say "Hello" --format flac --out hi.flac     # FLAC — lossless, plays in 
 
 ## Performance
 
-Against Whisper `large-v3-turbo` on an Apple M5 Max, on public speech sets. WER is the share of wrong words; "faster" is Kesha against mlx-whisper and openai-whisper.
+Against Whisper `large-v3-turbo` on an Apple M5 Max, on public speech sets. WER is word errors per 100 reference words, lower is better; "faster" is Kesha against mlx-whisper and openai-whisper.
 
 | Set | WER: Kesha / mlx / openai | Faster, a process per file | Faster, model loaded (`kesha serve`) |
 |---|---|---|---|

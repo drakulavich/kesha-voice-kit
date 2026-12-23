@@ -51,7 +51,7 @@ export function score(clips: Clip[]) {
     const { errors, longestDeletion } = align(reference, hypothesis);
     totals.words += reference.length;
     totals.errors += errors;
-    if (!/\d/.test(clip.reference)) {
+    if (!/\p{Nd}/u.test(clip.reference)) {
       totals.digitFreeWords += reference.length;
       totals.digitFreeErrors += errors;
     }
