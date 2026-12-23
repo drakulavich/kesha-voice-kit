@@ -1,3 +1,6 @@
+/** A child ended by a signal keeps a null exitCode. */
+export const alive = (child: { exitCode: number | null; signalCode: string | null }) => child.exitCode === null && child.signalCode === null;
+
 export async function run(command: string[], env: Record<string, string>, timeout: number) {
   const started = performance.now();
   const child = Bun.spawn(command, { env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", detached: true });

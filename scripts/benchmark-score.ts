@@ -7,7 +7,7 @@ export function normalize(text: string): string[] {
     .replace(/\[[^\]]*\]/g, " ")
     .replace(/(?<=\d)\s(?=\d{3}(?!\d))/g, "")
     .split(/[^\p{L}\p{M}\p{N}]+/u)
-    .filter(Boolean);
+    .filter((word) => /[\p{L}\p{N}]/u.test(word));
 }
 
 export function align(reference: string[], hypothesis: string[]): { errors: number; longestDeletion: number } {

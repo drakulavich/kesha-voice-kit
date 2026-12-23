@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { run } from "./benchmark-run";
+import { alive, run } from "./benchmark-run";
 import { score, speedTables, type Clip, type Timing } from "./benchmark-score";
 import { fleursClips, speedSample, spsClips, type SetClip } from "./benchmark-sets";
 
@@ -77,7 +77,7 @@ function kesha(home: string): System {
       const child = Bun.spawn([keshaBin, "serve", "--port", "0"], { env: { ...process.env, ...env }, stdout: "ignore", stderr: "pipe" });
       const url = await firstMatch(child.stderr, /listening on (http:\/\/\S+)/);
       return {
-        alive: () => child.exitCode === null,
+        alive: () => alive(child),
         async stop() {
           child.kill();
           await child.exited;
@@ -151,7 +151,7 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: 
         }
       };
       return {
-        alive: () => child.exitCode === null,
+        alive: () => alive(child),
         async stop() {
           child.kill();
           await child.exited;
@@ -302,9 +302,9 @@ const versions = {
   models,
 };
 
-// Saved timings and transcripts are resumed only under the versions that produced them.
+// Saved timings and transcripts are resumed only under the versions and sets that produced them.
 const stampPath = join(outDir, "stamp.json");
-const stamp = JSON.stringify([versions.chip, versions.macos, versions.kesha, versions.whisperTools, models]);
+const stamp = JSON.stringify([versions.chip, versions.macos, versions.kesha, versions.whisperTools, models, String(Bun.hash(JSON.stringify(SETS)))]);
 if ((measured || existsSync(join(outDir, "accuracy.jsonl"))) && (!existsSync(stampPath) || readFileSync(stampPath, "utf8") !== stamp))
   throw new Error(`${outDir} holds results of other versions; move it away to measure again`);
 writeFileSync(stampPath, stamp);

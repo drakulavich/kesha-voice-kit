@@ -9,6 +9,7 @@ describe("benchmark scoring", () => {
       ["около 40 000 человек и 1 250 000", "около 40000 человек и 1250000"],
       ["rooms 4 12", "rooms 4 12"],
       ["don't stop—now", "don t stop now"],
+      ["a \u0301 b", "a b"],
       ["й в разложенной форме: и\u0306", "й в разложенной форме й"],
     ] as const) {
       expect(normalize(text).join(" "), text).toBe(expected);

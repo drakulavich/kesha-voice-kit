@@ -110,7 +110,7 @@ The rules were fixed before the run, in [#1830](https://github.com/drakulavich/k
 
 ## Run it
 
-On Apple Silicon, with both Whisper packages on `PATH`, two `KESHA_HOME` directories installed as `<work>/stock` and `<work>/gigaam` (the second with `--gigaam`), and the sets downloaded:
+On Apple Silicon, with both Whisper packages on `PATH`, two `KESHA_HOME` directories installed as `<work>/stock` and `<work>/gigaam` (the second with `--gigaam`), and the sets and both Whisper weights already downloaded:
 
 ```bash
 bun scripts/benchmark.ts --work <work> --fleurs <dir> --sps-ru <dir> --sps-en <dir> --kesha <bin>
