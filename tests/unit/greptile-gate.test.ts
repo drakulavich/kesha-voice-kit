@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockingFindings, failureReport, fetchReviewState, runGate, type GhApi, type ReviewComment } from "../../.github/scripts/greptile-gate";
+import { blockingFindings, failureReport, fetchReviewState, openForkPr, runGate, type GhApi, type ReviewComment } from "../../.github/scripts/greptile-gate";
 import recorded from "../fixtures/greptile/review-comments.json";
 
 const COMMENTS = recorded as ReviewComment[];
@@ -168,5 +168,31 @@ describe("runGate when the review state can't be read (#1361)", () => {
     };
     await expect(runGate(gh, "drakulavich/kesha-voice-kit", "1", SHA)).rejects.toThrow(/502/);
     expect(statuses.at(-1)).toBe("unanswered-findings pending");
+  });
+});
+
+describe("openForkPr (#1875)", () => {
+  const PULLS = [
+    { number: 7, state: "open", base: "main", head: "someone:fix", sha: "a".repeat(40) },
+    { number: 8, state: "open", base: "main", head: "other:fix", sha: "b".repeat(40) },
+    { number: 9, state: "open", base: "next", head: "other:fix", sha: "b".repeat(40) },
+    { number: 6, state: "closed", base: "main", head: "third:fix", sha: "c".repeat(40) },
+  ];
+  /** Filters as GitHub's `GET /pulls` does. */
+  const gh: GhApi = async (args) => {
+    expect(args.slice(0, 3)).toEqual(["-X", "GET", "repos/drakulavich/kesha-voice-kit/pulls"]);
+    const query = Object.fromEntries(args.filter((a) => a.includes("=")).map((a) => a.split(/=(.*)/s).slice(0, 2)));
+    return PULLS.filter((p) => p.state === query.state && p.base === query.base && p.head === query.head).map((p) => ({
+      number: p.number,
+      head: { sha: p.sha },
+    }));
+  };
+
+  test("finds the fork's own PR into main and its head commit", async () => {
+    expect(await openForkPr(gh, "drakulavich/kesha-voice-kit", "main", "other:fix")).toEqual({ pr: "8", sha: "b".repeat(40) });
+  });
+
+  test("a branch whose PR is closed has none", async () => {
+    expect(await openForkPr(gh, "drakulavich/kesha-voice-kit", "main", "third:fix")).toBeUndefined();
   });
 });

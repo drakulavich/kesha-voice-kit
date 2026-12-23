@@ -115,13 +115,25 @@ export async function runGate(gh: GhApi, repo: string, pr: string, sha: string):
   return 0;
 }
 
+/** A workflow_run payload names no PR for a fork, so the open one is looked up by its `owner:branch`. */
+export async function openForkPr(gh: GhApi, repo: string, base: string, head: string): Promise<{ pr: string; sha: string } | undefined> {
+  const [found] = (await gh(["-X", "GET", `repos/${repo}/pulls`, "-f", "state=open", "-f", `base=${base}`, "-f", `head=${head}`])) as {
+    number: number;
+    head: { sha: string };
+  }[];
+  return found && { pr: String(found.number), sha: found.head.sha };
+}
+
 if (import.meta.main) {
-  const repo = process.env.REPO;
-  const pr = process.env.PR_NUMBER;
-  const sha = process.env.HEAD_SHA;
-  if (!repo || !pr || !sha) {
-    console.error("usage: REPO=<owner/name> PR_NUMBER=<n> HEAD_SHA=<sha> bun .github/scripts/greptile-gate.ts");
+  const { REPO: repo, PR_NUMBER, HEAD_SHA, BASE, FORK_HEAD } = process.env;
+  if (!repo || !(FORK_HEAD ? BASE : PR_NUMBER && HEAD_SHA)) {
+    console.error("usage: REPO=<owner/name> (PR_NUMBER=<n> HEAD_SHA=<sha> | BASE=<branch> FORK_HEAD=<owner:branch>) bun .github/scripts/greptile-gate.ts");
     process.exit(2);
   }
-  process.exit(await runGate(ghApi, repo, pr, sha));
+  const target = FORK_HEAD ? await openForkPr(ghApi, repo, BASE!, FORK_HEAD) : { pr: PR_NUMBER!, sha: HEAD_SHA! };
+  if (!target) {
+    console.error(`No open PR from ${FORK_HEAD} into ${BASE}.`);
+    process.exit(0);
+  }
+  process.exit(await runGate(ghApi, repo, target.pr, target.sha));
 }

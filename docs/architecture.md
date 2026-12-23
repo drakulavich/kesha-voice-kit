@@ -161,7 +161,7 @@ rust/src/             kesha-engine (Rust)
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
 rust/tests/           nextest integration binaries (tts_e2e, ssml_integration, ...)
 .github/workflows/    release, ci, security, nightly, nix-build, cache-seed, cache-cleanup,
-                      greptile-gate, scorecard
+                      greptile-gate, greptile-gate-fork, scorecard
 raycast/              Raycast extension (its own package.json)
 packaging/            deb/rpm nfpm config
 flake.nix             Nix build path (aarch64-darwin, x86_64-linux)
