@@ -263,7 +263,7 @@ fn route_auto_voice_with(
             false,
         ));
     }
-    let mut detection_ran = true;
+    let mut detection_failed = false;
     // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
     let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
         ("ru".to_string(), 1.0)
@@ -271,7 +271,7 @@ fn route_auto_voice_with(
         match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
-                detection_ran = false;
+                detection_failed = true;
                 // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
                 if cfg!(target_os = "macos") {
                     events::warn(
@@ -289,9 +289,16 @@ fn route_auto_voice_with(
     if let Some(voice) = tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES) {
         return Ok((voice, false));
     }
-    let fell_back = detection_ran
-        || (!cfg!(target_os = "macos") && text.chars().any(|c| c.is_alphabetic() && !c.is_ascii()));
+    let fell_back = !detection_failed || (!cfg!(target_os = "macos") && has_non_ascii_letter(text));
     Ok((tts::voices::DEFAULT_VOICE_ID, fell_back))
+}
+
+/// Markup is skipped: SSML attributes carry IPA. U+0300..U+036F catches a decomposed `é`.
+fn has_non_ascii_letter(text: &str) -> bool {
+    text.split('<')
+        .map(|part| part.split_once('>').map_or(part, |(_, spoken)| spoken))
+        .flat_map(str::chars)
+        .any(|c| !c.is_ascii() && (c.is_alphabetic() || ('\u{300}'..='\u{36f}').contains(&c)))
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -661,6 +668,22 @@ mod tests {
             spanish.unwrap(),
             ("en-am_michael", !cfg!(target_os = "macos"))
         );
+    }
+
+    #[test]
+    fn has_non_ascii_letter_reads_the_spoken_text_in_either_unicode_form() {
+        for (text, expected) in [
+            ("Qu\u{e9} tal", true),
+            ("Que\u{301} tal", true),
+            ("5 < 6, gr\u{fc}n", true),
+            ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
+            (
+                r#"<speak><phoneme ph="həˈloʊ">hello</phoneme></speak>"#,
+                false,
+            ),
+        ] {
+            assert_eq!(has_non_ascii_letter(text), expected, "{text}");
+        }
     }
 
     #[test]
