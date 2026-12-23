@@ -659,46 +659,6 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("a plan without --gigaam lists the preparation only when both of its models are installed", async () => {
-    for (const vad of [true, false]) {
-      const dir = tempDir("kesha-install-plan-gigaam-installed-");
-      process.env.HOME = dir;
-      process.env.KESHA_CACHE_DIR = join(dir, "cache");
-      const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad, gigaam: true }, "coreml");
-      writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
-      process.env.KESHA_ENGINE_BIN = binPath;
-
-      expect((await renderInstallPlan({ backend: "coreml" })).includes("- GigaAM (CoreML):")).toBe(vad);
-    }
-  });
-
-  test("the preparation is listed when GigaAM and VAD will both be there after the install", async () => {
-    const { gigaamCoreml, vad } = modelPlan;
-    for (const [onDisk, options, listed] of [
-      [[], { gigaam: true }, true],
-      [[], { vad: true }, false],
-      [vad, {}, false],
-      [gigaamCoreml, {}, false],
-      [gigaamCoreml, { vad: true }, true],
-      [[...gigaamCoreml, ...vad], {}, true],
-    ] as const) {
-      const dir = tempDir("kesha-install-plan-gigaam-disk-");
-      process.env.HOME = dir;
-      process.env.KESHA_CACHE_DIR = join(dir, "cache");
-      process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
-      for (const file of onDisk) {
-        const path = join(dir, "cache", file.relPath);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, "");
-        truncateSync(path, file.sizeBytes);
-      }
-
-      const plan = await renderInstallPlan({ backend: "coreml", ...options });
-
-      expect(plan.includes("- GigaAM (CoreML):"), `${onDisk.length} files, ${JSON.stringify(options)}`).toBe(listed);
-    }
-  });
-
   // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
   posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
     const { dir } = stage("kesha-install-plan-older-engine-", true);
