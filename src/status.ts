@@ -19,7 +19,7 @@ import {
   unusedAsrEncoder,
 } from "./fluid-asr-cache";
 import { readInstalledEngineVersion } from "./engine-version-marker";
-import { fluidExternalRoots, fluidExternalTotalBytes, staleSortformerBytes, staleSortformerHint, type FluidExternalRoot } from "./fluid-roots";
+import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
 import { installedVoiceIds } from "./voice-inventory";
 import pc from "picocolors";
@@ -64,7 +64,6 @@ export interface StatusDiskUsage {
   externalTotalBytes: number;
   /** Everything Kesha put on disk, wherever it landed. */
   grandTotalBytes: number;
-  staleSortformerBytes: number;
   unusedAsrEncoder: { path: string; sizeBytes: number } | null;
 }
 
@@ -237,7 +236,6 @@ function collectDiskUsage(binPath: string, backend?: string, homeDir?: string): 
     externalRoots,
     externalTotalBytes,
     grandTotalBytes: totalBytes + externalTotalBytes,
-    staleSortformerBytes: staleSortformerBytes({ homeDir, cacheRoot: cache }),
     unusedAsrEncoder: isCoremlBackend(backend) && loadsEncoderV2(binPath) ? unusedAsrEncoder(homeDir, cache) : null,
   };
 }
@@ -254,7 +252,6 @@ function showDiskUsage(disk: StatusDiskUsage): void {
   log.info(`Disk usage (${disk.cachePath}):`);
   logDiskRows(disk.components, disk.totalBytes, disk.componentTotalBytes);
   logExternalRoots(disk);
-  if (disk.staleSortformerBytes > 0) log.info(staleSortformerHint(disk.staleSortformerBytes));
   if (disk.unusedAsrEncoder) {
     log.info(
       `  Unused 6-bit ASR encoder: ${humanBytes(disk.unusedAsrEncoder.sizeBytes)}; the engine loads Encoder_v2.mlmodelc, so delete ${disk.unusedAsrEncoder.path}`,

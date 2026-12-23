@@ -17,7 +17,8 @@ flowchart TB
   asr -- not given --> lang{"--lang?"}
   lang -- "one of GigaAM's 12" --> G1["GigaAM · lang"]
   lang -- "ar, zh, ja, ko, vi" --> C2["Cohere · lang"]
-  lang -- "another code" --> P2["Parakeet · default"]
+  lang -- "one of Parakeet's 25" --> P2["Parakeet · default"]
+  lang -- "another code" --> E["error, before any model loads"]
   lang -- not given --> detect["detect the language in the first 10 s"]
   detect --> share{"GigaAM's 12 languages<br/>add up to 0.6 or more?"}
   share -- yes --> G2["GigaAM · audio"]
@@ -28,11 +29,11 @@ flowchart TB
   draft -- no --> P3["Parakeet · default"]
 ```
 
-A branch for GigaAM or Cohere is there only when that model is installed. The word after the model is the `reason` that `kesha --verbose` and `--json` report. With `--speakers` and no model named, a file goes to the model it would get without GigaAM.
+A branch for GigaAM or Cohere is there only when that model is installed; a `--lang` that needs a missing one fails with `E_MODEL_MISSING` and the install command, or with `E_UNSUPPORTED_PLATFORM` for Cohere's five off an Apple Silicon Mac. `--asr` or `KESHA_ASR` with a `--lang` the named model lacks is an error too. The word after the model is the `reason` that `kesha --verbose` and `--json` report.
 
-Parakeet TDT 0.6B Ultra on ONNX builds (Linux, Windows), NVIDIA Parakeet TDT 0.6B v3 on CoreML (macOS); both cover the same 25 languages. Language is auto-detected; `--lang <code>` warns if the detected language differs. The comparison is case-insensitive and ignores a region subtag, so `en-US`, `EN` and `en_us` all match a detected `en`. Three-letter codes such as `eng` are not recognised and will warn.
+Parakeet TDT 0.6B Ultra on ONNX builds (Linux, Windows), NVIDIA Parakeet TDT 0.6B v3 on CoreML (macOS); both cover the same 25 languages. `--lang <code>` is taken as the language of the audio: Kesha detects nothing and compares nothing with it. Case and a region subtag do not matter, so `en-US`, `EN` and `en_us` all mean `en`; a three-letter code such as `eng` is an error.
 
-When audio language detection is at least 0.95 sure the speech is in a language outside this list (Chinese or Japanese, for example) and text detection does not name a language from this list with a confidence of 0.5 or more, Kesha prints a warning on stderr naming that language, and `lang` reports the audio language instead of a text guess on the transcript. The transcript is still printed and the exit code stays 0, but the text is unreliable.
+Kesha detects the audio language when the choice of the model needs it, or when `--verbose` asks. When that detection is at least 0.95 sure the speech is in a language outside this list (Chinese or Japanese, for example) and text detection does not name a language from this list with a confidence of 0.5 or more, Kesha prints a warning on stderr naming that language, and `lang` reports the audio language instead of a text guess on the transcript. The transcript is still printed and the exit code stays 0, but the text is unreliable.
 
 | # | Language | Code | |
 |---:|----------|------|---|
@@ -64,7 +65,7 @@ When audio language detection is at least 0.95 sure the speech is in a language 
 
 ### Arabic, Chinese, Japanese, Korean and Vietnamese (Apple Silicon)
 
-On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (about 530 MB). It transcribes 14 languages, five of them missing from the table above. Once it is installed, Kesha sends speech in those five to Cohere and keeps everything else on Parakeet. The language comes from `--lang`, or from audio language detection when it is at least 0.8 sure. Cohere's transcripts carry no word timings.
+On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (about 530 MB). It transcribes 14 languages, five of them missing from the table above. Once it is installed, Kesha sends speech in those five to Cohere and keeps everything else on Parakeet. The language comes from `--lang`, or from audio language detection when it is at least 0.8 sure.
 
 | # | Language | Code | |
 |---:|----------|------|---|
@@ -103,16 +104,16 @@ On a Mac the encoder runs on Core ML: on the CPU for a file up to 30 s, on the C
 | 11 | Turkmen | `tk` | 🇹🇲 |
 | 12 | Uzbek | `uz` | 🇺🇿 |
 
-The language comes from `--lang`, or from audio language detection. Detection splits short Russian speech between related languages, so Kesha adds up its probabilities for the twelve: from 0.6 the file goes to GigaAM. Below that, unless detection is at least 0.8 sure of another language, Parakeet transcribes 10 s, and Russian letters in that text send the file to GigaAM. Unsure Ukrainian and Bulgarian mostly stay on Parakeet (4 of 750 and 3 of 658 FLEURS clips went to GigaAM); Serbian and Macedonian were not measured. Detection hears the first 10 s. Parakeet's 10 s start at the first speech when that comes 5 to 60 s in, so Russian after a long pause or music can still reach GigaAM; for the other eleven languages, or when the speech is very quiet, name the language. `kesha --verbose` says which model ran and why. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause, and one over 30 s goes in equal parts of at most 30 s. `--asr parakeet` keeps a file on Parakeet whatever its language; with `--speakers` and no model named, a file goes to the model it would get without GigaAM. Accuracy on Bashkir, Tatar and Turkmen is not measured.
+The language comes from `--lang`, or from audio language detection. Detection splits short Russian speech between related languages, so Kesha adds up its probabilities for the twelve: from 0.6 the file goes to GigaAM. Below that, unless detection is at least 0.8 sure of another language, Parakeet transcribes 10 s, and Russian letters in that text send the file to GigaAM. Unsure Ukrainian and Bulgarian mostly stay on Parakeet (4 of 750 and 3 of 658 FLEURS clips went to GigaAM); Serbian and Macedonian were not measured. Detection hears the first 10 s. Parakeet's 10 s start at the first speech when that comes 5 to 60 s in, so Russian after a long pause or music can still reach GigaAM; for the other eleven languages, or when the speech is very quiet, name the language. `kesha --verbose` says which model ran and why. Audio longer than 30 s is cut on pauses into pieces of at most 20 s, because the model loses words on long passes; a piece is longer only where the speech has no pause, and one over 30 s goes in equal parts of at most 30 s. `--asr parakeet` keeps a file on Parakeet whatever its language. Accuracy on Bashkir, Tatar and Turkmen is not measured.
 
 ```bash
-kesha install --gigaam
+kesha install --gigaam            # or answer Yes to GigaAM in kesha init
 kesha note.ogg                    # detected as Russian, transcribed by GigaAM
 kesha --lang kk call.wav          # Kazakh, without language detection
 kesha --asr parakeet note.ogg     # Russian through Parakeet
 ```
 
-If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, mostly without a warning, and `--json` has no `audioLanguage`. GigaAM tells its languages apart itself, so `--lang` does not change the text. `--speakers` needs another model: add `--asr parakeet`.
+If you only speak these languages, name the model and Kesha skips the detection: `--asr gigaam` for one file, or `KESHA_ASR=gigaam` for every `kesha <file>` and for `kesha serve`. On an Apple M5 Max that saves about 0.1 s a file. Speech in any other language then comes out as unreliable text, mostly without a warning. GigaAM tells its languages apart itself, so a `--lang` of its twelve does not change the text; any other is an error.
 
 `KESHA_ASR` takes what `--asr` takes (`parakeet`, `cohere`, `gigaam`), and `--asr` outranks it. `KESHA_ASR= kesha note.ogg` picks the model by language for one run.
 
@@ -138,12 +139,11 @@ Languages marked **darwin-arm64** below require a darwin-arm64 engine build (Flu
 | 4 | French | `fr` | 🇫🇷 | Kokoro (`fr-*`) | all | female voice only (`fr-ff_siwis`) |
 | 5 | Italian | `it` | 🇮🇹 | Kokoro (`it-*`) | all | FluidAudio CoreML on darwin-arm64, CharsiuG2P ONNX elsewhere |
 | 6 | Portuguese | `pt` | 🇧🇷 | Kokoro (`pt-*`) | all | Brazilian (`pt-pm_alex`) |
-| 7 | Hindi | `hi` | 🇮🇳 | Kokoro (`hi-*`) | darwin-arm64 | Kokoro reads romanized (Latin) input only; on macOS, text that is mostly Devanagari with no `--voice` routes to the AVSpeech `hi-IN` voice (Lekha) when it is installed, while an explicit `--voice hi-*` refuses it with `E_SCRIPT_UNSUPPORTED` ([#492](https://github.com/drakulavich/kesha-voice-kit/issues/492)) |
-| 8 | Japanese | `ja` | 🇯🇵 | Kokoro (`ja-*`) | darwin-arm64 | Kokoro reads romaji (Latin) input only; on macOS, text that is mostly kana/kanji with no `--voice` routes to an installed AVSpeech `ja-JP` voice (Otoya preferred), while an explicit `--voice ja-*` refuses it with `E_SCRIPT_UNSUPPORTED` ([#492](https://github.com/drakulavich/kesha-voice-kit/issues/492)) |
+| 7 | Hindi | `hi` | 🇮🇳 | Kokoro (`hi-*`) | darwin-arm64 | Kokoro reads romanized (Latin) input only; text that is mostly Devanagari is refused with `E_SCRIPT_UNSUPPORTED` ([#492](https://github.com/drakulavich/kesha-voice-kit/issues/492)) |
+| 8 | Japanese | `ja` | 🇯🇵 | Kokoro (`ja-*`) | darwin-arm64 | Kokoro reads romaji (Latin) input only; text that is mostly kana/kanji is refused with `E_SCRIPT_UNSUPPORTED` ([#492](https://github.com/drakulavich/kesha-voice-kit/issues/492)) |
 | 9 | Chinese | `zh` | 🇨🇳 | Kokoro (`zh-*`) | darwin-arm64 | native Han supported through FluidAudio's Mandarin KokoroAne variant |
-| — | *(system voices)* | — | 🍎 | AVSpeech (`macos-*`) | macOS | any of the 180+ voices already installed on your Mac; zero model download |
 
-On Linux/Windows, text-to-speech covers English (Kokoro ONNX), Russian (GigaEdge), and the Romance languages es/fr/it/pt (CharsiuG2P ONNX). The FluidAudio Kokoro voices for hi/ja/zh are darwin-arm64 only, so native Devanagari or kana/kanji there falls to the default English voice and is refused with `E_SCRIPT_UNSUPPORTED`. `macos-*` AVSpeech voices need no install.
+On Linux/Windows, text-to-speech covers English (Kokoro ONNX), Russian (GigaEdge), and the Romance languages es/fr/it/pt (CharsiuG2P ONNX). The FluidAudio Kokoro voices for hi/ja/zh are darwin-arm64 only, so `--lang hi`, `ja` or `zh` there fails with `E_VOICE_UNKNOWN`, as a language without any voice does everywhere, and native Devanagari or kana/kanji without `--lang` falls to the default English voice and is refused with `E_SCRIPT_UNSUPPORTED`.
 
 ## Audio language detection (107)
 

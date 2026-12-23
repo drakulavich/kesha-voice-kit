@@ -1,11 +1,6 @@
 use serde::Serialize;
 
-// Mirror runtime gate: system_diarize on Linux has no code path; advertising without it would lie.
-#[cfg(system_diarize)]
-use crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE;
-#[cfg(any(feature = "coreml", feature = "onnx"))]
-use crate::transcribe::TRANSCRIBE_WORDS_FEATURE;
-use crate::transcribe::{TRANSCRIBE_ITN_FEATURE, TRANSCRIBE_SEGMENTS_FEATURE};
+use crate::transcribe::TRANSCRIBE_ITN_FEATURE;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +41,6 @@ pub fn get_capabilities() -> Capabilities {
     #[allow(unused_mut)]
     let mut features = vec![
         "transcribe",
-        TRANSCRIBE_SEGMENTS_FEATURE,
         TRANSCRIBE_ITN_FEATURE,
         crate::transcribe::TRANSCRIBE_LANG_ID_FEATURE,
         crate::transcribe::TRANSCRIBE_STDIN_LOOP_FEATURE,
@@ -72,25 +66,16 @@ pub fn get_capabilities() -> Capabilities {
     features.push("tts.en_acronym_expansion");
     #[cfg(feature = "tts")]
     features.push("tts.ru_emphasis_marker");
-    // Applies to GigaEdge + Kokoro (incl. FluidAudio, fixed in #481); AVSpeech rejects SSML upstream so callers get a clear error (#236).
     #[cfg(feature = "tts")]
     features.push("tts.prosody_rate");
     #[cfg(feature = "tts")]
     features.push("tts.voice_routing");
-
-    #[cfg(system_diarize)]
-    features.push(TRANSCRIBE_DIARIZE_FEATURE);
 
     #[cfg(feature = "coreml")]
     features.push(crate::transcribe::TRANSCRIBE_COHERE_FEATURE);
 
     #[cfg(any(portable, darwin_native))]
     features.push(crate::transcribe::TRANSCRIBE_GIGAAM_FEATURE);
-
-    // Mirrors `create_backend`: both decoders keep the emission frame of every
-    // token, so any build with an ASR backend can time its words (#720).
-    #[cfg(any(feature = "coreml", feature = "onnx"))]
-    features.push(TRANSCRIBE_WORDS_FEATURE);
 
     #[cfg(feature = "tts")]
     let tts = Some(TtsCapabilities {
@@ -190,21 +175,6 @@ mod caps_tests {
             "onnx"
         };
         assert_eq!(get_capabilities().backend, expected);
-    }
-
-    /// The flag must track the compiled backend rather than the platform: a
-    /// build with no ASR backend at all emitting it would promise a `words` key
-    /// that never appears (#720).
-    #[test]
-    fn transcribe_words_is_advertised_only_where_the_backend_produces_it() {
-        let advertised = get_capabilities()
-            .features
-            .contains(&crate::transcribe::TRANSCRIBE_WORDS_FEATURE);
-        let servable = cfg!(any(feature = "coreml", feature = "onnx"));
-        assert_eq!(
-            advertised, servable,
-            "transcribe.words advertisement diverged from the compiled ASR backend"
-        );
     }
 
     /// The flag must track the compiled streaming path, not the OS alone —

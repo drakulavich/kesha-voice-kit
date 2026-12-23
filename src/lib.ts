@@ -7,12 +7,12 @@ import { installableTtsLangs, probeCapabilitiesForInstall, resolveEngineVersionF
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK } from "./language-routing";
 import { say as synthesize, type SayOptions } from "./synth";
 import { log } from "./log";
-import { assertAudioFileArgument, transcribeWithSegments, truncatedWavWarning, type TranscribeOptions } from "./transcribe";
+import { assertAudioFileArgument, transcribeRouted, truncatedWavWarning, type TranscribeOptions } from "./transcribe";
 import type { TranscribeResult } from "./types";
 
 export { KeshaError };
 export type { SayOptions, TranscribeOptions };
-export type { TranscriptionSegment, VadMode, WordTiming } from "./engine";
+export type { VadMode } from "./engine";
 export type { TranscribeErrorRecord, TranscribeJsonOutput, TranscribeResult } from "./types";
 export { hasErrorRecords } from "./types";
 
@@ -28,8 +28,6 @@ export interface InstallOptions {
   tts?: string[];
   /** `--vad`: the Silero VAD model for long-audio preprocessing. */
   vad?: boolean;
-  /** `--diarize`: the speaker-diarization model; darwin-arm64 only. */
-  diarize?: boolean;
   /** `--cohere`: Cohere Transcribe 2.0 Nano for Arabic, Chinese, Japanese, Korean and Vietnamese speech; darwin-arm64 only. */
   cohere?: boolean;
   /** `--gigaam`: GigaAM Multilingual v2 for Russian and eleven more languages, with the VAD model it needs; Linux, Windows and darwin-arm64. */
@@ -52,14 +50,14 @@ async function coded<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Transcribes one audio file. `segments` is present only when `timestamps` or `speakers` is set; `lang` comes from the transcript text, read by the same detector as the CLI. */
+/** Transcribes one audio file. `lang` comes from the transcript text, read by the same detector as the CLI. */
 export function transcribe(audioPath: string, options: TranscribeOptions = {}): Promise<TranscribeResult> {
   return coded(async () => {
     assertAudioFileArgument(audioPath);
     const truncated = truncatedWavWarning(audioPath);
     if (truncated) log.warn(truncated);
     const startedAt = performance.now();
-    const { text, segments, asr } = await transcribeWithSegments(audioPath, options);
+    const { text, asr } = await transcribeRouted(audioPath, options);
     const engineText = await detectTextLanguageEngine(text, { signal: options.signal, onWarning: options.onWarning }, TINYLD_FALLBACK);
     const textLanguage = engineText?.code ? { ...engineText, source: "engine" as const } : detectTextLanguageFallback(text);
     const result: TranscribeResult = {
@@ -70,7 +68,6 @@ export function transcribe(audioPath: string, options: TranscribeOptions = {}): 
       sttTimeMs: Math.round(performance.now() - startedAt),
     };
     if (textLanguage) result.textLanguage = textLanguage;
-    if (options.timestamps || options.speakers) result.segments = segments;
     return result;
   });
 }
@@ -99,7 +96,7 @@ export function install(options: InstallOptions = {}): Promise<void> {
         throw new KeshaError("E_INVALID_ARG", errorMessage(err));
       }
     }
-    assertPlatformCanInstall({ diarize: options.diarize, cohere: options.cohere, gigaam: options.gigaam });
+    assertPlatformCanInstall({ cohere: options.cohere, gigaam: options.gigaam });
     const refusal = unavailableBackendRefusal(options.backend);
     if (refusal) throw refusal;
     await installEngine({
@@ -107,7 +104,6 @@ export function install(options: InstallOptions = {}): Promise<void> {
       backend: options.backend,
       ttsLangs,
       vad: options.vad ?? false,
-      diarize: options.diarize ?? false,
       cohere: options.cohere ?? false,
       gigaam: options.gigaam ?? false,
       version,

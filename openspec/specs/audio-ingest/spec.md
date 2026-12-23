@@ -3,7 +3,7 @@
 ## Purpose
 
 Audio ingest is the Engine's front door: every audio path a user hands to
-Transcription, Language detection (audio), or Diarization is opened, decoded,
+Transcription or Language detection (audio) is opened, decoded,
 mixed to mono, and resampled here before any model sees it. It is also where a
 bad file is supposed to be rejected — cheaply, with a coded error, before a
 Backend spends twenty-five seconds cold-loading on input that was never usable.
@@ -134,8 +134,7 @@ The Engine SHALL report a path that does not exist with the `E_INPUT_NOT_FOUND` 
 > failure to `ErrorCode::BadAudio`. Every remaining ingest failure is tagged
 > `ErrorCode::BadAudio` through `CodedContext::coded`: unsupported format and
 > no supported audio tracks in `open_format`; unknown sample rate, unsupported
-> codec and hard decode faults in `rust/src/audio.rs::decode_packets`; plus the
-> decoded-nothing guard in `measure_duration_seconds` via `coded_bail!`. No
+> codec and hard decode faults in `rust/src/audio.rs::decode_packets`. No
 > ingest failure falls through to the `ErrorCode::Internal` default in
 > `rust/src/errors.rs::code_of`. `E_BAD_AUDIO` is in the taxonomy listed by
 > `kesha-engine describe` (the `errors` section) and documented in `docs/errors.md`; its
@@ -222,37 +221,6 @@ The Engine SHALL present decoded audio to every model as single-channel samples 
 > `rust/src/audio.rs::tests` cover the mono pass-through, the averaging, and
 > output length within ±16 frames for 8 k/22.05 k/44.1 k/48 kHz.*
 
-### Requirement: Duration is probed cheaply and measured only when required
-
-The Engine SHALL answer duration from container metadata without decoding, and SHALL report the duration as unknown when the container declares no frame count. A full decode pass to count frames SHALL be used only where the duration is required, never for an advisory routing decision.
-
-#### Scenario: Long audio auto-engages VAD
-
-- GIVEN a two-hour MP3 whose container declares its frame count
-- WHEN Ira transcribes it
-- THEN the duration is known without decoding, and VAD engages per
-  [transcription](../transcription/spec.md)
-
-#### Scenario: A streaming OGG that declares no frame count
-
-- GIVEN an OGG/Opus file with no frame count in the container
-- WHEN the Engine probes its duration
-- THEN the duration is reported as unknown rather than triggering a full decode
-  to find out
-
-#### Scenario: A container that decodes to nothing
-
-- GIVEN a truncated or metadata-only container
-- WHEN a caller requires the measured duration
-- THEN the Engine fails with a message saying no audio frames were decoded and
-  suggesting a re-export or transcribing without timestamps
-
-> *Technical Note — `rust/src/audio.rs::probe_duration_seconds` divides
-> `codec_params.n_frames` by the sample rate and returns `Ok(None)` when either
-> is absent; its doc comment forbids falling back to a decode-and-measure.
-> `rust/src/audio.rs::measure_duration_seconds` streams the file retaining no
-> samples and errors when it counts zero frames.*
-
 ### Requirement: Language detection sees a bounded prefix of the audio
 
 Audio Language detection SHALL be answered from a bounded leading prefix of the decoded audio, so the amount of audio the detector reads does not grow with the length of the recording. This bounds what the model sees, not what the decoder does — the decode itself is not bounded (see Open Issues).
@@ -275,6 +243,28 @@ Audio Language detection SHALL be answered from a bounded leading prefix of the 
 > `load_audio` and keeps the first `max_seconds * TARGET_SAMPLE_RATE` samples.
 > The window used for detection (first 10 s, ECAPA-TDNN VoxLingua107) is
 > specified in [language-detection](../language-detection/spec.md).*
+
+### Requirement: Duration is read from the container and never measured
+
+The Engine SHALL answer duration from container metadata without decoding, and SHALL report the duration as unknown when the container declares no frame count. It SHALL NOT decode the file to count frames.
+
+#### Scenario: Long audio auto-engages VAD
+
+- GIVEN a two-hour MP3 whose container declares its frame count
+- WHEN Ira transcribes it
+- THEN the duration is known without decoding, and VAD engages per
+  [transcription](../transcription/spec.md)
+
+#### Scenario: A streaming OGG that declares no frame count
+
+- GIVEN an OGG/Opus file with no frame count in the container
+- WHEN the Engine probes its duration
+- THEN the duration is reported as unknown rather than triggering a full decode
+  to find out
+
+> *Technical Note — `rust/src/audio.rs::probe_duration_seconds` divides
+> `codec_params.n_frames` by the sample rate and returns `Ok(None)` when either
+> is absent.*
 
 ## Open Issues
 

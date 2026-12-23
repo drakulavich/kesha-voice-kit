@@ -1,5 +1,5 @@
 import type { RanAsr } from "./asr-routing";
-import type { LangDetectResult, TranscriptionSegment } from "./engine";
+import type { LangDetectResult } from "./engine";
 
 /**
  * Which detector produced a text-language result: the Engine's
@@ -22,7 +22,6 @@ export type TranscribeResult = {
   lang: string;
   audioLanguage?: LangDetectResult;
   textLanguage?: TextLangDetectResult;
-  segments?: TranscriptionSegment[];
   /** The speech model that ran and why (#1784). */
   asr?: RanAsr;
   /** Wall-clock time around the engine subprocess calls for this file, ms. See #139. */
@@ -36,7 +35,7 @@ export type TranscribeErrorRecord = {
   /**
    * Taxonomy error code. The canonical set lives in Rust and is documented in
    * `docs/errors.md`; we type it as `string` so the precise engine code (e.g.
-   * `E_DIARIZE_TIMEOUT`, `E_MODEL_MISSING`) flows through to `--include-errors`
+   * `E_BAD_AUDIO`, `E_MODEL_MISSING`) flows through to `--include-errors`
    * output instead of being collapsed to a narrow union.
    */
   code: string;
@@ -53,5 +52,3 @@ export type TranscribeJsonOutput =
 export function hasErrorRecords(output: TranscribeJsonOutput): output is { results: TranscribeResult[]; errors: TranscribeErrorRecord[] } {
   return !Array.isArray(output);
 }
-
-export type { TranscriptionSegment };

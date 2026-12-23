@@ -1,5 +1,5 @@
 name: Performance or quality report
-description: Report slow runs, regressions, bad transcripts, language detection misses, diarization issues, or TTS quality problems.
+description: Report slow runs, regressions, bad transcripts, language detection misses, or TTS quality problems.
 title: "perf: "
 labels: ["bug"]
 body:
@@ -13,7 +13,7 @@ body:
     attributes:
       label: Command
       description: Paste the exact command and flags.
-      placeholder: kesha --json --vad --speakers meeting.m4a
+      placeholder: kesha --json --vad lecture.m4a
     validations:
       required: true
   - type: textarea
@@ -28,7 +28,7 @@ body:
     id: actual
     attributes:
       label: Actual result
-      description: Runtime, transcript quality issue, wrong language, bad speaker labels, TTS artifact, or other observed behavior.
+      description: Runtime, transcript quality issue, wrong language, TTS artifact, or other observed behavior.
     validations:
       required: true
   - type: textarea
@@ -62,7 +62,6 @@ body:
         - Speech-to-text
         - Audio language detection
         - VAD
-        - Speaker diarization
         - Text-to-speech
         - SSML
         - OpenClaw integration

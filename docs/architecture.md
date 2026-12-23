@@ -13,7 +13,7 @@ Kesha is two programs:
   formats stdout/stderr, downloads pinned assets *only* when explicitly asked,
   and owns the local cache, support bundles, and Stats.
 - **`kesha-engine`** — a standalone Rust binary (`rust/`). Does all inference
-  (ASR, TTS, language detection, VAD, diarization). No cloud calls, no Python,
+  (ASR, TTS, language detection, VAD). No cloud calls, no Python,
   no ffmpeg.
 
 The CLI **spawns the engine as a subprocess** — it is never linked in-process.
@@ -59,7 +59,7 @@ Users / agents
 |  Symphonia decode            TTS preprocessing           runtime probes |
 |       |                           |                                     |
 |       +--> optional VAD           +--> voice routing                    |
-|       |    + diarization          |    Kokoro / GigaEdge / macOS voices |
+|       |                           |    Kokoro / GigaEdge                |
 |       |                           |                                     |
 |       +--> audio lang ID          +--> speech synthesis                 |
 |       |    SpeechBrain ONNX                                             |
@@ -154,12 +154,12 @@ rust/src/             kesha-engine (Rust)
   text_lang.rs       macOS NLLanguageRecognizer (macOS only)
   vad.rs             Silero VAD v5
   backend/           ASR backends — onnx.rs, gigaam.rs (both), coreml.rs (coreml: GigaAM's encoder), fluidaudio.rs (coreml), cohere.rs (coreml), mod.rs (trait)
-  transcribe/        transcribe pipeline + diarize.rs
+  transcribe/        transcribe pipeline
   tts/               kokoro.rs (ONNX Kokoro), fluid_kokoro.rs (darwin Kokoro), gigaedge.rs (ru),
-                     avspeech.rs (macos), charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
+                     charsiu/ (es/fr/it/pt G2P), g2p, ssml/, en/, ru/
 
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
-rust/tests/           nextest integration binaries (tts_e2e, diarize_e2e, ssml_integration, ...)
+rust/tests/           nextest integration binaries (tts_e2e, ssml_integration, ...)
 .github/workflows/    release, ci, security, nightly, nix-build, cache-seed, cache-cleanup,
                       greptile-gate, scorecard
 raycast/              Raycast extension (its own package.json)
@@ -197,8 +197,8 @@ SKILL.md              OpenClaw skill manifest (shipped in the npm package)
      transcribing Engine process.
 4. **stdout is the result** (transcript / JSON / WAV bytes); **stderr is
    progress + errors**. This keeps stdout pipe-friendly.
-5. **Assets are install-only.** `kesha install` (and opt-in `--tts` / `--vad` /
-   `--diarize`) populate the cache; ordinary commands fail fast with an
+5. **Assets are install-only.** `kesha install` (and opt-in `--tts` / `--vad`)
+   populate the cache; ordinary commands fail fast with an
    actionable hint if an asset is missing — the engine is never auto-downloaded
    on first transcription.
 
@@ -223,12 +223,11 @@ per-platform variants selected by cargo features: every `build` row of
   - `en-*` → ONNX Kokoro (`kokoro.rs`), or FluidAudio Kokoro (`fluid_kokoro.rs`) on darwin-arm64 `system_kokoro`;
   - `es-*` `fr-*` `it-*` `pt-*` → ONNX Kokoro with CharsiuG2P (`charsiu/`), or FluidAudio Kokoro on darwin-arm64;
   - `hi-*` `ja-*` `zh-*` → FluidAudio Kokoro, darwin-arm64 only;
-  - `ru-*` → GigaEdge (`gigaedge.rs`, text prepared by the C++ in `rust/vendor/gigaedge-text`);
-  - `macos-*` → AVSpeech (`avspeech.rs`).
+  - `ru-*` → GigaEdge (`gigaedge.rs`, text prepared by the C++ in `rust/vendor/gigaedge-text`).
 
 **Sidecars** are resolved at runtime sibling-first (next to the engine binary,
-then build-time `$OUT_DIR`): the `say-avspeech` Swift helper (`system_tts`,
-darwin) and the native `fluidaudio-rs` CoreML path (`coreml` / `system_diarize`).
+then build-time `$OUT_DIR`): the `kesha-textlang` Swift helper
+(`system_text_lang`, darwin) and the native `fluidaudio-rs` CoreML path (`coreml` / `system_kokoro`).
 
 ## Models: cache + pinning
 
@@ -239,19 +238,14 @@ darwin) and the native `fluidaudio-rs` CoreML path (`coreml` / `system_diarize`)
   `download_verified` refuses to cache a file whose hash doesn't match. This
   makes `KESHA_MODEL_MIRROR` safe and turns an upstream re-publish into a
   deliberate pin bump (see the `verify-pin-bump` skill).
-- Diarization compiles its `.mlpackage` to a stable `.mlmodelc` sidecar warmed
-  at `install --diarize`; Apple's e5rt cache is keyed by compiled-bundle
-  identity, so a recompile is a cold ~98 s cost (see
-  [#444](https://github.com/drakulavich/kesha-voice-kit/issues/444)).
 
 ### Where FluidAudio's models live
 
 FluidAudio picks its own directories, historically three of them outside
 `KESHA_CACHE_DIR` entirely. On darwin-arm64 the engine now hands it a root of
 `<cache>/fluidaudio` instead, and each subsystem appends its own repo folder
-underneath: `parakeet-tdt-0.6b-v3/` (ASR), `kokoro-82m-coreml/ANE/` (Kokoro
-bundles and the voice packs Kesha pre-stages) and
-`fluidaudio-rs/SortformerCompiled/` (compiled diarizer). See
+underneath: `parakeet-tdt-0.6b-v3/` (ASR) and `kokoro-82m-coreml/ANE/` (Kokoro
+bundles and the voice packs Kesha pre-stages). See
 [#688](https://github.com/drakulavich/kesha-voice-kit/issues/688).
 
 **Existing installs do not move.** Each subsystem is resolved independently,
@@ -272,13 +266,11 @@ On ONNX builds `kesha install` downloads the int8 encoder, then deletes the fp32
 `kesha install --tts ru` deletes `models/vosk-ru`, the 937 MB of the Russian voice of v2.10 and earlier,
 before it downloads the new one.
 
-The fourth is the compiled diarizer. fluidaudio-rs names each compilation
-after a hash of the `.mlpackage` path, size and newest mtime, so every
-re-download or new cache path adds another ~245 MB copy (#1473 S5-6).
-`kesha install --diarize` computes the name of the copy the installed package
-maps to and, after its warm-up, removes the others; when that copy is absent it
-removes nothing. `kesha doctor` and `kesha status --disk` show what the stale
-copies take.
+The fourth is the model of the speaker labels that v2.12 and earlier offered. Once the
+required models are in place, any `kesha install` deletes `models/diarize` and
+`fluidaudio/fluidaudio-rs/SortformerCompiled` from the Model cache. A copy in
+`~/Library/Application Support/fluidaudio-rs` stays; `kesha status --disk` names it and
+`kesha uninstall` removes it.
 
 The one case that needs saying out loud is a legacy ASR bundle that exists but
 no longer satisfies its probe — a fetch that died half-way, or a pin bump that
@@ -293,7 +285,7 @@ rather than choices:
 
 | Path | Why |
 |---|---|
-| `~/Library/Application Support/FluidAudio/Models/silero-vad` | The bridge accepts a root for ASR, Kokoro and the compiled diarizer only; VAD and the offline diarizer are not plumbed yet. ~1 MB. |
+| `~/Library/Application Support/FluidAudio/Models/silero-vad` | The bridge accepts a root for ASR and Kokoro only; VAD is not plumbed yet. ~1 MB. |
 | `~/.cache/fluidaudio/Models/kokoro` | Kokoro's G2P assets. `KokoroAneManager` passes `nil` for these deliberately — `G2PModel.shared` is a singleton pinned to this path, so honouring a custom directory would download to a path it cannot read. ~12 MB to download, ~25 MB on disk. |
 
 `kesha uninstall` removes the Model cache, those two, the subsystem directories

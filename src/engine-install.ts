@@ -214,7 +214,7 @@ const MIN_DARWIN_KERNEL_MAJOR = 24;
 
 /** The platform pre-check: a request this host can never serve fails before the lock, the download or any Engine exists. */
 export function assertPlatformCanInstall(
-  request: Pick<EngineInstallRequest, "diarize" | "cohere" | "gigaam">,
+  request: Pick<EngineInstallRequest, "cohere" | "gigaam">,
   platform: string = process.platform,
   arch: string = process.arch,
   kernelRelease: string = osRelease(),
@@ -222,11 +222,6 @@ export function assertPlatformCanInstall(
   if (platform === "darwin" && Number.parseInt(kernelRelease, 10) < MIN_DARWIN_KERNEL_MAJOR) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", `the Engine needs macOS 15 or newer; this Mac runs Darwin ${kernelRelease}`, {
       hint: "an Engine that is already installed keeps working; upgrade macOS to install a new one",
-    });
-  }
-  if (request.diarize && !isDarwinArm64(platform, arch)) {
-    throw new KeshaError("E_UNSUPPORTED_PLATFORM", `--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is ${platform} ${arch}`, {
-      hint: "speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)",
     });
   }
   if (request.cohere && !isDarwinArm64(platform, arch)) {
@@ -241,8 +236,10 @@ const RETIRED_SIDECAR_FILENAMES = [
   // Historical installed filenames.
   "kesha-kokoro",
   "kesha-diarize",
-  // Historical release-asset filenames. Keep these explicit: AVSpeech and
-  // text-lang helpers are still active and must not be swept up by a glob.
+  "say-avspeech",
+  "say-avspeech.signed-sha256",
+  // Historical release-asset filenames. Keep these explicit: the text-lang
+  // helper is still active and must not be swept up by a glob.
   "kesha-kokoro-darwin-arm64",
   "kesha-diarize-darwin-arm64",
 ];
@@ -435,9 +432,7 @@ export function buildEngineInstallArgs(opts: { noCache: boolean } & InstallOptio
     "install",
     ...(opts.noCache ? ["--no-cache"] : []),
     ...(opts.ttsLangs && opts.ttsLangs.length > 0 ? ["--tts", ...opts.ttsLangs] : []),
-    // #768: speaker labels attach to VAD-windowed segments, so --diarize pulls VAD in.
-    ...(opts.vad || opts.diarize ? ["--vad"] : []),
-    ...(opts.diarize ? ["--diarize"] : []),
+    ...(opts.vad ? ["--vad"] : []),
     ...(opts.cohere ? ["--cohere"] : []),
     ...(opts.gigaam ? ["--gigaam"] : []),
   ];
@@ -448,9 +443,6 @@ interface InstallOptions {
   ttsLangs?: string[];
   /** Also install Silero VAD model for long-audio preprocessing. */
   vad?: boolean;
-  /** Also install the Sortformer streaming-diarization model (~245MB,
-   * darwin-arm64 only — see #199). */
-  diarize?: boolean;
   /** Also install Cohere Transcribe 2.0 Nano (darwin-arm64 only). */
   cohere?: boolean;
   /** Also install GigaAM Multilingual v2 (Linux, Windows, darwin-arm64); the engine adds the VAD model it needs. */
@@ -665,9 +657,7 @@ export function checkEngineWritable(engineDir: string): boolean {
 
 /**
  * The install path's pre-spawn gate: checks the requested backend against the describe
- * document, then validates the built engine argv through it. `--diarize` on a build that
- * lacks `system_diarize` (the Nix build, which omits it on purpose — docs/distribution.md#nix)
- * gets the npm-release remedy instead of `validateArgv`'s generic "needs" message.
+ * document, then validates the built engine argv through it.
  *
  * A bare `install` (no backend, no flags) skips `getDescribe()` entirely: a read-only
  * engine dir never probes the cached binary's health, so a pre-protocol-4 engine there
@@ -679,7 +669,6 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
     noCache: opts.noCache,
     ttsLangs: opts.ttsLangs,
     vad: opts.vad,
-    diarize: opts.diarize,
     cohere: opts.cohere,
     gigaam: opts.gigaam,
   });
@@ -700,16 +689,6 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
     for (const warning of warnings) log.warn(warning);
     return argv;
   } catch (err) {
-    if (opts.diarize && err instanceof KeshaError && err.code === "E_INVALID_ARG" && err.message.includes("--diarize")) {
-      throw new KeshaError(
-        "E_INVALID_ARG",
-        "The installed engine was built without the system_diarize feature, so --diarize is unavailable " +
-          "(the Nix build in docs/distribution.md is one such case).",
-        {
-          hint: "install via the npm release with `bun add -g @drakulavich/kesha-voice-kit`, which ships the diarize-enabled engine on darwin-arm64",
-        },
-      );
-    }
     if (err instanceof KeshaError && err.message.includes("--gigaam")) {
       throw new KeshaError("E_INVALID_ARG", "The installed engine has no GigaAM: engines carry it from v2.11.0 on.", {
         hint: "run `kesha install --gigaam` without --engine-version",

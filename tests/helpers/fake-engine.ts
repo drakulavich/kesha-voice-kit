@@ -86,10 +86,8 @@ type Row = [command: string, flag: string, schema: FlagSchema];
 
 /** Mirror of `gate_rows()` in `rust/src/protocol/describe.rs`; `describe-template.test.ts` pins it to the released document. */
 const DESCRIBE_ROWS: Row[] = [
-  ["transcribe", "json", { gate: null }],
   ["transcribe", "vad", { gate: null, conflicts: ["no-vad"] }],
   ["transcribe", "no-vad", { gate: null, conflicts: ["vad"] }],
-  ["transcribe", "speakers", { gate: "transcribe.diarize", requires: ["json"], conflicts: ["no-vad"] }],
   ["transcribe", "itn", { gate: "transcribe.itn" }],
   ["transcribe", "asr", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
   ["transcribe", "lang", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
@@ -106,7 +104,6 @@ const DESCRIBE_ROWS: Row[] = [
   ["install", "vad", { gate: null }],
   ["install", "no-warmup", { gate: null }],
   ["install", "tts", { gate: "tts", values: "langs" }],
-  ["install", "diarize", { gate: "transcribe.diarize" }],
   ["install", "cohere", { gate: null }],
   ["install", "gigaam", { gate: null }],
   ["say", "voice", { gate: "tts" }],
@@ -137,12 +134,10 @@ export interface DescribeOptions {
 export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   const features = opts.features ?? ["tts"];
   const ttsBuild = features.includes("tts");
-  const diarizeBuild = features.includes("transcribe.diarize");
   const commands: DescribeDocument["commands"] = {};
   for (const name of FLAGLESS_COMMANDS) commands[name] = { flags: {} };
   for (const [command, flag, schema] of DESCRIBE_ROWS) {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
-    if (command === "install" && flag === "diarize" && !diarizeBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
     if (command === "install" && flag === "gigaam" && !features.includes("transcribe.gigaam")) continue;
     // The recorded pacts predate --lang-id; every Engine that has the flag advertises the feature.
@@ -165,6 +160,14 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   };
   if (opts.tts) doc.tts = opts.tts;
   if (opts.asr) doc.asr = opts.asr;
+  return doc;
+}
+
+/** Engines up to v2.12 list the flags of the removed speaker labels and segments; the CLI reads none of them. */
+export function withoutRemovedFlags(doc: DescribeDocument): DescribeDocument {
+  delete doc.commands.transcribe?.flags.speakers;
+  delete doc.commands.transcribe?.flags.json;
+  delete doc.commands.install?.flags.diarize;
   return doc;
 }
 

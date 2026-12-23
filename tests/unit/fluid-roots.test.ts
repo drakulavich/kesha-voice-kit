@@ -1,16 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { dirname, join, relative } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  fluidExternalRoots,
-  fluidExternalTotalBytes,
-  fluidLegacyRootPaths,
-  fluidSubsystemDirs,
-  sortformerCompiledName,
-  staleSortformerBytes,
-} from "../../src/fluid-roots";
+import { fluidExternalRoots, fluidExternalTotalBytes, fluidLegacyRootPaths, fluidSubsystemDirs } from "../../src/fluid-roots";
 import { FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { rustModelsSource } from "../helpers/rust-models-source";
 
@@ -33,7 +25,7 @@ const legacy = {
   ane: (home: string) => join(home, ".cache", "fluidaudio", "Models", "kokoro-82m-coreml"),
   g2p: (home: string) => join(home, ".cache", "fluidaudio", "Models", "kokoro"),
   vad: (home: string) => join(home, "Library", "Application Support", "FluidAudio", "Models", "silero-vad"),
-  sortformer: (home: string) => join(home, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled"),
+  speakerModel: (home: string) => join(home, "Library", "Application Support", "fluidaudio-rs", "SortformerCompiled"),
 };
 
 function writeCompleteAsr(dir: string, bytesPerFile = 10): void {
@@ -50,7 +42,6 @@ describe("fluidSubsystemDirs", () => {
       writeCompleteAsr(legacy.asr(home));
       write(join(legacy.ane(home), "bundle.bin"), 100);
       write(join(legacy.g2p(home), "g2p_vocab.json"), 30);
-      write(join(legacy.sortformer(home), "compiled.bin"), 200);
       write(join(legacy.vad(home), "model.mlmodelc"), 5);
 
       const resolved = fluidSubsystemDirs({ homeDir: home, cacheRoot });
@@ -60,7 +51,6 @@ describe("fluidSubsystemDirs", () => {
         "VAD (Silero, FluidAudio)": legacy.vad(home),
         "TTS (Kokoro ANE)": legacy.ane(home),
         "TTS (Kokoro G2P)": legacy.g2p(home),
-        "Diarization (Sortformer)": legacy.sortformer(home),
       });
     });
   });
@@ -70,7 +60,6 @@ describe("fluidSubsystemDirs", () => {
       const byLabel = dirsByLabel(home, cacheRoot);
       expect(byLabel["ASR (Parakeet)"]).toBe(join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3"));
       expect(byLabel["TTS (Kokoro ANE)"]).toBe(join(cacheRoot, "fluidaudio", "kokoro-82m-coreml"));
-      expect(byLabel["Diarization (Sortformer)"]).toBe(join(cacheRoot, "fluidaudio", "fluidaudio-rs", "SortformerCompiled"));
     });
   });
 
@@ -92,11 +81,9 @@ describe("fluidSubsystemDirs", () => {
   test("a machine split across both layouts resolves each subsystem on its own", () => {
     withHome((home, cacheRoot) => {
       writeCompleteAsr(legacy.asr(home));
-      write(join(legacy.sortformer(home), "compiled.bin"), 200);
 
       const byLabel = dirsByLabel(home, cacheRoot);
       expect(byLabel["ASR (Parakeet)"]).toBe(legacy.asr(home));
-      expect(byLabel["Diarization (Sortformer)"]).toBe(legacy.sortformer(home));
       expect(byLabel["TTS (Kokoro ANE)"]).toBe(join(cacheRoot, "fluidaudio", "kokoro-82m-coreml"));
     });
   });
@@ -110,14 +97,11 @@ describe("fluidSubsystemDirs", () => {
 
   // Mirrors `models/paths.rs::dir_has_entries`: keeping a legacy directory in use costs nothing,
   // re-downloading ~800 MB of ANE bundles costs a lot (#688).
-  test("any entry at all pins the Kokoro and Sortformer caches in place", () => {
+  test("any entry at all pins the Kokoro cache in place", () => {
     withHome((home, cacheRoot) => {
       write(join(legacy.ane(home), "stray"), 1);
-      write(join(legacy.sortformer(home), "stray"), 1);
 
-      const byLabel = dirsByLabel(home, cacheRoot);
-      expect(byLabel["TTS (Kokoro ANE)"]).toBe(legacy.ane(home));
-      expect(byLabel["Diarization (Sortformer)"]).toBe(legacy.sortformer(home));
+      expect(dirsByLabel(home, cacheRoot)["TTS (Kokoro ANE)"]).toBe(legacy.ane(home));
     });
   });
 });
@@ -135,7 +119,7 @@ describe("fluidExternalRoots", () => {
       writeCompleteAsr(legacy.asr(home));
       write(join(legacy.ane(home), "bundle.bin"), 100);
       write(join(legacy.g2p(home), "g2p_vocab.json"), 30);
-      write(join(legacy.sortformer(home), "compiled.bin"), 200);
+      write(join(legacy.speakerModel(home), "compiled.bin"), 200);
 
       const roots = fluidExternalRoots({ homeDir: home, cacheRoot });
       expect(roots.map((r) => r.path)).toEqual(fluidLegacyRootPaths(home));
@@ -143,7 +127,7 @@ describe("fluidExternalRoots", () => {
       expect(roots.map((r) => r.subsystems.map((s) => s.label))).toEqual([
         ["ASR (Parakeet)"],
         ["TTS (Kokoro ANE)", "TTS (Kokoro G2P)"],
-        ["Diarization (Sortformer)"],
+        ["Speaker labels, compiled model (not read)"],
       ]);
       expect(fluidExternalTotalBytes(roots)).toBe(380);
     });
@@ -229,47 +213,6 @@ describe("fluidExternalRoots", () => {
   });
 });
 
-describe("Sortformer compilations (#1473 S5-6)", () => {
-  function stagePackage(cacheRoot: string): string {
-    const pkg = join(cacheRoot, "models", "diarize", "SortformerNvidiaLow_v2.mlpackage");
-    write(join(pkg, "Manifest.json"), 5);
-    write(join(pkg, "Data", "weights.bin"), 7);
-    utimesSync(join(pkg, "Manifest.json"), 1_700_000_000, 1_700_000_000);
-    utimesSync(join(pkg, "Data", "weights.bin"), 1_700_000_100, 1_700_000_100);
-    utimesSync(join(pkg, "Data"), 1_700_000_200.9, 1_700_000_200.9);
-    utimesSync(pkg, 1_800_000_000, 1_800_000_000);
-    return pkg;
-  }
-
-  test("the compiled name is the one fluidaudio-rs derives from the package", () => {
-    withHome((_home, cacheRoot) => {
-      const pkg = stagePackage(cacheRoot);
-      const material = `${pkg}|12|1700000200`;
-      expect(sortformerCompiledName(pkg)).toBe(`${createHash("sha256").update(material).digest("hex")}.mlmodelc`);
-    });
-  });
-
-  test("a relative or dotted package path hashes as the absolute path fluidaudio-rs standardizes", () => {
-    withHome((_home, cacheRoot) => {
-      const pkg = stagePackage(cacheRoot);
-      expect(sortformerCompiledName(relative(process.cwd(), pkg))).toBe(sortformerCompiledName(pkg));
-      expect(sortformerCompiledName(join(pkg, "Data", ".."))).toBe(sortformerCompiledName(pkg));
-    });
-  });
-
-  test("every compilation but the installed package's counts as stale", () => {
-    withHome((home, cacheRoot) => {
-      const current = sortformerCompiledName(stagePackage(cacheRoot));
-      write(join(legacy.sortformer(home), current, "model.mil"), 300);
-      write(join(legacy.sortformer(home), "aaaa.mlmodelc", "model.mil"), 100);
-      write(join(legacy.sortformer(home), "bbbb.mlmodelc", "model.mil"), 50);
-      write(join(legacy.sortformer(home), "cccc.1234.tmp", "model.mil"), 7);
-
-      expect(staleSortformerBytes({ homeDir: home, cacheRoot })).toBe(150);
-    });
-  });
-});
-
 // The resolution rule is written out in both languages; nothing else fails when only one
 // side is edited, and a divergence here silently re-downloads gigabytes (#688).
 describe("Rust/TS FluidAudio root agreement", () => {
@@ -278,27 +221,19 @@ describe("Rust/TS FluidAudio root agreement", () => {
   test("relocated subpaths match the engine's models sources", () => {
     withHome((home, cacheRoot) => {
       const byLabel = dirsByLabel(home, cacheRoot);
-      for (const [subpath, label] of [
-        ["kokoro-82m-coreml", "TTS (Kokoro ANE)"],
-        ["fluidaudio-rs/SortformerCompiled", "Diarization (Sortformer)"],
-      ] as const) {
-        expect(rust).toContain(`fluidaudio_location(&legacy, `);
-        expect(rust).toContain(`, "${subpath}")`);
-        expect(byLabel[label]).toBe(join(cacheRoot, "fluidaudio", ...subpath.split("/")));
-      }
+      expect(rust).toContain(`fluidaudio_location(&legacy, `);
+      expect(rust).toContain(`, "kokoro-82m-coreml")`);
+      expect(byLabel["TTS (Kokoro ANE)"]).toBe(join(cacheRoot, "fluidaudio", "kokoro-82m-coreml"));
     });
   });
 
   test("legacy directory names match the engine's models sources", () => {
     expect(rust).toContain(`.join("kokoro-82m-coreml")`);
-    expect(rust).toContain(`.join("SortformerCompiled")`);
-    expect(rust).toContain(`.join("fluidaudio-rs")`);
   });
 
   // Which probe each subsystem uses is the contract: strong for ASR, weak everywhere else.
   test("each subsystem uses the same probe strength as the engine's models sources", () => {
     expect(rust).toContain("let complete = fluidaudio_asr_ready_in(&legacy);");
     expect(rust).toContain("let staged = dir_has_entries(&legacy);");
-    expect(rust).toContain("let compiled = dir_has_entries(&legacy);");
   });
 });

@@ -48,17 +48,14 @@ README, and the agent snippets from `docs/openclaw.md` and `docs/hermes.md`, sho
 
 The data was made on 2026-12-20 on an Apple M5 Max with the CLI from this repository at
 `f0a5eedb` (`kesha --version`: `2.11.0`) and the CoreML engine 2.10.0
-(`kesha-engine --version`), from the repository root:
+(`kesha-engine --version`). That version still printed the time of each word, and Kesha 2.13.0
+no longer does, so `data/*.json` cannot be made again with a current one: a new recording needs
+another source for its word times. The Japanese file went through Cohere Transcribe.
+`reply.flac` is made from the repository root:
 
 ```bash
-kesha --json --timestamps tests/fixtures/benchmark-en/01-check-email.ogg > en.json
-kesha --json --timestamps tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg > ru.json
-kesha --json --timestamps rust/tests/fixtures/cohere-ja-kyoko.wav > ja.json
 kesha say "On it, checking the deployment now." --out reply.flac
 ```
-
-`kesha` was `bun run bin/kesha.js`. The Japanese file needs Cohere Transcribe, installed with
-`kesha install --cohere --engine-version 2.10.0`.
 
 ## Media
 

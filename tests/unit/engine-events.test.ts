@@ -18,9 +18,9 @@ function streamOf(text: string): ReadableStream<Uint8Array> {
 
 describe("parseEventLine", () => {
   test("accepts each published kind", () => {
-    expect(parseEventLine('{"kind":"progress","phase":"diarize","message":"loading"}')).toEqual({
+    expect(parseEventLine('{"kind":"progress","phase":"download","message":"loading"}')).toEqual({
       ok: true,
-      event: { kind: "progress", phase: "diarize", message: "loading" },
+      event: { kind: "progress", phase: "download", message: "loading" },
     });
     expect(parseEventLine('{"kind":"warn","code":"W_VAD_NO_SPEECH","message":"no speech"}')).toEqual({
       ok: true,
@@ -84,7 +84,7 @@ describe("parseEventLine", () => {
 
 describe("rendering", () => {
   test("matches the protocol 3 lines byte for byte", () => {
-    expect(renderEvent({ kind: "progress", phase: "diarize", message: "loading the CoreML model" })).toBe("diarize: loading the CoreML model");
+    expect(renderEvent({ kind: "progress", phase: "download", message: "loading the CoreML model" })).toBe("download: loading the CoreML model");
     expect(renderEvent({ kind: "progress", message: "Downloading" })).toBe("Downloading");
     expect(renderEvent({ kind: "warn", code: "W_GENERIC", message: "warning: careful" })).toBe("warning: careful");
     expect(renderEvent({ kind: "error", code: "E_BAD_AUDIO", message: "cannot decode" })).toBe("error [E_BAD_AUDIO]: cannot decode");
@@ -121,8 +121,8 @@ describe("KeshaError", () => {
   });
 
   test("renders the engine's whole stderr transcript when it has one", () => {
-    const transcript = "diarize: loading\nerror [E_DIARIZE_TIMEOUT]: stalled";
-    const err = new KeshaError("E_DIARIZE_TIMEOUT", "stalled", { exitCode: 1, stderr: transcript });
+    const transcript = "download: loading\nerror [E_MODEL_DOWNLOAD]: stalled";
+    const err = new KeshaError("E_MODEL_DOWNLOAD", "stalled", { exitCode: 1, stderr: transcript });
     expect(errorMessage(err)).toBe(transcript);
     expect(errorMessage(new Error("plain"))).toBe("plain");
   });
@@ -133,13 +133,13 @@ describe("readEvents", () => {
     const seen: string[] = [];
     const out = await readEvents(
       streamOf(
-        '{"kind":"progress","phase":"diarize","message":"loading"}\r\n' +
+        '{"kind":"progress","phase":"download","message":"loading"}\r\n' +
           '{"kind":"warn","code":"W_VAD_NO_SPEECH","message":"no speech found"}\n' +
           '{"kind":"error","code":"E_TRANSCRIBE_FAILED","message":"boom","hint":"retry"}\n',
       ),
       { onProgress: (line) => seen.push(line) },
     );
-    expect(seen).toEqual(["diarize: loading"]);
+    expect(seen).toEqual(["download: loading"]);
     expect(out.stderr).toBe("no speech found\nerror [E_TRANSCRIBE_FAILED]: boom\n  hint: retry\n");
     expect(out.error).toEqual({ kind: "error", code: "E_TRANSCRIBE_FAILED", message: "boom", hint: "retry" });
     expect(out.invalid).toEqual([]);

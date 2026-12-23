@@ -18,30 +18,35 @@ fn describe_prints_one_json_object_and_nothing_on_stderr() {
     let v: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
     assert_eq!(v["protocolVersion"], 4);
     assert_eq!(
-        v["commands"]["transcribe"]["flags"]["speakers"]["gate"],
-        "transcribe.diarize"
+        v["commands"]["record"]["flags"]["auto-stop"]["gate"],
+        "record.live.auto-stop"
     );
     assert_eq!(
-        v["commands"]["transcribe"]["flags"]["speakers"]["requires"][0],
-        "json"
+        v["commands"]["record"]["flags"]["auto-stop"]["requires"][0],
+        "live"
     );
     assert!(v["errors"]
         .as_array()
         .unwrap()
         .iter()
         .any(|e| e["code"] == "E_ENGINE_PROTOCOL" && e["origin"] == "cli"));
-    assert!(v["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|f| f == "transcribe"));
+    let features = v["features"].as_array().unwrap();
+    assert!(features.iter().any(|f| f == "transcribe"));
+    for gone in ["transcribe.segments", "transcribe.words"] {
+        assert!(!features.iter().any(|f| f == gone), "{gone} is advertised");
+    }
 }
 
 #[test]
 fn the_legacy_flags_are_gone() {
-    for flag in ["--capabilities-json", "--error-codes-json"] {
+    for args in [
+        &["--capabilities-json"][..],
+        &["--error-codes-json"],
+        &["transcribe", "--json", "a.wav"],
+    ] {
+        let flag = args.join(" ");
         let out = Command::new(common::engine_bin())
-            .arg(flag)
+            .args(args)
             .output()
             .expect("spawn");
         assert_eq!(out.status.code(), Some(2), "{flag} must not parse");

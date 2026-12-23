@@ -6,10 +6,9 @@
 English replies into Telegram voice notes; Ira scripts batch narration in CI;
 Sona calls the same path through the `say()` Core API and the MCP server. The
 CLI resolves a Voice id, spawns the Engine, and streams audio bytes to stdout
-(or `--out`), keeping stderr for progress and errors. Three TTS engines sit
-behind one flag surface: Kokoro (Kokoro-82M, 24 kHz), GigaEdge (Russian,
-24 kHz), and AVSpeech (macOS system voices via the
-`say-avspeech` Sidecar).
+(or `--out`), keeping stderr for progress and errors. Two TTS engines sit
+behind one flag surface: Kokoro (Kokoro-82M, 24 kHz) and GigaEdge (Russian,
+24 kHz).
 
 ## Non-Goals
 
@@ -137,144 +136,6 @@ The CLI SHALL drop emoji from the text before synthesis on every voice, keeping
 > any other `\p{Extended_Pictographic}` code point (#1388). Emoji-only text is
 > left to the Engine as before (see the Emoji-only text scenario).*
 
-### Requirement: Typographic quotes are not read aloud by macOS voices
-
-On `macos-*` voices the Engine SHALL keep typographic quotation marks from
-being spoken. The apostrophe `’` SHALL reach the voice unchanged.
-
-#### Scenario: A company name in guillemets
-
-- WHEN Maks runs `kesha say --voice macos-ru-RU "Офис «Ромашка»." --out o.wav`
-- THEN the voice speaks "Офис Ромашка" and nothing for the guillemets
-
-#### Scenario: An apostrophe inside a French word
-
-- WHEN Ira runs `kesha say --voice macos-fr-FR "J’ai fini"`
-- THEN `J’ai` reaches the voice with its apostrophe
-
-> *Technical Note — `rust/src/tts/avspeech.rs::ascii_quotes` replaces
-> `« » „ “ ” ‚ ‹ ›` with `"`, which Milena passes over in silence (#1701).*
-
-### Requirement: Voice routing resolves --voice, then --lang, then Cyrillic text, then detected language, then the engine default
-
-Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
-to its language default voice without Language detection (text), the Engine default if unmapped;
-`ru` when most words are Cyrillic, without Language detection (text); a detection result at confidence 0.5
-or more, mapped the same way; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
-Engine process besides the cached `describe`.
-
-#### Scenario: Explicit voice beats explicit language
-
-- WHEN Maks runs `kesha say --voice ru-giga-f01 --lang en "привет"`
-- THEN synthesis uses `ru-giga-f01` (the `--voice` wins)
-- AND `--lang` is still forwarded to the Engine as the G2P language override
-
-#### Scenario: --lang skips detection on Linux
-
-- GIVEN Ira's Linux runner, where macOS text-language detection is unavailable
-- WHEN Ira runs `kesha say --lang ru "Сборка прошла успешно"`
-- THEN the voice resolves to `ru-giga-m01` without any detection call
-- AND the process exits 0
-
-#### Scenario: Russian on a Mac without the Russian model
-
-- GIVEN Maks's Mac without the Russian voice model
-- WHEN Maks runs `kesha say "Привет, это Кеша"`, `kesha say "Да"` or `kesha say --lang ru "Привет"` with no `--voice`
-- THEN the voice resolves to `ru-giga-m01`, as on Linux and Windows, never to a `macos-*` voice
-- AND the run fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
-- AND stdout is empty and the process exits 1
-
-#### Scenario: Russian on a Mac with the Russian model
-
-- GIVEN Maks's Mac after `kesha install --tts ru`
-- WHEN Maks runs `kesha say "Привет, это Кеша"` with no `--voice` or `--lang`
-- THEN no text-language detection runs, because most of the words are Cyrillic
-- AND the voice resolves to `ru-giga-m01`
-- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
-
-#### Scenario: Low-confidence detection falls back to the engine default
-
-- WHEN Sona synthesizes a short ambiguous string detected with confidence 0.3
-- THEN routing maps it to no language voice
-- AND the Engine synthesizes with its Default voice `en-am_michael`
-
-#### Scenario: Inconclusive detection on mostly Cyrillic text routes to Russian
-
-- GIVEN Ira's Linux runner with no `--voice` or `--lang` given
-- WHEN Ira runs `kesha say "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."`
-- THEN the voice resolves to `ru-giga-m01`, because most of the words are Cyrillic
-  (#1387)
-
-#### Scenario: A short Cyrillic word speaks Russian on macOS
-
-- GIVEN Maks's Mac after `kesha install --tts ru`, and no `--voice` or `--lang` given
-- WHEN Maks runs `kesha say "Привет"` or `kesha say "Да"`, which macOS text-language detection
-  calls Bulgarian
-- THEN the voice resolves to `ru-giga-m01` and the process exits 0
-
-#### Scenario: Other Cyrillic languages speak with the Russian voice
-
-- WHEN Ira runs `kesha say "Привіт, як справи у вас сьогодні?"` (Ukrainian) with no `--voice` or `--lang`
-- THEN the Russian voice reads it
-- AND `kesha say --lang uk "Привіт"` still takes the `--lang` path: `uk` has no voice, so the Engine default applies
-
-#### Scenario: Native-script Japanese routes to a system voice on macOS
-
-- GIVEN a Mac with a `ja-JP` AVSpeech voice installed
-- WHEN Sona runs `kesha say "こんにちは世界"`
-- THEN synthesis uses that `macos-*` voice and exits 0
-- AND `--verbose` names the voice that spoke, as the Engine's `voice` event reported it
-
-#### Scenario: The MCP tool reports the voice the Engine chose
-
-- GIVEN Sona's agent calls `synthesize_speech` with Spanish text and no voice on darwin-arm64
-- WHEN the synthesis succeeds
-- THEN the reply's `voice` is `es-em_alex`, taken from the Engine's `voice` event
-
-#### Scenario: The MCP tool reports the voice the caller named
-
-- WHEN Sona's agent calls `synthesize_speech` with `voice: "es-em_alex"`
-- THEN the reply's `voice` is `es-em_alex`
-
-#### Scenario: An older Engine without voice routing
-
-- GIVEN an Engine installed with `--engine-version` whose `describe` lacks `tts.voice_routing`
-- WHEN Maks runs `kesha say "Hola"`
-- THEN the CLI passes no `--voice` and the Engine speaks with `en-am_michael`
-- AND the process exits 0
-
-> *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
-> called by `rust/src/cli/say.rs::run` for `--voice auto`; the CLI passes `auto`
-> from `src/cli/say.ts` and `src/mcp/tools.ts` when `describe` lists
-> `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
-> Native-script `ja`/`hi` text swaps the Kokoro voice for an installed AVSpeech
-> voice of that locale on darwin when more of its letters are native than Latin
-> (T2-10). Mostly Cyrillic words send the text to the `ru` row before any detection
-> (#1387): Russian is the only Cyrillic voice, and macOS detection names
-> one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and
-> split on `-`/`_`):*
->
-> | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
-> |---|---|---|---|
-> | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
-> | `ru` | `ru-giga-m01` | `ru-giga-m01` | `ru-giga-m01` |
-> | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
-> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
-> | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
-> | `it` | `it-im_nicola` | `it-im_nicola` | `it-im_nicola` |
-> | `ja` | `ja-jm_kumo` | *(unmapped)* | *(unmapped)* |
-> | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
-> | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
->
-> *`*(unmapped)*` means the Engine's Default voice applies. The map does not look at which
-> models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
-> resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
-> unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
-> the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional); `macos-*` → AVSpeech (suffix
-> forwarded as identifier or language code; empty suffix rejected). The routing function takes
-> the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
-
 ### Requirement: An unknown Voice id fails with E_VOICE_UNKNOWN
 
 An unparseable or unsupported Voice id SHALL fail with `E_VOICE_UNKNOWN` (exit 1), listing every
@@ -294,37 +155,12 @@ prefix the build routes.
 - AND on the darwin-arm64 build that list includes `zh-*`, `ja-*` and `hi-*`
 - AND the process exits 1
 
-### Requirement: Native-script Japanese and Hindi route to a system voice on darwin-arm64
-
-On darwin-arm64, Voice routing SHALL send `ja` and `hi` text whose dominant
-script is native (kana/han, Devanagari) to an installed AVSpeech voice for that
-locale, a male one when the machine has it, and SHALL keep romanized text on
-the Kokoro voice.
-
-#### Scenario: Devanagari Hindi speaks through Lekha
-
-- GIVEN Maks's Mac with the `hi-IN` AVSpeech voice `Lekha` and no `--voice` given
-- WHEN Maks runs `kesha say --lang hi "नमस्ते दोस्त"`
-- THEN synthesis uses the `macos-*` voice `Lekha` and exits 0
-- AND this is the documented Hindi exception to male defaults
-
-#### Scenario: Romanized Hindi stays on Kokoro
-
-- GIVEN Maks's Mac with no `--voice` given
-- WHEN Maks runs `kesha say --lang hi "Namaste dost, kaise ho?"`
-- THEN synthesis uses `hi-hm_omega`, not an AVSpeech voice
-
-> *Technical Note — the Kokoro `ja`/`hi` voices handle Latin input only, which
-> is why native-script text needs a system voice. macOS ships no male `hi-IN`
-> voice, so Hindi falls to `Lekha`, a documented exception. Override:
-> `rust/src/tts/voices.rs::route_voice` (T2-10).*
-
 ### Requirement: Default voices are male
 
 Every Default voice SHALL be male: `en-am_michael`, `ru-giga-m01`,
-`es-em_alex`, `it-im_nicola` and `pt-pm_alex`. There are two documented
-female exceptions: `fr` defaults to `fr-ff_siwis` until a male French voice
-exists, and on macOS Hindi in Devanagari routes to the AVSpeech voice `Lekha`.
+`es-em_alex`, `it-im_nicola` and `pt-pm_alex`. There is one documented
+female exception: `fr` defaults to `fr-ff_siwis` until a male French voice
+exists.
 
 #### Scenario: Default English voice is male
 
@@ -342,14 +178,14 @@ exists, and on macOS Hindi in Devanagari routes to the AVSpeech voice `Lekha`.
 
 - GIVEN a darwin-arm64 Mac, with or without the Russian model
 - WHEN Ira lists the default voice of every routed language
-- THEN every default is male except `fr-ff_siwis` and the darwin Devanagari `hi` route to Lekha
+- THEN every default is male except `fr-ff_siwis`
 
 > *Technical Note — per-language defaults:
 > `rust/src/tts/voices.rs::default_voice_for_lang`, with the brand-rule
 > exception comment inline.
 > The female voice `ru-giga-f01` is selectable via explicit
-> `--voice`. Male because Kesha is a male brand voice. Why each exception:
-> Kokoro v1.0 ships no male French voice; macOS ships no male `hi-IN` voice, so `Lekha` is the only one.*
+> `--voice`. Male because Kesha is a male brand voice. Why the exception:
+> Kokoro v1.0 ships no male French voice.*
 
 ### Requirement: TTS models are never auto-downloaded
 
@@ -384,7 +220,7 @@ requirement).
 
 > *Technical Note — model presence gates:
 > `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
-> its Russian counterpart. `macos-*` voices need no model download.
+> its Russian counterpart.
 > The darwin-arm64 pre-check is `rust/src/models/staging.rs::missing_kokoro_assets`,
 > called from `rust/src/tts/fluid_kokoro.rs::with_kokoro` alongside
 > `fluidaudio_rs::set_offline_mode(true)` — two defences because neither covers
@@ -479,7 +315,7 @@ knobs). Without `--format` the format SHALL follow the `--out` extension
 > (`rust/src/tts/encode.rs::OPUS_VALID_SR`), bitrate `6000..=510000`
 > (both checked in `rust/src/tts/encode.rs::encode_ogg_opus`), defaults 32000 bps
 > / 24000 Hz (`rust/src/tts/encode.rs::OutputFormat::ogg_opus_default`). Native
-> rates: Kokoro and GigaEdge 24 kHz, AVSpeech the voice's own (resampled for Opus, kept as-is for
+> rates: Kokoro and GigaEdge 24 kHz (resampled for Opus, kept as-is for
 > wav/flac). FLAC quantizes f32 to 16-bit PCM
 > (`rust/src/tts/encode.rs::encode_flac`). The CLI pre-validates knob/format
 > combinations (`src/cli/say.ts::resolveSayFlags`); the Engine repeats the check
@@ -547,108 +383,11 @@ SHALL synthesize at every rate in the range.
 > `--rate` from the Engine argv when it equals 1.0
 > (`src/synth.ts::buildSayArgs`). An SSML
 > whole-utterance `<prosody rate>` multiplies with `--rate`; the product is
-> clamped to 0.5–2.0 (`rust/src/tts/ssml/rate.rs`). For `macos-*` AVSpeech voices
-> the multiplier is forwarded to the sidecar as `--rate <value>`
-> (`rust/src/tts/avspeech.rs::synthesize`) and mapped piecewise-linearly onto
-> `AVSpeechUtterance.rate` (user 0.5/1.0/2.0 → AVSpeech 0.0/0.5/1.0), #546.
+> clamped to 0.5–2.0 (`rust/src/tts/ssml/rate.rs`).
 > The Engine's own check means a caller that bypasses the CLI never reaches a
 > trap. On the darwin-arm64 FluidAudio path the text is chunked by a budget
 > that scales with the rate and the chunks are rejoined at their seams, so the
 > upstream acoustic-frame cap is never visible to the user.*
-
-### Requirement: SSML subset with strict root and graceful tag degradation
-
-With `--ssml`, the input SHALL be parsed as SSML with a `<speak>` root
-element; anything else fails with `E_SSML_INVALID`. Every parse error, a
-malformed attribute such as `<break time="abc"/>` included, SHALL be
-`E_SSML_INVALID` naming the tag and the accepted forms, never `E_INTERNAL`.
-`<!DOCTYPE>` anywhere and relative-percent prosody rates (`+25%`/`-25%`) SHALL
-be rejected the same way. AVSpeech (`macos-*`) voices SHALL reject `--ssml`
-with `E_SSML_UNSUPPORTED`.
-
-#### Scenario: Maks adds a pause and a phoneme override
-
-- WHEN Maks runs
-  `kesha say --ssml '<speak>Kesha <break time="500ms"/> <phoneme alphabet="ipa" ph="ˈkeʃa">Kesha</phoneme></speak>'`
-- THEN the output contains 500 ms of silence at the break position
-- AND on ONNX Kokoro the phoneme content is synthesized from the given IPA, bypassing G2P
-- AND on darwin-arm64 FluidAudio Kokoro the word `Kesha` is spoken from its text with one warning
-
-#### Scenario: Missing speak root
-
-- WHEN Ira runs `kesha say --ssml 'Hello <break/> world'`
-- THEN the run fails with `E_SSML_INVALID` (`SSML must start with a <speak>
-  element`)
-- AND the process exits 2
-
-#### Scenario: Unknown tag is stripped, text survives
-
-- WHEN Sona passes `<speak><voice name="x">keep this text</voice></speak>`
-- THEN stderr warns once that `<voice>` is not supported
-- AND "keep this text" is still synthesized
-
-#### Scenario: DOCTYPE rejected
-
-- WHEN Ira passes SSML containing `<!DOCTYPE foo [...]>`
-- THEN the run fails with `E_SSML_INVALID` (`DOCTYPE declarations are not
-  supported`) — defense against XXE/billion-laughs
-
-#### Scenario: Relative prosody percentage rejected
-
-- WHEN Maks passes `<speak><prosody rate="+25%">faster</prosody></speak>`
-- THEN the run fails with `E_SSML_INVALID` suggesting an absolute percentage
-  (`125%`) or a named value instead
-
-#### Scenario: AVSpeech rejects SSML
-
-- WHEN Maks runs `kesha say --ssml --voice macos-en-US '<speak>hi</speak>'`
-- THEN the run fails with `E_SSML_UNSUPPORTED`
-- AND the process exits 4
-
-#### Scenario: A break is exactly as long as asked
-
-- WHEN Ira compares `<speak>one two</speak>` with `<speak>one <break time="1s"/> two</speak>` on `en-am_michael`
-- THEN the second file is longer by about one second, within 150 ms
-- AND `<break time="0ms"/>` adds no measurable silence
-
-#### Scenario: A malformed break attribute
-
-- WHEN Sona runs `kesha say --ssml '<speak>one <break time="abc"/> two</speak>'`
-- THEN the run fails with `E_SSML_INVALID` naming `<break time>` and the accepted `Nms` / `Ns` forms
-- AND the process exits 2
-
-#### Scenario: CDATA is spoken
-
-- WHEN Maks runs `kesha say --ssml '<speak><![CDATA[hello there]]></speak>' --out c.wav`
-- THEN `c.wav` round-trips through ASR as "hello there"
-
-#### Scenario: A lone phoneme on darwin still produces audio
-
-- GIVEN the darwin-arm64 FluidAudio build
-- WHEN Ira runs `kesha say --ssml '<speak><phoneme ph="ˈkeʃa">Kesha</phoneme></speak>' --out p.wav`
-- THEN `p.wav` contains speech and stderr warns once that the text is read instead of the IPA
-- AND the process exits 0
-
-> *Technical Note — parser and hardening: `rust/src/tts/ssml/mod.rs::parse`
-> (the `<speak>` root check, `rust/src/tts/ssml/mod.rs::contains_doctype`, and
-> the relative-rate rejection via `rust/src/tts/ssml/rate.rs::find_relative_rate`).
-> Tag behavior table:*
->
-> | Tag | Behavior |
-> |---|---|
-> | `<break time>` | silence; default 250 ms (`rust/src/tts/ssml/segment.rs::DEFAULT_BREAK`); capped at `MAX_BREAK_SECS = 30.0` (`rust/src/tts/say.rs::MAX_BREAK_SECS`) |
-> | `<say-as interpret-as="characters">` | letter-spell; other `interpret-as` values warn-strip |
-> | `<phoneme alphabet="ipa">` | `ph` fed verbatim to the tokenizer; non-ipa alphabets warn-strip |
-> | `<emphasis>` | `+` stress markers honored on `ru-giga-*` only; `level="none"` suppresses them everywhere |
-> | `<prosody rate>` | whole-utterance only; mid-utterance warn-strips; multiplies `--rate`, clamped 0.5–2.0 |
-> | anything else | warn once per tag name, strip, keep inner text |
->
-> *Inner structural tags win over an enclosing `<emphasis>` (the span sort in
-> `rust/src/tts/ssml/mod.rs::parse`, keyed by
-> `rust/src/tts/ssml/walker.rs::span_priority`). AVSpeech rejection:
-> `rust/src/tts/say.rs::say_avspeech`. FluidAudio Kokoro warn-skips `<phoneme>`
-> (internal G2P only) and reads `<say-as characters>` content as plain text
-> (`rust/src/tts/say.rs::FluidKokoroSink`).*
 
 ### Requirement: Supported SSML tags shape the audio
 
@@ -827,12 +566,11 @@ language's stop-list.
 ### Requirement: Script gates — unsupported writing systems fail fast
 
 The Engine SHALL classify the input's letters by writing system, after NFKC
-normalisation, before inference on every arm that phonemizes the text itself
-(ONNX Kokoro, FluidAudio Kokoro and GigaEdge). When the dominant script (more than
-half of the letters) is one the chosen voice's G2P cannot pronounce, the run
-SHALL fail before any model loads with `E_SCRIPT_UNSUPPORTED` naming the script
-and the voice, and the hint SHALL list installed voices that handle that
-script.
+normalisation, before inference on every voice. When more than half of the
+letters are in scripts the chosen voice's G2P cannot pronounce, the run SHALL
+fail before any model loads with `E_SCRIPT_UNSUPPORTED` naming the largest such
+script (of two equal ones, the first in the text) and the voice. The hint SHALL
+name Kesha's voices that speak the whole text, or say that there is none.
 
 #### Scenario: Maks synthesizes Mandarin on Apple Silicon
 
@@ -845,6 +583,12 @@ script.
 - WHEN Maks runs `kesha say --voice hi-hm_omega "नमस्ते"`
 - THEN the run fails with `E_SCRIPT_UNSUPPORTED`
 - AND the process exits 4
+
+#### Scenario: Kanji and kana in equal parts
+
+- WHEN Sona runs `kesha say --voice ja-jm_kumo "水を飲む"`, two kanji and two kana
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming Han and exits 4
+- AND the hint names no voice, since `zh-zm_050` cannot read the kana
 
 #### Scenario: Romanized Hindi passes the gate
 
@@ -862,7 +606,7 @@ script.
 
 - WHEN Maks runs `kesha say --voice en-am_michael 'नमस्ते'`
 - THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming Devanagari and `en-am_michael` within 200 ms
-- AND the hint names an installed voice that can speak it, when one exists
+- AND the hint says that no voice here speaks it as written
 
 #### Scenario: A Russian sentence naming an English product
 
@@ -896,9 +640,7 @@ script.
 The script gate SHALL treat `en-*`, `es-*`, `fr-*`, `it-*`, `pt-*`, `hi-*` and
 `ja-*` voices as Latin, `ru-giga-*` as Cyrillic and Latin, and `zh-*` as Han and Latin,
 with fullwidth Latin counting as Latin. Chinese SHALL be supported natively on
-darwin-arm64 (Han text, tone-aware Mandarin G2P, voice `zh-zm_050`). On
-darwin-arm64 the hint for an unsupported script SHALL name the `macos-*`
-voices for the matching locale.
+darwin-arm64 (Han text, tone-aware Mandarin G2P, voice `zh-zm_050`).
 
 #### Scenario: Mandarin with a Latin product name
 
@@ -982,9 +724,8 @@ and `pt` the CharsiuG2P model too.
 ### Requirement: List installed voices
 
 `kesha say --list-voices` SHALL print one installed Voice id per line, sorted,
-to stdout and exit 0. The list covers installed Kokoro voices, the two
-GigaEdge Russian voices when their model is installed, and the OS-provided
-`macos-*` voices on macOS. With nothing installed stdout SHALL be empty, the
+to stdout and exit 0. The list covers installed Kokoro voices and the two
+GigaEdge Russian voices when their model is installed. With nothing installed stdout SHALL be empty, the
 `kesha install --tts` hint SHALL be a `progress` event on stderr, and the
 process SHALL still exit 0.
 
@@ -992,8 +733,7 @@ process SHALL still exit 0.
 
 - GIVEN Maks ran `kesha install --tts en es ru`
 - WHEN Maks runs `kesha say --list-voices`
-- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-giga-f01`, `ru-giga-m01`, and his
-  installed `macos-*` voices, sorted
+- THEN stdout lists `en-am_michael`, `es-em_alex`, `ru-giga-f01` and `ru-giga-m01`, sorted, and no `macos-*` voice
 - AND the process exits 0
 
 #### Scenario: Nothing installed yet
@@ -1011,73 +751,10 @@ process SHALL still exit 0.
 > is `E_INTERNAL`). Under `--quiet` the hint is silenced like any other
 > progress event, so a fresh machine prints nothing and exits 0. Partial GigaEdge
 > installs advertise no `ru-giga-*` voices (same cache gate as synthesis); on darwin-arm64 a FluidAudio voice is listed only when its bundle, text frontend and pack are all present in directories that resolve, the files synthesis checks before it loads a model; an unresolvable directory (no `HOME`) lists none (#1695).
-> AVSpeech enumeration is best-effort: a missing Sidecar still shows
-> Kokoro/GigaEdge voices. The hint stays off stdout because stdout is the list,
+> The hint stays off stdout because stdout is the list,
 > and a sentence there is a Voice id to every consumer of the list: the MCP
 > `list_voices` tool reported it as one voice with an unknown model and no
 > language (#1168).*
-
-### Requirement: Exit codes distinguish failure classes
-
-`kesha say` SHALL exit 0 on success; 1 for an operational failure (an unknown
-or uninstalled voice, a model or sidecar missing where the run looks, on
-every engine path); 2 for invalid input (bad, valueless or conflicting flags,
-empty text, malformed SSML, an unwritable or device `--out`, a
-rate or bitrate out of range); 4 for a synthesis failure the caller could not
-avoid (an unsupported script or SSML on this engine, an uncoded internal
-failure); and 5 when the text exceeds the length limit.
-
-#### Scenario: Exit-code contract in a script
-
-- GIVEN a shell script that branches on `$?`
-- WHEN it runs `kesha say "hi"` / `--voice xx-none "hi"` / `--rate 9 "hi"` /
-  `--voice hi-hm_omega "नमस्ते"` / a 6000-character input
-- THEN it observes exit codes 0, 1, 2, 4, and 5 respectively
-
-#### Scenario: Unexpected internal error maps to 4
-
-- WHEN the Engine subprocess dies without emitting an `error` event
-- THEN the CLI reports the captured stderr and exits with the Engine's nonzero
-  code, or 4 when no `KeshaError` carried one
-
-#### Scenario: A missing FluidAudio voice pack is operational, not internal
-
-- GIVEN the darwin-arm64 build without the Italian voice pack staged
-- WHEN Maks runs `kesha say --voice it-im_nicola "Ciao"`
-- THEN the run fails with `E_MODEL_MISSING` and the `kesha install --tts it` hint
-- AND the process exits 1, the same code the GigaEdge path uses
-
-#### Scenario: A system voice that is not downloaded
-
-- WHEN Ira runs `kesha say --voice macos-com.apple.voice.premium.en-US.Zoe "hi"`
-- THEN the run fails with `E_VOICE_UNKNOWN` and a hint naming System Settings
-- AND the process exits 1
-
-#### Scenario: The sidecar is missing
-
-- GIVEN `say-avspeech` was removed from beside the Engine binary
-- WHEN Maks runs `kesha say --voice macos-com.apple.voice.compact.ru-RU.Milena "Привет"`
-- THEN the run fails with `E_SIDECAR_MISSING` naming the sibling path and the reinstall hint
-- AND the process exits 1
-
-> *Technical Note — Engine map: `rust/src/cli/say.rs::exit_code_for_tts_err`,
-> keyed on the Error code (`E_MODEL_MISSING`, `E_MODEL_DOWNLOAD`, `E_CACHE_CORRUPT`,
-> `E_MODEL_LOAD`, `E_SIDECAR_MISSING`, `E_VOICE_UNKNOWN` → 1; `E_INVALID_ARG`,
-> `E_SSML_INVALID`, `E_TEXT_EMPTY` → 2; `E_TEXT_TOO_LONG` → 5; every other code and
-> an uncoded synthesis failure → 4). Voice
-> resolution failures return 1 from `rust/src/cli/say.rs::resolve_voice`, which
-> is where the `ModelMissing` bails in
-> `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
-> `rust/src/tts/voices.rs::resolve_gigaedge` surface; `--model`/`--voice-file`
-> and output-format errors return 2 from `resolve_voice` and
-> `rust/src/cli/say.rs::run`.
-> `E_SSML_UNSUPPORTED`, `E_SCRIPT_UNSUPPORTED` and the darwin-arm64 late
-> `E_MODEL_MISSING` from `models::missing_kokoro_assets` all reach the caller as
-> `TtsError::Coded`, so the code alone decides the exit: 4 for the first two, 1 for
-> the missing pack. CLI side: `KeshaError`
-> (`src/engine/events.ts`) carries the Engine exit code exactly as the removed
-> `SayError` did, and
-> `src/synth.ts::say` pre-checks empty text (2) and the length limit (5).*
 
 ### Requirement: The exit code follows the Error code's class
 
@@ -1097,27 +774,6 @@ map.
 - WHEN the Engine refuses `kesha say --voice xx-none "hi"` with `E_VOICE_UNKNOWN`
 - THEN `kesha say` exits 1, the Engine's own code
 - AND `say()` rejects with a `KeshaError` whose `exitCode` is 1
-
-### Requirement: Missing AVSpeech pieces name their remedy
-
-A missing or non-executable `say-avspeech` Sidecar SHALL be
-`E_SIDECAR_MISSING` (exit 1) naming the expected path beside the Engine
-binary, never a build-machine path. A `macos-*` voice the machine has not
-downloaded SHALL be `E_VOICE_UNKNOWN` (exit 1) with a hint naming System
-Settings and `--list-voices`.
-
-#### Scenario: A downloaded system voice speaks
-
-- GIVEN Maks's Mac with `say-avspeech` beside the Engine binary
-- WHEN Maks runs `kesha say --voice macos-com.apple.voice.compact.ru-RU.Milena "Привет" --out p.wav`
-- THEN `p.wav` contains speech and the process exits 0
-
-#### Scenario: A sidecar that is not executable
-
-- GIVEN `say-avspeech` beside the Engine binary lost its execute bit
-- WHEN Ira runs `kesha say --voice macos-com.apple.voice.compact.en-US.Samantha "hi"`
-- THEN the run fails with `E_SIDECAR_MISSING` naming the path beside the Engine binary
-- AND the process exits 1
 
 ### Requirement: Russian speaks with a GigaEdge voice
 
@@ -1172,23 +828,346 @@ own common steps applied (emoji removal, SSML). A `+` before a vowel SHALL set t
 - WHEN Sona runs `kesha say --voice ru-giga-m01 "Открой гитх+аб"`
 - THEN the stress falls on the second syllable of `гитхаб`
 
-### Requirement: `--no-expand-abbrev` works for English on ONNX Kokoro and warns elsewhere
+### Requirement: The macOS system voices are gone
+
+Kesha SHALL speak only with its own voices. A Voice id that starts with `macos-` SHALL fail with
+`E_VOICE_UNKNOWN` and an error that says macOS system voices were removed in 2.13.0, the same on every
+platform. No voice list SHALL name one.
+
+#### Scenario: Maks's script still names a system voice
+
+- WHEN Maks runs `kesha say --voice macos-ru-RU "Привет"`
+- THEN stderr reads `error [E_VOICE_UNKNOWN]: macOS system voices were removed in 2.13.0 (got 'macos-ru-RU'). run: kesha say --list-voices`
+- AND stdout is empty and the process exits 1
+
+#### Scenario: The same id on Linux
+
+- WHEN Ira runs `kesha say --voice macos-en-US "Build passed"` on her Linux runner
+- THEN the run fails with the same code and text, and exits 1
+
+#### Scenario: Codes only system voices raised
+
+- WHEN Sona reads `errors` in the describe document
+- THEN it lists neither `E_SIDECAR_MISSING` nor `E_SSML_UNSUPPORTED`
+
+> *Technical Note — `rust/src/tts/voices.rs::resolve_voice`.*
+
+### Requirement: Native-script Japanese and Hindi are refused, never spoken
+
+Text that is mostly in Devanagari, kana or kanji and routes as Hindi or Japanese SHALL NOT be spoken by any
+voice. A published Engine SHALL refuse it with `E_SCRIPT_UNSUPPORTED`, with `E_MODEL_MISSING` where the
+route's voice is looked up on disk first and is not installed, or with `E_VOICE_UNKNOWN` where `--lang` names the
+language and the platform has no voice for it. The same languages in Latin letters SHALL go to
+their Kokoro voice where the platform has one.
+
+#### Scenario: Maks pastes Hindi in Devanagari
+
+- GIVEN Maks's Apple Silicon Mac
+- WHEN Maks runs `kesha say "नमस्ते दुनिया"`
+- THEN stderr says the text is mostly Devanagari script, which voice `hi-hm_omega` cannot phonemize, and
+  `Transliterate the text into Latin script; no voice here speaks it as written.`
+- AND stdout is empty and the process exits 4
+
+#### Scenario: Sona's agent answers in Japanese
+
+- WHEN Sona runs `kesha say --lang ja "こんにちは世界"` or `kesha say --lang ja "水を飲む"` on darwin-arm64
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming `ja-jm_kumo` and exits 4
+
+#### Scenario: Ira pipes Japanese on Linux
+
+- GIVEN `kesha install --tts en` has run on Ira's Linux runner
+- WHEN Ira runs `kesha say --lang ja "こんにちは"`
+- THEN the run fails with `E_VOICE_UNKNOWN` and exits 1, since `ja` has no voice there, and the hint says that the Japanese voice needs an Apple Silicon Mac
+- AND `kesha say "こんにちは"` without `--lang` fails with `E_SCRIPT_UNSUPPORTED` naming the Default voice `en-am_michael` and exits 4, or with `E_MODEL_MISSING` and exit 1 without the English model
+
+#### Scenario: Romanized Hindi speaks
+
+- GIVEN `kesha install --tts hi` has run on Maks's Mac
+- WHEN Maks runs `kesha say --lang hi "Namaste dost, kaise ho?"`
+- THEN synthesis uses `hi-hm_omega` and exits 0
+
+> *Technical Note — the Kokoro `ja`/`hi` voices read Latin input only (#492). Route:
+> `rust/src/tts/voices.rs::route_voice`; refusal: `rust/src/tts/script.rs::ensure_supported`.*
+
+### Requirement: Voice routing takes --voice, then --lang, then Cyrillic text, then the detected language, then the Default voice
+
+Voice routing SHALL run in the Engine and take the first of: an explicit `--voice`; `--lang` mapped
+to its language default voice without Language detection (text), or refused with `E_VOICE_UNKNOWN` if unmapped;
+`ru` when most words are Cyrillic, without Language detection (text); a detection result at confidence 0.5
+or more, mapped to its voice; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
+Engine process besides the cached `describe`.
+
+#### Scenario: Explicit voice beats explicit language
+
+- WHEN Maks runs `kesha say --voice ru-giga-f01 --lang en "привет"`
+- THEN synthesis uses `ru-giga-f01` (the `--voice` wins)
+- AND `--lang` is still forwarded to the Engine as the G2P language override
+
+#### Scenario: --lang skips detection on Linux
+
+- GIVEN Ira's Linux runner, where macOS text-language detection is unavailable
+- WHEN Ira runs `kesha say --lang ru "Сборка прошла успешно"`
+- THEN the voice resolves to `ru-giga-m01` without any detection call
+- AND the process exits 0
+
+#### Scenario: Russian on a Mac without the Russian model
+
+- GIVEN Maks's Mac without the Russian voice model
+- WHEN Maks runs `kesha say "Привет, это Кеша"`, `kesha say "Да"` or `kesha say --lang ru "Привет"` with no `--voice`
+- THEN the voice resolves to `ru-giga-m01`, as on Linux and Windows
+- AND the run fails with `E_MODEL_MISSING` naming `kesha install --tts ru`
+- AND stdout is empty and the process exits 1
+
+#### Scenario: Russian on a Mac with the Russian model
+
+- GIVEN Maks's Mac after `kesha install --tts ru`
+- WHEN Maks runs `kesha say "Привет, это Кеша"` with no `--voice` or `--lang`
+- THEN no text-language detection runs, because most of the words are Cyrillic
+- AND the voice resolves to `ru-giga-m01`
+- AND `kesha say` started exactly one Engine process besides the `describe` the CLI caches
+
+#### Scenario: Low-confidence detection falls back to the engine default
+
+- WHEN Sona synthesizes a short ambiguous string detected with confidence 0.3
+- THEN routing maps it to no language voice
+- AND the Engine synthesizes with its Default voice `en-am_michael`
+
+#### Scenario: Inconclusive detection on mostly Cyrillic text routes to Russian
+
+- GIVEN Ira's Linux runner with no `--voice` or `--lang` given
+- WHEN Ira runs `kesha say "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password."`
+- THEN the voice resolves to `ru-giga-m01`, because most of the words are Cyrillic
+  (#1387)
+
+#### Scenario: A short Cyrillic word speaks Russian on macOS
+
+- GIVEN Maks's Mac after `kesha install --tts ru`, and no `--voice` or `--lang` given
+- WHEN Maks runs `kesha say "Привет"` or `kesha say "Да"`, which macOS text-language detection
+  calls Bulgarian
+- THEN the voice resolves to `ru-giga-m01` and the process exits 0
+
+#### Scenario: Other Cyrillic languages speak with the Russian voice
+
+- WHEN Ira runs `kesha say "Привіт, як справи у вас сьогодні?"` (Ukrainian) with no `--voice` or `--lang`
+- THEN the Russian voice reads it
+- AND `kesha say --lang uk "Привіт"` takes the `--lang` path and is refused, since no voice is mapped to `uk`
+
+#### Scenario: Maks states a language without a voice
+
+- WHEN Maks runs `kesha say --lang de "Guten Tag"` on his Mac
+- THEN the run fails with `E_VOICE_UNKNOWN`, a message naming `de` and the languages that have a voice here, and a hint to pass `--voice` with an id from `kesha say --list-voices`
+- AND stdout is empty and the process exits 1
+
+#### Scenario: Ira states a language that has a voice on another platform
+
+- WHEN Ira runs `kesha say --lang hi "namaste"` on Linux
+- THEN the run fails with `E_VOICE_UNKNOWN` and the hint says that the Hindi voice needs an Apple Silicon Mac and the Engine `kesha install` downloads there
+- AND the process exits 1
+
+#### Scenario: Maks runs a portable Engine on his Mac
+
+- GIVEN an Engine built with the portable profile on Maks's Apple Silicon Mac, as the Nix flake builds it
+- WHEN Maks runs `kesha say --lang hi "namaste"`
+- THEN the run fails as on Linux, and the languages the message lists leave out `hi`, `ja` and `zh`
+
+#### Scenario: Ira pipes kanji on Linux
+
+- WHEN Ira runs `kesha say --voice en-am_michael "東京都庁"` on Linux
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED`, and the hint offers no `zh-zm_050`, which this build does not have
+- AND on Maks's Mac the same hint offers `zh-zm_050`
+
+#### Scenario: The MCP tool reports the voice the Engine chose
+
+- GIVEN Sona's agent calls `synthesize_speech` with Spanish text and no voice on darwin-arm64
+- WHEN the synthesis succeeds
+- THEN the reply's `voice` is `es-em_alex`, taken from the Engine's `voice` event
+
+#### Scenario: The MCP tool reports the voice the caller named
+
+- WHEN Sona's agent calls `synthesize_speech` with `voice: "es-em_alex"`
+- THEN the reply's `voice` is `es-em_alex`
+
+#### Scenario: An older Engine without voice routing
+
+- GIVEN an Engine installed with `--engine-version` whose `describe` lacks `tts.voice_routing`
+- WHEN Maks runs `kesha say "Hola"`
+- THEN the CLI passes no `--voice` and the Engine speaks with `en-am_michael`
+- AND the process exits 0
+
+> *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
+> called by `rust/src/cli/say.rs::run` for `--voice auto`; the CLI passes `auto`
+> from `src/cli/say.ts` and `src/mcp/tools.ts` when `describe` lists
+> `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
+> Mostly Cyrillic words send the text to the `ru` row before any detection
+> (#1387): Russian is the only Cyrillic voice, and macOS detection names
+> one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and
+> split on `-`/`_`):*
+>
+> | Detected/stated lang | darwin-arm64 Engine | portable Engine, on any platform |
+> |---|---|---|
+> | `en` | `en-am_michael` | `en-am_michael` |
+> | `ru` | `ru-giga-m01` | `ru-giga-m01` |
+> | `es` | `es-em_alex` | `es-em_alex` |
+> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` |
+> | `hi` | `hi-hm_omega` | *(unmapped)* |
+> | `it` | `it-im_nicola` | `it-im_nicola` |
+> | `ja` | `ja-jm_kumo` | *(unmapped)* |
+> | `pt` | `pt-pm_alex` | `pt-pm_alex` |
+> | `zh` | `zh-zm_050` | *(unmapped)* |
+>
+> *`*(unmapped)*`, like a language without a row, is refused when stated by `--lang` and gives the Engine's Default voice when detected. The map does not look at which
+> models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
+> resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
+> unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
+> the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The `hi`/`ja`/`zh` rows
+> follow the build, not the machine (`rust/src/tts/voices.rs::ANE_VOICES`, #1870).*
+
+### Requirement: SSML has a strict root and degrades gracefully
+
+With `--ssml`, the input SHALL be parsed as SSML with a `<speak>` root
+element; anything else fails with `E_SSML_INVALID`. Every parse error, a
+malformed attribute such as `<break time="abc"/>` included, SHALL be
+`E_SSML_INVALID` naming the tag and the accepted forms, never `E_INTERNAL`.
+`<!DOCTYPE>` anywhere and relative-percent prosody rates (`+25%`/`-25%`) SHALL
+be rejected the same way.
+
+#### Scenario: Maks adds a pause and a phoneme override
+
+- WHEN Maks runs
+  `kesha say --ssml '<speak>Kesha <break time="500ms"/> <phoneme alphabet="ipa" ph="ˈkeʃa">Kesha</phoneme></speak>'`
+- THEN the output contains 500 ms of silence at the break position
+- AND on ONNX Kokoro the phoneme content is synthesized from the given IPA, bypassing G2P
+- AND on darwin-arm64 FluidAudio Kokoro the word `Kesha` is spoken from its text with one warning
+
+#### Scenario: Missing speak root
+
+- WHEN Ira runs `kesha say --ssml 'Hello <break/> world'`
+- THEN the run fails with `E_SSML_INVALID` (`SSML must start with a <speak>
+  element`)
+- AND the process exits 2
+
+#### Scenario: Unknown tag is stripped, text survives
+
+- WHEN Sona passes `<speak><voice name="x">keep this text</voice></speak>`
+- THEN stderr warns once that `<voice>` is not supported
+- AND "keep this text" is still synthesized
+
+#### Scenario: DOCTYPE rejected
+
+- WHEN Ira passes SSML containing `<!DOCTYPE foo [...]>`
+- THEN the run fails with `E_SSML_INVALID` (`DOCTYPE declarations are not
+  supported`) — defense against XXE/billion-laughs
+
+#### Scenario: Relative prosody percentage rejected
+
+- WHEN Maks passes `<speak><prosody rate="+25%">faster</prosody></speak>`
+- THEN the run fails with `E_SSML_INVALID` suggesting an absolute percentage
+  (`125%`) or a named value instead
+
+#### Scenario: A break is exactly as long as asked
+
+- WHEN Ira compares `<speak>one two</speak>` with `<speak>one <break time="1s"/> two</speak>` on `en-am_michael`
+- THEN the second file is longer by about one second, within 150 ms
+- AND `<break time="0ms"/>` adds no measurable silence
+
+#### Scenario: A malformed break attribute
+
+- WHEN Sona runs `kesha say --ssml '<speak>one <break time="abc"/> two</speak>'`
+- THEN the run fails with `E_SSML_INVALID` naming `<break time>` and the accepted `Nms` / `Ns` forms
+- AND the process exits 2
+
+#### Scenario: CDATA is spoken
+
+- WHEN Maks runs `kesha say --ssml '<speak><![CDATA[hello there]]></speak>' --out c.wav`
+- THEN `c.wav` round-trips through ASR as "hello there"
+
+#### Scenario: A lone phoneme on darwin still produces audio
+
+- GIVEN the darwin-arm64 FluidAudio build
+- WHEN Ira runs `kesha say --ssml '<speak><phoneme ph="ˈkeʃa">Kesha</phoneme></speak>' --out p.wav`
+- THEN `p.wav` contains speech and stderr warns once that the text is read instead of the IPA
+- AND the process exits 0
+
+> *Technical Note — parser and hardening: `rust/src/tts/ssml/mod.rs::parse`
+> (the `<speak>` root check, `rust/src/tts/ssml/mod.rs::contains_doctype`, and
+> the relative-rate rejection via `rust/src/tts/ssml/rate.rs::find_relative_rate`).
+> Tag behavior table:*
+>
+> | Tag | Behavior |
+> |---|---|
+> | `<break time>` | silence; default 250 ms (`rust/src/tts/ssml/segment.rs::DEFAULT_BREAK`); capped at `MAX_BREAK_SECS = 30.0` (`rust/src/tts/say.rs::MAX_BREAK_SECS`) |
+> | `<say-as interpret-as="characters">` | letter-spell; other `interpret-as` values warn-strip |
+> | `<phoneme alphabet="ipa">` | `ph` fed verbatim to the tokenizer; non-ipa alphabets warn-strip |
+> | `<emphasis>` | `+` stress markers honored on `ru-giga-*` only; `level="none"` suppresses them everywhere |
+> | `<prosody rate>` | whole-utterance only; mid-utterance warn-strips; multiplies `--rate`, clamped 0.5–2.0 |
+> | anything else | warn once per tag name, strip, keep inner text |
+>
+> *Inner structural tags win over an enclosing `<emphasis>` (the span sort in
+> `rust/src/tts/ssml/mod.rs::parse`, keyed by
+> `rust/src/tts/ssml/walker.rs::span_priority`). FluidAudio Kokoro warn-skips `<phoneme>`
+> (internal G2P only) and reads `<say-as characters>` content as plain text
+> (`rust/src/tts/say.rs::FluidKokoroSink`).*
+
+### Requirement: Exit codes tell the failure classes apart
+
+`kesha say` SHALL exit 0 on success; 1 for an operational failure (an unknown
+or uninstalled voice, a model missing where the run looks, on
+every engine path); 2 for invalid input (bad, valueless or conflicting flags,
+empty text, malformed SSML, an unwritable or device `--out`, a
+rate or bitrate out of range); 4 for a synthesis failure the caller could not
+avoid (an unsupported script, an uncoded internal failure); and 5 when the text exceeds the length limit.
+
+#### Scenario: Exit-code contract in a script
+
+- GIVEN a shell script that branches on `$?`
+- WHEN it runs `kesha say "hi"` / `--voice xx-none "hi"` / `--rate 9 "hi"` /
+  `--voice hi-hm_omega "नमस्ते"` / a 6000-character input
+- THEN it observes exit codes 0, 1, 2, 4, and 5 respectively
+
+#### Scenario: Unexpected internal error maps to 4
+
+- WHEN the Engine subprocess dies without emitting an `error` event
+- THEN the CLI reports the captured stderr and exits with the Engine's nonzero
+  code, or 4 when no `KeshaError` carried one
+
+#### Scenario: A missing FluidAudio voice pack is operational, not internal
+
+- GIVEN the darwin-arm64 build without the Italian voice pack staged
+- WHEN Maks runs `kesha say --voice it-im_nicola "Ciao"`
+- THEN the run fails with `E_MODEL_MISSING` and the `kesha install --tts it` hint
+- AND the process exits 1, the same code the GigaEdge path uses
+
+> *Technical Note — Engine map: `rust/src/cli/say.rs::exit_code_for_tts_err`,
+> keyed on the Error code (`E_MODEL_MISSING`, `E_MODEL_DOWNLOAD`, `E_CACHE_CORRUPT`,
+> `E_MODEL_LOAD`, `E_VOICE_UNKNOWN` → 1; `E_INVALID_ARG`,
+> `E_SSML_INVALID`, `E_TEXT_EMPTY` → 2; `E_TEXT_TOO_LONG` → 5; every other code and
+> an uncoded synthesis failure → 4). Voice
+> resolution failures return 1 from `rust/src/cli/say.rs::resolve_voice`, which
+> is where the `ModelMissing` bails in
+> `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
+> `rust/src/tts/voices.rs::resolve_gigaedge` surface; `--model`/`--voice-file`
+> and output-format errors return 2 from `resolve_voice` and
+> `rust/src/cli/say.rs::run`.
+> `E_SCRIPT_UNSUPPORTED` and the darwin-arm64 late
+> `E_MODEL_MISSING` from `models::missing_kokoro_assets` both reach the caller as
+> `TtsError::Coded`, so the code alone decides the exit: 4 for the first, 1 for
+> the missing pack. CLI side: `KeshaError`
+> (`src/engine/events.ts`) carries the Engine exit code exactly as the removed
+> `SayError` did, and
+> `src/synth.ts::say` pre-checks empty text (2) and the length limit (5).*
+
+### Requirement: `--no-expand-abbrev` works for English on ONNX Kokoro only
 
 `--no-expand-abbrev` SHALL disable the automatic letter-spelling for English on ONNX Kokoro builds, while the
 English IPA lexicon and `<say-as interpret-as="characters">` keep working. On every other path (FluidAudio
-Kokoro, `ru-giga-*`, `macos-*` and the Romance normalizer inside CharsiuG2P) the Engine SHALL emit a `warn`
+Kokoro, `ru-giga-*` and the Romance normalizer inside CharsiuG2P) the Engine SHALL emit a `warn`
 event, which the CLI SHALL render on stderr on a successful run.
 
 #### Scenario: The flag on the Russian voice warns
 
 - WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "ФСБ"`
 - THEN `ФСБ` is still spelled and the process exits 0
-- AND stderr carries one warning that the flag does not apply to this voice
-
-#### Scenario: The flag on a system voice warns
-
-- WHEN Sona runs `kesha say --voice macos-com.apple.voice.compact.ru-RU.Milena --no-expand-abbrev "ФСБ"`
-- THEN synthesis succeeds with exit 0
 - AND stderr carries one warning that the flag does not apply to this voice
 
 ## Open Issues

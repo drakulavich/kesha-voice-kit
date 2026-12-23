@@ -10,6 +10,11 @@ export interface UnknownOption {
 
 const RUNNER_LONG = ["help", "version"];
 const RUNNER_SHORT = ["h", "v"];
+const REMOVED_OPTIONS = new Map([
+  ["--speakers", "speaker labels"],
+  ["--diarize", "speaker labels"],
+  ["--timestamps", "timestamps"],
+]);
 
 function camelCase(name: string): string {
   return name.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -93,7 +98,9 @@ export function renderInvalidArg(message: string): string {
 }
 
 function renderUnknownOption(option: UnknownOption): string {
-  const tail = option.suggestion === null ? "" : ` (did you mean ${option.suggestion}?)`;
+  let tail = option.suggestion === null ? "" : ` (did you mean ${option.suggestion}?)`;
+  const removed = REMOVED_OPTIONS.get(option.name);
+  if (removed) tail = ` (${removed} were removed in 2.13.0)`;
   return renderInvalidArg(`unknown option ${option.name}${tail}`);
 }
 

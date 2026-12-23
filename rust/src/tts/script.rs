@@ -48,29 +48,8 @@ impl Script {
         match self {
             Script::Latin => &["en-am_michael"],
             Script::Cyrillic => &["ru-giga-m01"],
-            Script::Han => &["zh-zm_050"],
+            Script::Han if super::voices::ANE_VOICES => &["zh-zm_050"],
             _ => &[],
-        }
-    }
-}
-
-#[cfg(system_tts)]
-impl Script {
-    /// BCP-47 language subtags whose AVSpeech voices write in this script.
-    fn locales(self) -> &'static [&'static str] {
-        match self {
-            Script::Latin => &["en"],
-            Script::Cyrillic => &["ru"],
-            Script::Greek => &["el"],
-            Script::Hebrew => &["he"],
-            Script::Arabic => &["ar"],
-            Script::Devanagari => &["hi"],
-            Script::Thai => &["th"],
-            // Han carries both languages and the text alone cannot say which.
-            Script::Han => &["zh", "ja"],
-            Script::Kana => &["ja"],
-            Script::Hangul => &["ko"],
-            Script::Unknown => &[],
         }
     }
 }
@@ -79,8 +58,7 @@ const LATIN_ONLY: &[Script] = &[Script::Latin];
 const CYRILLIC_AND_LATIN: &[Script] = &[Script::Cyrillic, Script::Latin];
 const HAN_AND_LATIN: &[Script] = &[Script::Han, Script::Latin];
 
-/// The scripts `voice_id`'s G2P handles, or `None` for a voice this gate does
-/// not model (`macos-*` hands the text to AVSpeech, which speaks many scripts).
+/// The scripts `voice_id`'s G2P handles, or `None` for a voice this gate does not model.
 pub fn supported_scripts(voice_id: &str) -> Option<&'static [Script]> {
     let prefix = voice_id.split('-').next()?;
     match prefix {
@@ -142,7 +120,7 @@ pub struct MinorityRun {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Verdict {
     Supported,
-    /// More than half the letters are in a script the voice cannot phonemize.
+    /// More than half the letters are in scripts the voice cannot phonemize; the largest one.
     Dominant(Script),
     /// Minority runs the voice cannot phonemize, largest first: speakable, but mispronounced.
     Minority {
@@ -171,14 +149,6 @@ pub fn classify(text: &str, supported: &[Script]) -> Verdict {
     if total == 0 {
         return Verdict::Supported;
     }
-    let (top, top_count) = counts
-        .iter()
-        .copied()
-        .max_by_key(|(_, n)| *n)
-        .expect("non-zero total implies at least one bucket");
-    if !supported.contains(&top) && top_count * 2 > total {
-        return Verdict::Dominant(top);
-    }
     let mut unsupported: Vec<(Script, usize)> = counts
         .iter()
         .copied()
@@ -188,6 +158,9 @@ pub fn classify(text: &str, supported: &[Script]) -> Verdict {
         return Verdict::Supported;
     }
     unsupported.sort_by_key(|e| std::cmp::Reverse(e.1));
+    if unsupported.iter().map(|(_, n)| n).sum::<usize>() * 2 > total {
+        return Verdict::Dominant(unsupported[0].0);
+    }
     let runs = unsupported
         .into_iter()
         .map(|(script, _)| {
@@ -228,37 +201,16 @@ fn supported_names(supported: &[Script]) -> String {
         .join(" or ")
 }
 
-/// Voices on this machine that can speak `script`, most specific first.
-fn alternatives(script: Script) -> Vec<String> {
-    let mut out: Vec<String> = script
+/// Kesha's voices that can read all of `text`, which is mostly in `script`.
+fn alternatives(script: Script, text: &str) -> Vec<&'static str> {
+    script
         .builtin_voices()
         .iter()
-        .map(|v| v.to_string())
-        .collect();
-    out.extend(system_voices(script));
-    out
-}
-
-#[cfg(system_tts)]
-fn system_voices(script: Script) -> Vec<String> {
-    let installed = crate::tts::avspeech::list_voices(None);
-    script
-        .locales()
-        .iter()
-        .flat_map(|lang| {
-            let needle = format!(".{lang}-");
-            installed
-                .iter()
-                .filter(move |id| id.contains(&needle))
-                .cloned()
+        .copied()
+        .filter(|voice| {
+            supported_scripts(voice).is_some_and(|s| classify(text, s) == Verdict::Supported)
         })
-        .take(MAX_NAMED_TOKENS)
         .collect()
-}
-
-#[cfg(not(system_tts))]
-fn system_voices(_script: Script) -> Vec<String> {
-    Vec::new()
 }
 
 pub(crate) const WARN_SCRIPT_MINORITY: &str = "script-minority";
@@ -292,12 +244,11 @@ pub fn ensure_supported(voice_id: &str, text: &str) -> anyhow::Result<()> {
             Ok(())
         }
         Verdict::Dominant(script) => {
-            let alts = alternatives(script);
+            let alts = alternatives(script, text);
             let target = supported_names(supported);
             let hint = if alts.is_empty() {
                 format!(
-                    "Transliterate the text into {target} script, or install a voice that speaks it \
-                     (kesha say --list-voices)."
+                    "Transliterate the text into {target} script; no voice here speaks it as written."
                 )
             } else {
                 format!(
@@ -366,8 +317,49 @@ mod tests {
 
     #[test]
     fn a_voice_the_gate_does_not_model_is_passed_through() {
-        assert!(supported_scripts("macos-com.apple.voice.compact.ja-JP.Kyoko").is_none());
-        ensure_supported("macos-com.apple.voice.compact.ja-JP.Kyoko", "こんにちは").expect("ok");
+        assert!(supported_scripts("custom").is_none());
+        ensure_supported("custom", "こんにちは").expect("ok");
+    }
+
+    #[test]
+    fn native_script_hindi_and_japanese_are_refused_and_no_voice_is_offered() {
+        for (voice, text, script) in [
+            ("hi-hm_omega", "नमस्ते दुनिया", "Devanagari"),
+            ("ja-jm_kumo", "こんにちは世界", "Japanese kana"),
+            ("ja-jm_kumo", "水を飲む", "Han (Chinese characters)"),
+            ("en-am_michael", "こんにちは", "Japanese kana"),
+        ] {
+            let err = ensure_supported(voice, text).expect_err(text);
+            assert_eq!(crate::errors::code_of(&err), ErrorCode::ScriptUnsupported);
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "the text is mostly {script} script, which voice '{voice}' cannot phonemize \
+                     (it handles Latin). Transliterate the text into Latin script; \
+                     no voice here speaks it as written. \
+                     See https://github.com/drakulavich/kesha-voice-kit/issues/492"
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn kanji_alone_is_offered_the_han_voice_only_by_a_build_that_has_it() {
+        for voice in ["en-am_michael", "ja-jm_kumo"] {
+            let msg = ensure_supported(voice, "東京都庁")
+                .expect_err("refused")
+                .to_string();
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            assert!(
+                msg.contains("or pick a voice that speaks it: zh-zm_050."),
+                "{msg}"
+            );
+            #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+            assert!(
+                msg.contains("no voice here speaks it as written.") && !msg.contains("zh-zm_050"),
+                "{msg}"
+            );
+        }
     }
 
     #[test]

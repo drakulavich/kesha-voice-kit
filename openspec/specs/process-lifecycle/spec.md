@@ -26,8 +26,7 @@ her agent and needs a distinguishable outcome rather than an empty transcript.
   [installation](../installation/spec.md).
 - Cooperative stop conditions that are not interruptions: `kesha record` ending
   on stdin EOF or `--max-seconds`
-  ([audio-recording](../audio-recording/spec.md)), and Diarization's adaptive
-  timeout ([speaker-diarization](../speaker-diarization/spec.md)).
+  ([audio-recording](../audio-recording/spec.md)).
 - Signal handling inside the Engine itself; this spec covers what the CLI does
   to the Engine.
 
@@ -139,12 +138,12 @@ A run the signal cut short SHALL be reported as the CLI-origin Error code `E_INT
 
 ### Requirement: Termination targets the whole process tree, not just the direct child
 
-The CLI SHALL terminate the Engine's whole process tree, so that helpers the Engine spawned — the AVSpeech and text-language Sidecars among them — do not survive the run that started them.
+The CLI SHALL terminate the Engine's whole process tree, so that a helper the Engine spawned, the text-language Sidecar among them, does not survive the run that started them.
 
 #### Scenario: Maks interrupts a synthesis that is driving a Sidecar
 
-- GIVEN `kesha say` is running with a `macos-*` Voice id, so the AVSpeech
-  Sidecar is running under the Engine
+- GIVEN `kesha say` without `--voice` is detecting the language of the text, so the
+  `kesha-textlang` Sidecar is running under the Engine
 - WHEN Maks presses Ctrl-C
 - THEN both the Engine and the Sidecar are terminated
 

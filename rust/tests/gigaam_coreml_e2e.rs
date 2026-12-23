@@ -23,7 +23,7 @@ fn a_russian_clip_comes_out_of_the_core_ml_encoder_as_it_was_read() {
         .join("../tests/fixtures/benchmark/01-poverkhnost-luny.ogg");
     let started = Instant::now();
     let mut backend = GigaAmBackend::new(&dir, "ru").unwrap();
-    let text = backend.transcribe(&clip).unwrap().text;
+    let text = backend.transcribe(&clip).unwrap();
     eprintln!("{text:?} in {:?}", started.elapsed());
     assert_eq!(
         text,

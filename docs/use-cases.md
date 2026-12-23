@@ -11,7 +11,6 @@ To get set up, see the [install guide](https://github.com/drakulavich/kesha-voic
 - [Sending voice replies](#sending-voice-replies)
 - [Language detection pipeline](#language-detection-pipeline)
 - [Batch meeting transcription](#batch-meeting-transcription)
-- [macOS system voices for alerts](#macos-system-voices-for-alerts)
 - [Offline privacy-first workflows](#offline-privacy-first-workflows)
 - [AI agent integration](#ai-agent-integration)
 - [Content creation & voiceovers](#content-creation--voiceovers)
@@ -20,8 +19,8 @@ To get set up, see the [install guide](https://github.com/drakulavich/kesha-voic
 ## Tips for best results
 
 - **Keep voice messages short.** For audio under 2 minutes (120 s), KESHA uses a fast path with no silence detection overhead. Longer audio works — just expect a few extra seconds of VAD preprocessing.
-- **Use `--json` for automation.** Structured output with language detection, confidence scores, and optional timestamps is what scripts and agents need. Plain text is for humans.
-- **Match TTS voice language to text.** On macOS, `kesha say` routes supported languages from the text; on Linux/Windows pass `--lang <code>` or `--voice <id>`. For languages outside that set, use macOS system voices (`--voice macos-de-DE "Guten Tag"`).
+- **Use `--json` for automation.** Structured output with language detection and confidence scores is what scripts and agents need. Plain text is for humans.
+- **Match TTS voice language to text.** On macOS, `kesha say` routes supported languages from the text; on Linux/Windows pass `--lang <code>` or `--voice <id>`.
 - **Combine with other tools.** Pipe KESHA transcripts into `jq`, `grep`, your CRM, or an AI agent for multi-step workflows.
 
 ## Voice message transcription
@@ -39,7 +38,7 @@ kesha voice.ogg
 
 ```bash
 kesha --json voice.ogg
-# → [{"file":"voice.ogg","text":"Привет, как дела?","lang":"ru","audioLanguage":{"code":"ru","confidence":0.98},"textLanguage":{"code":"ru","confidence":0.99,"source":"engine"}}]
+# → [{"file":"voice.ogg","text":"Привет, как дела?","lang":"ru","textLanguage":{"code":"ru","confidence":0.99,"source":"engine"}}]
 ```
 
 **Batch transcribe a folder of voice notes:**
@@ -102,7 +101,7 @@ kesha say --format ogg-opus --bitrate 48000 --sample-rate 48000 --out hq.ogg "Go
 
 ## Language detection pipeline
 
-Identify the language of an audio file *before* deciding what to do with it.
+Identify the language of an audio file *before* deciding what to do with it. `--verbose` asks for the audio language; without it, `--json` has `audioLanguage` only when Kesha listened to pick the model.
 
 **Detect language with confidence scores:**
 
@@ -126,7 +125,6 @@ case "$lang" in
   ru) echo "Russian — process with GigaEdge" ;;
   en) echo "English — process with Kokoro" ;;
   es|fr|it|pt) echo "Romance language — process with Kokoro" ;;
-  de) echo "German — use a macOS system voice" ;;
   *) echo "Unsupported — fall back to hosted ASR" ;;
 esac
 ```
@@ -134,35 +132,22 @@ esac
 **Guard against wrong-language input:**
 
 ```bash
-kesha --lang en voice.ogg
-# Warns if detected language ≠ en, but still transcribes
+kesha --json voice.ogg | jq -e '.[0].lang == "en"'
+# Exits 1 when the transcript is in another language
 ```
 
 💡 **Tips:**
 
 - Audio-language detection (`audioLanguage`) analyzes acoustic features — works even on short clips. Text-language detection (`textLanguage`) kicks in after transcription and is more reliable for long audio. Audio detection calls clear Russian speech Belarusian on 37% of FLEURS clips, so read the top-level `lang`, which prefers the text.
 - `textLanguage.source` names the detector: `"engine"` (macOS `NLLanguageRecognizer`) or `"tinyld"` (the CLI fallback used everywhere else). The two score on different scales, so branch on `source` before you compare a `confidence` against a threshold.
-- 25 European languages supported for STT. Use `--lang` to sanity-check expectations in CI/testing pipelines.
+- 25 European languages supported for STT out of the box. `--lang` names the language of the audio and checks nothing.
 
 ## Batch meeting transcription
 
-Transcribe meeting recordings with speaker labels and timestamps.
-
-**Full meeting transcript with speaker diarization (macOS Apple Silicon):**
+Transcribe a meeting recording:
 
 ```bash
-kesha install --diarize                                     # one-time, ~245 MB (installs VAD too)
-kesha --json --speakers meeting.m4a > meeting.json           # --speakers engages VAD itself
-jq -r '.[0].segments[] | "[\(.speaker)] \(.start)-\(.end): \(.text)"' meeting.json
-# → [0] 0.0-2.3: Good morning everyone
-# → [1] 2.5-5.1: Let's start with Q3 results
-```
-
-**Simpler: transcript with timestamps, no speakers:**
-
-```bash
-kesha --json --timestamps meeting.m4a > meeting.json
-jq -r '.[0].segments[] | "\(.start | tostring | .[0:5])s: \(.text)"' meeting.json
+kesha meeting.m4a > meeting.txt
 ```
 
 **Skip silence in long recordings:**
@@ -177,58 +162,14 @@ kesha --vad lecture.m4a
 ```bash
 mkdir -p transcripts
 for f in meetings/*.m4a; do
-  kesha --json --speakers "$f" > "transcripts/$(basename "$f" .m4a).json"
+  kesha --json "$f" > "transcripts/$(basename "$f" .m4a).json"
 done
 # → transcripts/standup.json, transcripts/retro.json, ...
 ```
 
 💡 **Tips:**
 
-- Speaker diarization is macOS arm64 only (preview feature). Cluster IDs are stable within a single file — speakers are labeled `0`, `1`, `2`, etc. No persistent voice profiles across files.
 - VAD (Voice Activity Detection) install: `kesha install --vad`. Once installed, it turns on automatically for audio of 120 s or more; skip for short voice messages on the fast path.
-- Combine with `--timestamps` for chapter markers in podcasts or YouTube transcripts.
-
-## macOS system voices for alerts
-
-Generate spoken alerts and notifications using ~180 macOS system voices — zero model downloads, zero install time.
-
-**List all available macOS voices:**
-
-```bash
-kesha say --list-voices | grep macos-
-# → macos-com.apple.voice.compact.en-US.Samantha, macos-com.apple.voice.compact.de-DE.Anna, ...
-```
-
-**English alert with a specific voice:**
-
-```bash
-kesha say --voice macos-com.apple.voice.compact.en-US.Samantha --format ogg-opus --out alert.ogg "Build failed — check CI logs"
-```
-
-**Multi-language notification script:**
-
-```bash
-alert() {
-  lang="$1"; shift
-  case "$lang" in
-    en) voice="macos-en-US" ;;
-    de) voice="macos-de-DE" ;;
-    fr) voice="macos-fr-FR" ;;
-    ru) voice="macos-ru-RU" ;;
-    *)  voice="macos-en-US" ;;
-  esac
-  kesha say --voice "$voice" --format ogg-opus --out /tmp/alert.ogg "$*"
-}
-alert de "Der Build ist fehlgeschlagen"
-alert fr "La compilation a échoué"
-```
-
-💡 **Tips:**
-
-- macOS system voices need no `kesha install --tts` and no model download: plain `kesha install` places the AVSpeech sidecar they run through. darwin-arm64 only.
-- A voice id is `macos-` plus a full Apple identifier from `--list-voices` or a language code (`macos-de-DE`), which picks a voice for that language; see [macOS system voices](tts.md#macos-system-voices).
-- Quality is OS voice quality, not neural TTS. For neural-quality synthesis, use a Kokoro voice or a GigaEdge voice (Russian), which are also offline.
-- Great for CI/CD notifications, timer alerts, or accessibility announcements in developer tooling.
 
 ## Offline privacy-first workflows
 
@@ -275,7 +216,7 @@ kesha say --out test.wav "Hello world"
 checksum=$(shasum -a 256 test.wav | cut -d' ' -f1)   # macOS; on Linux either shasum or sha256sum works
 
 # Verify language detection accuracy in test suite
-kesha --json test-samples/de_sample.ogg | jq -e '.[0].audioLanguage.code == "de"'
+kesha --json --verbose test-samples/de_sample.ogg | jq -e '.[0].audioLanguage.code == "de"'
 ```
 
 💡 **Tips:**
@@ -358,7 +299,6 @@ claude mcp add kesha -- kesha mcp
 
 - The OpenClaw integration is the primary agent path — voice messages arrive in Telegram/WhatsApp, KESHA transcribes them locally, the agent sees the text, and can reply with TTS.
 - `echoTranscript: true` shows the transcript in-chat before the agent responds — useful for debugging and trust.
-- For JSON output with timestamps in agent mode, use: `kesha --json --timestamps {{AttachmentPath}}` with a higher timeout.
 
 ## Content creation & voiceovers
 

@@ -1,10 +1,10 @@
 use anyhow::Result;
 
 use crate::cli::args::AsrArg;
-use crate::errors::CodedContext as _;
+use crate::errors::{CodedContext, ErrorCode};
 use crate::lang_id::{Detection, LangDetectResult};
 use crate::models::CohereState;
-use crate::transcribe::{self, AsrChoice, TranscribeOptionsBuilder, VadMode};
+use crate::transcribe::{self, AsrChoice, TranscribeOptions, VadMode};
 use crate::util::mostly_cyrillic_words;
 
 /// Cohere Transcribe 2.0 Nano's languages that Parakeet TDT v3 lacks: `auto` sends these to Cohere.
@@ -15,7 +15,6 @@ const SHARED: &[&str] = &["de", "el", "en", "es", "fr", "it", "nl", "pl", "pt"];
 pub const GIGAAM: &[&str] = &[
     "az", "ba", "be", "hy", "ka", "kk", "ky", "ru", "tg", "tk", "tt", "uz",
 ];
-/// The language-mismatch warning in the CLI trusts the same confidence.
 const ROUTE_CONFIDENCE: f32 = 0.8;
 /// What GigaAM's languages must add up to: detection splits short Russian speech among them.
 const GIGAAM_SHARE: f32 = 0.6;
@@ -58,7 +57,7 @@ fn primary_subtag(lang: &str) -> String {
         .to_lowercase()
 }
 
-/// The `asr` event's language for `--lang-id`: a failed detection is a warning with the remedy `detect-lang` gave, never a failed Transcription.
+/// The `asr` event's language for `--lang-id` or a routing whose detection failed: a failed detection is a warning with the remedy `detect-lang` gave, never a failed Transcription.
 pub fn lang_id_language(
     detected: std::result::Result<Detection, String>,
     warn: impl FnOnce(String),
@@ -72,10 +71,6 @@ pub fn lang_id_language(
             None
         }
     }
-}
-
-fn is_cohere_language(code: &str) -> bool {
-    COHERE_ONLY.contains(&code) || SHARED.contains(&code)
 }
 
 /// Cohere Transcribe 2.0 Nano's languages, sorted: the `asr.models` row `describe` publishes for it.
@@ -97,6 +92,52 @@ fn has_russian_letters(text: &str, top_label: &str) -> bool {
         && (top_label != "bg" || text.contains(['ы', 'э', 'ё']))
 }
 
+/// A model named by `--asr` runs a stated language only if it lists it.
+fn require_language(
+    asr: &str,
+    model: &str,
+    stated: Option<&str>,
+    languages: &[&str],
+) -> Result<()> {
+    match stated {
+        Some(code) if !languages.contains(&code) => crate::coded_bail!(
+            ErrorCode::InvalidArg,
+            "--asr {asr}: {model} does not transcribe \"{code}\"; its languages are {}",
+            languages.join(", ")
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Refuses a stated language that nothing `--asr auto` may pick transcribes, with the way to a model when there is one.
+fn no_model_for(code: &str, cohere: CohereState) -> Result<Route> {
+    if GIGAAM.contains(&code) {
+        crate::coded_bail!(
+            ErrorCode::ModelMissing,
+            "--lang {code}: only GigaAM Multilingual v2 transcribes it, and that model or the VAD model is not installed. Run: kesha install --gigaam"
+        );
+    }
+    if COHERE_ONLY.contains(&code) {
+        if cohere == CohereState::Unsupported {
+            crate::coded_bail!(
+                ErrorCode::UnsupportedPlatform,
+                "--lang {code}: only Cohere Transcribe 2.0 Nano transcribes it, and that model runs on darwin-arm64 only"
+            );
+        }
+        crate::coded_bail!(
+            ErrorCode::ModelMissing,
+            "--lang {code}: only Cohere Transcribe 2.0 Nano transcribes it, and that model is not installed. Run: kesha install --cohere"
+        );
+    }
+    Err(anyhow::anyhow!(
+        "--lang {code}: no speech model transcribes it"
+    ))
+    .coded_with_hint(
+        ErrorCode::InvalidArg,
+        "The languages and their two-letter codes are in docs/languages.md.",
+    )
+}
+
 /// `--asr`, `--lang` and what is installed, as one choice. `detect` runs only for `auto` with Cohere
 /// or GigaAM installed and no `--lang`; `opening_text`, only when `detect` leaves GigaAM in doubt.
 pub fn route(
@@ -104,7 +145,6 @@ pub fn route(
     lang: Option<&str>,
     cohere: CohereState,
     gigaam_installed: bool,
-    speakers: bool,
     detect: impl FnOnce() -> Option<Detection>,
     opening_text: impl FnOnce() -> Option<String>,
 ) -> Result<Route> {
@@ -115,43 +155,32 @@ pub fn route(
         language: None,
     };
     match asr.unwrap_or(AsrArg::Auto) {
-        AsrArg::Parakeet => Ok(route(AsrChoice::Parakeet, Reason::Asked)),
+        AsrArg::Parakeet => {
+            let languages = crate::models::asr_languages();
+            require_language("parakeet", "Parakeet TDT v3", given.as_deref(), languages)?;
+            Ok(route(AsrChoice::Parakeet, Reason::Asked))
+        }
         AsrArg::Cohere => {
+            let languages = cohere_languages();
+            require_language("cohere", "Cohere Transcribe", given.as_deref(), &languages)?;
             match cohere {
                 CohereState::Unsupported => crate::coded_bail!(
-                    crate::errors::ErrorCode::UnsupportedPlatform,
+                    ErrorCode::UnsupportedPlatform,
                     "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only"
                 ),
                 CohereState::Missing => crate::coded_bail!(
-                    crate::errors::ErrorCode::ModelMissing,
+                    ErrorCode::ModelMissing,
                     "--asr cohere: the Cohere Transcribe 2.0 Nano model is not installed. Run: kesha install --cohere"
                 ),
                 CohereState::Installed => {}
             }
-            if let Some(code) = &given {
-                if !is_cohere_language(code) {
-                    crate::coded_bail!(
-                        crate::errors::ErrorCode::InvalidArg,
-                        "--asr cohere: Cohere Transcribe does not transcribe \"{code}\"; its languages are {}",
-                        cohere_languages().join(", ")
-                    );
-                }
-            }
             Ok(route(AsrChoice::Cohere { language: given }, Reason::Asked))
         }
         AsrArg::Gigaam => {
-            if speakers {
-                return Err(anyhow::anyhow!(
-                    "--asr gigaam does not label speakers; --speakers cannot be combined with it"
-                ))
-                .coded_with_hint(
-                    crate::errors::ErrorCode::InvalidArg,
-                    "pass --asr parakeet for this file",
-                );
-            }
+            require_language("gigaam", "GigaAM Multilingual v2", given.as_deref(), GIGAAM)?;
             if !gigaam_installed {
                 crate::coded_bail!(
-                    crate::errors::ErrorCode::ModelMissing,
+                    ErrorCode::ModelMissing,
                     "--asr gigaam: the GigaAM Multilingual v2 or the VAD model is not installed. Run: kesha install --gigaam"
                 );
             }
@@ -159,24 +188,25 @@ pub fn route(
             Ok(route(AsrChoice::GigaAm { hint }, Reason::Asked))
         }
         AsrArg::Auto => {
-            let cohere = cohere == CohereState::Installed;
+            let cohere_installed = cohere == CohereState::Installed;
             // No --asr means a CLI older than GigaAM, which rejects an `asr` event that names it.
-            // Diarization runs on Parakeet or Cohere, so `--speakers` routes as without GigaAM.
-            let gigaam = gigaam_installed && !speakers && asr.is_some();
+            let gigaam = gigaam_installed && asr.is_some();
             let default = route(AsrChoice::Parakeet, Reason::Default);
-            if !cohere && !gigaam {
-                return Ok(default);
-            }
             if let Some(code) = given {
                 return Ok(if gigaam && GIGAAM.contains(&code.as_str()) {
                     let hint = if code == "ru" { "ru-en".into() } else { code };
                     route(AsrChoice::GigaAm { hint }, Reason::Lang)
-                } else if cohere && COHERE_ONLY.contains(&code.as_str()) {
+                } else if cohere_installed && COHERE_ONLY.contains(&code.as_str()) {
                     let language = Some(code);
                     route(AsrChoice::Cohere { language }, Reason::Lang)
-                } else {
+                } else if crate::models::asr_languages().contains(&code.as_str()) {
                     default
+                } else {
+                    return no_model_for(&code, cohere);
                 });
+            }
+            if !cohere_installed && !gigaam {
+                return Ok(default);
             }
             let Some(heard) = detect() else {
                 return Ok(default);
@@ -188,7 +218,7 @@ pub fn route(
             };
             let (choice, reason) = if gigaam && heard.share_of(GIGAAM) >= GIGAAM_SHARE {
                 (gigaam_auto(), Reason::Audio)
-            } else if cohere && sure && COHERE_ONLY.contains(&code) {
+            } else if cohere_installed && sure && COHERE_ONLY.contains(&code) {
                 let language = Some(code.into());
                 (AsrChoice::Cohere { language }, Reason::Audio)
             } else if gigaam
@@ -211,10 +241,8 @@ pub fn route(
 /// One `transcribe` request, as its flags give it.
 pub struct Request {
     pub audio_path: String,
-    pub json: bool,
     pub vad: bool,
     pub no_vad: bool,
-    pub speakers: bool,
     pub itn: bool,
     pub asr: Option<AsrArg>,
     pub lang: Option<String>,
@@ -223,8 +251,7 @@ pub struct Request {
 
 /// What a successful request prints: its stdout payload, and the rendered `asr` event when the flags ask for one.
 pub struct Transcribed {
-    /// `None` when the diarization path already wrote it through its stdout shield.
-    pub stdout: Option<String>,
+    pub stdout: String,
     pub asr: Option<String>,
 }
 
@@ -253,7 +280,6 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
         req.lang.as_deref(),
         cohere,
         crate::models::gigaam_installed(),
-        req.speakers,
         || detect().ok(),
         || match transcribe::opening_text(&audio_path) {
             Ok(text) => Some(text),
@@ -271,17 +297,16 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
     };
     let stdout = run(
         audio_path.clone(),
-        req.json,
         req.vad,
         req.no_vad,
-        req.speakers,
         req.itn,
         routed.choice,
     )
     .map_err(Failed::Run)?;
     // After success only: a failed run's stderr is its one error event.
     let asr = announce.then(|| {
-        let language = if req.lang_id {
+        let failed = matches!(detected.get(), Some(Err(_)));
+        let language = if req.lang_id || failed {
             lang_id_language(detect(), |message| {
                 crate::protocol::events::warn(crate::protocol::events::W_GENERIC, message)
             })
@@ -302,58 +327,24 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
 /// The stdout payload of one run, newline included.
 pub fn run(
     audio_path: String,
-    json: bool,
     vad: bool,
     no_vad: bool,
-    speakers: bool,
     itn: bool,
     asr: AsrChoice,
-) -> Result<Option<String>> {
-    if speakers && !json {
-        crate::coded_bail!(
-            crate::errors::ErrorCode::InvalidArg,
-            "--speakers requires --json"
-        );
-    }
-    let mode = VadMode::from_flags(vad, no_vad);
-    let base = TranscribeOptionsBuilder::new().vad(mode).itn(itn).asr(asr);
-    let opts = if json {
-        let mut b = base.with_segments();
-        if speakers {
-            b = b.with_speakers();
-        }
-        b.build()
-    } else {
-        base.build()
+) -> Result<String> {
+    let opts = TranscribeOptions {
+        mode: VadMode::from_flags(vad, no_vad),
+        itn,
+        asr,
     };
-    // The diarization path (`--speakers`, CoreML only) triggers FluidAudio's
-    // Espresso runtime to print an `E5RT ... STL exception` to stdout during
-    // asynchronous model teardown — after the synchronous call returns, so the
-    // scoped guard inside `diarize` can't catch it. Shield fd 1 for the rest of
-    // the process and emit the JSON through the saved original stdout. See
-    // `fluid_stdout::StdoutShield`. `--speakers` always implies `--json`, so the
-    // only stdout write on this path is the single JSON blob.
-    #[cfg(system_diarize)]
-    if speakers {
-        let shield = crate::fluid_stdout::StdoutShield::new();
-        let output = transcribe::transcribe_with_options(&audio_path, &opts)?;
-        let payload = format!("{}\n", serde_json::to_string(&output)?);
-        shield.write_stdout(payload.as_bytes())?;
-        return Ok(None);
-    }
-
-    let output = transcribe::transcribe_with_options(&audio_path, &opts)?;
-    Ok(Some(if json {
-        format!("{}\n", serde_json::to_string(&output)?)
-    } else {
-        format!("{}\n", output.text)
-    }))
+    let text = transcribe::transcribe_with_options(&audio_path, &opts)?;
+    Ok(format!("{text}\n"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::errors::{code_of, ErrorCode};
+    use crate::errors::code_of;
 
     fn det(code: &str, confidence: f32) -> Option<Detection> {
         Some(Detection {
@@ -415,24 +406,103 @@ mod tests {
                 None,
                 state,
                 false,
-                false,
                 no_detect,
                 no_opening_text,
             )
             .unwrap();
             assert_eq!(got.choice, AsrChoice::Parakeet, "{state:?}");
             assert_eq!(got.language, None, "{state:?}");
-            let got = route(
-                Some(AsrArg::Auto),
-                Some("ja"),
-                state,
-                false,
-                false,
-                no_detect,
-                no_opening_text,
-            )
-            .unwrap();
-            assert_eq!(got.choice, AsrChoice::Parakeet, "{state:?} with --lang ja");
+        }
+    }
+
+    fn refusal(
+        asr: AsrArg,
+        lang: &str,
+        cohere: CohereState,
+        gigaam: bool,
+    ) -> (ErrorCode, String, Option<String>) {
+        let err = route(
+            Some(asr),
+            Some(lang),
+            cohere,
+            gigaam,
+            no_detect,
+            no_opening_text,
+        )
+        .unwrap_err();
+        let hint = crate::errors::hint_of(&err).map(String::from);
+        (code_of(&err), format!("{err:#}"), hint)
+    }
+
+    #[test]
+    fn auto_refuses_a_stated_language_whose_model_is_not_installed() {
+        use CohereState::{Installed, Missing, Unsupported};
+        let auto = AsrArg::Auto;
+        for (lang, cohere) in [("kk", Missing), ("KK-kz", Installed), ("tt", Unsupported)] {
+            let (code, message, _) = refusal(auto, lang, cohere, false);
+            assert_eq!(code, ErrorCode::ModelMissing, "{message}");
+            assert!(message.contains("kesha install --gigaam"), "{message}");
+        }
+        for gigaam in [false, true] {
+            let (code, message, _) = refusal(auto, "ja", Missing, gigaam);
+            assert_eq!(code, ErrorCode::ModelMissing, "{message}");
+            assert!(message.contains("kesha install --cohere"), "{message}");
+
+            let (code, message, _) = refusal(auto, "ja", Unsupported, gigaam);
+            assert_eq!(code, ErrorCode::UnsupportedPlatform, "{message}");
+            assert!(
+                message.contains("--lang ja") && message.contains("darwin-arm64"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_refuses_a_stated_language_no_model_transcribes() {
+        for lang in ["hi", "eng"] {
+            for (cohere, gigaam) in [
+                (CohereState::Missing, false),
+                (CohereState::Installed, true),
+            ] {
+                let (code, message, hint) = refusal(AsrArg::Auto, lang, cohere, gigaam);
+                assert_eq!(code, ErrorCode::InvalidArg, "{message}");
+                assert!(message.contains(&format!("--lang {lang}")), "{message}");
+                assert!(hint.unwrap().contains("docs/languages.md"), "{lang}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_named_model_refuses_a_language_it_lacks() {
+        let cases = [
+            (AsrArg::Parakeet, "ja", "\"ja\"", "bg, cs, da, de"),
+            (
+                AsrArg::Gigaam,
+                "en-US",
+                "\"en\"",
+                "az, ba, be, hy, ka, kk, ky, ru, tg, tk, tt, uz",
+            ),
+            (
+                AsrArg::Cohere,
+                "ru",
+                "\"ru\"",
+                "ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh",
+            ),
+        ];
+        let installs = [
+            (CohereState::Installed, true),
+            (CohereState::Missing, false),
+            (CohereState::Unsupported, false),
+        ];
+        for (asr, lang, named, languages) in cases {
+            for (cohere, gigaam) in installs {
+                let (code, message, _) = refusal(asr, lang, cohere, gigaam);
+                assert_eq!(code, ErrorCode::InvalidArg, "{cohere:?}: {message}");
+                assert!(
+                    message.contains(named) && message.contains(languages),
+                    "{message}"
+                );
+            }
         }
     }
 
@@ -452,7 +522,6 @@ mod tests {
                 Some(AsrArg::Auto),
                 Some(lang),
                 CohereState::Installed,
-                false,
                 false,
                 no_detect,
                 no_opening_text,
@@ -490,7 +559,6 @@ mod tests {
                     None,
                     cohere,
                     gigaam,
-                    false,
                     || detected.clone(),
                     || {
                         assert!(gigaam, "a second look without GigaAM");
@@ -601,7 +669,7 @@ mod tests {
             let opening = || text.expect("no second look here").map(String::from);
             let auto = Some(AsrArg::Auto);
             let missing = CohereState::Missing;
-            let got = route(auto, None, missing, true, false, || heard.clone(), opening).unwrap();
+            let got = route(auto, None, missing, true, || heard.clone(), opening).unwrap();
             assert_eq!((&got.choice, got.reason.as_str()), (want, reason), "{name}");
             assert_eq!(got.language, top(&heard), "{name}");
         }
@@ -611,7 +679,7 @@ mod tests {
     fn the_reason_names_who_picked_the_model() {
         let (auto, installed) = (Some(AsrArg::Auto), CohereState::Installed);
         let reason = |asr, lang, heard: Option<Detection>| {
-            let got = route(asr, lang, installed, true, false, || heard, no_opening_text);
+            let got = route(asr, lang, installed, true, || heard, no_opening_text);
             got.unwrap().reason.as_str()
         };
         assert_eq!(reason(Some(AsrArg::Parakeet), Some("ru"), None), "asked");
@@ -622,89 +690,6 @@ mod tests {
         assert_eq!(reason(auto, None, det("ru", 0.9)), "audio");
         assert_eq!(reason(auto, None, det("ja", 0.9)), "audio");
         assert_eq!(reason(auto, None, det("en", 0.9)), "default");
-    }
-
-    #[test]
-    fn speakers_route_as_if_gigaam_were_not_installed() {
-        use AsrChoice::Parakeet;
-        use CohereState::{Installed, Missing};
-        // Detected, then the choice with `--speakers` on GigaAM alone, on Cohere alone and on both.
-        let cases = [
-            (det("ru", 0.49), [Parakeet, Parakeet, Parakeet]),
-            (det("ru", 0.5), [Parakeet, Parakeet, Parakeet]),
-            (det("ru", 0.97), [Parakeet, Parakeet, Parakeet]),
-            (det("be", 0.62), [Parakeet, Parakeet, Parakeet]),
-            (det("ja", 0.79), [Parakeet, Parakeet, Parakeet]),
-            (det("ja", 0.8), [Parakeet, cohere("ja"), cohere("ja")]),
-            (None, [Parakeet, Parakeet, Parakeet]),
-        ];
-        for (detected, wants) in cases {
-            let installed = [(Missing, true), (Installed, false), (Installed, true)];
-            for ((cohere, gigaam), want) in installed.into_iter().zip(wants) {
-                let auto = Some(AsrArg::Auto);
-                let got = route(
-                    auto,
-                    None,
-                    cohere,
-                    gigaam,
-                    true,
-                    || detected.clone(),
-                    no_opening_text,
-                )
-                .unwrap();
-                let name = format!("{detected:?}, Cohere {cohere:?}, GigaAM {gigaam}");
-                assert_eq!(got.choice, want, "{name}");
-                let language = if cohere == Installed {
-                    top(&detected)
-                } else {
-                    None
-                };
-                assert_eq!(got.language, language, "{name}");
-            }
-        }
-    }
-
-    #[test]
-    fn speakers_with_gigaam_alone_skips_detection() {
-        let got = route(
-            Some(AsrArg::Auto),
-            None,
-            CohereState::Missing,
-            true,
-            true,
-            no_detect,
-            no_opening_text,
-        );
-        assert_eq!(got.unwrap().choice, AsrChoice::Parakeet);
-    }
-
-    #[test]
-    fn speakers_with_lang_follow_the_route_without_gigaam() {
-        let cases = [
-            (CohereState::Installed, "ru", true, AsrChoice::Parakeet),
-            (CohereState::Installed, "ru", false, gigaam("ru-en")),
-            (CohereState::Installed, "ja", true, cohere("ja")),
-            (CohereState::Installed, "ja", false, cohere("ja")),
-            (CohereState::Missing, "be", true, AsrChoice::Parakeet),
-            (CohereState::Missing, "be", false, gigaam("be")),
-        ];
-        for (state, lang, speakers, want) in cases {
-            let auto = Some(AsrArg::Auto);
-            let got = route(
-                auto,
-                Some(lang),
-                state,
-                true,
-                speakers,
-                no_detect,
-                no_opening_text,
-            )
-            .unwrap();
-            assert_eq!(
-                got.choice, want,
-                "{state:?}, --lang {lang}, --speakers {speakers}"
-            );
-        }
     }
 
     #[test]
@@ -723,7 +708,6 @@ mod tests {
                 Some(lang),
                 CohereState::Installed,
                 true,
-                false,
                 no_detect,
                 no_opening_text,
             )
@@ -737,16 +721,7 @@ mod tests {
         let unsupported = CohereState::Unsupported;
         for lang in [None, Some("ru")] {
             for asr in [None, Some(AsrArg::Parakeet)] {
-                let got = route(
-                    asr,
-                    lang,
-                    unsupported,
-                    true,
-                    false,
-                    no_detect,
-                    no_opening_text,
-                )
-                .unwrap();
+                let got = route(asr, lang, unsupported, true, no_detect, no_opening_text).unwrap();
                 assert_eq!(got.choice, AsrChoice::Parakeet, "{asr:?}, --lang {lang:?}");
             }
         }
@@ -756,7 +731,6 @@ mod tests {
             None,
             CohereState::Installed,
             true,
-            false,
             ja,
             no_opening_text,
         )
@@ -784,10 +758,10 @@ mod tests {
 
     #[test]
     fn a_named_gigaam_keeps_its_auto_hint_and_never_detects() {
-        for lang in [None, Some("ru"), Some("en")] {
+        for lang in [None, Some("ru"), Some("RU_ru")] {
             let asr = Some(AsrArg::Gigaam);
             let cohere = CohereState::Installed;
-            let got = route(asr, lang, cohere, true, false, no_detect, no_opening_text).unwrap();
+            let got = route(asr, lang, cohere, true, no_detect, no_opening_text).unwrap();
             let want = (gigaam("auto"), "asked", None);
             assert_eq!(
                 (got.choice, got.reason.as_str(), got.language),
@@ -798,29 +772,16 @@ mod tests {
     }
 
     #[test]
-    fn a_named_gigaam_refuses_speakers_and_needs_its_model() {
-        let refused = |installed, speakers| {
-            let asr = Some(AsrArg::Gigaam);
-            let cohere = CohereState::Missing;
-            route(
-                asr,
-                None,
-                cohere,
-                installed,
-                speakers,
-                no_detect,
-                no_opening_text,
-            )
-            .unwrap_err()
-        };
-        let err = refused(true, true);
-        assert_eq!(code_of(&err), ErrorCode::InvalidArg, "{err:#}");
-        assert!(format!("{err:#}").contains("--speakers"), "{err:#}");
-        assert_eq!(
-            crate::errors::hint_of(&err),
-            Some("pass --asr parakeet for this file")
-        );
-        let err = refused(false, false);
+    fn a_named_gigaam_needs_its_model() {
+        let err = route(
+            Some(AsrArg::Gigaam),
+            None,
+            CohereState::Missing,
+            false,
+            no_detect,
+            no_opening_text,
+        )
+        .unwrap_err();
         assert_eq!(code_of(&err), ErrorCode::ModelMissing, "{err:#}");
         assert!(
             format!("{err:#}").contains("kesha install --gigaam"),
@@ -829,12 +790,11 @@ mod tests {
     }
 
     #[test]
-    fn parakeet_ignores_lang() {
+    fn a_named_parakeet_takes_a_language_it_has() {
         let got = route(
             Some(AsrArg::Parakeet),
-            Some("ja"),
+            Some("uk"),
             CohereState::Installed,
-            false,
             false,
             no_detect,
             no_opening_text,
@@ -850,7 +810,6 @@ mod tests {
             Some("en-US"),
             CohereState::Installed,
             false,
-            false,
             no_detect,
             no_opening_text,
         )
@@ -861,7 +820,6 @@ mod tests {
             None,
             CohereState::Installed,
             false,
-            false,
             no_detect,
             no_opening_text,
         )
@@ -870,27 +828,8 @@ mod tests {
 
         let err = route(
             Some(AsrArg::Cohere),
-            Some("ru"),
-            CohereState::Installed,
-            false,
-            false,
-            no_detect,
-            no_opening_text,
-        )
-        .unwrap_err();
-        assert_eq!(code_of(&err), ErrorCode::InvalidArg, "{err:#}");
-        let msg = format!("{err:#}");
-        assert!(
-            msg.contains("\"ru\"")
-                && msg.contains("ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh"),
-            "{msg}"
-        );
-
-        let err = route(
-            Some(AsrArg::Cohere),
             Some("ja"),
             CohereState::Missing,
-            false,
             false,
             no_detect,
             no_opening_text,
@@ -903,7 +842,6 @@ mod tests {
             Some(AsrArg::Cohere),
             None,
             CohereState::Unsupported,
-            false,
             false,
             no_detect,
             no_opening_text,

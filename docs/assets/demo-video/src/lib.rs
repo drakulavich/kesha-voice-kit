@@ -261,9 +261,9 @@ const COMMAND_SIZE: usize = 30;
 const COMMAND_Y: f32 = 200.0;
 
 static COMMANDS: LazyLock<[(f32, String); 6]> = LazyLock::new(|| [
-    (0.0, format!("kesha --json --timestamps {EN_AUDIO}")),
-    (LANG_START, format!("kesha --json --timestamps {RU_AUDIO}")),
-    (LANG_START + JA_ENTER, format!("kesha --json --timestamps {JA_AUDIO}")),
+    (0.0, format!("kesha {EN_AUDIO}")),
+    (LANG_START, format!("kesha {RU_AUDIO}")),
+    (LANG_START + JA_ENTER, format!("kesha {JA_AUDIO}")),
     (AGENT_START, String::new()),
     (SAY_START + OVERLAP, format!("kesha say \"{SAY_TEXT}\" --out {SAY_FILE}")),
     (END_START, String::new()),

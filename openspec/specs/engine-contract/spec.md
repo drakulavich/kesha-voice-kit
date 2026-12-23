@@ -61,18 +61,18 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 
 #### Scenario: A flag the Engine does not accept never reaches it
 
-- GIVEN the Engine's schema lists `--speakers` under `transcribe` gated on `transcribe.diarize`
-- AND `features` does not contain `transcribe.diarize`
-- WHEN Ira runs `kesha meeting.ogg --speakers`
-- THEN the CLI exits with `E_INVALID_ARG` naming darwin-arm64 as the platform that serves it
+- GIVEN the Engine's schema lists `--live` under `record` gated on `record.live`
+- AND `features` does not contain `record.live`
+- WHEN Ira runs `kesha record --live`
+- THEN the CLI exits with `E_INVALID_ARG` naming Apple Silicon as the platform that serves it
 - AND no Engine subprocess is spawned
 
 #### Scenario: Install pre-check runs before any Engine exists
 
 - GIVEN no Engine is installed on a linux-x64 host
-- WHEN Sona calls `install({ diarize: true })`
+- WHEN Sona calls `install({ cohere: true })`
 - THEN the CLI rejects with `E_UNSUPPORTED_PLATFORM` before downloading anything
-- AND on a darwin-arm64 host whose installed Engine is a `portable` build, `install --diarize` is `E_INVALID_ARG` from the schema because `transcribe.diarize` is absent from `features`
+- AND on a darwin-arm64 host whose installed Engine is a `portable` build, `install --cohere` is `E_INVALID_ARG` because that build's schema does not list the flag
 
 #### Scenario: An optional flag on an Engine without its feature
 
@@ -81,7 +81,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 - THEN the CLI omits `--no-expand-abbrev` from the argv and renders one `warn` event naming the flag
 - AND synthesis proceeds and resolves with audio
 
-> *Technical Note — Subcommand `Describe` in `rust/src/main.rs`; schema assembly, the gate table (`gate_rows()`) and the clap-parity test in `rust/src/protocol/describe.rs`; CLI validation in `src/engine/describe.ts`. The platform pre-check is `assertPlatformCanInstall` in `src/engine-install.ts`: `installEngine` runs it before taking the install lock or downloading anything, and `kesha install` runs it where the bare `Error` used to be — after `--plan` has returned, before the lock and the download — so `--diarize` off darwin-arm64 is `E_UNSUPPORTED_PLATFORM` with no Engine involved; a host with no published target is only refused when an engine download is actually needed (`getEngineBinaryName`), so a Nix or self-built engine still installs models there. The `whenUngated: drop` row for `--no-expand-abbrev` is the only place that flag's gate lives.*
+> *Technical Note — Subcommand `Describe` in `rust/src/main.rs`; schema assembly, the gate table (`gate_rows()`) and the clap-parity test in `rust/src/protocol/describe.rs`; CLI validation in `src/engine/describe.ts`. The platform pre-check is `assertPlatformCanInstall` in `src/engine-install.ts`: `installEngine` runs it before taking the install lock or downloading anything, and `kesha install` runs it where the bare `Error` used to be — after `--plan` has returned, before the lock and the download — so `--cohere` off darwin-arm64 is `E_UNSUPPORTED_PLATFORM` with no Engine involved; a host with no published target is only refused when an engine download is actually needed (`getEngineBinaryName`), so a Nix or self-built engine still installs models there. The `whenUngated: drop` row for `--no-expand-abbrev` is the only place that flag's gate lives.*
 >
 > *Error code taxonomy carried in `errors` (`ErrorCode::ALL`, `title`, `category` and `retryable` in `rust/src/errors.rs`; `origin_of` in `rust/src/protocol/describe.rs`):*
 >
@@ -95,7 +95,6 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | `E_CACHE_CORRUPT` | model | no | both | Cached model failed verification |
 > | `E_MODEL_LOAD` | model | no | engine | Model failed to load |
 > | `E_UNSUPPORTED_PLATFORM` | platform | no | both | Feature unsupported on this platform |
-> | `E_SIDECAR_MISSING` | platform | no | engine | Helper sidecar missing or failed |
 > | `E_NO_BACKEND` | platform | no | engine | No ASR backend compiled in |
 > | `E_MIC_UNAVAILABLE` | platform | no | engine | Microphone unavailable |
 > | `E_ENGINE_SPAWN` | platform | no | cli | Engine binary not installed or failed to start |
@@ -106,10 +105,8 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | `E_TEXT_TOO_LONG` | tts | no | both | Synthesis text too long |
 > | `E_VOICE_UNKNOWN` | tts | no | engine | Unknown voice id |
 > | `E_SSML_INVALID` | tts | no | engine | Malformed SSML |
-> | `E_SSML_UNSUPPORTED` | tts | no | engine | SSML not supported for this engine |
 > | `E_SCRIPT_UNSUPPORTED` | tts | no | engine | Text script not supported for this voice |
 > | `E_TRANSCRIBE_FAILED` | transcribe | no | engine | Transcription failed |
-> | `E_DIARIZE_TIMEOUT` | transcribe | **yes** | engine | Speaker diarization timed out |
 > | `E_INSTALL_RACE` | internal | **yes** | cli | Another install reached the same cache first |
 > | `E_INTERNAL` | internal | no | both | Unexpected internal error |
 >
@@ -118,9 +115,7 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | Feature | Gate |
 > |---|---|
 > | `"transcribe"` | always |
-> | `"transcribe.segments"` | always |
 > | `"transcribe.itn"` | always |
-> | `"transcribe.words"` | any ASR Backend |
 > | `"detect-lang"` | always |
 > | `"vad"` | always |
 > | `"detect-text-lang"` | `target_os = "macos"` |
@@ -130,11 +125,10 @@ Running `kesha-engine describe` SHALL print a single JSON object to stdout and e
 > | `"tts.prosody_rate"` | `feature = "tts"` |
 > | `"record.live"` | `darwin_native` |
 > | `"record.live.auto-stop"` | `darwin_native` |
-> | `"transcribe.diarize"` | `system_diarize` |
 
-### Requirement: Exactly three Error codes are retryable
+### Requirement: Exactly two Error codes are retryable
 
-The `errors` section of the describe document SHALL mark exactly `E_MODEL_DOWNLOAD`, `E_DIARIZE_TIMEOUT` and `E_INSTALL_RACE` as retryable.
+The `errors` section of the describe document SHALL mark exactly `E_MODEL_DOWNLOAD` and `E_INSTALL_RACE` as retryable.
 
 #### Scenario: Sona retries a failed download
 
@@ -147,7 +141,7 @@ The `errors` section of the describe document SHALL mark exactly `E_MODEL_DOWNLO
 - GIVEN the same describe document
 - WHEN `transcribe()` rejects with `E_MODEL_MISSING`
 - THEN the entry for `E_MODEL_MISSING` has `retryable: false`
-- AND no code outside the three above is marked retryable
+- AND no code outside the two above is marked retryable
 
 > *Technical Note — `retryable` in `rust/src/errors.rs`; the full taxonomy is the table under the describe requirement above.*
 
@@ -176,20 +170,20 @@ The CLI SHALL validate any argv against `commands` before spawning the Engine: a
 
 > *Technical Note — the default `whenUngated` is `reject`. A `gate` names one feature or an any-of list of features. `validateArgv` in `src/engine/describe.ts`; the rows are `gate_rows()` in `rust/src/protocol/describe.rs`.*
 
-### Requirement: Install checks the platform first and the schema once an Engine exists
+### Requirement: Install checks the platform first, then the schema of an existing Engine
 
 A platform pre-check that runs before anything is downloaded SHALL report `E_UNSUPPORTED_PLATFORM`. Once an Engine binary exists, `kesha install` SHALL validate its argv against the describe document before spawning `kesha-engine install`, so a flag whose gate the build does not carry is `E_INVALID_ARG`.
 
-#### Scenario: Maks adds diarization on a darwin Engine
+#### Scenario: Maks adds Cohere on a darwin Engine
 
 - GIVEN a darwin-arm64 host whose installed Engine is a `darwin` build
-- WHEN Maks runs `kesha install --diarize`
+- WHEN Maks runs `kesha install --cohere`
 - THEN the argv passes validation and `kesha-engine install` is spawned
 
-#### Scenario: Ira asks for diarization on Linux with nothing installed
+#### Scenario: Ira asks for Cohere on Linux with nothing installed
 
 - GIVEN no Engine is installed on a linux-x64 host
-- WHEN Ira runs `kesha install --diarize`
+- WHEN Ira runs `kesha install --cohere`
 - THEN the CLI fails with `E_UNSUPPORTED_PLATFORM`
 - AND nothing is downloaded
 
@@ -235,7 +229,7 @@ The Engine SHALL write every non-payload line to stderr as one JSON object per l
 
 #### Scenario: Progress reaches the caller while the run is in flight
 
-- GIVEN a diarization run whose model load takes a minute
+- GIVEN a Transcription whose model load takes a minute
 - WHEN the Engine emits `progress` events during the load
 - THEN Sona's `onProgress` callback receives each one before the run completes
 
@@ -271,7 +265,7 @@ The Engine SHALL write every non-payload line to stderr as one JSON object per l
 - THEN the failure reaches the CLI as one coded `error` event and the library's own diagnostic as a `warn` event or inside that error's message
 - AND the CLI prints one `error [E_SCRIPT_UNSUPPORTED]: …` line and no unprefixed line
 
-> *Technical Note — Emitter in `rust/src/protocol/events.rs` (`rust/tests/no_stray_eprintln.rs` keeps it the only writer); parser `readEvents` in `src/engine/events.ts`. `with_relayed_stderr` in `rust/src/fluid_stderr.rs` wraps the FluidAudio ASR and streaming-ASR init and the diarization warm-up, and `StderrRelay` there points fd 2 at a pipe whose reader thread relays each line live for the streaming session, the diarization run and the ASR backend's lifetime; `oneshot_sink` in `rust/src/fluid_stdout.rs` turns `KESHA_DEBUG` stdout chatter into `debug` events; the install-only tolerance is `runEngineModelInstall` in `src/engine-install.ts`, pinned by `tests/integration/cli-contracts.test.ts`. `Cli::try_parse()` in `rust/src/main.rs` turns a usage error into one `E_INVALID_ARG` event and exit 2, which `rust/tests/describe_cli.rs` pins for the deleted flags.*
+> *Technical Note — Emitter in `rust/src/protocol/events.rs` (`rust/tests/no_stray_eprintln.rs` keeps it the only writer); parser `readEvents` in `src/engine/events.ts`. `with_relayed_stderr` in `rust/src/fluid_stderr.rs` wraps the FluidAudio ASR and streaming-ASR init, and `StderrRelay` there points fd 2 at a pipe whose reader thread relays each line live for the streaming session and the ASR backend's lifetime; `oneshot_sink` in `rust/src/fluid_stdout.rs` turns `KESHA_DEBUG` stdout chatter into `debug` events; the install-only tolerance is `runEngineModelInstall` in `src/engine-install.ts`, pinned by `tests/integration/cli-contracts.test.ts`. `Cli::try_parse()` in `rust/src/main.rs` turns a usage error into one `E_INVALID_ARG` event and exit 2, which `rust/tests/describe_cli.rs` pins for the deleted flags.*
 
 ### Requirement: Library diagnostics join the Event stream
 
@@ -290,7 +284,7 @@ Diagnostics a linked library writes to the Engine's fd 2 on its own SHALL be re-
 - THEN the diagnostic appears on stderr as a `debug` event
 - AND stdout carries only the JSON result
 
-> *Technical Note — the library is the FluidAudio bridge on darwin-arm64, including its logger's download-retry lines while a model bundle is fetched. The spans that relay live are a `record --live` session, a diarization run and the lifetime of the FluidAudio ASR backend. `with_relayed_stderr` and `StderrRelay` in `rust/src/fluid_stderr.rs`; `rust/src/fluid_stdout.rs` for the stdout side.*
+> *Technical Note — the library is the FluidAudio bridge on darwin-arm64, including its logger's download-retry lines while a model bundle is fetched. The spans that relay live are a `record --live` session and the lifetime of the FluidAudio ASR backend. `with_relayed_stderr` and `StderrRelay` in `rust/src/fluid_stderr.rs`; `rust/src/fluid_stdout.rs` for the stdout side.*
 
 ### Requirement: Argument-parsing failures join the Event stream
 
@@ -355,7 +349,7 @@ The Engine's `transcribe` command SHALL emit protocol-4 `progress` events while 
 #### Scenario: Sona transcribes a plain voice note with a spinner
 
 - GIVEN Sona calls `transcribe` with an `onProgressLine` callback and the ASR model is installed
-- WHEN a plain (non-diarized) transcription runs
+- WHEN a plain transcription runs
 - THEN her callback receives at least one `progress` event before the transcript resolves
 
 #### Scenario: A VAD-segmented transcription reports each segment
@@ -365,26 +359,19 @@ The Engine's `transcribe` command SHALL emit protocol-4 `progress` events while 
 - THEN a `progress` event is emitted for each segment as it is processed
 
 > *Technical Note — `rust/src/transcribe/mod.rs::create_timed_backend` emits the model-load
-> event on every backend-loading path (plain, chunked, VAD), and `build_vad_output_segments`
+> event on every backend-loading path (plain, chunked, VAD), and `transcribe_spans`
 > emits `transcribing segment N of M`; both go through `protocol::events::progress`.*
 
-### Requirement: The CLI validates flags against Capabilities JSON instead of forwarding blindly
+### Requirement: The CLI validates flags against the describe document before a spawn
 
 Before spawning the Engine the CLI SHALL validate the full argv against the `commands` section of the describe document, with one generic check rather than a per-feature guard, and SHALL NOT forward any flag the schema does not list for that subcommand.
 
 #### Scenario: A valid argv reaches the Engine unchanged
 
-- GIVEN the Engine's schema lists `--json` and `--itn` under `transcribe` with no absent gate
-- WHEN Ira runs `kesha meeting.ogg --json --itn`
+- GIVEN the Engine's schema lists `--vad` and `--itn` under `transcribe` with no absent gate
+- WHEN Ira runs `kesha meeting.ogg --vad --itn`
 - THEN the CLI passes both flags through to the Engine subprocess unchanged
 - AND no validation error is reported
-
-#### Scenario: Diarization requested on a non-diarize build
-
-- GIVEN the Engine's `features` does not contain `transcribe.diarize`
-- WHEN Sona calls `transcribe("meeting.ogg", { speakers: true })`
-- THEN the call rejects with a `KeshaError` whose `code` is `E_INVALID_ARG` and whose message states diarization is darwin-arm64 only
-- AND no Engine subprocess is spawned
 
 #### Scenario: Unknown flag not forwarded to install
 
@@ -431,12 +418,12 @@ Each `errors` entry's `origin` SHALL be `engine`, `cli` or `both`: `cli` for `E_
 
 #### Scenario: A code the CLI raises before any Engine runs is `both`
 
-- GIVEN the diarize model is installed and the VAD model is not
-- WHEN Maks runs `kesha --json --speakers meeting.ogg`
-- THEN the CLI raises `E_MODEL_MISSING` without spawning the Engine
-- AND the describe document lists `E_MODEL_MISSING` with `origin: "both"`
+- GIVEN no Engine is installed on a linux-x64 host
+- WHEN Ira runs `kesha install --cohere`
+- THEN the CLI raises `E_UNSUPPORTED_PLATFORM` without spawning an Engine
+- AND the describe document lists `E_UNSUPPORTED_PLATFORM` with `origin: "both"`
 
-> *Technical Note — why each `both` code is `both`: the CLI raises `E_UNSUPPORTED_PLATFORM` from its platform pre-check before any Engine exists; `E_MODEL_MISSING` when `--speakers` needs a diarization or VAD model that `kesha install --diarize` / `--vad` has not placed; `E_TEXT_EMPTY` / `E_TEXT_TOO_LONG` from `kesha say`'s own text validation; `E_MODEL_DOWNLOAD` when `kesha install` fails to download the Engine binary (a network error, an HTTP error status or an empty body) and `E_CACHE_CORRUPT` when that binary fails its SHA-256 check. The Engine raises the same codes when it validates the same conditions or downloads a model. `origin_of` in `rust/src/protocol/describe.rs`.*
+> *Technical Note — why each `both` code is `both`: the CLI raises `E_UNSUPPORTED_PLATFORM` from its platform pre-check before any Engine exists; `E_MODEL_MISSING` from `kesha status --check` when the ASR model is not installed; `E_TEXT_EMPTY` / `E_TEXT_TOO_LONG` from `kesha say`'s own text validation; `E_MODEL_DOWNLOAD` when `kesha install` fails to download the Engine binary (a network error, an HTTP error status or an empty body) and `E_CACHE_CORRUPT` when that binary fails its SHA-256 check. The Engine raises the same codes when it validates the same conditions or downloads a model. `origin_of` in `rust/src/protocol/describe.rs`.*
 
 ### Requirement: `KESHA_*` environment variables configure both CLI and Engine
 
@@ -482,10 +469,6 @@ Both the CLI and the Engine SHALL honour the `KESHA_*` environment variables in 
 > | `KESHA_CACHE_DIR` | CLI + Engine | Override Model cache root (default `~/.cache/kesha/`, or `<KESHA_HOME>/cache` when `KESHA_HOME` is set). CLI: `src/paths.ts::keshaCacheDir`. Engine: `rust/src/models/paths.rs::cache_dir`. |
 > | `KESHA_MODEL_MIRROR` | Engine | Rewrite HuggingFace download base URLs; GitHub release URLs are never rewritten. Safe because of Pinned hashes (`rust/src/models/download.rs::model_mirror`). |
 > | `KESHA_DEBUG` | CLI + Engine | Enable debug trace output. Falsey values: `""`, `"0"`, `"false"`, `"no"`, `"off"` (case-insensitive). Truthy: any other non-empty value. CLI: `src/log.ts::envDebug`. Engine: `rust/src/debug.rs::enabled`; events emitted through `rust/src/protocol/events.rs`. |
-> | `KESHA_DIARIZE_TIMEOUT_SECS` | Engine | Cap total diarization wall time (seconds). It can only cut a run short — the phase budgets still apply, so it never widens one. Unset or empty means no overall cap; any other non-positive or unparseable value fails with `E_INVALID_ARG`. Engine: `rust/src/transcribe/diarize.rs`. |
-> | `KESHA_DIARIZE_LOAD_TIMEOUT_SECS` | Engine | Replace the 300 s budget for the CoreML model load (seconds). Does not affect the other phases. Unset or empty keeps the default; any other non-positive or unparseable value fails with `E_INVALID_ARG`. Engine: `rust/src/transcribe/diarize.rs`. |
-> | `KESHA_DIARIZE_COMPUTE_UNITS` | Engine | CoreML compute units for the Sortformer model: `all` (default), `cpu-and-ane`, `cpu-and-gpu`, `cpu-only`. An unrecognised value fails with `E_INVALID_ARG`. Engine: `rust/src/transcribe/diarize.rs`. |
-> | `KESHA_DIARIZE_MODEL_PATH` | CLI + Engine | Override the Sortformer model path. CLI: `src/engine.ts::assertDiarizeModelInstalled`. Engine: `rust/src/transcribe/mod.rs::resolve_diarize_model_path`. |
 > | `KESHA_STATS_DB` | CLI | Override the Stats DB path (`src/stats.ts::resolveStatsDbPath`); outranks `KESHA_HOME`. |
 > | `KESHA_LOG_DIR` | CLI | Override the Diagnostic log directory (`src/diagnostic-log.ts::resolveDiagnosticLogDir`); outranks `KESHA_HOME`. |
 > | `KESHA_KEEP_ALIVE` | CLI | How long `kesha serve` keeps its Resident Engine after the queue empties: unset or empty means `5m`; otherwise Ollama durations (`30s`, `5m`, `1h30m`, bare seconds), `0` to stop it at once, negative to keep it; outranked by `--keep-alive`; anything else fails with `E_INVALID_ARG`. CLI: `src/serve/`. |
@@ -534,7 +517,7 @@ The CLI SHALL cache the describe document in-process, keyed by the Engine binary
 
 The describe document SHALL advertise the Engine's support for the written-form Transcription pass in `features`, and the CLI SHALL validate the request against that document before spawning the Engine.
 
-An Engine that does not advertise it SHALL cause the request to fail with the action that resolves it, on every Transcription path — not only the timestamped one — as a `KeshaError` whose `code` is `E_INVALID_ARG`.
+An Engine that does not advertise it SHALL cause the request to fail with the action that resolves it, on every Transcription path, as a `KeshaError` whose `code` is `E_INVALID_ARG`.
 
 #### Scenario: Sona inspects a current Engine
 
@@ -556,11 +539,11 @@ An Engine that does not advertise it SHALL cause the request to fail with the ac
 - WHEN Ira transcribes without requesting the pass
 - THEN Transcription succeeds as before
 
-> *Technical Note — feature string `transcribe.itn` is declared once as `TRANSCRIBE_ITN_FEATURE` (`rust/src/transcribe/mod.rs`), pushed unconditionally by `get_capabilities`, and gated by its row in `gate_rows()`. Unlike `transcribe.diarize` this is not Backend-gated: the pass is pure Rust and behaves identically on CoreML and ONNX, so the gate exists for Engine-version skew only. The CLI keeps no mirror of the string: `validateTranscribeRequest` (`src/transcribe.ts`) runs `validateArgv` on every transcribe request, plain-text output included.*
+> *Technical Note — feature string `transcribe.itn` is declared once as `TRANSCRIBE_ITN_FEATURE` (`rust/src/transcribe/mod.rs`), pushed unconditionally by `get_capabilities`, and gated by its row in `gate_rows()`. This is not Backend-gated: the pass is pure Rust and behaves identically on CoreML and ONNX, so the gate exists for Engine-version skew only. The CLI keeps no mirror of the string: `validateTranscribeRequest` (`src/transcribe.ts`) runs `validateArgv` on every transcribe request, plain-text output included.*
 
 ### Requirement: `record.live` is advertised only by Engines that can serve it
 
-The Engine SHALL include `record.live` in the `features` array of its describe document when, and only when, it was compiled with the CoreML Backend on macOS. On every other build the flag SHALL be absent from the array rather than present-and-false, matching how the feature vector already treats `transcribe.diarize` and `detect-text-lang`.
+The Engine SHALL include `record.live` in the `features` array of its describe document when, and only when, it was compiled with the CoreML Backend on macOS. On every other build the flag SHALL be absent from the array rather than present-and-false, matching how the feature vector already treats `detect-text-lang`.
 
 #### Scenario: Maks probes a CoreML Engine on Apple Silicon
 
@@ -661,6 +644,24 @@ Every Engine binary published on a release SHALL have been built from exactly on
 - THEN the answer has `ok: false` and `loaded` `["parakeet"]`
 
 > *Technical Note — the flag is hidden, as `say --stdin-loop` (`rust/src/say_loop.rs`, #213), which also puts its errors in the stdout frame. Stderr carries only `progress` and `debug` events, and FluidAudio's own log lines as `warn` events that `warnings` leaves out: no answer depends on them, since stdout and stderr are separate pipes with no order between them. `loaded` lists the filled slots of `rust/src/backend/resident.rs::Models` as `parakeet`, `gigaam`, `cohere`, `lang-id`, in that order; `rust/src/transcribe_loop.rs::write_answer` adds it to every line. The VAD model is opened per request and not listed (#1835). The backend cache wraps `create_timed_backend` in `rust/src/transcribe/mod.rs`; GigaAM and Cohere take their language per request (`rust/src/backend/cohere.rs` `CohereBackend::language`; GigaAM's Core ML `lang` row and portable `Encoder::language_vector`), and GigaAM keys its opened Core ML stages by function and compute units (`rust/src/backend/gigaam.rs`); lang-id keeps its session (`rust/src/lang_id.rs::detect_audio_language`).*
+
+### Requirement: `kesha-engine transcribe` prints the text and nothing else
+
+`kesha-engine transcribe <file>` SHALL print the transcript and a newline to stdout. It SHALL have no option for another form of the payload, and the describe document SHALL list neither `json` under `transcribe` nor a feature for Segments or word timings. The CLI builds `--json` and `--toon` itself.
+
+#### Scenario: Ira asks for JSON
+
+- WHEN Ira runs `kesha --json note.ogg`
+- THEN the Engine's argv has no `--json`, and the CLI prints the JSON result
+
+#### Scenario: A CLI of 2.12 asks a newer Engine for timestamps
+
+- GIVEN the CLI is 2.12.0 and the Engine 2.13.0
+- WHEN Sona runs `kesha --json --timestamps note.ogg`
+- THEN it fails with `E_INVALID_ARG`, `kesha-engine transcribe does not accept --json`, and no Transcription starts
+- AND `kesha --json note.ogg` works
+
+> *Technical Note — `rust/src/cli/args.rs::Commands::Transcribe`, `rust/src/capabilities.rs`. The protocol version stays 4 and `MIN_ENGINE_VERSION` stays 1.26.0: `describe` lists what an Engine takes.*
 
 ## Open Issues
 

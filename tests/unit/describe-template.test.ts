@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseDescribe } from "../../src/engine/describe";
-import { describeDocument } from "../helpers/fake-engine";
+import { describeDocument, withoutRemovedFlags } from "../helpers/fake-engine";
 import { readRepoFile } from "../helpers/repo";
 
 describe("the fake engine's describe template", () => {
@@ -17,13 +17,13 @@ describe("the fake engine's describe template", () => {
           tts: recorded.tts,
           asr: recorded.asr,
         }),
-      ).toEqual(recorded);
+      ).toEqual(withoutRemovedFlags(recorded));
     });
   }
 
   test("drops the build-time rows the way the engine does", () => {
     const onnx = describeDocument({ backend: "onnx", profile: "linux", features: ["transcribe", "tts"] });
-    expect(onnx.commands.install!.flags).not.toHaveProperty("diarize");
+    expect(onnx.commands.install!.flags).not.toHaveProperty("cohere");
     expect(onnx.commands.say!.flags).toHaveProperty("voice");
     const noTts = describeDocument({ features: ["transcribe"] });
     expect(noTts.commands).not.toHaveProperty("say");

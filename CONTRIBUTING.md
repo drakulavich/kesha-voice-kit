@@ -71,11 +71,11 @@ just smoke-test     # bun link → kesha install → run against fixtures
 
 **Keep the fast path sacred.** `bun run check:fast` (and `bun run test:cli-fast`)
 must stay free of engine downloads, model installs, and heavy e2e. Use it for
-every CLI-only change. Real-engine e2e, TTS e2e, diarization, and smoke tests
+every CLI-only change. Real-engine e2e, TTS e2e, and smoke tests
 are not on this path: `just test` runs unit plus `tests/integration/` (real-
 engine cases self-skip, on two different gates — see
 `tests/integration/README.md`), `just smoke-test`
-is the explicit install-and-fixtures path, and TTS e2e / diarization live in
+is the explicit install-and-fixtures path, and TTS e2e lives in
 CI. Do not pull network or multi-GB dependencies into the fast loop.
 
 Use `bun run check:fast` for a quick local confidence pass before
@@ -107,26 +107,25 @@ kesha-voice-kit/
 │   ├── lib.ts                  # public API at @drakulavich/kesha-voice-kit/core
 │   ├── engine.ts               # subprocess wrapper, capability cache, IPC types
 │   ├── engine-install.ts       # engine binary download, verified against the injected pin
-│   ├── transcribe.ts           # thin forwarder to the engine; segments shape
+│   ├── transcribe.ts           # thin forwarder to the engine
 │   ├── synth.ts                # TTS forwarder
 │   ├── status.ts               # `kesha status` (cache disk usage)
 │   └── log.ts                  # KESHA_DEBUG-aware logger
 ├── rust/                       # kesha-engine Rust binary
-│   ├── Cargo.toml              # `onnx` (default) / `coreml` / `tts` / `system_tts` features
-│   ├── build.rs                # Swift rpath under `coreml`; AVSpeech sidecar bake-in
+│   ├── Cargo.toml              # `onnx` (default) / `coreml` / `tts` features
+│   ├── build.rs                # Swift rpath under `coreml`; text-lang sidecar bake-in
 │   ├── src/
 │   │   ├── main.rs             # clap: transcribe / detect-lang / say / install / ...
 │   │   ├── cli/transcribe.rs   # `transcribe` subcommand entry
-│   │   ├── transcribe/         # ASR pipeline + VAD routing + timestamped segments
+│   │   ├── transcribe/         # ASR pipeline + VAD routing
 │   │   ├── audio.rs            # symphonia decode + rubato resample
 │   │   ├── lang_id.rs          # ONNX speechbrain audio language detection
 │   │   ├── text_lang.rs        # macOS NLLanguageRecognizer (macOS only)
 │   │   ├── vad.rs              # Silero VAD v5 (576-sample rolling context)
 │   │   ├── capabilities.rs     # feature list `describe` serves
-│   │   ├── tts/                # Kokoro + GigaEdge + AVSpeech + SSML
+│   │   ├── tts/                # Kokoro + GigaEdge + SSML
 │   │   │   ├── kokoro.rs       # ONNX Kokoro-82M
 │   │   │   ├── gigaedge.rs     # Russian voice; its C++ text code is vendor/gigaedge-text
-│   │   │   ├── avspeech.rs     # macOS AVSpeechSynthesizer Swift sidecar
 │   │   │   ├── ssml/           # ssml-parser → Segment { Text, Spell, Emphasis, Break, Ipa }
 │   │   │   ├── en/             # English acronym auto-expansion (#244)
 │   │   │   ├── ru/             # <say-as characters> and <emphasis> for Russian

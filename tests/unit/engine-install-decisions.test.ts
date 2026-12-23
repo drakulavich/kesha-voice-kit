@@ -22,8 +22,6 @@ async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
   throw new Error("expected a KeshaError");
 }
 
-const DIARIZE_CAPS = describeJson({ backend: "coreml", features: ["tts", "transcribe.diarize"] });
-const DIARIZE_NO_TTS_CAPS = describeJson({ backend: "coreml", features: ["transcribe.diarize"] });
 const PLAIN_CAPS = describeJson({ backend: "onnx", features: ["tts"] });
 
 interface EngineStub {
@@ -68,7 +66,7 @@ let argvLog = "";
 let envLog = "";
 
 const posixTest = process.platform === "win32" ? test.skip : test;
-/** The host the diarize cases describe; the fake engines they stage are CoreML builds whatever the runner is. */
+/** The host the GigaAM case on a Mac describes; the fake engine it stages is a CoreML build whatever the runner is. */
 const DARWIN_ARM64 = ["darwin", "arm64", "24.0.0"] as const;
 /** The Kokoro warmup and the sidecars only ever run on darwin-arm64. */
 const darwinArmTest = isDarwinArm64() ? test : test.skip;
@@ -283,23 +281,6 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
     30_000,
   );
 
-  // A non-diarize build omits the `--diarize` row entirely (gate_rows retention), so this is an unknown-flag rejection, not an ungated one.
-  posixTest(
-    "--diarize on an engine built without it is refused with the npm-release remedy",
-    async () => {
-      const binPath = stageInstalledEngine("kesha-caps-no-diarize-");
-      const before = readFileSync(binPath, "utf8");
-      stubRelease();
-
-      const err = await failure(() => installEngine({ diarize: true }, ...DARWIN_ARM64));
-      expect(err.message).toContain("system_diarize");
-      expect(err.hint).toContain("bun add -g @drakulavich/kesha-voice-kit");
-
-      expect(readFileSync(binPath, "utf8")).toBe(before);
-    },
-    30_000,
-  );
-
   posixTest(
     "a supported --tts request reaches the engine unmangled",
     async () => {
@@ -314,14 +295,14 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
   );
 
   posixTest(
-    "--diarize off darwin-arm64 is refused before the lock, the download or any engine",
+    "--cohere off darwin-arm64 is refused before the lock, the download or any engine",
     async () => {
       stageEmptyEngineDir("kesha-caps-precheck-");
       const urls = stubRelease();
 
-      const err = await failure(() => installEngine({ diarize: true }, "linux", "x64"));
+      const err = await failure(() => installEngine({ cohere: true }, "linux", "x64"));
       expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
-      expect(err.message).toBe("--diarize needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
+      expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
 
       expect(urls).toHaveLength(0);
       expect(engineInvocations()).toHaveLength(0);
@@ -373,12 +354,12 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
 
   // Reached through a download because a cached engine that describes nothing is repaired before any flag is validated (#801); every protocol-4 gate treats a silent `describe` as E_ENGINE_PROTOCOL, not a command-specific message (see validateRecordRequest's equivalent case).
   posixTest(
-    "--diarize is refused when the engine cannot describe itself",
+    "--vad is refused when the engine cannot describe itself",
     async () => {
       stageEmptyEngineDir("kesha-caps-silent-");
       stubRelease({ caps: null });
 
-      await expect(installEngine({ diarize: true }, ...DARWIN_ARM64)).rejects.toThrow(/did not answer `describe`/);
+      await expect(installEngine({ vad: true })).rejects.toThrow(/did not answer `describe`/);
     },
     30_000,
   );
@@ -389,37 +370,10 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
       const binPath = stageInstalledEngine("kesha-caps-mute-cache-", { caps: null });
       const urls = stubRelease();
 
-      await expect(installEngine({ diarize: true }, ...DARWIN_ARM64)).rejects.toThrow(/system_diarize/);
+      await expect(installEngine({ gigaam: true }, "linux", "x64")).rejects.toThrow(/has no GigaAM/);
 
       expect(engineDownloads(urls)).toHaveLength(1);
       expect(readFileSync(binPath, "utf8")).toContain("describe");
-    },
-    30_000,
-  );
-
-  // The rewrap fires on `opts.diarize`, not on which flag actually failed; a build with diarize but not tts must still report the real --tts failure.
-  posixTest(
-    "--diarize present but --tts is the actual failure keeps the --tts message",
-    async () => {
-      stageInstalledEngine("kesha-caps-diarize-no-tts-", { caps: DIARIZE_NO_TTS_CAPS });
-      stubRelease();
-
-      await expect(installEngine({ diarize: true, ttsLangs: ["en"] }, ...DARWIN_ARM64)).rejects.toThrow(/--tts/);
-    },
-    30_000,
-  );
-
-  posixTest(
-    "--diarize reaches the engine, and pulls --vad with it (#768)",
-    async () => {
-      stageInstalledEngine("kesha-caps-diarize-", { caps: DIARIZE_CAPS });
-      stubRelease();
-
-      await installEngine({ diarize: true }, ...DARWIN_ARM64);
-
-      const install = engineInvocations().find((a) => a.startsWith("install"));
-      expect(install).toContain("--diarize");
-      expect(install).toContain("--vad");
     },
     30_000,
   );

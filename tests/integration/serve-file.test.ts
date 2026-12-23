@@ -60,8 +60,8 @@ const rows: Row[] = [
     },
   ],
   ...[
-    { flags: ["--json", "--timestamps"], sent: "--json --asr auto --lang-id" },
-    { flags: ["--json", "--itn", "--vad", "--asr", "parakeet", "--lang", "ru"], sent: "--vad --itn --asr parakeet --lang ru --lang-id" },
+    { flags: ["--json"], sent: "--asr auto" },
+    { flags: ["--json", "--itn", "--vad", "--asr", "parakeet", "--lang", "ru"], sent: "--vad --itn --asr parakeet --lang ru" },
   ].map(({ flags, sent }): Row => [
     `kesha ${flags.join(" ")} <file>`,
     async () => {
@@ -70,6 +70,13 @@ const rows: Row[] = [
       expect(JSON.parse(out)[0].text).toBe(sent);
     },
   ]),
+  [
+    "an upload asks for no audio language",
+    async () => {
+      const serve = await startServe();
+      expect(await post(serve, wav(1, "flags"))).toEqual({ status: 200, json: { text: "--asr auto" } });
+    },
+  ],
   [
     "KESHA_ASR=gigaam kesha serve, an upload, then kesha <file> without the variable",
     async () => {

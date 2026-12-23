@@ -103,9 +103,6 @@ describe("parseManifestUrls", () => {
     expect(urls.get("models/kokoro-82m/voices/am_michael.bin")).toBe(
       "https://huggingface.co/drakulavich/Kokoro-82M-v1.0-ONNX/resolve/dcf563040b480571e8e444031f7ef6d505838035/voices/am_michael.bin",
     );
-    expect(urls.get("models/diarize/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin")).toBe(
-      "https://huggingface.co/drakulavich/diar-streaming-sortformer-coreml/resolve/b4b5a4ecf1bceb1dee35ac61482d980e3e677c3f/SortformerNvidiaLow_v2.mlpackage/Data/com.apple.CoreML/weights/0-weight.bin",
-    );
   });
 
   // The English and Mandarin ANE bundles stage identical basenames (e.g.

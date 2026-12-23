@@ -51,7 +51,7 @@ pub struct SayArgs {
     #[arg(long = "stdin-loop", hide = true)]
     pub stdin_loop: bool,
     /// Disable acronym auto-expansion for English on ONNX Kokoro builds
-    /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro, `macos-*` or
+    /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro or
     /// non-English voices, which spell initialisms on their own; those paths
     /// warn on stderr instead (#842).
     /// `<say-as interpret-as="characters">` in SSML remains honored.
@@ -161,12 +161,7 @@ fn list_gigaedge_voices(cache: &std::path::Path) -> Vec<String> {
 fn exit_code_for_tts_err(e: &tts::TtsError) -> i32 {
     use crate::errors::ErrorCode as C;
     match e.code() {
-        C::ModelMissing
-        | C::ModelDownload
-        | C::CacheCorrupt
-        | C::ModelLoad
-        | C::SidecarMissing
-        | C::VoiceUnknown => 1,
+        C::ModelMissing | C::ModelDownload | C::CacheCorrupt | C::ModelLoad | C::VoiceUnknown => 1,
         C::InvalidArg | C::SsmlInvalid | C::TextEmpty => 2,
         C::TextTooLong => 5,
         _ => 4,
@@ -251,19 +246,8 @@ fn resolve_voice(
     }
 }
 
-fn avspeech_voices() -> Vec<String> {
-    #[cfg(system_tts)]
-    {
-        return tts::avspeech::list_voices(None);
-    }
-    #[allow(unreachable_code)]
-    {
-        Vec::new()
-    }
-}
-
 /// `--voice auto`: the stated `--lang`, else Russian for mostly Cyrillic text, else the detected language, routed by [`tts::voices::route_voice`].
-fn route_auto_voice(lang: Option<&str>, text: &str) -> String {
+fn route_auto_voice(lang: Option<&str>, text: &str) -> Result<&'static str> {
     route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
 }
 
@@ -271,12 +255,15 @@ fn route_auto_voice_with(
     lang: Option<&str>,
     text: &str,
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
-) -> String {
-    let (code, confidence) = match lang {
-        Some(code) => (code.to_string(), 1.0),
-        // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
-        None if crate::util::mostly_cyrillic_words(text) => ("ru".to_string(), 1.0),
-        None => match detect(text) {
+) -> Result<&'static str> {
+    if let Some(code) = lang {
+        return tts::voices::stated_voice(code, tts::voices::ANE_VOICES);
+    }
+    // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
+    let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
+        ("ru".to_string(), 1.0)
+    } else {
+        match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
                 // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
@@ -291,17 +278,12 @@ fn route_auto_voice_with(
                 }
                 (String::new(), 0.0)
             }
-        },
+        }
     };
-    tts::voices::route_voice(
-        &code,
-        confidence,
-        text,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        avspeech_voices,
+    Ok(
+        tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES)
+            .unwrap_or(tts::voices::DEFAULT_VOICE_ID),
     )
-    .unwrap_or_else(|| tts::voices::DEFAULT_VOICE_ID.to_string())
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -332,11 +314,6 @@ fn engine_choice<'a>(
             voice_id,
             model_dir,
             voice: *voice,
-            speed: rate,
-        },
-        #[cfg(system_tts)]
-        tts::voices::ResolvedVoice::AVSpeech { voice_id } => tts::EngineChoice::AVSpeech {
-            voice_id,
             speed: rate,
         },
     }
@@ -443,11 +420,6 @@ pub fn run(a: SayArgs) -> i32 {
             .into_iter()
             .chain(list_gigaedge_voices(&cache))
             .collect();
-        // macos-* voices live in the OS, not the cache — enumerate them via
-        // the AVSpeech helper (#141). Best-effort: if the helper is absent or
-        // errors out, we still show Kokoro/GigaEdge voices.
-        #[cfg(system_tts)]
-        voice_ids.extend(tts::avspeech::list_voices(None));
         voice_ids.sort();
         // Stdout is the list: a sentence there is a voice id to the MCP list_voices tool (#1168).
         if voice_ids.is_empty() {
@@ -502,9 +474,15 @@ pub fn run(a: SayArgs) -> i32 {
     };
 
     let overridden = a.model.is_some() || a.voice_file.is_some();
-    let routed = (a.voice.as_deref() == Some("auto") && !overridden)
-        .then(|| route_auto_voice(a.lang.as_deref(), &text));
-    let voice_id = routed.as_deref().or(a.voice.as_deref());
+    let routed = if a.voice.as_deref() == Some("auto") && !overridden {
+        match route_auto_voice(a.lang.as_deref(), &text) {
+            Ok(voice) => Some(voice),
+            Err(err) => return crate::errors::report(&err),
+        }
+    } else {
+        None
+    };
+    let voice_id = routed.or(a.voice.as_deref());
 
     let resolved = match resolve_voice(a.model, a.voice_file, voice_id) {
         Ok(r) => r,
@@ -541,7 +519,7 @@ pub fn run(a: SayArgs) -> i32 {
         return code;
     }
     // Only for `auto`: an older CLI rejects an event kind it does not know.
-    if let Some(voice) = routed.as_deref() {
+    if let Some(voice) = routed {
         events::Event::voice(voice).emit();
     }
     0
@@ -565,7 +543,7 @@ mod tests {
             "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.",
         ] {
             assert_eq!(
-                route_auto_voice_with(None, text, no_detection),
+                route_auto_voice_with(None, text, no_detection).unwrap(),
                 "ru-giga-m01",
                 "{text}"
             );
@@ -574,10 +552,35 @@ mod tests {
 
     #[test]
     fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
-        assert_eq!(
-            route_auto_voice_with(Some("uk"), "Привіт", no_detection),
-            tts::voices::DEFAULT_VOICE_ID
-        );
+        let voice = route_auto_voice_with(Some("en-GB"), "Привет", no_detection);
+        assert_eq!(voice.unwrap(), "en-am_michael");
+    }
+
+    #[test]
+    fn route_auto_voice_picks_hindi_only_in_a_build_that_has_its_voice() {
+        let stated = route_auto_voice_with(Some("hi"), "namaste", no_detection);
+        let detected = route_auto_voice_with(None, "namaste", |_| {
+            Ok(crate::text_lang::TextLangResult {
+                code: "hi".into(),
+                confidence: 0.9,
+            })
+        });
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+        {
+            assert_eq!(stated.unwrap(), "hi-hm_omega");
+            assert_eq!(detected.unwrap(), "hi-hm_omega");
+        }
+        #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+        {
+            let err = stated.unwrap_err();
+            assert_eq!(
+                crate::errors::code_of(&err),
+                crate::errors::ErrorCode::VoiceUnknown
+            );
+            let hint = crate::errors::hint_of(&err).expect("a hint");
+            assert!(hint.contains("Apple Silicon Mac"), "{hint}");
+            assert_eq!(detected.unwrap(), tts::voices::DEFAULT_VOICE_ID);
+        }
     }
 
     #[test]
@@ -587,7 +590,8 @@ mod tests {
             route_auto_voice_with(None, "Say привет to the new release notes", |text| {
                 detected = Some(text.to_string());
                 anyhow::bail!("no detector in this test")
-            });
+            })
+            .unwrap();
         assert_eq!(
             detected.as_deref(),
             Some("Say привет to the new release notes")
@@ -693,14 +697,12 @@ mod tests {
             (C::ModelDownload, 1),
             (C::CacheCorrupt, 1),
             (C::ModelLoad, 1),
-            (C::SidecarMissing, 1),
             (C::VoiceUnknown, 1),
             (C::InvalidArg, 2),
             (C::SsmlInvalid, 2),
             (C::TextEmpty, 2),
             (C::TextTooLong, 5),
             (C::ScriptUnsupported, 4),
-            (C::SsmlUnsupported, 4),
             (C::Internal, 4),
         ] {
             assert_eq!(

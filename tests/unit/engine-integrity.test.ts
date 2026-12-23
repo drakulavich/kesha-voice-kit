@@ -222,14 +222,13 @@ describe("the engine binary is installed only when its SHA-256 matches", () => {
     "a sidecar that does not match is discarded while the verified engine still installs",
     async () => {
       const binPath = stageEngineDir();
-      const [mismatched, matching] = SIDECARS;
-      stubRelease(`${sumsLine(sha256(ENGINE))}${sha256("not the served sidecar")}  ./${mismatched!.assetName}\n${sha256(ENGINE)}  ./${matching!.assetName}\n`);
+      const [mismatched] = SIDECARS;
+      stubRelease(`${sumsLine(sha256(ENGINE))}${sha256("not the served sidecar")}  ./${mismatched!.assetName}\n`);
 
       await installEngine({ version: OVERRIDE });
 
       expect(readInstalledEngineVersion(binPath)).toBe(OVERRIDE);
       expect(existsSync(join(dirname(binPath), mismatched!.fileBasename))).toBe(false);
-      expect(existsSync(join(dirname(binPath), matching!.fileBasename))).toBe(true);
     },
     30_000,
   );

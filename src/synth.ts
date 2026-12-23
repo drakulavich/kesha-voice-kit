@@ -81,7 +81,7 @@ export function engineCrashMessage(exitCode: number, signalCode: string | null, 
     return (
       `${base}. This is commonly a virtualised macOS host with no Apple Neural Engine — a ` +
       `GitHub-hosted CI runner — where CoreML falls back to the CPU for Kokoro synthesis and ` +
-      `crashes on some inputs; shorter text or a \`macos-*\` AVSpeech voice avoids it there. ` +
+      `crashes on some inputs; shorter text avoids it there. ` +
       `On a physical Mac the cause is something else, so please report it: ` +
       `https://github.com/drakulavich/kesha-voice-kit/issues/742`
     );
@@ -171,18 +171,14 @@ function missingAudio(out: string | undefined, stdoutBytes: number, before: stri
 }
 
 export async function say(opts: SayOptions): Promise<Uint8Array> {
-  return (await synthesize(opts, false)).audio;
+  return (await sayRouted(opts)).audio;
 }
 
 /**
  * Synthesizes and names the voice that spoke. With no voice, an engine that advertises voice routing
  * picks one (`--voice auto`) and reports it in its `voice` event; an older one speaks with its default.
  */
-export function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; voice: string }> {
-  return synthesize(opts, true);
-}
-
-async function synthesize(opts: SayOptions, routeVoice: boolean): Promise<{ audio: Uint8Array; voice: string }> {
+export async function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; voice: string }> {
   const text = opts.text ?? "";
   validateSayText(text, opts.ssml);
 
@@ -190,7 +186,7 @@ async function synthesize(opts: SayOptions, routeVoice: boolean): Promise<{ audi
     throw engineMissingError("speech synthesis", "--tts");
   }
   const describe = await getDescribe({ signal: opts.signal });
-  const auto = routeVoice && opts.voice === undefined && describe.features.includes("tts.voice_routing");
+  const auto = opts.voice === undefined && describe.features.includes("tts.voice_routing");
   const voice = auto ? "auto" : opts.voice;
   const { argv: args, warnings } = validateArgv(buildSayArgs({ ...opts, voice }), describe);
   for (const warning of warnings) log.warn(warning);

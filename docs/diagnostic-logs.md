@@ -105,7 +105,7 @@ On darwin-arm64, some FluidAudio files stay outside `KESHA_HOME`:
   `KESHA_HOME` says;
 - FluidAudio's own Silero VAD copy under
   `~/Library/Application Support/FluidAudio`, which FluidAudio places itself;
-- a usable Kokoro ANE, Parakeet or Sortformer bundle that an older install left in
+- a usable Kokoro ANE or Parakeet bundle that an older install left in
   FluidAudio's default folders, which is read where it is instead of being
   downloaded again.
 

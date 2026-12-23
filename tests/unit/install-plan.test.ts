@@ -76,23 +76,6 @@ describe("renderInstallPlan", () => {
     }
   });
 
-  test("--diarize plans the VAD model too (#768)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-diarize-test-"));
-    try {
-      process.env.HOME = dir;
-      process.env.KESHA_CACHE_DIR = join(dir, "cache");
-      process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
-
-      const output = await renderInstallPlan({ diarize: true });
-
-      expect(output).toContain("VAD Silero v5");
-      expect(output).toContain("--diarize installs it to window audio into labelable segments");
-      expect(output).toContain("Diarization Sortformer");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   test("--cohere plans the Cohere bundle with its size", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-cohere-test-"));
     try {
@@ -202,17 +185,17 @@ describe("renderInstallPlan", () => {
       const engineDir = join(dir, "engine", "bin");
       process.env.KESHA_ENGINE_BIN = join(engineDir, "kesha-engine");
       mkdirSync(engineDir, { recursive: true });
-      // say-avspeech is staged under its unsuffixed filename (see
+      // kesha-textlang is staged under its unsuffixed filename (see
       // install-plan sidecarFilename); the plan reports the asset name.
-      writeFileSync(join(engineDir, "say-avspeech"), "sidecar");
+      writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
 
       const output = await renderInstallPlan({ noCache: true });
 
       if (process.platform === "darwin" && process.arch === "arm64") {
-        expect(output).toContain("Sidecar say-avspeech-darwin-arm64");
+        expect(output).toContain("Sidecar kesha-textlang-darwin-arm64");
         expect(output).toContain("refresh, GitHub release");
       } else {
-        expect(output).not.toContain("Sidecar say-avspeech-darwin-arm64");
+        expect(output).not.toContain("Sidecar kesha-textlang-darwin-arm64");
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -310,7 +293,6 @@ describe("the plan's download economics", () => {
     await withCache("bare", async () => {
       const plan = await renderInstallPlan({ backend: "onnx" });
       expect(plan).not.toContain("VAD Silero v5");
-      expect(plan).not.toContain("Diarization Sortformer");
       expect(plan).not.toContain("TTS");
       expect(plan).not.toContain("Warm-ups:");
     });
@@ -414,9 +396,9 @@ describe("install plan with --engine-version (#738)", () => {
 
       if (process.platform === "darwin" && process.arch === "arm64") {
         // A cold engine fetch re-downloads every sidecar, so present files are not cached work.
-        writeFileSync(join(engineDir, "say-avspeech"), "sidecar");
-        expect(await renderInstallPlan({})).toMatch(/Sidecar say-avspeech[^:]*: [^(]+\([^,]+, cached,/);
-        expect(await renderInstallPlan({ engineVersion: "9.9.9-alpha.1" })).toMatch(/Sidecar say-avspeech[^:]*: [^(]+\([^,]+, needed,/);
+        writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
+        expect(await renderInstallPlan({})).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, cached,/);
+        expect(await renderInstallPlan({ engineVersion: "9.9.9-alpha.1" })).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, needed,/);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

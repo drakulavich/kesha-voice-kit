@@ -2,8 +2,6 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::transcribe::WordTiming;
-
 #[cfg(feature = "coreml")]
 pub mod cohere;
 #[cfg(darwin_native)]
@@ -15,24 +13,6 @@ pub mod gigaam;
 #[cfg(any(portable, darwin_native))]
 pub mod onnx;
 pub mod resident;
-
-/// One backend pass over a waveform. `words` is `None` on backends that cannot
-/// produce word timings — never `Some(vec![])` for "unsupported", so callers can
-/// tell "this build can't" from "this audio had no speech" (#720).
-///
-/// Times are relative to the *slice* handed to the backend, not to the file; the
-/// caller owns the offset.
-#[derive(Debug)]
-pub struct TranscriptionChunk {
-    pub text: String,
-    pub words: Option<Vec<WordTiming>>,
-}
-
-impl From<String> for TranscriptionChunk {
-    fn from(text: String) -> Self {
-        Self { text, words: None }
-    }
-}
 
 /// Shorter than one featuriser frame can use, so the file is the problem rather
 /// than the engine — both backends code it as input, not `E_INTERNAL` (#995).
@@ -52,10 +32,10 @@ pub fn ensure_transcribable(samples: &[f32]) -> Result<()> {
 }
 
 pub trait TranscribeBackend {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk>;
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String>;
     /// Transcribe a pre-decoded 16 kHz mono f32 waveform without re-reading
     /// from disk. Used by the VAD-segmented path to feed per-segment slices.
-    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk>;
+    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String>;
     /// Called before the first pass on audio over 30 s; GigaAM on a Mac then loads the GPU.
     fn expect_long_audio(&mut self) {}
 }
@@ -64,16 +44,16 @@ pub trait TranscribeBackend {
 pub struct SilenceGuard(pub Box<dyn TranscribeBackend>);
 
 impl TranscribeBackend for SilenceGuard {
-    fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
+    fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
         if crate::audio::is_digital_silence(audio_path)? {
-            return Ok(String::new().into());
+            return Ok(String::new());
         }
         self.0.transcribe(audio_path)
     }
 
-    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<TranscriptionChunk> {
+    fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
         if crate::audio::samples_are_digital_silence(samples) {
-            return Ok(String::new().into());
+            return Ok(String::new());
         }
         self.0.transcribe_samples(samples)
     }
@@ -155,11 +135,11 @@ mod tests {
     struct StubBackend;
 
     impl TranscribeBackend for StubBackend {
-        fn transcribe(&mut self, audio_path: &Path) -> Result<TranscriptionChunk> {
-            Ok(audio_path.display().to_string().into())
+        fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
+            Ok(audio_path.display().to_string())
         }
 
-        fn transcribe_samples(&mut self, _samples: &[f32]) -> Result<TranscriptionChunk> {
+        fn transcribe_samples(&mut self, _samples: &[f32]) -> Result<String> {
             unimplemented!("not exercised by this test")
         }
     }
@@ -167,12 +147,12 @@ mod tests {
     struct InventsThanks;
 
     impl TranscribeBackend for InventsThanks {
-        fn transcribe(&mut self, _audio_path: &Path) -> Result<TranscriptionChunk> {
-            Ok("Thank you.".to_string().into())
+        fn transcribe(&mut self, _audio_path: &Path) -> Result<String> {
+            Ok("Thank you.".to_string())
         }
 
-        fn transcribe_samples(&mut self, _samples: &[f32]) -> Result<TranscriptionChunk> {
-            Ok("Thank you.".to_string().into())
+        fn transcribe_samples(&mut self, _samples: &[f32]) -> Result<String> {
+            Ok("Thank you.".to_string())
         }
     }
 
@@ -193,20 +173,20 @@ mod tests {
         w.finalize().unwrap();
 
         let mut be = SilenceGuard(Box::new(InventsThanks));
-        assert_eq!(be.transcribe(&zeros).unwrap().text, "");
-        assert_eq!(be.transcribe_samples(&[0.0; 3_200]).unwrap().text, "");
+        assert_eq!(be.transcribe(&zeros).unwrap(), "");
+        assert_eq!(be.transcribe_samples(&[0.0; 3_200]).unwrap(), "");
         let mut speech = vec![0.0; 3_200];
         speech[100] = 0.2;
-        assert_eq!(be.transcribe_samples(&speech).unwrap().text, "Thank you.");
+        assert_eq!(be.transcribe_samples(&speech).unwrap(), "Thank you.");
     }
 
     // Guards a revert to `&str`; a generic `AsRef<Path>` signature would also satisfy this, and that's fine (#958).
     #[test]
     fn transcribe_takes_a_path_argument() {
         let mut be = StubBackend;
-        let chunk = be
+        let text = be
             .transcribe(Path::new("/tmp/958.wav"))
             .expect("stub never fails");
-        assert_eq!(chunk.text, "/tmp/958.wav");
+        assert_eq!(text, "/tmp/958.wav");
     }
 }

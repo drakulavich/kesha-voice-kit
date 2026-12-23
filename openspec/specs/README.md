@@ -35,7 +35,7 @@ Specs reference these named personas instead of a generic "user":
   nothing ever triggers a surprise multi-gigabyte download.
 - **Maks, the macOS power user** — Apple Silicon laptop, voice-notes in Telegram
   through the OpenClaw plugin, listens to `kesha say` replies. Cares about fast
-  local transcription, Russian + English TTS quality, and diarized meeting notes.
+  local transcription and Russian + English TTS quality.
 - **Sona, the agent author** — embeds Kesha in an LLM agent via the MCP server
   and the `./core` programmatic API. Cares about stable tool schemas, structured
   errors, and resource cleanup.
@@ -46,7 +46,6 @@ Specs reference these named personas instead of a generic "user":
 |---|---|
 | [transcription](transcription/spec.md) | Default `kesha <file>` command: batch, output formats, VAD, exit codes |
 | [audio-ingest](audio-ingest/spec.md) | Decode, mono mix, 16 kHz resample, duration probes, input rejection |
-| [speaker-diarization](speaker-diarization/spec.md) | `--speakers` labels on transcription segments |
 | [language-detection](language-detection/spec.md) | Audio and text language identification |
 | [tts-synthesis](tts-synthesis/spec.md) | `kesha say`: voices, engines, formats, SSML, normalization |
 | [installation](installation/spec.md) | `kesha install` / `kesha init`: engine + model downloads, integrity |

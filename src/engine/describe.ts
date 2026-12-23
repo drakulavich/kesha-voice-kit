@@ -50,16 +50,9 @@ const UPGRADE_CLI = "bun add -g @drakulavich/kesha-voice-kit@latest";
 
 /** Remedies validateArgv attaches when a flag's gate is missing; keyed `<command> --<flag>`. */
 const GATE_HINTS: Record<string, string> = {
-  "transcribe --speakers": "speaker diarization is darwin-arm64 only (https://github.com/drakulavich/kesha-voice-kit/issues/199)",
   "record --live":
     "live transcription needs the CoreML engine on Apple Silicon; elsewhere record to a file, then transcribe it: `kesha record --out note.wav` and `kesha note.wav`",
   "record --auto-stop": "live auto-stop needs a newer CoreML engine with Silero VAD endpointing; run `kesha install`",
-};
-
-/** Remedies validateArgv attaches when two present flags conflict; keyed `<command> --<flag> --<other>`. */
-const CONFLICT_HINTS: Record<string, string> = {
-  "transcribe --speakers --no-vad":
-    "speaker labels attach to VAD-windowed speech segments, and disabling VAD leaves the whole file as one segment with nothing to label; drop --no-vad (VAD engages automatically for --speakers), or drop --speakers",
 };
 
 function isStringArray(value: unknown): value is string[] {
@@ -247,9 +240,7 @@ export function validateArgv(argv: string[], doc: DescribeDocument): { argv: str
     }
     for (const other of flag.conflicts ?? []) {
       if (present.has(other)) {
-        throw new KeshaError("E_INVALID_ARG", `--${name} cannot be combined with --${other}`, {
-          hint: CONFLICT_HINTS[`${command} --${name} --${other}`],
-        });
+        throw new KeshaError("E_INVALID_ARG", `--${name} cannot be combined with --${other}`);
       }
     }
   }

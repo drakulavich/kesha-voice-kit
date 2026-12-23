@@ -1,12 +1,12 @@
 import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { type AsrModel, wantsAudioLanguage } from "../asr-routing";
+import type { AsrModel } from "../asr-routing";
 import { getDescribe, installationIdentity, SERVER_FILE_ROUTE, STDIN_LOOP_FEATURE } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
-import { transcribeWithSegments, wavSeconds } from "../transcribe";
+import { transcribeRouted, wavSeconds } from "../transcribe";
 import { type Answered, ResidentEngine, uploadFlags } from "./resident";
 import { listenOnSocket } from "./socket";
 
@@ -35,7 +35,7 @@ async function transcribeOnce(path: string, signal: AbortSignal, { resident, asr
   await resident.shutdown();
   const warnings: Answered["warnings"] = [];
   const onWarning = (message: string) => void warnings.push({ code: "W_GENERIC", message });
-  const out = await transcribeWithSegments(path, { asr, langId: wantsAudioLanguage(asr), signal, onProgressLine: () => {}, onWarning });
+  const out = await transcribeRouted(path, { asr, signal, onProgressLine: () => {}, onWarning });
   return { text: out.text, warnings, asr: { kind: "asr", ...out.asr, language: out.audioLanguage, cohere: out.cohere ?? "unsupported" } };
 }
 

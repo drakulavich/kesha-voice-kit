@@ -10,8 +10,7 @@
 //!
 //! The rule is meant to be complete: every model-gated skip site either asserts
 //! the flag or is listed here as deliberately exempt. Exempt today:
-//! `kokoro_rate_e2e.rs` and `diarize_e2e.rs` (ANE/Sortformer bundles no lane
-//! stages). The CharsiuG2P skips in
+//! `kokoro_rate_e2e.rs` (an ANE bundle no lane stages). The CharsiuG2P skips in
 //! `rust/src/tts/` are no longer exempt: they gained `KESHA_REQUIRE_G2P_TESTS`
 //! when those IPA assertions became the named owner of phoneme fidelity.
 //! `common::vad_model_or_skip` carries `KESHA_REQUIRE_VAD_TESTS` and skips the tier check, Silero having no mini (#990).

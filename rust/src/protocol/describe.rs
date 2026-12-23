@@ -67,7 +67,6 @@ const fn row(command: &'static str, flag: &'static str, gate: Gate) -> GateRow {
 /// The only place a flag's feature gate is written down; `every_clap_flag_has_a_gate_row_and_vice_versa` keeps it equal to clap.
 pub fn gate_rows() -> Vec<GateRow> {
     let mut rows = vec![
-        row("transcribe", "json", Gate::None),
         GateRow {
             conflicts: &["no-vad"],
             ..row("transcribe", "vad", Gate::None)
@@ -75,15 +74,6 @@ pub fn gate_rows() -> Vec<GateRow> {
         GateRow {
             conflicts: &["vad"],
             ..row("transcribe", "no-vad", Gate::None)
-        },
-        GateRow {
-            requires: &["json"],
-            conflicts: &["no-vad"],
-            ..row(
-                "transcribe",
-                "speakers",
-                Gate::One(crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE),
-            )
         },
         row(
             "transcribe",
@@ -170,11 +160,6 @@ pub fn gate_rows() -> Vec<GateRow> {
             values: Some("langs"),
             ..row("install", "tts", Gate::One("tts"))
         },
-        row(
-            "install",
-            "diarize",
-            Gate::One(crate::transcribe::TRANSCRIBE_DIARIZE_FEATURE),
-        ),
         row("install", "cohere", Gate::None),
         row("install", "gigaam", Gate::None),
         row("say", "voice", Gate::One("tts")),
@@ -206,11 +191,9 @@ pub fn gate_rows() -> Vec<GateRow> {
     ];
     // clap only carries these flags on builds with the feature (`cli/install.rs`, `cli/say.rs`), and the parity test holds both ways.
     const TTS_BUILD: bool = cfg!(feature = "tts");
-    const DIARIZE_BUILD: bool = cfg!(feature = "system_diarize");
     const COHERE_BUILD: bool = cfg!(feature = "coreml");
     rows.retain(|r| match (r.command, r.flag) {
         ("say", _) | ("install", "tts") => TTS_BUILD,
-        ("install", "diarize") => DIARIZE_BUILD,
         ("install", "cohere") => COHERE_BUILD,
         ("install", "gigaam") => cfg!(any(portable, darwin_native)),
         _ => true,
@@ -434,9 +417,7 @@ mod tests {
         let d = document();
         assert_eq!(d.protocol_version, 4);
         assert!(matches!(d.profile, "portable" | "darwin"));
-        let speakers = &d.commands["transcribe"].flags["speakers"];
-        assert_eq!(speakers.gate, Gate::One("transcribe.diarize"));
-        assert_eq!(speakers.requires, &["json"]);
+        assert_eq!(d.commands["record"].flags["auto-stop"].requires, &["live"]);
         let vad = &d.commands["transcribe"].flags["vad"];
         assert_eq!(vad.conflicts, &["no-vad"]);
         assert_eq!(
@@ -471,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn errors_carry_origin_and_exactly_three_retryable_codes() {
+    fn errors_carry_origin_and_exactly_two_retryable_codes() {
         let d = document();
         let retryable: Vec<&str> = d
             .errors
@@ -479,10 +460,7 @@ mod tests {
             .filter(|e| e.retryable)
             .map(|e| e.code)
             .collect();
-        assert_eq!(
-            retryable,
-            vec!["E_MODEL_DOWNLOAD", "E_DIARIZE_TIMEOUT", "E_INSTALL_RACE"]
-        );
+        assert_eq!(retryable, vec!["E_MODEL_DOWNLOAD", "E_INSTALL_RACE"]);
         let mut both: Vec<&str> = d
             .errors
             .iter()

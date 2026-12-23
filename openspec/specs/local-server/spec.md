@@ -44,7 +44,7 @@
 
 ### Requirement: The OpenAI transcription endpoint answers with the routed text
 
-`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription on the model `KESHA_ASR` names, or else with Language detection (audio), and answer `{"text": …}`. A `response_format` other than `json` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
+`POST /v1/audio/transcriptions` SHALL take a multipart form with the audio in `file`, run a Transcription on the model `KESHA_ASR` names, or else on the one `kesha <file>` would pick, with Language detection (audio) in the same cases, and answer `{"text": …}`. A `response_format` other than `json` and a form without `file` SHALL get 400, and a Transcription error SHALL get its message and Error code in OpenAI's error shape. The `language` and `model` fields SHALL not change the model picked.
 
 #### Scenario: Orca dictates in Russian
 
@@ -59,6 +59,13 @@
 - WHEN Orca uploads a 3 s Russian WAV as the first request
 - THEN the answer holds the Russian text, and the log line has `model=gigaam reason=asked` and no `lang=`
 - AND `kesha ps` lists `gigaam` without `lang-id`
+
+#### Scenario: Only Parakeet is installed
+
+- GIVEN neither GigaAM nor Cohere is installed
+- WHEN Orca uploads a 3 s Russian WAV
+- THEN the answer holds Parakeet's text and no Language detection (audio) runs
+- AND the log line has `model=parakeet reason=default` and no `lang=`
 
 #### Scenario: Another response format
 
@@ -75,7 +82,7 @@
 - WHEN Sona posts a form without `file`
 - THEN the answer is 400 with `{"error":{"message":"POST a form with the audio in \`file\`"}}` and no Engine starts
 
-> *Technical Note — the handler sends the flags of the model `KESHA_ASR` names, or `--asr auto`, with `--lang-id` unless that model is GigaAM (design D3), to `src/serve/resident.ts::ResidentEngine` on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
+> *Technical Note — the handler sends the flags of the model `KESHA_ASR` names, or `--asr auto`, never `--lang-id`, to `src/serve/resident.ts::ResidentEngine` on a temp file in a `0700` directory, removed in `finally`; the shape follows the #1812 bridge.*
 
 ### Requirement: Requests from web pages and unknown hosts are refused before any work
 
@@ -149,12 +156,18 @@ The server SHALL run one Transcription at a time in its Resident Engine and keep
 
 ### Requirement: Each request leaves one log line
 
-The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language when it was detected, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine left out a segment it could not read, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
+The server SHALL write one line to stderr per upload that reaches the Engine queue: `http`, or `file` for `kesha <file>`, model, routing reason, audio language when it was detected, audio length (from a WAV header, `?` otherwise), time waiting and time in the Engine, or the Error code when it failed; `warnings=<count>` when the Engine warned, without the text. A request refused before the queue leaves no line: the response's status and message carry its reason.
 
 #### Scenario: Maks checks how a note was routed
 
 - WHEN Orca's 3 s Russian upload is transcribed
 - THEN stderr shows `serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=` followed by the milliseconds
+
+#### Scenario: The detection the routing needs fails
+
+- GIVEN GigaAM is installed and the lang-id model cannot read an upload
+- WHEN the upload is transcribed
+- THEN the line has `model=parakeet reason=default`, no `lang=`, and `warnings=1`
 
 #### Scenario: A failed request
 
@@ -221,7 +234,7 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 - WHEN Orca uploads after the wake
 - THEN the upload gets its text from a new Engine process
 
-> *Technical Note — the timer and the deadline in `src/serve/`; durations as Ollama's `keep_alive` (design D2). The cold path is today's `transcribeWithSegments` call in `src/serve/server.ts`.*
+> *Technical Note — the timer and the deadline in `src/serve/`; durations as Ollama's `keep_alive` (design D2). The cold path is the `transcribeRouted` call in `src/serve/server.ts`.*
 
 ### Requirement: A failed request on the Resident Engine fails alone
 
@@ -328,7 +341,7 @@ A request that fails in the Resident Engine with an Error code SHALL get that co
 
 ### Requirement: `kesha <file>` runs on a running `kesha serve`
 
-While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, `--speakers`, debug output and files over 2 MB SHALL not use the server.
+While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Resident Engine, with the output of a run without the server. When the server gives anything but a success, `kesha` SHALL run an Engine of its own. `--no-server`, debug output and files over 2 MB SHALL not use the server.
 
 #### Scenario: Maks transcribes a voice note
 
@@ -361,7 +374,7 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 - WHEN Maks presses Ctrl-C
 - THEN `kesha` exits 130 without starting an Engine, and the server keeps listening
 
-> *Technical Note — `src/engine.ts::transcribeEngine` and `transcribeEngineWithSegments` share the function that tries the server (design D5).*
+> *Technical Note — `src/engine.ts::transcribeEngine` tries the server first, in `runOnServer` (design D5).*
 
 ### Requirement: The server refuses a file from `kesha` when it is busy or not the same
 
@@ -403,3 +416,33 @@ After it changed the Engine or a model, `kesha install` SHALL stop the Resident 
 - THEN the output does not mention `kesha serve`
 
 > *Technical Note — `src/serve/socket.ts::askServer` with `/api/stop`, from `src/cli/install.ts`.*
+
+### Requirement: `kesha serve --install` names the speech model of the service
+
+With GigaAM installed, `kesha serve --install` SHALL print on stderr, after the line that names the service, `kesha serve: speech model: <model>` with the model `KESHA_ASR` names, or `kesha serve: speech model: picked by language` when it is unset or empty. Without GigaAM or with `--quiet` it SHALL print neither.
+
+#### Scenario: Maks installs the service with GigaAM named
+
+- GIVEN GigaAM is installed and `KESHA_ASR=gigaam` is set
+- WHEN Maks runs `kesha serve --install`
+- THEN stderr has `kesha serve: speech model: gigaam`
+
+#### Scenario: Maks installs the service without naming a model
+
+- GIVEN GigaAM is installed and `KESHA_ASR` is not set
+- WHEN Maks runs `kesha serve --install`
+- THEN stderr has `kesha serve: speech model: picked by language`
+
+#### Scenario: Ira has no GigaAM
+
+- GIVEN only Parakeet is installed
+- WHEN Ira runs `kesha serve --install`
+- THEN the output names the service and its URL, and no speech model
+
+#### Scenario: Ira installs the service quietly
+
+- GIVEN GigaAM is installed
+- WHEN Ira runs `kesha --quiet serve --install`
+- THEN the output names the service and its URL, and no speech model
+
+> *Technical Note — `src/cli/serve.ts`; the model comes from `src/asr-routing.ts::resolveAsr`, and whether GigaAM is installed from `asr.models` of the Engine's `describe`.*

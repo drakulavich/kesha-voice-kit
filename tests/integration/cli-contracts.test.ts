@@ -9,7 +9,8 @@ import { engineTarget } from "../../src/engine-targets";
 import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
-import { DEFAULT_TIMEOUT_MS, installFakeDiarizeModel, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
+import { wav } from "../helpers/loop-engine";
+import { DEFAULT_TIMEOUT_MS, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
 // bun's 5 s per-test default sits below the harness budget, so a scenario dies by
 // opaque SIGTERM before it can report what the CLI had managed to do (#805).
@@ -64,6 +65,7 @@ function createFakeEngine(dir: string): string {
   writeFileSync(
     enginePath,
     `#!${process.execPath}
+import { appendFileSync } from "node:fs";
 const args = Bun.argv.slice(2);
 
 if (process.env.KESHA_FAKE_FAIL_COMMAND === args[0]) {
@@ -77,7 +79,7 @@ if (args[0] === "describe") {
       ? ${JSON.stringify(
         describeJson({
           backend: "fake",
-          features: ["transcribe.segments", "transcribe.diarize", "transcribe.cohere", "transcribe.lang_id", "tts"],
+          features: ["transcribe.cohere", "transcribe.lang_id", "tts"],
           asr: {
             models: [
               { name: "parakeet", languages: ["en", "ru"] },
@@ -86,7 +88,7 @@ if (args[0] === "describe") {
           },
         }),
       )}
-      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.segments", "transcribe.diarize", "transcribe.gigaam", "tts"] }))},
+      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.gigaam", "tts"] }))},
   );
   process.exit(0);
 }
@@ -97,7 +99,7 @@ if (args[0] === "detect-lang") {
     process.exit(1);
   }
   if (process.env.KESHA_FAKE_DETECT_LANG_MARKER) {
-    await Bun.write(process.env.KESHA_FAKE_DETECT_LANG_MARKER, "called");
+    appendFileSync(process.env.KESHA_FAKE_DETECT_LANG_MARKER, "called\\n");
   }
   console.log(JSON.stringify({ code: process.env.KESHA_FAKE_DETECT_LANG_CODE ?? "ru", confidence: Number(process.env.KESHA_FAKE_DETECT_LANG_CONFIDENCE ?? "0.99") }));
   process.exit(0);
@@ -124,16 +126,7 @@ if (args[0] === "transcribe") {
     process.exit(Number(process.env.KESHA_FAKE_TRANSCRIBE_EXIT ?? "42"));
   }
   if (process.env.KESHA_FAKE_ASR_EVENT) console.error(process.env.KESHA_FAKE_ASR_EVENT);
-  const text = args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа";
-  if (args.includes("--speakers")) {
-    const end = Number(process.env.KESHA_FAKE_SEGMENT_END || "1.2");
-    console.log(JSON.stringify({
-      text,
-      segments: [{ start: 0, end, text, speaker: 0 }],
-    }));
-  } else {
-    console.log(text);
-  }
+  console.log(args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа");
   process.exit(0);
 }
 
@@ -190,7 +183,7 @@ function createWedgedGh(dir: string): string {
 function markFakeEngineInstalled(enginePath: string): void {
   writeFileSync(`${enginePath}.version`, `${engineVersion}\n`);
   if (process.platform === "darwin" && process.arch === "arm64") {
-    for (const sidecar of ["say-avspeech", "kesha-textlang"]) {
+    for (const sidecar of ["kesha-textlang"]) {
       const path = join(dirname(enginePath), sidecar);
       // Must actually run: install re-downloads a sidecar it cannot spawn (#770).
       writeFileSync(path, "#!/bin/sh\nexit 0\n");
@@ -358,7 +351,7 @@ if (args[0] === "describe") {
 appendFileSync(${JSON.stringify(enginePidsPath)}, process.pid + "\\n");
 if (args[0] === "transcribe") {
   process.on("SIGINT", async () => {
-    await Bun.write(Bun.stdout, JSON.stringify({ text: "finished anyway", segments: [] }) + "\\n");
+    await Bun.write(Bun.stdout, "finished anyway\\n");
     process.exit(0);
   });
 }
@@ -566,7 +559,8 @@ describe("CLI contracts", () => {
     const all = await runCli(["--help", "--all"]);
     expectContract(all, {
       exitCode: 0,
-      stdoutContains: ["kesha install", "logs", "support-bundle", "--speakers", "--include-errors"],
+      stdoutContains: ["kesha install", "logs", "support-bundle", "--include-errors"],
+      stdoutNotContains: ["--timestamps"],
       stderrEmpty: true,
     });
     for (const [, name] of help.stdout.matchAll(/^ {2}([a-z-]+) {2,}/gm)) expect(SUBCOMMAND_NAMES).toContain(name!);
@@ -678,18 +672,6 @@ describe("CLI contracts", () => {
         stderr: ["error [E_INVALID_ARG]: --format transcript is mutually exclusive"],
       },
       {
-        name: "timestamps require machine output",
-        args: ["--timestamps", "a.wav"],
-        exitCode: 2,
-        stderr: ["error [E_INVALID_ARG]: --timestamps requires --json"],
-      },
-      {
-        name: "speakers require machine output",
-        args: ["--speakers", "a.wav"],
-        exitCode: 2,
-        stderr: ["error [E_INVALID_ARG]: --speakers requires --json"],
-      },
-      {
         name: "include-errors requires a structured format",
         args: ["--include-errors", "a.wav"],
         exitCode: 2,
@@ -720,13 +702,30 @@ describe("CLI contracts", () => {
     const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: createFailingEngine(dir) };
     const cases: Array<{ args: string[]; line: string; stderrNotContains?: string[] }> = [
       {
-        args: ["--timestamp", mediaPath],
-        line: "error [E_INVALID_ARG]: unknown option --timestamp (did you mean --timestamps?)",
+        args: ["--include-error", mediaPath],
+        line: "error [E_INVALID_ARG]: unknown option --include-error (did you mean --include-errors?)",
       },
       {
-        args: [mediaPath, "--speaker", "--json"],
-        line: "error [E_INVALID_ARG]: unknown option --speaker (did you mean --speakers?)",
+        args: ["--json", "--timestamps", mediaPath],
+        line: "error [E_INVALID_ARG]: unknown option --timestamps (timestamps were removed in 2.13.0)",
       },
+      { args: ["--timestamps"], line: "error [E_INVALID_ARG]: unknown option --timestamps (timestamps were removed in 2.13.0)" },
+      { args: ["say", "--timestamps", "hello"], line: "error [E_INVALID_ARG]: unknown option --timestamps (timestamps were removed in 2.13.0)" },
+      { args: ["--timestamp", mediaPath], line: "error [E_INVALID_ARG]: unknown option --timestamp" },
+      {
+        args: ["--json", "--speakers", mediaPath],
+        line: "error [E_INVALID_ARG]: unknown option --speakers (speaker labels were removed in 2.13.0)",
+      },
+      { args: ["--speakers"], line: "error [E_INVALID_ARG]: unknown option --speakers (speaker labels were removed in 2.13.0)" },
+      {
+        args: ["install", "--diarize"],
+        line: "error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)",
+      },
+      {
+        args: ["init", "--yes", "--diarize"],
+        line: "error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)",
+      },
+      { args: [mediaPath, "--speaker", "--json"], line: "error [E_INVALID_ARG]: unknown option --speaker" },
       { args: ["--jsom", mediaPath], line: "error [E_INVALID_ARG]: unknown option --jsom (did you mean --json?)" },
       {
         args: ["--languge", "en", mediaPath],
@@ -748,10 +747,9 @@ describe("CLI contracts", () => {
       expectContract(run, {
         exitCode: 2,
         stdoutEmpty: true,
-        stderrContains: [entry.line],
         stderrNotContains: ["fake engine should not have been invoked", "Transcribing", ...(entry.stderrNotContains ?? [])],
       });
-      expect(run.stderr.split("\n")).toHaveLength(1);
+      expect(run.stderr).toBe(entry.line);
     }
   });
 
@@ -938,7 +936,7 @@ describe("CLI contracts", () => {
     const enginePath = join(dir, "kesha-engine");
     writeFileSync(
       enginePath,
-      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["transcribe", "transcribe.segments"] })}'\n  exit 0\nfi\nexit 2\n`,
+      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'\n  exit 0\nfi\nexit 2\n`,
     );
     chmodSync(enginePath, 0o755);
     const mediaPath = join(dir, "meeting.ogg");
@@ -1523,26 +1521,24 @@ process.exit(99);
     expect(parsed.errors).toEqual([{ file: "missing.wav", code: "E_INPUT_NOT_FOUND", message: "File not found" }]);
   });
 
-  test("--json --include-errors --speakers reports diarization failures structurally", async () => {
-    const dir = makeTempDir("kesha-cli-contract-diarize-error-");
+  test("--json --include-errors reports a failure of several lines structurally", async () => {
+    const dir = makeTempDir("kesha-cli-contract-long-error-");
     const enginePath = createFakeEngine(dir);
     const mediaPath = join(dir, "workshop.mp4");
     writeFileSync(mediaPath, "fake media");
-    const diarizeError =
-      "speaker diarization failed\n\nCaused by:\n    kesha-diarize timed out after 600s for 12894s audio; try splitting the file or set KESHA_DIARIZE_TIMEOUT_SECS=1200 (or larger):";
+    const longError = "transcription failed\n\nCaused by:\n    no answer after 600s for 12894s audio; try splitting the file:";
     const env = {
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_TRANSCRIBE_ERROR: diarizeError,
+      KESHA_FAKE_TRANSCRIBE_ERROR: longError,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const run = await runCli(["--json", "--include-errors", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--include-errors", mediaPath], { env });
 
     expectContract(run, {
       exitCode: 1,
       stdoutNotContains: ["Transcribing"],
-      stderrContains: [`${mediaPath}: error [E_TRANSCRIBE_FAILED]: speaker diarization failed`, "kesha-diarize timed out after 600s for 12894s audio"],
+      stderrContains: [`${mediaPath}: error [E_TRANSCRIBE_FAILED]: transcription failed`, "no answer after 600s for 12894s audio"],
     });
     const parsed = JSON.parse(run.stdout);
     expect(parsed.results).toEqual([]);
@@ -1550,7 +1546,7 @@ process.exit(99);
       {
         file: mediaPath,
         code: "E_TRANSCRIBE_FAILED",
-        message: diarizeError,
+        message: longError,
       },
     ]);
   });
@@ -1560,16 +1556,14 @@ process.exit(99);
     const enginePath = createFakeEngine(dir);
     const mediaPath = join(dir, "workshop.mp4");
     writeFileSync(mediaPath, "fake media");
-    // E_DIARIZE_TIMEOUT is retryable — the CLI must not collapse it to E_TRANSCRIBE_FAILED.
-    const codedError = "error [E_DIARIZE_TIMEOUT]: speaker diarization timed out after 30s for 4s of audio";
+    const codedError = "error [E_MODEL_LOAD]: the model did not load in 30s";
     const env = {
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
       KESHA_FAKE_TRANSCRIBE_ERROR: codedError,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const run = await runCli(["--json", "--include-errors", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--include-errors", mediaPath], { env });
 
     expectContract(run, {
       exitCode: 1,
@@ -1580,8 +1574,8 @@ process.exit(99);
     expect(parsed.errors).toEqual([
       {
         file: mediaPath,
-        code: "E_DIARIZE_TIMEOUT",
-        message: "speaker diarization timed out after 30s for 4s of audio",
+        code: "E_MODEL_LOAD",
+        message: "the model did not load in 30s",
       },
     ]);
   });
@@ -1615,9 +1609,8 @@ process.exit(99);
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
     };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
 
-    const json = await runCli([mediaPath, "--json", "--speakers"], { env });
+    const json = await runCli([mediaPath, "--json"], { env });
     expectContract(json, {
       exitCode: 0,
       stderrContains: [`Transcribing ${mediaPath}`, "0%", `Transcribed ${mediaPath}`, "100%"],
@@ -1629,27 +1622,9 @@ process.exit(99);
       file: mediaPath,
       text: "Привет с воркшопа",
       lang: "ru",
-      audioLanguage: { code: "ru", confidence: 0.99 },
       textLanguage: { code: "ru", confidence: 0.98, source: "engine" },
     });
-    expect(parsed[0].segments[0]).toEqual({
-      start: 0,
-      end: 1.2,
-      text: "Привет с воркшопа",
-      speaker: 0,
-    });
-
-    const missingDiarizeEnv: Record<string, string> = {
-      ...isolatedEnv(makeTempDir("kesha-cli-contract-missing-diarize-")),
-      KESHA_ENGINE_BIN: enginePath,
-    };
-    const missingDiarize = await runCli([mediaPath, "--json", "--speakers"], { env: missingDiarizeEnv });
-    expectContract(missingDiarize, {
-      exitCode: 1,
-      stderrContains: ["error [E_MODEL_MISSING]: ", "diarization model not found", "hint: run `kesha install --diarize`"],
-      stderrNotContains: ["Transcribing", "Transcribed"],
-      stdoutNotContains: ["Привет с воркшопа"],
-    });
+    expect(parsed[0]).not.toHaveProperty("segments");
 
     const transcript = await runCli([mediaPath, "--format", "transcript"], { env });
     expectContract(transcript, {
@@ -1669,6 +1644,7 @@ process.exit(99);
     const decoded = decodeToon(toon.stdout) as Array<Record<string, unknown>>;
     expect(decoded[0]?.text).toBe("Привет с воркшопа");
     expect(decoded[0]?.lang).toBe("ru");
+    expect(decoded[0]).not.toHaveProperty("segments");
 
     const noVadJson = await runCli([mediaPath, "--json", "--no-vad"], { env });
     expectContract(noVadJson, {
@@ -1709,7 +1685,7 @@ process.exit(99);
     expect(events[2]).toMatchObject({
       command: "transcribe",
       status: "success",
-      ranAudioLangId: true,
+      ranAudioLangId: false,
       ranTxtLangId: true,
     });
   });
@@ -1745,7 +1721,6 @@ process.exit(99);
       noCache: false,
       tts: false,
       vad: true,
-      diarize: false,
     });
     expect(events[1]).toMatchObject({
       command: "install",
@@ -2075,33 +2050,20 @@ process.exit(99);
     });
   });
 
-  test("long speaker transcripts skip whole-file audio language detection", async () => {
-    const dir = makeTempDir("kesha-cli-contract-long-speakers-");
-    const enginePath = createFakeEngine(dir);
-    const mediaPath = join(dir, "meeting.mp4");
-    const detectLangMarker = join(dir, "detect-lang-called");
-    writeFileSync(mediaPath, "fake media");
-    const env = {
-      ...isolatedEnv(dir),
-      KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_DETECT_LANG_MARKER: detectLangMarker,
-      KESHA_FAKE_SEGMENT_END: "900",
-      KESHA_DEBUG: "1",
-    };
-    installFakeDiarizeModel(env.KESHA_CACHE_DIR);
+  test("an Engine without lang-id is asked for the audio language once, whatever the length (#1864)", async () => {
+    const dir = makeTempDir("kesha-cli-contract-long-audio-");
+    const mediaPath = join(dir, "lecture.wav");
+    writeFileSync(mediaPath, await wav(1200, "lecture").bytes());
+    const marker = join(dir, "detect-lang-called");
+    const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: createFakeEngine(dir), KESHA_FAKE_DETECT_LANG_MARKER: marker };
 
-    const run = await runCli(["--json", "--speakers", mediaPath], { env });
+    const run = await runCli(["--json", "--verbose", mediaPath], { env });
 
-    expectContract(run, {
-      exitCode: 0,
-      stdoutNotContains: ["audioLanguage"],
-      stderrContains: ["skip lang_id_audio"],
-    });
-    const parsed = JSON.parse(run.stdout);
-    expect(parsed[0].audioLanguage).toBeUndefined();
-    expect(parsed[0].textLanguage).toEqual({ code: "ru", confidence: 0.98, source: "engine" });
-    expect(parsed[0].segments[0].end).toBe(900);
-    expect(existsSync(detectLangMarker)).toBe(false);
+    expectContract(run, { exitCode: 0 });
+    const [result] = JSON.parse(run.stdout);
+    expect(result.audioLanguage).toEqual({ code: "ru", confidence: 0.99 });
+    expect(result.textLanguage).toEqual({ code: "ru", confidence: 0.98, source: "engine" });
+    expect(readFileSync(marker, "utf8")).toBe("called\n");
   });
 
   describe("the Engine's asr event (add-cohere-asr)", () => {
@@ -2151,11 +2113,13 @@ process.exit(99);
       const { mediaPath, marker, env } = cohereRun("missing", {
         KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
       });
-      const run = await runCli(["--json", mediaPath], { env });
-      expectContract(run, {
-        exitCode: 0,
-        stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
-      });
+      for (const flags of [["--json"], []]) {
+        const run = await runCli([...flags, mediaPath], { env });
+        expectContract(run, {
+          exitCode: 0,
+          stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
+        });
+      }
       expect(existsSync(marker)).toBe(false);
     });
 
@@ -2189,7 +2153,7 @@ process.exit(99);
       KESHA_FAKE_DETECT_LANG_ERROR: "lang-id model not installed",
     };
 
-    const run = await runCli(["--json", mediaPath], { env });
+    const run = await runCli(["--json", "--verbose", mediaPath], { env });
 
     const warning =
       "Audio language detection failed: error [E_MODEL_MISSING]: lang-id model not installed\n" +
@@ -3207,19 +3171,20 @@ exit 0
   }, 30000);
 
   describe("language flags", () => {
-    /** Exploratory S1-3: quiet drops progress, not warnings; the mismatch used to ride on the progress bar and vanish with it. */
-    test("--quiet keeps the language-mismatch warning on stderr", async () => {
+    /** Exploratory S1-3: quiet drops progress, not warnings. */
+    test("--quiet keeps an Engine warning on stderr", async () => {
       const dir = makeTempDir("kesha-cli-contract-quiet-lang-warn-");
       const enginePath = createFakeEngine(dir);
       const mediaPath = join(dir, "workshop.mp4");
       writeFileSync(mediaPath, "fake media");
 
-      const run = await runCli(["-q", "--lang", "en", mediaPath], {
-        env: { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath },
+      const warning = '{"kind":"warn","code":"W_GENERIC","message":"Audio language detection failed: the audio is too short"}';
+      const run = await runCli(["-q", mediaPath], {
+        env: { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_ASR_EVENT: warning },
       });
       expectContract(run, {
         exitCode: 0,
-        stderrContains: [`${mediaPath}: warning: expected language "en" but detected "ru"`],
+        stderrContains: ["Audio language detection failed: the audio is too short"],
         stderrNotContains: ["Transcribing", "Transcribed"],
       });
       expect(run.stdout).not.toBe("");
@@ -3255,44 +3220,24 @@ exit 0
       expect(parsed.lang).toBe("");
     });
 
-    /** Exploratory S11-4: confident audio is the fallback when the text guess was too weak, and it warns once, not twice. */
-    test("confident audio names lang when tinyld could not, with a single mismatch warning", async () => {
+    /** Exploratory S11-4: confident audio is the fallback when the text guess was too weak. */
+    test("confident audio names lang when tinyld could not, and without it lang is empty", async () => {
       const dir = makeTempDir("kesha-cli-contract-audio-fallback-");
       const enginePath = createFakeEngine(dir);
       const mediaPath = join(dir, "workshop.mp4");
       writeFileSync(mediaPath, "fake media");
       const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_TEXT_LANG_UNSUPPORTED: "1" };
 
-      const run = await runCli(["--json", "--lang", "en", mediaPath], { env });
-      expectContract(run, {
-        exitCode: 0,
-        stderrContains: [`${mediaPath}: warning: expected language "en" but detected "ru" (from audio)`],
-      });
-      expect(run.stderr.split("warning:")).toHaveLength(2);
+      const heard = await runCli(["--json", "--verbose", mediaPath], { env });
+      expectContract(heard, { exitCode: 0 });
+      expect(JSON.parse(heard.stdout)[0].lang).toBe("ru");
+
+      const run = await runCli(["--json", mediaPath], { env });
+      expectContract(run, { exitCode: 0 });
       const [parsed] = JSON.parse(run.stdout);
-      expect(parsed.lang).toBe("ru");
+      expect(parsed.lang).toBe("");
       expect(parsed.textLanguage).toEqual({ code: "ru", confidence: 0.2, source: "tinyld" });
     });
-
-    for (const [expected, detected, warns] of [
-      ["ru", "be", false],
-      ["ru-RU", "be", false],
-      ["ru", "uk", true],
-      ["en", "be", true],
-    ] as const) {
-      test(`--lang ${expected} ${warns ? "warns" : "does not warn"} when the audio is detected as ${detected}`, async () => {
-        const dir = makeTempDir("kesha-cli-contract-ru-be-");
-        const enginePath = createFakeEngine(dir);
-        const mediaPath = join(dir, "workshop.mp4");
-        writeFileSync(mediaPath, "fake media");
-        const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath, KESHA_FAKE_DETECT_LANG_CODE: detected };
-
-        const run = await runCli(["--json", "--lang", expected, mediaPath], { env });
-        expectContract(run, { exitCode: 0 });
-        expect(run.stderr.includes(`warning: expected language "${expected}" but detected "${detected}" (from audio)`)).toBe(warns);
-        expect(JSON.parse(run.stdout)[0].audioLanguage.code).toBe(detected);
-      });
-    }
   });
 
   describe("--verbose", () => {

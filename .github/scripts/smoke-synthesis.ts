@@ -5,12 +5,11 @@
  * no lane covered — ci.yml's Rust lanes run unit and contract tests, and the Linux
  * engine smokes transcribe a fixture but never synthesise.
  *
- * Usage: bun .github/scripts/smoke-synthesis.ts [--no-roundtrip] [--voice <id>] [--text <s>] <work-dir>
+ * Usage: bun .github/scripts/smoke-synthesis.ts [--no-roundtrip] [--text <s>] <work-dir>
  *
  * `--no-roundtrip` stops after synthesis and drops to English only. It exists for
  * release.yml's pre-upload gate (#671), which runs on a release builder with no ASR
  * model set — transcribing back there would cost a multi-GB download per platform.
- * `--voice` overrides the voice, for platforms whose default engine can't run in CI.
  * `--text` overrides the sentence, for hosts that cannot synthesise the default one (#742).
  */
 import { mkdirSync } from "node:fs";
@@ -19,7 +18,7 @@ import { assertSingleTranscript } from "./assert-transcript";
 
 const ENGLISH = "The quick brown fox jumps over the lazy dog.";
 // English only: the ru voice costs 280 MB per lane, and `say.test.ts` already covers the
-// Russian path against a fake engine. Pass `--voice` to smoke another one.
+// Russian path against a fake engine.
 const ALL_VOICES = [{ voice: "en-am_michael", text: ENGLISH }];
 
 export type SmokeArgs = { workDir: string; noRoundtrip: boolean; voices: typeof ALL_VOICES };
@@ -27,25 +26,15 @@ export type SmokeArgs = { workDir: string; noRoundtrip: boolean; voices: typeof 
 /** Returns null when argv is unusable; the caller prints usage and exits 2. */
 export function parseArgs(argv: string[]): SmokeArgs | null {
   const noRoundtrip = argv.includes("--no-roundtrip");
-  const valueAt: number[] = [];
-  const flagValue = (flag: string): string | null | undefined => {
-    const at = argv.indexOf(flag);
-    if (at === -1) return undefined;
-    const value = argv[at + 1];
-    if (!value || value.startsWith("--")) return null;
-    valueAt.push(at + 1);
-    return value;
-  };
+  const textAt = argv.indexOf("--text");
+  const textOverride = textAt === -1 ? undefined : argv[textAt + 1];
+  if (textAt !== -1 && (!textOverride || textOverride.startsWith("--"))) return null;
 
-  const voiceOverride = flagValue("--voice");
-  const textOverride = flagValue("--text");
-  if (voiceOverride === null || textOverride === null) return null;
-
-  const workDir = argv.find((arg, i) => !arg.startsWith("--") && !valueAt.includes(i));
+  const workDir = argv.find((arg, i) => !arg.startsWith("--") && (textAt === -1 || i !== textAt + 1));
   if (!workDir) return null;
 
   const text = textOverride ?? ENGLISH;
-  const voices = voiceOverride ? [{ voice: voiceOverride, text }] : ALL_VOICES.map((v) => ({ ...v, text }));
+  const voices = ALL_VOICES.map((v) => ({ ...v, text }));
   return { workDir, noRoundtrip, voices };
 }
 
@@ -72,7 +61,7 @@ function fail(message: string): never {
 if (import.meta.main) {
   const parsed = parseArgs(process.argv.slice(2));
   if (!parsed) {
-    console.error("usage: smoke-synthesis.ts [--no-roundtrip] [--voice <id>] [--text <sentence>] <work-dir>");
+    console.error("usage: smoke-synthesis.ts [--no-roundtrip] [--text <sentence>] <work-dir>");
     process.exit(2);
   }
   const { workDir, noRoundtrip, voices } = parsed;

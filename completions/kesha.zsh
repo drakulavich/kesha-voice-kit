@@ -30,17 +30,15 @@ _kesha() {
       '-v[Show version]' \
       '--json[Output results as JSON]' \
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
-      '--timestamps[Include timestamped transcript segments in JSON/TOON output]' \
-      '--speakers[Include speaker labels in segments. Needs --json/--toon and darwin-arm64; run `kesha install --diarize` first (it installs VAD too). Implies --timestamps, and engages VAD windowing at any duration (so it cannot be combined with --no-vad).]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
-      '--verbose[Show language detection details]' \
+      '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
       '--format=[Output format: transcript | json | toon (long-form alias for --json / --toon)]:format:' \
-      '--lang=[Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch]:lang:' \
+      '--lang=[Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it]:lang:' \
       '--asr=[Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)]:asr:' \
       '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]' \
       '--vad[Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s.]' \
-      '--no-vad[Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers]' \
+      '--no-vad[Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused]' \
       '--no-server[Transcribe in an Engine of its own even while `kesha serve` runs]' \
       '--quiet[Suppress progress output; print only results and errors]' \
       '--no-color[Disable ANSI colors (also via NO_COLOR=1; auto-off when CI=true)]'
@@ -71,8 +69,7 @@ _kesha() {
         '--plan[Show the selected install plan without downloading]' \
         '--yes[Accept defaults and run without prompts]' \
         '--tts[Preselect TTS models (English; more languages via kesha install --tts <langs>)]' \
-        '--vad[Preselect Silero VAD (~2.3MB) for long-audio preprocessing]' \
-        '--diarize[Preselect Sortformer speaker diarization (~245MB, darwin-arm64 only)]'
+        '--vad[Preselect Silero VAD (~2.3MB) for long-audio preprocessing]'
       ;;
     install)
       _arguments '--help[Show help]' \
@@ -83,7 +80,6 @@ _kesha() {
         '--plan[Show download, disk, and warm-up plan without changing local state]' \
         '--tts[Also install TTS models (English only; add codes for more, e.g. --tts en ru (preview sizes: kesha install --plan))]' \
         '--vad[Also install Silero VAD (~2.3MB) for long-audio preprocessing]' \
-        '--diarize[Also install the Sortformer streaming-diarization model (~245MB, darwin-arm64 only — #199)]' \
         '--cohere[Also install Cohere Transcribe 2.0 Nano (~530MB, darwin-arm64 only): Arabic, Chinese, Japanese, Korean and Vietnamese speech]' \
         '--gigaam[Also install GigaAM Multilingual v2 (~804MB, ~786MB on a Mac) and VAD: Russian and 11 more languages]' \
         '--engine-version=[Install this exact engine release instead of the pinned one (expert; the next install returns to the pin)]:engine version:'
@@ -129,7 +125,7 @@ _kesha() {
         '--format=[Output format: wav (default), ogg-opus (Telegram-ready voice note), or flac (lossless, plays in all browsers incl. Safari). Inferred from --out extension when omitted.]:format:' \
         '--bitrate=[Opus bitrate in bits/sec (e.g. 32000). Only with --format ogg-opus.]:bitrate:' \
         '--sample-rate=[Opus encoder sample rate (8000/12000/16000/24000/48000). Only with --format ogg-opus.]:sample rate:' \
-        '--no-expand-abbrev[Disable acronym auto-expansion for English on ONNX engine builds (FBI → '\''ef bee eye'\''). No effect on macOS arm64 FluidAudio, macos-* or non-English voices, which spell initialisms in their own G2P; the engine warns when the flag is ignored. <say-as interpret-as='\''characters'\''> still works.]' \
+        '--no-expand-abbrev[Disable acronym auto-expansion for English on ONNX engine builds (FBI → '\''ef bee eye'\''). No effect on macOS arm64 FluidAudio or non-English voices, which spell initialisms in their own G2P; the engine warns when the flag is ignored. <say-as interpret-as='\''characters'\''> still works.]' \
         '--verbose[Log TTS synthesis time to stderr]' \
         '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]'
       ;;
@@ -175,17 +171,15 @@ _kesha() {
       '-v[Show version]' \
       '--json[Output results as JSON]' \
       '--toon[Output results as TOON (compact, LLM-friendly encoding of the same data as --json)]' \
-      '--timestamps[Include timestamped transcript segments in JSON/TOON output]' \
-      '--speakers[Include speaker labels in segments. Needs --json/--toon and darwin-arm64; run `kesha install --diarize` first (it installs VAD too). Implies --timestamps, and engages VAD windowing at any duration (so it cannot be combined with --no-vad).]' \
       '--itn[Rewrite spoken-form numbers, money, dates and times to written form ("two hundred thirty two" -> "232"). English-only; other languages pass through unchanged.]' \
       '--include-errors[With --json or --toon, output { results, errors } so scripts can read per-file failures without parsing stderr]' \
-      '--verbose[Show language detection details]' \
+      '--verbose[Show the speech model, the time, the language of the text and, without --lang, of the audio]' \
       '--format=[Output format: transcript | json | toon (long-form alias for --json / --toon)]:format:' \
-      '--lang=[Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch]:lang:' \
+      '--lang=[Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it]:lang:' \
       '--asr=[Speech model: parakeet | cohere | gigaam (default: KESHA_ASR, else picked by language; cohere and gigaam need kesha install --<model>)]:asr:' \
       '--debug[Trace engine subprocess calls on stderr (or KESHA_DEBUG=1)]' \
       '--vad[Force Silero VAD preprocessing (kesha install --vad first). Without this, VAD auto-engages on audio ≥ 120s.]' \
-      '--no-vad[Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers]' \
+      '--no-vad[Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused]' \
       '--no-server[Transcribe in an Engine of its own even while `kesha serve` runs]' \
       '--quiet[Suppress progress output; print only results and errors]' \
       '--no-color[Disable ANSI colors (also via NO_COLOR=1; auto-off when CI=true)]' \

@@ -100,7 +100,7 @@ fn answer_with(id: u32, run: impl FnOnce() -> Result<Transcribed, Failed>) -> Va
             let mut ok = json!({
                 "id": id,
                 "ok": true,
-                "text": done.stdout.unwrap_or_default().trim_end_matches('\n'),
+                "text": done.stdout.trim_end_matches('\n'),
                 "warnings": warnings
                     .into_iter()
                     .map(|(code, message)| json!({ "code": code, "message": message }))
@@ -138,10 +138,8 @@ fn parse(args: &[String]) -> Result<Request, String> {
     let cli = Cli::try_parse_from(argv).map_err(|err| err.to_string().trim_end().to_owned())?;
     let Some(Commands::Transcribe {
         audio_path: Some(audio_path),
-        json,
         vad,
         no_vad,
-        speakers,
         itn,
         asr,
         lang,
@@ -151,16 +149,10 @@ fn parse(args: &[String]) -> Result<Request, String> {
     else {
         return Err("a request names one audio file and no --stdin-loop".into());
     };
-    // Diarization shields fd 1 for the rest of the process, which would end the loop's answers.
-    if speakers {
-        return Err("--speakers is not served by --stdin-loop".into());
-    }
     Ok(Request {
         audio_path,
-        json,
         vad,
         no_vad,
-        speakers,
         itn,
         asr,
         lang,
@@ -180,7 +172,7 @@ mod tests {
                     events::warn(events::W_GENERIC, message);
                 }
                 Ok(Transcribed {
-                    stdout: Some("hello\n".into()),
+                    stdout: "hello\n".into(),
                     asr: None,
                 })
             })

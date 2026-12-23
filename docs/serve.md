@@ -2,7 +2,7 @@
 
 `kesha serve` answers OpenAI's transcription endpoint, `POST /v1/audio/transcriptions`, on `127.0.0.1`, so an app
 that dictates through an OpenAI-compatible server can use Kesha's model routing. Each recording runs the usual
-Transcription: Kesha detects the language and picks the model as `kesha <file>` does.
+Transcription: Kesha picks the model as `kesha <file>` does, and detects the language only when GigaAM or Cohere is installed.
 
 ```bash
 kesha serve               # http://127.0.0.1:9950/v1
@@ -51,7 +51,7 @@ next request starts a fresh one.
 the file in an Engine of its own, as without a server, when the server is busy, fails, or runs another version,
 Engine or Model cache, and always for:
 
-- `--no-server`, `--speakers`, `--debug` and `KESHA_DEBUG`;
+- `--no-server`, `--debug` and `KESHA_DEBUG`;
 - files over 2 MB, so a dictation never waits long for one;
 - Windows.
 
@@ -69,7 +69,7 @@ kesha serve --uninstall
 ```
 
 On macOS its log is `~/Library/Logs/kesha-serve.log`; on Linux, `journalctl --user -u kesha-serve`. After upgrading
-Kesha, run `kesha serve --install` again so the service runs the new version. The service keeps the `KESHA_*` variables set when you ran `--install`, `KESHA_ASR` among them. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
+Kesha, run `kesha serve --install` again so the service runs the new version. The service keeps the `KESHA_*` variables set when you ran `--install`, `KESHA_ASR` among them; with GigaAM installed, `--install` prints the model it will use: the one `KESHA_ASR` names, or `picked by language`. `--install` needs a fixed port, so `--port 0` is refused; Windows has no `--install`.
 
 ## Orca
 
@@ -86,7 +86,7 @@ serve: http model=gigaam reason=audio lang=ru audio=3.0s wait=0ms run=310ms
 ```
 
 `audio` comes from a WAV header, which is what Orca sends; another container shows `audio=?`. The language and model
-Orca sends are not used: Kesha detects the language.
+Orca sends are not used. `lang` is there when Kesha detected the language to pick the model, and `warnings=1` when that detection failed or a segment was left out.
 
 ## Any other client
 

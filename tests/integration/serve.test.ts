@@ -161,7 +161,7 @@ const rows: Row[] = [
         headers: { Authorization: "Bearer sk-secret-token" },
       });
       expect({ status: res.status, json: await res.json() }).toEqual({ status: 200, json: { text: "текст ru" } });
-      expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto","--lang-id"]', "end ru"]);
+      expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto"]', "end ru"]);
       const log = await serve.waitFor(/serve: http .*\n/);
       const lines = log.split("\n").filter((line) => line !== "" && !line.startsWith("kesha serve: listening"));
       expect(lines).toHaveLength(1);
@@ -203,7 +203,7 @@ const rows: Row[] = [
       const limit = 25 * 1024 * 1024;
       expect(await post(serve.url, form({ file: wav((limit - 44) / 32_000, "edge") }))).toEqual({ status: 200, json: { text: "текст edge" } });
       expect((await post(serve.url, form({ file: wav((limit + 1 - 44) / 32_000, "over") }))).status).toBe(413);
-      expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto","--lang-id"]', "end edge"]);
+      expect(engineCalls(serve.dir)).toEqual(['start ["--asr","auto"]', "end edge"]);
     },
   ],
   [

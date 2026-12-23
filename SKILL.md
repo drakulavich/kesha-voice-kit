@@ -1,6 +1,6 @@
 ---
 name: kesha-voice-kit
-description: Local multilingual voice toolkit — speech-to-text (STT), text-to-speech (TTS), speaker diarization, and language detection, over a CLI or an MCP server. Runs entirely offline on Apple Silicon, Linux, and Windows. No API keys, no cloud. NVIDIA Parakeet TDT for STT across 25 European languages, Kokoro-82M + GigaEdge for TTS in 9 languages, plus macOS AVSpeechSynthesizer for ~180 system voices with zero install.
+description: Local multilingual voice toolkit — speech-to-text (STT), text-to-speech (TTS), and language detection, over a CLI or an MCP server. Runs entirely offline on Apple Silicon, Linux, and Windows. No API keys, no cloud. NVIDIA Parakeet TDT for STT across 25 European languages, Kokoro-82M + GigaEdge for TTS in 9 languages.
 emoji: 🎙️
 
 requires:
@@ -17,13 +17,13 @@ install:
 
 Local voice toolkit: transcribe voice messages to text, synthesize speech, detect language of audio or text. Fully offline after `kesha install`. No API keys, no per-minute billing.
 
-**Trigger keywords for when to use this skill:** voice message, voice memo, voice note, .ogg, .opus, .wav, .mp3, audio file, transcribe, transcription, speech-to-text, STT, text-to-speech, TTS, synthesize speech, say, telegram voice note, whatsapp voice note, ogg-opus, opus, multilingual voice, multilingual ASR, language detection, speaker diarization, who said what, meeting transcript, MCP server, offline voice, privacy, Apple Silicon, CoreML.
+**Trigger keywords for when to use this skill:** voice message, voice memo, voice note, .ogg, .opus, .wav, .mp3, audio file, transcribe, transcription, speech-to-text, STT, text-to-speech, TTS, synthesize speech, say, telegram voice note, whatsapp voice note, ogg-opus, opus, multilingual voice, multilingual ASR, language detection, MCP server, offline voice, privacy, Apple Silicon, CoreML.
 
 ## When to use
 
 - **Voice memo arrived** (Telegram, WhatsApp, Slack, Signal .ogg/.opus/.m4a): transcribe with `kesha --json <path>` and branch on the detected language.
 - **Need to send a voice note (Telegram, WhatsApp, Signal, Discord)**: synthesize directly into messenger-native OGG/Opus with `kesha say --format ogg-opus --out reply.ogg "<text>"`. Default is mono 24 kHz @ 32 kbps - what Telegram `sendVoice` expects. No WAV redirect and no `ffmpeg` round-trip.
-- **Need local file playback/debug output**: WAV is still available with `kesha say --out reply.wav "<text>"`, but do not use WAV for Telegram voice replies. With no `--voice` the Engine picks the voice from `--lang` or the detected language: Kokoro-82M for en/es/fr/it/pt (plus hi/ja/zh on darwin-arm64), and GigaEdge `ru-giga-m01` for Russian (`E_MODEL_MISSING` until `kesha install --tts ru`). On darwin-arm64, English Kokoro uses FluidAudio CoreML instead of ONNX. For other languages and ~180 more voices use `--voice macos-*` on macOS (zero model download).
+- **Need local file playback/debug output**: WAV is still available with `kesha say --out reply.wav "<text>"`, but do not use WAV for Telegram voice replies. With no `--voice` the Engine picks the voice from `--lang` or the detected language: Kokoro-82M for en/es/fr/it/pt (plus hi/ja/zh on darwin-arm64), and GigaEdge `ru-giga-m01` for Russian (`E_MODEL_MISSING` until `kesha install --tts ru`). On darwin-arm64, English Kokoro uses FluidAudio CoreML instead of ONNX.
 - **Need to detect what language a file is in** before choosing a pipeline: `kesha --json audio.ogg` returns both audio-based and text-based language detection with confidence scores.
 - **Need to capture your own voice** for transcription or as a voice-note source: `kesha record --out clip.wav` records up to 120s (override with `--max-seconds`) of mono 16 kHz WAV from the default microphone. Pipe straight into `kesha --json clip.wav` to close the loop.
 
@@ -60,13 +60,6 @@ JSON5
 ```
 
 Use Kesha's default output for OpenClaw's normal voice-message path: stdout is the bare transcript text, while progress and errors stay off the transcript payload. The default setup echoes each transcript back to chat as `🦜 "{transcript}"` before the agent responds.
-
-For agents that need timestamped segments, switch the model entry to JSON output and allow a longer timeout. `config set` replaces the whole `tools.media.models` list, so add any other entries you keep there:
-
-```bash
-openclaw config set tools.media.models \
-  '[{"type":"cli","command":"kesha","args":["--json","--timestamps","{{AttachmentPath}}"],"timeoutSeconds":30,"capabilities":["audio"]}]'
-```
 
 Verification checklist:
 
@@ -132,43 +125,22 @@ kesha --json voice.ogg
   "file": "voice.ogg",
   "text": "Привет, как дела?",
   "lang": "ru",
-  "audioLanguage": { "code": "ru", "confidence": 0.98 },
   "textLanguage": { "code": "ru", "confidence": 0.99, "source": "engine" }
 }]
 ```
 
-Use `lang` (or the more detailed `audioLanguage`/`textLanguage`) to decide how to respond.
+Use `lang` (or the more detailed `textLanguage`) to decide how to respond. `audioLanguage`, the language heard in the audio, is there when Kesha listened to pick the model (GigaAM or Cohere is installed) or with `--verbose`.
 
 **Read `textLanguage.source` before you compare its `confidence` to a threshold.** `"engine"` (macOS `NLLanguageRecognizer`) and `"tinyld"` (the CLI fallback used on Linux/Windows) score on different scales — the same correct detection reads ~0.98 from the engine and ~0.2 from `tinyld`, so a fixed `> 0.5` gate discards every correct fallback result. `audioLanguage` has one detector and carries no `source`.
-
-Need timestamped transcript segments for navigation, chapters, or downstream editing:
-
-```bash
-kesha --json --timestamps voice.ogg > voice.timestamps.json
-jq '.[0].segments' voice.timestamps.json
-```
-
-Each segment has `start`, `end`, and `text` fields. `--timestamps` is available for machine-readable output (`--json`, `--toon`, or `--format json`).
-
-**Speaker diarization** (darwin-arm64, post-v1.12.0). Add `--speakers` to label each segment with a cluster ID — useful for transcribing multi-person calls / meetings:
-
-```bash
-kesha install --diarize                                  # one-time, ~245MB (installs VAD too)
-kesha --json --speakers meeting.m4a > out.json           # --speakers engages VAD itself
-jq '.[0].segments[] | "\(.speaker)\t\(.text)"' out.json
-```
-
-Each `segment.speaker` is a number (cluster id, stable within one file). `--speakers` forces VAD windowing at any duration, so it cannot be combined with `--no-vad`. On Linux / Windows the engine returns a clear "currently darwin-arm64 only" error — see [#199](https://github.com/drakulavich/kesha-voice-kit/issues/199).
 
 **Formats:** .ogg, .opus, .mp3, .m4a, .wav, .flac, .webm — decoded via symphonia, no ffmpeg required.
 
 **Other output modes:**
 - `kesha audio.ogg` — plain transcript on stdout
 - `kesha --format transcript audio.ogg` — transcript + `[lang: ru, confidence: 0.99]` footer
-- `kesha --json --timestamps audio.ogg` — JSON with timestamped `segments`
 - `kesha --toon audio.ogg` — TOON (compact, LLM-friendly JSON encoding); preferred when piping multi-file results to an LLM/agent
-- `kesha --verbose audio.ogg` — human-readable with language info
-- `kesha --lang en audio.ogg` — warn if detected language differs (useful sanity check)
+- `kesha --verbose audio.ogg` — the transcript, with the speech model and the text and audio languages on stderr
+- `kesha --lang kk audio.ogg` — name the language: it picks the model with no detection, and fails when no installed model transcribes it (`E_MODEL_MISSING` with the install command)
 
 **Long audio:** files ≥ 120 s auto-engage Silero VAD chunking; force on with `--vad` or off with `--no-vad`. Short files use full-file ASR by default.
 
@@ -177,8 +149,7 @@ Each `segment.speaker` is a number (cluster id, stable within one file). `--spea
 ```bash
 kesha say "Hello, world" > hello.wav               # auto-routes en → Kokoro-82M
 kesha say "Привет, мир" > privet.wav              # auto-routes ru → ru-giga-m01
-kesha say --voice macos-de-DE "Guten Tag" > de.wav # any macOS system voice — German, French, Italian, ...
-kesha say --list-voices                            # Kokoro + GigaEdge + ~180 macos-* voices
+kesha say --list-voices                            # the installed Kokoro and GigaEdge voices
 ```
 
 Output: WAV mono float32 by default. `--out <path>` writes to a file instead of stdout. For Telegram/OpenClaw replies, prefer `--format ogg-opus --out reply.ogg` or the OpenClaw-provided `{{OutputPath}}`.
@@ -203,13 +174,13 @@ Format is also inferred from `--out` extension (`.ogg` / `.opus` / `.oga` → OG
 
 **English acronyms** (`en-*`, Kokoro): three-table mechanism (letter-spell rule + STOP_LIST + IPA_LEXICON) auto-expands FBI → "ef bee eye" and gives EPAM/JSON/Anthropic the right IPA. Disable letter-spell with `--no-expand-abbrev` — honored on ONNX builds only; the released darwin-arm64 binary spells initialisms inside FluidAudio's own G2P and warns that the flag is a no-op ([#842](https://github.com/drakulavich/kesha-voice-kit/issues/842)). See [docs/tts.md#english-acronym-auto-expansion](docs/tts.md#english-acronym-auto-expansion).
 
-**Russian word stress** (`ru-giga-*` only): a `+` before a vowel sets the stress, in plain text and in SSML: `<emphasis>сл+ово</emphasis>`. `<emphasis level="none">сл+ово</emphasis>` strips the `+` (cancel inherited emphasis). Other voices (`en-*`, `macos-*`) silently strip the `+` and warn once per process. The voice places stress itself; write the `+` only to correct it. Closes [#233](https://github.com/drakulavich/kesha-voice-kit/issues/233).
+**Russian word stress** (`ru-giga-*` only): a `+` before a vowel sets the stress, in plain text and in SSML: `<emphasis>сл+ово</emphasis>`. `<emphasis level="none">сл+ово</emphasis>` strips the `+` (cancel inherited emphasis). Other voices (`en-*`) silently strip the `+` and warn once per process. The voice places stress itself; write the `+` only to correct it. Closes [#233](https://github.com/drakulavich/kesha-voice-kit/issues/233).
 
-**Speech rate via SSML** (`ru-giga-*` and `en-*` voices): wrap the utterance in `<prosody rate="…">` to slow down or speed up synthesis. Supports SSML named values (`x-slow`/`slow`/`medium`/`fast`/`x-fast`), and absolute `N%` (e.g. `120%`); relative `+N%`/`-N%` is rejected. Honored only when `<prosody>` wraps the whole utterance — mid-utterance prosody warns and synthesizes at default rate. `--rate` and `<prosody rate>` compose multiplicatively; result is clamped to 0.5×–2.0×. AVSpeech (`macos-*` voices) does not yet accept SSML — see [#236](https://github.com/drakulavich/kesha-voice-kit/issues/236).
+**Speech rate via SSML** (`ru-giga-*` and `en-*` voices): wrap the utterance in `<prosody rate="…">` to slow down or speed up synthesis. Supports SSML named values (`x-slow`/`slow`/`medium`/`fast`/`x-fast`), and absolute `N%` (e.g. `120%`); relative `+N%`/`-N%` is rejected. Honored only when `<prosody>` wraps the whole utterance — mid-utterance prosody warns and synthesizes at default rate. `--rate` and `<prosody rate>` compose multiplicatively; result is clamped to 0.5×–2.0×.
 
 ## Language detection standalone
 
-`kesha --json audio.ogg` includes both audio-based (`audioLanguage`) and text-based (`textLanguage`) detection. Use audio detection to identify the language before running language-specific logic. `textLanguage` also names its detector in `source` — see the threshold rule under [STT](#stt-transcribe-audio).
+`kesha --json --verbose audio.ogg` includes both audio-based (`audioLanguage`) and text-based (`textLanguage`) detection. `textLanguage` also names its detector in `source` — see the threshold rule under [STT](#stt-transcribe-audio).
 
 ## Install
 
@@ -218,7 +189,7 @@ Format is also inferred from `--out` extension (`.ogg` / `.opus` / `.oga` → OG
 ```bash
 bun add -g @drakulavich/kesha-voice-kit          # global CLI install (always first)
 
-# For humans: interactive setup that prompts for backend / TTS / VAD / diarize
+# For humans: interactive setup that prompts for backend / TTS / VAD / GigaAM
 kesha init
 
 # For agents and CI: explicit, scriptable install commands
@@ -226,7 +197,6 @@ kesha install                                    # engine only — ~0.6 GB on Ap
 kesha install --plan                             # preview exact download/disk sizes first — downloads nothing
 kesha install --tts                              # + English Kokoro; add langs additively: --tts en ru es
 kesha install --tts --vad                        # + Silero VAD (long-audio chunking)
-kesha install --tts --diarize                    # + speaker diarization, VAD included (darwin-arm64 only)
 kesha install --cohere                           # + Cohere Transcribe 2.0 Nano, ~530 MB (darwin-arm64 only): ar, zh, ja, ko, vi
 kesha install --gigaam                           # + GigaAM Multilingual v2 and VAD, ~804 MB (Linux, Windows only): ru, be, kk, ky, uz, tg, az, ka, hy, ba, tt, tk
 ```
@@ -235,13 +205,13 @@ Kesha's runtime error/warning messages adapt to the same split: when `kesha` is 
 
 For pre-release builds: `bun add -g @drakulavich/kesha-voice-kit@beta` (current `beta` channel; `@latest` stays on the last stable release).
 
-No system deps — English G2P is embedded (`misaki-rs`); Russian text preparation is compiled in, and its dictionaries come with the voice. `macos-*` voices need no install either — they use voices already on the Mac.
+No system deps — English G2P is embedded (`misaki-rs`); Russian text preparation is compiled in, and its dictionaries come with the voice.
 
 ## Supported languages
 
 **Speech-to-text (25):** Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Ukrainian. On darwin-arm64, `kesha install --cohere` adds Arabic, Chinese, Japanese, Korean and Vietnamese; the Engine routes those files to Cohere on its own. On Linux and Windows, `kesha install --gigaam` does the same for Russian and eleven more languages, from Belarusian to Uzbek.
 
-**Text-to-speech (9):** English (Kokoro-82M; FluidAudio CoreML on darwin-arm64, ONNX elsewhere), Russian (GigaEdge, `ru-giga-m01` by default and `ru-giga-f01`), Spanish, French, Italian, Portuguese (Kokoro — CharsiuG2P on ONNX builds, FluidAudio G2P on darwin-arm64), plus Hindi, Japanese, Chinese (Kokoro, darwin-arm64 only). The `hi`/`ja` Kokoro voices read romanized Latin input only; on macOS, text that is mostly Devanagari or kana/kanji with no `--voice` routes to an installed AVSpeech voice (Lekha for `hi-IN`, Otoya for `ja-JP`), while an explicit `--voice hi-*`/`ja-*` refuses them with `E_SCRIPT_UNSUPPORTED`; non-macOS builds have no `hi`/`ja` voices, so the text is refused by the default English voice (`E_SCRIPT_UNSUPPORTED`) and `--voice hi-*`/`ja-*` is `E_VOICE_UNKNOWN` — see [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492). Any macOS system voice is also available via `--voice macos-*`.
+**Text-to-speech (9):** English (Kokoro-82M; FluidAudio CoreML on darwin-arm64, ONNX elsewhere), Russian (GigaEdge, `ru-giga-m01` by default and `ru-giga-f01`), Spanish, French, Italian, Portuguese (Kokoro — CharsiuG2P on ONNX builds, FluidAudio G2P on darwin-arm64), plus Hindi, Japanese, Chinese (Kokoro, darwin-arm64 only). The `hi`/`ja` Kokoro voices read romanized Latin input only: text that is mostly Devanagari or kana/kanji is refused with `E_SCRIPT_UNSUPPORTED` on every platform, with or without `--voice`; non-macOS builds have no `hi`/`ja` voices, so there the default English voice refuses it and `--voice hi-*`/`ja-*` is `E_VOICE_UNKNOWN` — see [#492](https://github.com/drakulavich/kesha-voice-kit/issues/492).
 
 ## Performance
 

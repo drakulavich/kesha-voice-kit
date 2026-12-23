@@ -246,24 +246,28 @@ describe("say on protocol 4", () => {
   });
 });
 
-describe("say() leaves routing to its callers (#1676)", () => {
+describe("say() picks the voice as kesha say does (#1868)", () => {
   const posixIt = process.platform === "win32" ? it.skip : it;
 
-  posixIt("passes no --voice to an engine that routes, and asks for no voice event", async () => {
+  posixIt.each([
+    ["no voice: the Engine routes by the text", { text: "Привет" }, "say --voice auto\n"],
+    ["lang without voice: the Engine routes by the language", { text: "Bonjour", lang: "fr" }, "say --voice auto --lang fr\n"],
+    ["voice: passed as given", { text: "Привет", voice: "ru-giga-f01" }, "say --voice ru-giga-f01\n"],
+  ])("%s", async (_name, opts, argv) => {
     const dir = tempDir("kesha-say-lib-routing-");
     const path = join(dir, "kesha-engine");
     const argvPath = join(dir, "say-argv");
     writeFileSync(
       path,
-      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts", "tts.voice_routing"] })}'\n  exit 0\nfi\nprintf '%s\\n' "$*" > '${argvPath}'\ncat > /dev/null\nprintf RIFF\n`,
+      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts", "tts.voice_routing"] })}'\n  exit 0\nfi\nprintf '%s\\n' "$*" > '${argvPath}'\ncat > /dev/null\nprintf '%s\\n' '{"kind":"voice","voice":"fr-ff_siwis"}' >&2\nprintf RIFF\n`,
     );
     chmodSync(path, 0o755);
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = path;
     try {
-      const audio = await say({ text: "hi" });
+      const audio = await say(opts);
       expect(new TextDecoder().decode(audio)).toBe("RIFF");
-      expect(readFileSync(argvPath, "utf8")).toBe("say\n");
+      expect(readFileSync(argvPath, "utf8")).toBe(argv);
     } finally {
       restore();
     }
@@ -430,6 +434,7 @@ describe("engineCrashMessage", () => {
   it("explains the ANE-less CoreML crash for a darwin SIGBUS (#742)", () => {
     const msg = engineCrashMessage(138, "SIGBUS", "darwin");
     expect(msg).toContain("Neural Engine");
+    expect(msg).toContain("crashes on some inputs; shorter text avoids it there. On a physical Mac");
     expect(msg).toContain("742");
   });
 

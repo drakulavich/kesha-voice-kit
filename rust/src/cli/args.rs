@@ -22,9 +22,6 @@ pub enum Commands {
         /// Path to audio file
         #[arg(required_unless_present = "stdin_loop")]
         audio_path: Option<String>,
-        /// Output structured JSON with text and timestamped segments.
-        #[arg(long)]
-        json: bool,
         /// Force Silero VAD preprocessing. Requires the VAD model to be
         /// installed (`kesha install --vad`). Mutually exclusive with
         /// `--no-vad`. Without either flag, VAD auto-engages on audio
@@ -34,12 +31,6 @@ pub enum Commands {
         /// Disable VAD preprocessing regardless of duration or install state.
         #[arg(long = "no-vad")]
         no_vad: bool,
-        /// Include speaker labels in transcript segments. Requires --json.
-        /// Engages VAD windowing automatically at any duration (labels attach
-        /// to speech segments), so it cannot be combined with `--no-vad`.
-        /// Currently darwin-arm64 only (#199).
-        #[arg(long)]
-        speakers: bool,
         /// Rewrite spoken-form numbers, money, dates and times to written form
         /// ("two hundred thirty two" → "232"). English-only in practice; other
         /// languages pass through unchanged (#710).
@@ -53,8 +44,8 @@ pub enum Commands {
         #[arg(long, value_enum)]
         asr: Option<AsrArg>,
         /// ISO 639-1 language of the audio. Cohere is told it, and `--asr auto` routes
-        /// by it and tells GigaAM; omitted, the engine detects the language. `--asr parakeet`
-        /// and `--asr gigaam` ignore it.
+        /// by it and tells GigaAM; omitted, the engine detects the language if the choice
+        /// needs it. A language that no installed model, or not the one `--asr` names, transcribes is refused.
         #[arg(long)]
         lang: Option<String>,
         /// Detect the audio language and report it in the `asr` event, which this

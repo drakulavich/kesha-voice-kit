@@ -18,7 +18,9 @@ terminal experience on his Mac.
   the diagnostics spec.
 - Color/quiet semantics inside the Engine subprocess are the Engine contract's
   concern; this spec covers propagation from the CLI.
+
 ## Requirements
+
 ### Requirement: `--quiet` / `-q` suppresses progress output globally
 
 The CLI SHALL strip `--quiet` and `-q` (and `--quiet=<value>`) from `rawArgs`
@@ -43,9 +45,9 @@ regardless of quiet.
 
 #### Scenario: Warnings still appear under quiet
 
-- GIVEN a language mismatch warning would normally be emitted
-- WHEN Ira runs `kesha --quiet --lang en ru.ogg`
-- THEN the language-mismatch warning still appears on stderr
+- GIVEN GigaAM is installed and the lang-id model fails on `note.ogg`
+- WHEN Ira runs `kesha --quiet note.ogg`
+- THEN the warning that Audio language detection failed still appears on stderr
 - AND the process exits 0
 
 > *Technical Note — `src/cli/context.ts::resolveQuietMode` strips
@@ -200,12 +202,12 @@ path-like first argument SHALL route to transcription.
 
 ### Requirement: Unknown options are rejected before any command runs
 
-The CLI SHALL reject an option that the invoked command does not declare — on the transcription form and on every subcommand — with exactly one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming the closest declared flag when one is within the unknown-command edit-distance threshold, exit 2, and nothing on stdout. The rejection happens before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
+The CLI SHALL reject an option that the invoked command (the transcription form or a subcommand) does not declare with one stderr line, `error [E_INVALID_ARG]: unknown option <flag>`, naming what was removed for `--speakers`, `--diarize` and `--timestamps`, else the closest declared flag within the unknown-command edit-distance threshold, exit 2, and nothing on stdout, before any input is opened or any Engine is spawned. The value following an unknown option is never promoted to an input path.
 
 #### Scenario: Ira misspells a flag that has a near miss
 
-- WHEN Ira runs `kesha --timestamp --json call.ogg`
-- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --timestamp (did you mean --timestamps?)`
+- WHEN Ira runs `kesha --include-error --json call.ogg`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --include-error (did you mean --include-errors?)`
 - AND stdout is empty
 - AND the process exits 2 without opening `call.ogg` or spawning the Engine
 
@@ -221,6 +223,26 @@ The CLI SHALL reject an option that the invoked command does not declare — on 
 - WHEN Ira runs `kesha say --voic en-am_michael "hello"`
 - THEN stderr is `error [E_INVALID_ARG]: unknown option --voic (did you mean --voice?)`
 - AND the process exits 2 without spawning the Engine
+
+#### Scenario: Maks still asks for speaker labels
+
+- WHEN Maks runs `kesha --json --speakers call.ogg`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --speakers (speaker labels were removed in 2.13.0)`
+- AND stdout is empty
+- AND the process exits 2 without opening `call.ogg` or spawning the Engine
+
+#### Scenario: Ira's setup script still installs the speaker-label model
+
+- WHEN Ira runs `kesha install --diarize` or `kesha init --yes --diarize`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --diarize (speaker labels were removed in 2.13.0)`
+- AND the process exits 2 and nothing is downloaded
+
+#### Scenario: Sona's script still asks for timestamps
+
+- WHEN Sona runs `kesha --json --timestamps call.ogg`
+- THEN stderr is exactly `error [E_INVALID_ARG]: unknown option --timestamps (timestamps were removed in 2.13.0)`
+- AND stdout is empty
+- AND the process exits 2 without opening `call.ogg` or spawning the Engine
 
 #### Scenario: Declared spellings stay legal
 

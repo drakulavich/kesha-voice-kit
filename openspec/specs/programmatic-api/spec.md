@@ -41,19 +41,28 @@ API.
 
 ### Requirement: `say(opts)` synthesizes speech and returns audio bytes
 
-`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>`
-containing the raw audio bytes (WAV IEEE-float mono by default, or the format
-specified by `opts.format`). When `opts.out` is set, the Engine writes to the
-file and the returned `Uint8Array` is empty. On any failure `say` SHALL throw a
-`KeshaError` (a subclass of `Error` carrying `exitCode`, `stderr` and `code`),
-with the pre-flight codes and Exit codes the scenarios below name; missing
-`text` counts as empty.
+`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>` of audio bytes, WAV
+IEEE-float mono unless `opts.format` names another format, and empty when `opts.out` is set.
+Without `opts.voice` the voice SHALL be the one `kesha say` picks for the same text and `lang`
+(tts-synthesis). On any failure `say` SHALL throw a `KeshaError` with the codes the scenarios
+below name; missing `text` counts as empty.
 
 #### Scenario: Sona synthesizes a Russian reply
 
 - GIVEN the Russian GigaEdge model is installed
 - WHEN Sona calls `await say({ text: "Привет мир", voice: "ru-giga-m01" })`
 - THEN the result is a non-empty `Uint8Array` of WAV audio bytes
+
+#### Scenario: Sona names the language and no voice
+
+- GIVEN the French voice is installed
+- WHEN Sona calls `await say({ text: "Bonjour", lang: "fr" })`
+- THEN `fr-ff_siwis` speaks
+
+#### Scenario: Sona names a language without a voice
+
+- WHEN Sona calls `await say({ text: "Guten Tag", lang: "de" })`
+- THEN the promise rejects with a `KeshaError` (`err.code === "E_VOICE_UNKNOWN"`), as `kesha say --lang de` fails
 
 #### Scenario: Empty text throws immediately
 
@@ -98,7 +107,8 @@ with the pre-flight codes and Exit codes the scenarios below name; missing
 - THEN the flag is dropped and one `warn` event is rendered
 - AND the promise resolves with audio rather than rejecting
 
-> *Technical Note — `say` in `src/synth.ts`, wrapped by `src/lib.ts::say`.
+> *Technical Note — `say` in `src/synth.ts`, wrapped by `src/lib.ts::say`; it is `sayRouted`, which the
+> CLI and the MCP server call, without the voice id (#1868).
 > `MAX_TEXT_CHARS = 5000` Unicode code points; the text pre-flight is `validateSayText`, which the
 > CLI runs too. Engine-not-installed throws `E_ENGINE_SPAWN` with exit code 1;
 > its message embeds `installHint("--tts")` (`src/install-hint.ts`) — `kesha init
@@ -128,7 +138,7 @@ the `{ results, errors }` envelope `kesha --toon --include-errors` prints.
 
 ### Requirement: Exported types cover the full public surface
 
-The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `TranscriptionSegment`, `WordTiming`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump.
+The Core API SHALL export the following TypeScript types: `TranscribeResult`, `TranscribeOptions`, `TranscribeErrorRecord`, `TranscribeJsonOutput`, `SayOptions`, `InstallOptions`, `EngineDescription`, `VadMode`, and the class `KeshaError`. These SHALL NOT change shape without a major version bump, except that 2.13.0 removed the speaker, timestamp and Segment parts by the maintainer's decision (#1862, #1864).
 
 #### Scenario: Sona types her wrapper function
 
@@ -137,10 +147,10 @@ The Core API SHALL export the following TypeScript types: `TranscribeResult`, `T
 
 #### Scenario: A removed type is imported
 
-- WHEN Sona writes `import type { TranscriptionOutput } from "@drakulavich/kesha-voice-kit/core"`
+- WHEN Sona writes `import type { TranscriptionSegment } from "@drakulavich/kesha-voice-kit/core"`
 - THEN the TypeScript compiler reports that the module has no such export
 
-> *Technical Note — `src/lib.ts`; `TranscriptionOutput` and `SayError` leave, `InstallOptions` and `EngineDescription` (an alias of `src/engine/describe.ts::DescribeDocument`) join. `hasErrorRecords`, the type guard for `TranscribeJsonOutput`, stays exported.*
+> *Technical Note — `src/lib.ts`; `TranscriptionSegment` and `WordTiming` leave (#1864), as `TranscriptionOutput` and `SayError` did when `InstallOptions` and `EngineDescription` (an alias of `src/engine/describe.ts::DescribeDocument`) joined. `hasErrorRecords`, the type guard for `TranscribeJsonOutput`, stays exported.*
 
 ### Requirement: Never-auto-download — all functions throw when prerequisites are missing
 
@@ -172,14 +182,14 @@ that names the `kesha install` command needed to fix the situation: in its
 
 ### Requirement: `transcribe(path, opts?)` returns a `TranscribeResult`
 
-`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor), and `segments` present only when `opts.timestamps` or `opts.speakers` was set. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
+`transcribe` SHALL accept an audio file path and optional `TranscribeOptions` and SHALL resolve to a `TranscribeResult` (one file under `kesha --json`) whose `file` is the given path, `text` the transcript, `lang` the language the CLI-side text detector names (empty when none clears the confidence floor). The result SHALL have no `segments`. Engine events SHALL NOT reach the caller's stderr; CLI-side warnings (truncated WAV, dropped flag) SHALL.
 
 #### Scenario: Sona transcribes a voice note
 
 - GIVEN the Engine and ASR models are installed and `note.ogg` exists
 - WHEN Sona calls `const r = await transcribe("note.ogg")`
 - THEN `r.text` is the transcript and `r.file` is `"note.ogg"`
-- AND `r.segments` is undefined
+- AND `r` has no `segments`
 - AND nothing appears on the caller's stderr
 
 #### Scenario: Truncated WAV
@@ -191,8 +201,9 @@ that names the `kesha install` command needed to fix the situation: in its
 
 #### Scenario: Timestamps requested
 
-- WHEN Sona calls `await transcribe("note.ogg", { timestamps: true })`
-- THEN the result's `segments` is an array of `TranscriptionSegment`
+- WHEN Sona calls `await transcribe("note.ogg", { timestamps: true })` from JavaScript
+- THEN the promise resolves with the transcript, and the result has no `segments`
+- AND in TypeScript `timestamps` is a type error
 
 #### Scenario: File does not exist
 
@@ -205,7 +216,7 @@ that names the `kesha install` command needed to fix the situation: in its
 - THEN the promise rejects with a `KeshaError` whose `code` is `E_INVALID_ARG`
 - AND no Engine is spawned
 
-> *Technical Note — `src/lib.ts::transcribe` runs `src/transcribe.ts::assertAudioFileArgument`, then `transcribeWithSegments`, then `src/language-routing.ts::detectTextLanguageFallback` and `routeLanguage`. Before the spawn it writes `src/transcribe.ts::truncatedWavWarning` to stderr with `src/log.ts::log`. The Engine's audio language ID and the macOS text detector stay CLI-only: each is another Engine spawn, and each warns on the caller's stderr when it fails. `transcribeWithTimestamps` and the alias `transcribeWithSegments` are removed by this change.*
+> *Technical Note — `src/lib.ts::transcribe` runs `src/transcribe.ts::assertAudioFileArgument`, then `transcribeRouted`, then `src/language-routing.ts::detectTextLanguageFallback` and `routeLanguage`. Before the spawn it writes `src/transcribe.ts::truncatedWavWarning` to stderr with `src/log.ts::log`. The Engine's audio language ID and the macOS text detector stay CLI-only: each is another Engine spawn, and each warns on the caller's stderr when it fails.*
 
 ### Requirement: `transcribe` rejects with the Error code of the side that failed
 
@@ -225,9 +236,9 @@ that names the `kesha install` command needed to fix the situation: in its
 
 > *Technical Note — the path checks are `src/transcribe.ts::assertAudioFileArgument`; Engine failures surface through `KeshaError` in `src/engine/events.ts`.*
 
-### Requirement: `install(opts?)` is the one programmatic installer
+### Requirement: `install(opts?)` is the only programmatic installer
 
-The Core API SHALL expose `install(opts?)`, which performs what `kesha install` performs for the same options: `tts` (language codes, `--tts <langs>`, default none), `vad` (`--vad`), `diarize` (`--diarize`), `noCache` (`--no-cache`), `backend` (`"coreml"` or `"onnx"`, `--coreml`/`--onnx`), `engineVersion` (`--engine-version`). It SHALL make the refusals `kesha install` makes before any download, with the same Error codes, and SHALL be the only exported function that downloads anything.
+The Core API SHALL expose `install(opts?)`, which performs what `kesha install` performs with the flags of the same names: `tts` (language codes, default none), `vad`, `cohere`, `gigaam`, `noCache`, `backend` (`"coreml"` or `"onnx"`) and `engineVersion`. It SHALL make the refusals `kesha install` makes before any download, with the same Error codes, and SHALL be the only exported function that downloads anything.
 
 #### Scenario: Sona installs the Engine and English TTS from her setup script
 
@@ -240,10 +251,10 @@ The Core API SHALL expose `install(opts?)`, which performs what `kesha install` 
 - WHEN Sona calls `await install()`
 - THEN the Engine binary and the ASR models are present in the Model cache
 
-#### Scenario: Diarize requested where it cannot be served
+#### Scenario: Cohere requested where it cannot be served
 
 - GIVEN the platform is not darwin-arm64
-- WHEN Sona calls `await install({ diarize: true })`
+- WHEN Sona calls `await install({ cohere: true })`
 - THEN the promise rejects with a `KeshaError` whose `code` is `E_UNSUPPORTED_PLATFORM`
 - AND nothing was downloaded
 
@@ -255,15 +266,15 @@ The Core API SHALL expose `install(opts?)`, which performs what `kesha install` 
 
 > *Technical Note — Wraps `installEngine` in `src/engine-install.ts`, after the refusals `src/cli/install.ts` makes: `resolveEngineVersionFlag`, `unavailableBackendRefusal`, and the TTS language check against the Engine's list or `installableTtsLangs()`. The platform pre-check stays where it is, per the engine-contract rule that platform pre-checks precede schema validation (protocol-v4): with no Engine on disk there is no describe document to validate against, so the platform pre-check reports `E_UNSUPPORTED_PLATFORM` (`assertPlatformCanInstall`) rather than `E_INVALID_ARG`. `--plan` has no counterpart: it installs nothing.*
 
-### Requirement: `capabilities()` exposes the Engine's schema
+### Requirement: `capabilities()` returns the Engine's describe document
 
 The Core API SHALL expose `capabilities()`, resolving to the describe document of the installed Engine (`EngineDescription`), so Sona can feature-gate her agent without spawning the Engine herself. Changing the returned object SHALL NOT change what later calls see.
 
-#### Scenario: Sona checks for diarization before offering it
+#### Scenario: Sona checks for Cohere before offering it
 
 - GIVEN a darwin-arm64 Engine is installed
 - WHEN Sona calls `await capabilities()`
-- THEN `features` contains `transcribe.diarize` and `profile` is `darwin`
+- THEN `features` contains `transcribe.cohere` and `profile` is `darwin`
 
 #### Scenario: No Engine installed
 

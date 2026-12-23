@@ -1,7 +1,6 @@
 //! Committed golden VAD spans through the public `detect_segments`.
 //!
-//! VAD spans feed `TranscriptionSegment.start/.end`, which feeds `--timestamps`,
-//! `--json` and diarization span assignment, so they are a user-visible contract
+//! VAD spans decide where long audio is cut, so they decide the transcript: a user-visible contract
 //! rather than an implementation detail. #990 changes the Silero session's
 //! thread configuration; this file is what proves the spans did not move — on
 //! every OS the exact-comparison test below runs (darwin/linux; Windows x64 f32
@@ -127,7 +126,7 @@ fn detect_segments_reproduces_the_committed_spans() {
     if actual != expected {
         panic!(
             "VAD spans differ from the committed goldens.\n\
-             Spans are a user-visible contract (--timestamps / --json / diarization); \
+             Spans decide where long audio is cut, so they decide the transcript; \
              a diff here means the change moved them.\n\nactual:\n{}",
             render(&actual)
         );

@@ -26,9 +26,6 @@ pub mod wav;
 pub use encode::OutputFormat;
 pub use say::say;
 
-#[cfg(system_tts)]
-pub mod avspeech;
-
 /// Soft limit on input text length. Rejects absurdly long inputs that would
 /// spend minutes on synthesis with poor quality.
 pub const MAX_TEXT_CHARS: usize = 5000;
@@ -136,10 +133,6 @@ pub enum EngineChoice<'a> {
     /// Kokoro via FluidAudio CoreML sidecar on darwin-arm64.
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     FluidKokoro { voice_id: &'a str, speed: f32 },
-    /// macOS AVSpeechSynthesizer via the Swift sidecar (#141).
-    /// `speed` is the user-facing multiplier (0.5–2.0); mapped onto AVSpeech 0.0–1.0 inside the sidecar (#546).
-    #[cfg(system_tts)]
-    AVSpeech { voice_id: &'a str, speed: f32 },
     /// GigaEdge Russian: the model's own text preparation does the G2P.
     GigaEdge {
         /// Public voice id, so the script gate and its diagnostics can name it.

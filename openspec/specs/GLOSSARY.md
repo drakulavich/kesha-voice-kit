@@ -32,20 +32,17 @@ verbatim; if you need a new term, add it here first.
 | **Process tree** | An Engine subprocess together with any Sidecar it spawned; interruption terminates the tree, not just the direct child. |
 | **Star prompt** | The one-time post-install invitation to star the repository, shown on a first install or a major/minor bump and gated by a marker file beside the Engine binary. |
 | **Transcription** | Speech-to-text of an audio file via the Backend (Parakeet TDT 0.6B v3). The CLI's default command. |
-| **Segment** | A time-bounded slice of a Transcription: `{start, end, text}` seconds, optionally with a Speaker label. |
-| **Diarization** | Assigning Speaker labels (cluster indices) to Segments; requires darwin-arm64 and the Sortformer model installed via `kesha install --diarize`. |
-| **Speaker** | An unsigned integer cluster index, stable within one Transcription only. |
 | **VAD** | Voice-activity detection (Silero v5) used to split long audio before Transcription. Modes: **auto** (default), **on** (`--vad`), **off** (`--no-vad`). |
 | **Language detection (audio)** | Identifying the spoken language of audio (ECAPA-TDNN VoxLingua107, first 10 s), returning `{code, confidence}`. |
 | **Language detection (text)** | Identifying the language of a string (macOS `NLLanguageRecognizer`; `tinyld` fallback in the CLI). |
 | **TTS** | Text-to-speech via `kesha say` or the `say()` API. |
-| **TTS engine** | One of **Kokoro** (Kokoro-82M, 24 kHz), **GigaEdge** (Russian, 24 kHz), or **AVSpeech** (macOS system voices via Swift sidecar). Selected by Voice id prefix. |
-| **Voice id** | `<lang>-<name>` identifier such as `en-am_michael`, `ru-giga-m01`, `macos-com.apple.voice.compact.ru-RU.Milena`. The prefix routes to a TTS engine. |
+| **TTS engine** | **Kokoro** (Kokoro-82M, 24 kHz) or **GigaEdge** (Russian, 24 kHz). Selected by Voice id prefix. |
+| **Voice id** | `<lang>-<name>` identifier such as `en-am_michael` or `ru-giga-m01`. The prefix routes to a TTS engine. |
 | **Default voice** | The voice chosen when none is given. Must be male (brand rule); documented exception: `fr-ff_siwis`. |
 | **Voice routing** | Choosing a Voice id from `--voice`, `--lang`, or detected text language (`route_voice` in the Engine), in that precedence order. |
 | **SSML** | Speech Synthesis Markup Language subset accepted by `kesha say --ssml` (`<speak>`, `<break>`, `<say-as>`, `<phoneme>`, `<emphasis>`, `<prosody>`). |
 | **Normalization** | Pre-synthesis text rewriting: acronym letter-spelling, number-to-words expansion, IPA lexicon overrides; per-language stop-lists exempt word-like acronyms. |
-| **Sidecar** | A helper binary shipped next to the Engine (`say-avspeech`, `kesha-textlang`), resolved sibling-of-exe first. |
+| **Sidecar** | A helper binary shipped next to the Engine (`kesha-textlang`), resolved sibling-of-exe first. |
 | **Output format (transcribe)** | One of **text** (default), **verbose**, **transcript**, **json**, **toon** — selected by `--format`/`--json`/`--toon`. |
 | **TOON** | Token-oriented object notation (`@toon-format/toon`): compact tabular encoding of the same data as `--json`, losslessly decodable. |
 | **Output format (TTS)** | One of **wav** (default, IEEE-float mono), **ogg-opus**, **flac**. |

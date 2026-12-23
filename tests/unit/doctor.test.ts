@@ -17,7 +17,7 @@ import { tempDir } from "../helpers/temp-dir";
 
 const fakeCapabilities = describeDocument({
   backend: "fake-coreml",
-  features: ["transcribe.segments", "transcribe.diarize"],
+  features: ["transcribe.itn", "transcribe.cohere"],
 });
 
 function writeEngineStub(path: string, body: string): void {
@@ -340,7 +340,7 @@ exit 2
 
       const output = formatDoctorReport(report);
       expect(output).toContain("fake-coreml, protocol v4");
-      expect(output).toContain("transcribe.diarize");
+      expect(output).toContain("transcribe.cohere");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -373,7 +373,6 @@ describe("the human report states what each component is doing (#770)", () => {
       externalRoots: [],
       externalTotalBytes: 0,
       grandTotalBytes: 4096,
-      staleSortformerBytes: 0,
       ...overrides,
     };
   }
@@ -391,7 +390,7 @@ describe("the human report states what each component is doing (#770)", () => {
         pinnedVersion: "1.0.0",
         versionState: "matches-pin",
         runnable: true,
-        capabilities: { protocolVersion: 3, backend: "onnx", features: ["tts", "diarize"] },
+        capabilities: { protocolVersion: 3, backend: "onnx", features: ["tts", "detect-lang"] },
         probeError: null,
       },
       cache: cacheReport({ totalBytes: 4096 }),
@@ -490,7 +489,7 @@ describe("the human report states what each component is doing (#770)", () => {
 
   test("capabilities carry the probe error when there are none to report", () => {
     const engine = doctorReport().engine;
-    expect(formatDoctorReport(doctorReport())).toContain("Capabilities: onnx, protocol v3, tts, diarize");
+    expect(formatDoctorReport(doctorReport())).toContain("Capabilities: onnx, protocol v3, tts, detect-lang");
     expect(formatDoctorReport(doctorReport({ engine: { ...engine, capabilities: null, probeError: "it exploded" } }))).toContain("Capabilities: it exploded");
     expect(formatDoctorReport(doctorReport({ engine: { ...engine, capabilities: null, probeError: null } }))).toContain("Capabilities: not available");
   });
@@ -539,13 +538,6 @@ describe("the human report states what each component is doing (#770)", () => {
     expect(output).toContain("Grand total: 12.3 KB");
 
     expect(formatDoctorReport(doctorReport())).not.toContain("FluidAudio caches outside");
-  });
-
-  test("stale Sortformer compilations are sized with the command that removes them", () => {
-    const output = formatDoctorReport(doctorReport({ cache: cacheReport({ staleSortformerBytes: 5_300_000_000 }) }));
-    expect(output).toContain("Stale Sortformer compilations: 5.3 GB; run `kesha install --diarize` to remove them");
-
-    expect(formatDoctorReport(doctorReport({ cache: cacheReport({ staleSortformerBytes: 0 }) }))).not.toContain("Stale Sortformer");
   });
 
   test("stats report either their counters or the error that hid them", () => {
@@ -728,7 +720,7 @@ exit 2
     }
   });
 
-  posixEngineTest("a CoreML engine names diarization and the ONNX leftovers it does not use (#1473 S5-5)", async () => {
+  posixEngineTest("a CoreML engine names the ONNX leftovers it does not use (#1473 S5-5)", async () => {
     const { dir, cache, binDir } = stage("kesha-doctor-leftover-cache-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -740,13 +732,12 @@ fi
 exit 2
 `,
     );
-    for (const sub of ["diarize", "g2p", "parakeet-tdt-v3", "gigaam-multilingual-v2"]) {
+    for (const sub of ["g2p", "parakeet-tdt-v3", "gigaam-multilingual-v2"]) {
       mkdirSync(join(cache, "models", sub), { recursive: true });
       writeFileSync(join(cache, "models", sub, "model.bin"), "x".repeat(2048));
     }
     try {
       const rendered = formatDoctorReport(await collectDoctorReport());
-      expect(rendered).toContain("  Diarization (Sortformer): 2.0 KB");
       expect(rendered).toContain("  ASR (GigaAM): 2.0 KB");
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
@@ -792,8 +783,6 @@ exit 2
       );
       expect(byName("TTS (GigaEdge)")).toMatchObject({ exists: false, sizeBytes: 0 });
       expect(byName("TTS (GigaEdge)").note).toBe("enabled with `kesha install --tts ru`");
-      expect(byName("Diarization (Sortformer)")).toMatchObject({ exists: false, sizeBytes: 0 });
-      expect(byName("Diarization (Sortformer)").note).toContain("kesha install --diarize");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1085,7 +1074,6 @@ describe("doctor separates corrupt components from missing ones", () => {
     mkdirSync(binDir, { recursive: true });
     writeEngineStub(join(binDir, "kesha-engine"), engineBody);
     if (sidecarBody !== null) {
-      writeEngineStub(join(binDir, "say-avspeech"), sidecarBody);
       writeEngineStub(join(binDir, "kesha-textlang"), sidecarBody);
     }
     process.env.HOME = dir;
@@ -1103,13 +1091,9 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-corrupt-sidecar-", "#!/bin/sh\nexit 0\n", TRUNCATED);
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: true, runnable: false },
-        { name: "Text language sidecar", exists: true, runnable: false },
-      ]);
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: false }]);
 
       const output = formatDoctorReport(report);
-      expect(output).toContain("AVSpeech sidecar: installed but not executable (corrupt)");
       expect(output).toContain("Text language sidecar: installed but not executable (corrupt)");
       expect(output).toContain("re-run `kesha install`");
     } finally {
@@ -1122,10 +1106,7 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-ok-sidecar-", "#!/bin/sh\nexit 0\n", "#!/bin/sh\nexit 1\n");
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: true, runnable: true },
-        { name: "Text language sidecar", exists: true, runnable: true },
-      ]);
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: true }]);
       expect(formatDoctorReport(report)).not.toContain("corrupt");
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -1136,11 +1117,8 @@ describe("doctor separates corrupt components from missing ones", () => {
     const dir = stageInstall("kesha-doctor-no-sidecar-", "#!/bin/sh\nexit 0\n", null);
     try {
       const report = await collectDoctorReport();
-      expect(sidecarStates(report)).toEqual([
-        { name: "AVSpeech sidecar", exists: false, runnable: undefined },
-        { name: "Text language sidecar", exists: false, runnable: undefined },
-      ]);
-      expect(formatDoctorReport(report)).toContain("AVSpeech sidecar: missing");
+      expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: false, runnable: undefined }]);
+      expect(formatDoctorReport(report)).toContain("Text language sidecar: missing");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1331,7 +1309,7 @@ describe("doctor reports the TTS voices and languages", () => {
 
   darwinArmTest("names the languages whose voice packs are staged and those absent", async () => {
     const home = stageEngineHome("kesha-doctor-tts-languages-");
-    writeVoiceListingEngine(home.binDir, ["en-am_michael", "macos-com.apple.voice.compact.ru-RU.Milena"]);
+    writeVoiceListingEngine(home.binDir, ["en-am_michael", "ru-giga-m01"]);
     const ane = join(home.cache, "fluidaudio", "kokoro-82m-coreml", "ANE");
     mkdirSync(ane, { recursive: true });
     writeFileSync(join(ane, "am_michael.bin"), "pack");
@@ -1339,7 +1317,7 @@ describe("doctor reports the TTS voices and languages", () => {
 
     const report = await collectDoctorReport({ redact: false, homeDir: home.dir });
 
-    expect(report.tts.voices).toEqual(["en-am_michael", "macos-com.apple.voice.compact.ru-RU.Milena"]);
+    expect(report.tts.voices).toEqual(["en-am_michael", "ru-giga-m01"]);
     expect(report.tts.languagesStaged).toEqual(["en", "es"]);
     expect(report.tts.languagesMissing).toEqual(["fr", "hi", "it", "ja", "pt", "zh"]);
     expect(formatDoctorReport(report)).toContain("Languages staged: en, es");

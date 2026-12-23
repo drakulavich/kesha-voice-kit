@@ -91,7 +91,7 @@ When an MCP client cancels an in-flight `transcribe_audio` or `synthesize_speech
 - THEN it returns `isError: true` and no Engine is spawned
 
 > *Technical Note — `src/mcp/tools.ts::registerTools` forwards the request's
-> `extra.signal` into `transcribeWithSegments` (`src/transcribe.ts`, after the
+> `extra.signal` into `transcribeRouted` (`src/transcribe.ts`, after the
 > same `assertAudioFileArgument` refusals the Core API makes)
 > and into `src/synth.ts::sayRouted`, which accepts `SayOptions.signal`. Every spawn goes through
 > `src/engine/spawn.ts::runEngineProcess`, which wires the signal to
@@ -101,12 +101,9 @@ When an MCP client cancels an in-flight `transcribe_audio` or `synthesize_speech
 
 ### Requirement: `transcribe_audio` transcribes a local audio file
 
-The `transcribe_audio` tool SHALL accept a `path` (string, required) and
-`timestamps` (boolean, optional), and SHALL return `isError: true` without
+The `transcribe_audio` tool SHALL accept a `path` (string, required) and SHALL return `isError: true` without
 throwing when the file does not exist. On success it returns
-`structuredContent` with `text` (string) and `segments` (array): empty without
-`timestamps`, otherwise each segment carries numeric `start`, `end`, and
-`text`, plus an optional `speaker` number when diarization was requested.
+`structuredContent` with `text` (string) and nothing else.
 `annotations.readOnlyHint` is `true`.
 
 #### Scenario: Sona transcribes a meeting recording
@@ -114,7 +111,7 @@ throwing when the file does not exist. On success it returns
 - GIVEN `meeting.ogg` exists and the Engine is installed
 - WHEN Sona calls `transcribe_audio` with `{ path: "/abs/meeting.ogg" }`
 - THEN the response `structuredContent.text` contains the transcript
-- AND `structuredContent.segments` is an empty array
+- AND `structuredContent` has no `segments`
 - AND `isError` is absent (success path)
 
 #### Scenario: Sona transcribes a truncated WAV
@@ -129,8 +126,8 @@ throwing when the file does not exist. On success it returns
 
 - WHEN Sona calls `transcribe_audio` with
   `{ path: "/abs/meeting.ogg", timestamps: true }`
-- THEN `structuredContent.segments` is a non-empty array of objects each
-  containing numeric `start`, `end`, and `text` fields
+- THEN the argument is ignored, as any the tool does not name, and the response is
+  the one without it
 
 #### Scenario: File does not exist
 
@@ -140,7 +137,7 @@ throwing when the file does not exist. On success it returns
 
 > *Technical Note — `transcribe_audio` is registered by
 > `src/mcp/tools.ts::registerTools`, which checks `existsSync(path)` before
-> spawning the engine, declares the segment shape in that tool's `outputSchema`,
+> spawning the engine, declares `text` in that tool's `outputSchema`,
 > and sets `annotations: { readOnlyHint: true }`.*
 
 ### Requirement: `synthesize_speech` produces an audio file and returns a resource link
@@ -255,7 +252,7 @@ placeholder.
 
 The `list_voices` tool SHALL invoke the Engine's `say --list-voices` and return
 `structuredContent.voices` — an array of objects each containing `voiceId`,
-`modelId` (`"kokoro"` | `"gigaedge"` | `"avspeech"` | `"unknown"`), `modelName`,
+`modelId` (`"kokoro"` | `"gigaedge"` | `"unknown"`), `modelName`,
 `languageCode`, `languageName`, and `gender` (`"male"` | `"female"` | `null`).
 `annotations.readOnlyHint` is `true`.
 
@@ -386,5 +383,4 @@ The `transcribe_audio` tool SHALL document that paths resolve against the MCP se
 ## Open Issues
 
 - `transcribe_audio` does not expose a `lang` hint parameter; callers cannot
-  influence language detection or trigger the expected-language mismatch warning
-  via MCP.
+  name the language of the audio via MCP.

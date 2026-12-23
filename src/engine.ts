@@ -3,7 +3,7 @@ import { existsSync, statSync, type Stats } from "node:fs";
 import type { AsrModel } from "./asr-routing";
 import { errorMessage } from "./error-utils";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { installHint } from "./install-hint";
 import { log } from "./log";
 import { createLiveStatus } from "./progress";
@@ -14,64 +14,15 @@ import type { Answered } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
-import {
-  engineFailure,
-  KeshaError,
-  quoteInvalidLine,
-  renderError,
-  replaceEngineHint,
-  SUPPORT_BUNDLE_HINT,
-  type ErrorEvent,
-  type AsrEvent,
-} from "./engine/events";
+import { engineFailure, KeshaError, renderError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent, type AsrEvent } from "./engine/events";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { describeToCapabilities, parseDescribe, protocolMismatch, validateArgv, type DescribeDocument, type EngineCapabilities } from "./engine/describe";
 
 export type { EngineCapabilities };
 
-/**
- * Capability-flag string for speaker diarization. Engine advertises this only
- * on darwin-arm64 builds with the `system_diarize` cargo feature (#199).
- * Mirrors `rust/src/transcribe/mod.rs::TRANSCRIBE_DIARIZE_FEATURE`.
- */
-export const TRANSCRIBE_DIARIZE_FEATURE = "transcribe.diarize";
-
 export interface LangDetectResult {
   code: string;
   confidence: number;
-}
-
-/**
- * One word of a segment, on the same file-relative clock as the segment, so a
- * word span always lies inside its segment.
- *
- * Times come from the ASR's own frame grid: they are quantised to 0.08 s, and
- * `end` is a per-token duration prediction rather than the next word's `start`,
- * so consecutive spans may overlap and do not partition the segment. `word` is
- * what the decoder emitted, punctuation attached (#720).
- *
- * `end >= start`, not `end > start` — a word clipped at the segment boundary can
- * be zero-width, because the duration head can predict past the end of its audio.
- */
-export interface WordTiming {
-  word: string;
-  start: number;
-  end: number;
-}
-
-export interface TranscriptionSegment {
-  start: number;
-  end: number;
-  text: string;
-  /** Speaker cluster id when `--speakers` was requested (#199). */
-  speaker?: number;
-  /** Per-word timings; absent on engines without `transcribe.words` (#720). */
-  words?: WordTiming[];
-}
-
-export interface TranscriptionOutput {
-  text: string;
-  segments: TranscriptionSegment[];
 }
 
 /** `KESHA_ENGINE_BIN` overrides the default install path — used in dev and e2e tests. An empty string is treated as unset, not as "use ''". */
@@ -296,9 +247,6 @@ export type VadMode = "auto" | "on" | "off";
 export interface TranscribeEngineOptions {
   vad?: VadMode;
   signal?: AbortSignal;
-  /** Request speaker labels in transcript segments. Requires the engine to
-   * advertise `transcribe.diarize` (darwin-arm64 only — see #199). */
-  speakers?: boolean;
   /** Rewrite spoken-form numbers to written form. Requires the engine to
    * advertise `transcribe.itn` (#710). */
   itn?: boolean;
@@ -318,52 +266,6 @@ export interface TranscribeEngineOptions {
   server?: boolean;
 }
 
-function defaultDiarizeModelPath(): string {
-  return join(keshaCacheDir(), "models", "diarize", "SortformerNvidiaLow_v2.mlpackage");
-}
-
-function hasDiarizeModelLayout(modelPath: string): boolean {
-  return (
-    existsSync(join(modelPath, "Manifest.json")) &&
-    existsSync(join(modelPath, "Data", "com.apple.CoreML", "model.mlmodel")) &&
-    existsSync(join(modelPath, "Data", "com.apple.CoreML", "weights", "0-weight.bin")) &&
-    existsSync(join(modelPath, "Data", "com.apple.CoreML", "weights", "1-weight.bin"))
-  );
-}
-
-function assertDiarizeModelInstalled(): void {
-  const envPath = process.env.KESHA_DIARIZE_MODEL_PATH;
-  if (envPath !== undefined) {
-    if (existsSync(envPath)) return;
-    throw new KeshaError("E_MODEL_MISSING", `speaker diarization requires a model path: KESHA_DIARIZE_MODEL_PATH set but path does not exist: ${envPath}`, {
-      hint: `point KESHA_DIARIZE_MODEL_PATH at the model, or unset it and run \`${installHint("--diarize")}\``,
-    });
-  }
-
-  const modelPath = defaultDiarizeModelPath();
-  if (hasDiarizeModelLayout(modelPath)) return;
-  throw new KeshaError("E_MODEL_MISSING", `speaker diarization requires a model path: diarization model not found at ${modelPath}`, {
-    hint: `run \`${installHint("--diarize")}\` (or set KESHA_DIARIZE_MODEL_PATH)`,
-  });
-}
-
-/** #768: `--speakers` forces VAD windowing, so the VAD model is a hard dependency. */
-function assertVadModelInstalled(): void {
-  const modelPath = join(keshaCacheDir(), "models", "silero-vad", "silero_vad.onnx");
-  if (existsSync(modelPath)) return;
-  throw new KeshaError(
-    "E_MODEL_MISSING",
-    `speaker diarization requires the VAD model: --speakers windows the audio with Silero VAD so each speech span can be labeled; VAD model not found at ${modelPath}`,
-    { hint: `run \`${installHint("--vad")}\`` },
-  );
-}
-
-/** Model files the engine will look for; the argv itself was already checked against the schema. */
-export function assertSpeakerModelsInstalled(): void {
-  assertDiarizeModelInstalled();
-  assertVadModelInstalled();
-}
-
 function vadArg(vad: VadMode | undefined): string[] {
   if (vad === "on") return ["--vad"];
   if (vad === "off") return ["--no-vad"];
@@ -371,10 +273,9 @@ function vadArg(vad: VadMode | undefined): string[] {
 }
 
 /** Build the argv passed to `kesha-engine transcribe` (pure, unit-testable). */
-export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOptions, json = false): string[] {
-  const args = ["transcribe", ...(json ? ["--json"] : []), ...vadArg(opts.vad)];
+export function buildTranscribeArgs(audioPath: string, opts: TranscribeEngineOptions): string[] {
+  const args = ["transcribe", ...vadArg(opts.vad)];
   if (opts.itn) args.push("--itn");
-  if (json && opts.speakers) args.push("--speakers");
   if (opts.asr) args.push("--asr", opts.asr);
   if (opts.lang) args.push("--lang", opts.lang);
   if (opts.langId) args.push("--lang-id");
@@ -423,7 +324,7 @@ export function installationIdentity(): string {
 async function runOnServer(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
   const socket = serveSocketPath();
   const audio = Bun.file(audioPath);
-  if (!opts.server || !socket || args.includes("--speakers") || log.isDebugEnabled() || audio.size > MAX_SERVER_FILE_BYTES) return null;
+  if (!opts.server || !socket || log.isDebugEnabled() || audio.size > MAX_SERVER_FILE_BYTES) return null;
   if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
   const form = new FormData();
   form.append("file", audio, basename(audioPath));
@@ -436,69 +337,13 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
 }
 
-async function runTranscribe(audioPath: string, opts: TranscribeEngineOptions, json: boolean): Promise<string> {
-  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts, json), { signal: opts.signal, onWarning: opts.onWarning });
-  if (json && opts.speakers) assertSpeakerModelsInstalled();
+export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
+  const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
   const run =
     (await runOnServer(args, audioPath, opts)) ??
     (await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr }));
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;
-}
-
-export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
-  return runTranscribe(audioPath, opts, false);
-}
-
-/**
- * Validate an engine-supplied `words` array, or return `undefined` when the key is
- * absent or malformed. Unlike `start`/`end`/`text`, a garbled optional enrichment
- * must not cost the caller their transcript, so this drops rather than throws (#720).
- */
-function parseWordTimings(raw: unknown): WordTiming[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const words: WordTiming[] = [];
-  for (const entry of raw) {
-    const w = entry as Record<string, unknown> | null;
-    if (typeof w?.word !== "string" || typeof w.start !== "number" || typeof w.end !== "number") {
-      return undefined;
-    }
-    words.push({ word: w.word, start: w.start, end: w.end });
-  }
-  return words;
-}
-
-export function parseTranscriptionOutput(stdout: string): TranscriptionOutput {
-  const parsed = JSON.parse(stdout) as { text?: unknown; segments?: unknown } | null;
-  if (typeof parsed?.text !== "string" || !Array.isArray(parsed?.segments)) {
-    throw new KeshaError("E_INTERNAL", "Invalid transcription JSON returned by kesha-engine");
-  }
-
-  const segments = parsed.segments.map((segment: unknown): TranscriptionSegment => {
-    const s = segment as Record<string, unknown>;
-    if (typeof s.start !== "number" || typeof s.end !== "number" || typeof s.text !== "string") {
-      throw new KeshaError("E_INTERNAL", "Invalid transcription segment returned by kesha-engine");
-    }
-    const out: TranscriptionSegment = { start: s.start, end: s.end, text: s.text };
-    if (typeof s.speaker === "number") out.speaker = s.speaker;
-    const words = parseWordTimings(s.words);
-    if (words) out.words = words;
-    return out;
-  });
-
-  return { text: parsed.text, segments };
-}
-
-export async function transcribeEngineWithSegments(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<TranscriptionOutput> {
-  const stdout = await runTranscribe(audioPath, opts, true);
-  try {
-    return parseTranscriptionOutput(stdout);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    throw new KeshaError(err instanceof KeshaError ? err.code : "E_INTERNAL", `${message}: ${quoteInvalidLine(stdout)}`, {
-      hint: SUPPORT_BUNDLE_HINT,
-    });
-  }
 }
 
 /** Either capture to a WAV or transcribe live — the Engine rejects both at once. */

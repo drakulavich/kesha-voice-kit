@@ -6,7 +6,7 @@ import {
   isSpecialFilePath,
   missingFileHint,
   SPECIAL_FILE_HINT,
-  transcribeWithSegments,
+  transcribeRouted,
   truncatedWavWarning,
   validateTranscribeRequest,
 } from "../transcribe";
@@ -14,7 +14,7 @@ import {
 export { isDirectoryPath };
 import { detectAudioLanguageEngine, detectTextLanguageEngine, isEngineInstalled } from "../engine";
 import { renderInstallPlan } from "../install-plan";
-import { canInstallDiarizeOnPlatform, promptConfirm } from "./init";
+import { promptConfirm } from "./init";
 import { performInstall } from "./install";
 import type { LangDetectResult } from "../engine";
 import { log } from "../log";
@@ -25,13 +25,12 @@ import { formatToonOutput } from "../toon";
 import { artifactFromFile, type StatsRecorder } from "../stats";
 import { createPercentProgress } from "../progress";
 import { getPendingSignalExitCode, pendingInterruption, waitForPendingSignalCleanup } from "../process-tree";
-import type { TranscriptionSegment } from "../types";
 import { diagnosticSizeBucket } from "../diagnostic-events";
 import { runCommandSession, type CommandSession } from "./command-session";
 import type { CliContext } from "./context";
 import { exitCodeFor, KeshaError } from "../engine/events";
-import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning, primaryLanguageSubtag } from "../language-routing";
-import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, wantsAudioLanguage, withInstallHint } from "../asr-routing";
+import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning } from "../language-routing";
+import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, withInstallHint } from "../asr-routing";
 import type { AsrModelCapability } from "../engine/describe";
 import { langFlagError, renderInvalidArg } from "./options";
 
@@ -66,8 +65,6 @@ interface MainCommandArgs {
   vad: boolean;
   "no-vad": boolean;
   "no-server"?: boolean;
-  timestamps: boolean;
-  speakers: boolean;
   itn: boolean;
   "include-errors": boolean;
   format?: string;
@@ -125,32 +122,10 @@ export function resolveOutputFormat(input: { json?: boolean; toon?: boolean; for
   return { ok: true, format: input.json ? "json" : input.toon ? "toon" : (input.format ?? "text") };
 }
 
-export function checkLanguageMismatch(expected: string | undefined, detected: string): string | null {
-  if (!expected || !detected) return null;
-  if (primaryLanguageSubtag(expected) === primaryLanguageSubtag(detected)) return null;
-  return `warning: expected language "${expected}" but detected "${detected}"`;
-}
-
 export function shouldReportTranscribeProgress(input: { stderrIsTty: boolean; stdoutIsTty: boolean; debugEnabled: boolean; quiet?: boolean }): boolean {
   if (input.quiet) return false;
   if (input.debugEnabled) return false;
   return input.stderrIsTty || !input.stdoutIsTty;
-}
-
-const AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS = 10 * 60;
-
-export function estimateTranscriptDurationSeconds(segments: TranscriptionSegment[]): number | null {
-  const duration = segments.reduce((max, segment) => {
-    const end = Number(segment.end);
-    return Number.isFinite(end) && end > max ? end : max;
-  }, 0);
-  return duration > 0 ? duration : null;
-}
-
-export function shouldRunAudioLanguageDetection(input: { wantsLangId: boolean; transcriptDurationSeconds: number | null }): boolean {
-  if (!input.wantsLangId) return false;
-  if (input.transcriptDurationSeconds === null) return true;
-  return input.transcriptDurationSeconds <= AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS;
 }
 
 export type ValidatedTranscribeArgs = {
@@ -178,22 +153,6 @@ export function validateTranscribeArgs(args: MainCommandArgs, rawArgs: string[],
   if (vad && noVad) {
     return { ok: false, error: "--vad and --no-vad are mutually exclusive." };
   }
-  if (args.timestamps && fmt.format !== "json" && fmt.format !== "toon") {
-    return { ok: false, error: "--timestamps requires --json, --toon, or --format {json,toon}." };
-  }
-  if (args.speakers && fmt.format !== "json" && fmt.format !== "toon") {
-    return { ok: false, error: "--speakers requires --json, --toon, or --format {json,toon}." };
-  }
-  // #768: diarization labels VAD-windowed segments, so --no-vad leaves nothing to label.
-  if (args.speakers && noVad) {
-    return {
-      ok: false,
-      error:
-        "--speakers cannot be combined with --no-vad: speaker labels attach to VAD-windowed " +
-        "speech segments, and --no-vad leaves the whole file as one segment. Drop --no-vad " +
-        "(VAD engages automatically for --speakers), or drop --speakers.",
-    };
-  }
   if (args["include-errors"] && fmt.format !== "json" && fmt.format !== "toon") {
     return { ok: false, error: "--include-errors requires --json, --toon, or --format {json,toon}." };
   }
@@ -218,10 +177,8 @@ async function detectLanguages(
   options: {
     wantsLangId: boolean;
     wantsAudioLangId: boolean;
-    expectedLang?: string;
     warn: (message: string) => void;
     stats: StatsRecorder;
-    transcriptDurationSeconds: number | null;
     /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
     preDetected?: LangDetectResult;
     /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
@@ -237,8 +194,7 @@ async function detectLanguages(
   ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, wantsAudioLangId, expectedLang, warn, stats, transcriptDurationSeconds, preDetected, engineRanLangId, asrModel, cohere, asrModels } =
-    options;
+  const { wantsLangId, wantsAudioLangId, warn, stats, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
 
   let audioResult: LangDetectResult | null = null;
@@ -246,27 +202,13 @@ async function detectLanguages(
     audioResult = preDetected;
   } else if (engineRanLangId) {
     audioResult = null;
-  } else if (shouldRunAudioLanguageDetection({ wantsLangId: wantsAudioLangId, transcriptDurationSeconds })) {
-    audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   } else if (wantsAudioLangId) {
-    log.debug(
-      `skip lang_id_audio for ${file}: transcript duration ${transcriptDurationSeconds?.toFixed(1)}s exceeds ` +
-        `${AUDIO_LANG_ID_LONG_AUDIO_THRESHOLD_SECONDS}s`,
-    );
+    audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
   }
 
   let audioLanguage: LangDetectResult | undefined;
   if (audioResult?.code) {
     audioLanguage = audioResult;
-  }
-
-  // Detection calls one clear Russian clip in eight Belarusian above this confidence (#1769).
-  const russianHeardAsBelarusian = audioLanguage?.code === "be" && primaryLanguageSubtag(expectedLang ?? "") === "ru";
-  if (audioLanguage && expectedLang && audioLanguage.confidence > 0.8 && !russianHeardAsBelarusian) {
-    const mismatch = checkLanguageMismatch(expectedLang, audioLanguage.code);
-    if (mismatch) {
-      warn(`${file}: ${mismatch} (from audio)`);
-    }
   }
 
   const tinyldResult = wantsLangId ? detectTextLanguageFallback(text) : undefined;
@@ -285,14 +227,7 @@ async function detectLanguages(
     warn(`${file}: ${languageWarning}`);
   }
 
-  const route = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
-  const { lang } = route;
-
-  // A lang taken from audio was already judged by the audio check above; warning again would double it.
-  const mismatchWarning = route.source === "audio" ? null : checkLanguageMismatch(expectedLang, lang);
-  if (mismatchWarning) {
-    warn(`${file}: ${mismatchWarning}`);
-  }
+  const { lang } = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
 
   return {
     audioLanguage,
@@ -305,10 +240,9 @@ async function detectLanguages(
 
 type ProcessFileOptions = {
   vadMode: "on" | "off" | "auto";
-  timestamps: boolean;
-  speakers: boolean;
   itn: boolean;
   wantsLangId: boolean;
+  wantsAudioLangId: boolean;
   expectedLang?: string;
   asr?: AsrModel;
   reportProgress: boolean;
@@ -334,9 +268,8 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, timestamps, speakers, itn, wantsLangId, expectedLang, asr, reportProgress, server } = options;
+  const { vadMode, itn, wantsLangId, wantsAudioLangId, expectedLang, asr, reportProgress, server } = options;
   const { stats, diagnosticLog } = recorders;
-  const wantsAudioLangId = wantsLangId && wantsAudioLanguage(asr);
 
   if (file === "-") {
     const err = new KeshaError("E_INVALID_ARG", "reading audio from stdin is not supported", {
@@ -411,7 +344,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     warnings.push(message);
     warnAboveProgress(progress, message);
   };
-  // #1002: the bar sitting at 0% through a ~100 s diarization model load reads as a hang,
+  // #1002: the bar sitting at 0% through a slow model load reads as a hang,
   // so the engine's progress has to land while it happens, not once the run is over.
   const showProgressLine = (line: string) => {
     if (log.quietEnabled) return;
@@ -419,17 +352,15 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     else process.stderr.write(`${line}\n`);
   };
   try {
-    await validateTranscribeRequest({ vad: vadMode, timestamps, speakers, itn });
+    await validateTranscribeRequest({ vad: vadMode, itn });
     progress = reportProgress
       ? createPercentProgress(`Transcribing ${file}`, {
-          estimatedTotalMs: speakers ? 60 * 60 * 1000 : 30 * 60 * 1000,
+          estimatedTotalMs: 30 * 60 * 1000,
         })
       : null;
     const transcript = await stats.timeStage("transcribe", () =>
-      transcribeWithSegments(file, {
+      transcribeRouted(file, {
         vad: vadMode,
-        timestamps,
-        speakers,
         itn,
         asr,
         expectedLang,
@@ -439,16 +370,13 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         onWarning: warn,
       }),
     );
-    const { text, segments } = transcript;
-    const transcriptDurationSeconds = estimateTranscriptDurationSeconds(segments);
+    const { text } = transcript;
 
     const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
       wantsAudioLangId,
-      expectedLang,
       warn,
       stats,
-      transcriptDurationSeconds,
       preDetected: transcript.audioLanguage,
       engineRanLangId: transcript.langIdRan,
       asrModel: transcript.asr.model,
@@ -466,16 +394,12 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       asr: transcript.asr,
       sttTimeMs,
     };
-    if (timestamps || speakers) {
-      result.segments = segments;
-    }
     if (warnings.length > 0) result.warnings = warnings;
 
     diagnosticLog.event("engine.exit", {
       command: "transcribe",
       status: "success",
       durationMs: sttTimeMs,
-      segmentCount: segments.length,
       ranAudioLangId,
       ranTxtLangId: textLanguage !== undefined,
       asrModel: transcript.asr.model,
@@ -535,7 +459,7 @@ export const MAIN_VAD_ARGS = {
   },
   "no-vad": {
     type: "boolean",
-    description: "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused. Incompatible with --speakers",
+    description: "Skip VAD and transcribe the whole file in one pass; audio of 5 minutes or more (24 on CoreML) is refused",
     default: false,
   },
 } as const;
@@ -558,8 +482,7 @@ const BRIEF_HELP_DESCRIPTION =
 const BRIEF_HELP_ARGS: ArgsDef = {
   json: { type: "boolean", description: "Output results as JSON" },
   format: { type: "string", description: "transcript | json | toon" },
-  lang: { type: "string", description: "Expected language code, e.g. en" },
-  timestamps: { type: "boolean", description: "Timestamped segments in JSON/TOON" },
+  lang: { type: "string", description: "Language of the audio, e.g. en" },
   quiet: { type: "boolean", alias: "q", description: "Print only results and errors" },
 };
 
@@ -614,17 +537,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         description: "Output results as TOON (compact, LLM-friendly encoding of the same data as --json)",
         default: false,
       },
-      timestamps: {
-        type: "boolean",
-        description: "Include timestamped transcript segments in JSON/TOON output",
-        default: false,
-      },
-      speakers: {
-        type: "boolean",
-        description:
-          "Include speaker labels in segments. Needs --json/--toon and darwin-arm64; run `kesha install --diarize` first (it installs VAD too). Implies --timestamps, and engages VAD windowing at any duration (so it cannot be combined with --no-vad).",
-        default: false,
-      },
       itn: {
         type: "boolean",
         description:
@@ -638,7 +550,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       },
       verbose: {
         type: "boolean",
-        description: "Show language detection details",
+        description: "Show the speech model, the time, the language of the text and, without --lang, of the audio",
         default: false,
       },
       format: {
@@ -647,7 +559,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
       },
       lang: {
         type: "string",
-        description: "Expected language code, e.g. en or en-us (see docs/languages.md); warn if mismatch",
+        description: "Language of the audio, e.g. ru or en-us (see docs/languages.md); an error when no installed model transcribes it",
       },
       asr: {
         type: "string",
@@ -712,17 +624,17 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         process.stdin.isTTY &&
         process.stdout.isTTY &&
         process.stderr.isTTY &&
-        files.every((f) => existsSync(f) && !isDirectoryPath(f)) &&
-        (!args.speakers || canInstallDiarizeOnPlatform())
+        files.every((f) => existsSync(f) && !isDirectoryPath(f))
       ) {
-        const modules = { vad: vadMode === "on", diarize: Boolean(args.speakers) };
+        const modules = { vad: vadMode === "on" };
         log.info(await renderInstallPlan(modules));
         if (await promptConfirm("Kesha needs these downloads before it can transcribe. Download them now?", true)) {
           await performInstall({ noCache: false, ttsLangs: [], ...modules });
         }
       }
 
-      const wantsLangId = !!(args.lang || args.verbose || outputFormat !== "text");
+      const wantsLangId = args.verbose || outputFormat !== "text";
+      const wantsAudioLangId = args.verbose && !args.lang;
       const reportProgress = shouldReportTranscribeProgress({
         stderrIsTty: process.stderr.isTTY === true,
         stdoutIsTty: process.stdout.isTTY === true,
@@ -736,8 +648,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
           itemCount: files.length,
           outputFormat,
           vadMode,
-          timestamps: args.timestamps,
-          speakers: args.speakers,
           itn: args.itn,
           includeErrors: args["include-errors"],
           hasExpectedLang: Boolean(args.lang),
@@ -759,10 +669,9 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
               file,
               {
                 vadMode,
-                timestamps: args.timestamps,
-                speakers: args.speakers,
                 itn: args.itn,
                 wantsLangId,
+                wantsAudioLangId,
                 expectedLang: args.lang,
                 asr,
                 reportProgress,

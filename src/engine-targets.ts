@@ -26,11 +26,11 @@ const ENGINE_TARGETS: Record<string, EngineTarget> = {
   },
 };
 
-/** Sidecar spec — centralises AVSpeech (#141) and future sidecars so each is one entry. */
+/** A Swift helper installed next to the Engine; each is one entry. */
 export interface SidecarSpec {
   /** Written next to the engine binary; Rust probes this exact name. */
   fileBasename: string;
-  /** Release asset name — may differ from fileBasename (e.g. `say-avspeech-darwin-arm64` vs `say-avspeech`). */
+  /** Release asset name — may differ from fileBasename (e.g. `kesha-textlang-darwin-arm64` vs `kesha-textlang`). */
   assetName: string;
   displayName: string;
   availableHint: string;
@@ -38,16 +38,6 @@ export interface SidecarSpec {
 }
 
 export const SIDECARS: SidecarSpec[] = [
-  {
-    fileBasename: "say-avspeech",
-    assetName: "say-avspeech-darwin-arm64",
-    displayName: "AVSpeech sidecar",
-    availableHint: "macOS voices available",
-    unavailableHint: "macos-* voices unavailable",
-  },
-  // Kokoro TTS (#207) and speaker diarization (#199) no longer ship as Swift
-  // sidecars — both run in-engine via the native `fluidaudio-rs` binding. Only
-  // the AVSpeech and text-lang sidecars remain.
   {
     // Runtime resolver looks for plain `kesha-textlang` next to the engine
     // (see `rust/src/text_lang.rs::helper_path`), not the platform-suffixed
@@ -79,8 +69,8 @@ export function parseSha256Sums(text: string): Map<string, string> {
 }
 
 /**
- * The one target whose engine links FluidAudio, so the only one with ANE Kokoro assets,
- * Swift sidecars and diarization. Kept beside the target table because that is what makes
+ * The one target whose engine links FluidAudio, so the only one with ANE Kokoro assets
+ * and Swift sidecars. Kept beside the target table because that is what makes
  * it true — no build for another key ships those features.
  */
 export function isDarwinArm64(platform: string = process.platform, arch: string = process.arch): boolean {
