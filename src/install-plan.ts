@@ -574,7 +574,7 @@ function renderFooter(input: {
 }
 
 function gigaamWarmups(coreml: boolean, installed: boolean): PlanWarmup[] {
-  return coreml && installed ? [{ name: "GigaAM (CoreML)", note: "about 7 s and a few GB of Core ML cache; --no-warmup skips it" }] : [];
+  return coreml && installed ? [{ name: "GigaAM (CoreML)", note: "about 7 s and a few GB of Core ML cache" }] : [];
 }
 
 export async function renderInstallPlan(options: InstallPlanOptions = {}): Promise<string> {
@@ -615,7 +615,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     ...renderComponentLines(components),
     ...renderFooter({
       components,
-      warmups: [...gigaamWarmups(coreml, options.gigaam === true || states?.gigaam === true), ...tts.warmups],
+      warmups: [...gigaamWarmups(coreml, options.gigaam === true || (states?.gigaam === true && states.vad === true)), ...tts.warmups],
       ttsLangs,
       wantsAnyKokoro: tts.wantsAnyKokoro,
       options,

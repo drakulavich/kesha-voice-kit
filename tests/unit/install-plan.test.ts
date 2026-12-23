@@ -111,7 +111,7 @@ describe("renderInstallPlan", () => {
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
-    const line = "  - GigaAM (CoreML): about 7 s and a few GB of Core ML cache; --no-warmup skips it";
+    const line = "  - GigaAM (CoreML): about 7 s and a few GB of Core ML cache";
 
     expect(await renderInstallPlan({ gigaam: true, backend: "coreml" })).toContain(line);
     expect(await renderInstallPlan({ gigaam: true, backend: "onnx" })).not.toContain(line);
@@ -656,6 +656,19 @@ describe("Engine model state", () => {
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  posixTest("a plan without --gigaam lists the preparation only when both of its models are installed", async () => {
+    for (const vad of [true, false]) {
+      const dir = tempDir("kesha-install-plan-gigaam-installed-");
+      process.env.HOME = dir;
+      process.env.KESHA_CACHE_DIR = join(dir, "cache");
+      const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad, gigaam: true }, "coreml");
+      writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+      process.env.KESHA_ENGINE_BIN = binPath;
+
+      expect((await renderInstallPlan({ backend: "coreml" })).includes("- GigaAM (CoreML):")).toBe(vad);
     }
   });
 
