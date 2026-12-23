@@ -20,5 +20,21 @@ fn environment() -> ort::Result<Environment> {
 
 /// ort defaults to `MaxEfficiency`, which on macOS runs models on CoreML; the Kokoro mini fails there (#1647).
 pub fn session_builder() -> ort::Result<SessionBuilder> {
-    Ok(Session::builder(&environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?)
+    let mut builder =
+        Session::builder(&environment()?)?.with_auto_device(AutoDevicePolicy::PreferCPU)?;
+    // measure/1833 only, not for main.
+    if let Some(n) = std::env::var("KESHA_MEASURE_THREADS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        builder = builder
+            .with_intra_threads(n)
+            .map_err(|e| ort::Error::new(e.to_string()))?;
+    }
+    if std::env::var("KESHA_MEASURE_SPINNING").is_ok_and(|v| v == "0") {
+        builder = builder
+            .with_intra_op_spinning(false)
+            .map_err(|e| ort::Error::new(e.to_string()))?;
+    }
+    Ok(builder)
 }

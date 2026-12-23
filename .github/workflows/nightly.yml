@@ -538,7 +538,7 @@ jobs:
       group: nightly-serve-latency
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     permissions:
       contents: read
     env:
@@ -568,19 +568,8 @@ jobs:
         shell: bash
         run: sudo apt-get install -y ffmpeg
 
-      - name: ⏱️ Parakeet, English dictation
-        shell: bash
-        run: bun scripts/serve-latency.ts tests/fixtures/benchmark-en --runs 100 --limit 1100 --stages
-
-      - name: ⏱️ GigaAM, Russian dictation
-        shell: bash
-        run: bun scripts/serve-latency.ts tests/fixtures/benchmark --runs 100 --limit 1100 --stages
-
-      - name: ⏱️ GigaAM named, no language detection
-        env:
-          KESHA_ASR: gigaam
-        shell: bash
-        run: bun scripts/serve-latency.ts tests/fixtures/benchmark --runs 20
+      - name: ⏱️ Threading settings
+        run: .github/scripts/measure-1833.sh
 
   # The PR lanes run rust/tests/properties.rs on a fixed seed; this one draws a new seed each night (#1479).
   property-tests:
