@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { alive, run } from "./benchmark-run";
+import { alive, cleanEnv, run } from "./benchmark-run";
 import { score, speedTables, type Clip, type Timing } from "./benchmark-score";
 import { fleursClips, speedSample, spsClips, type SetClip } from "./benchmark-sets";
 
@@ -74,7 +74,7 @@ function kesha(home: string): System {
       return done.code === 0 ? { text: done.stdout.trim() } : { error: `exit ${done.code}: ${done.stderr.slice(0, 500)}` };
     },
     async resident() {
-      const child = Bun.spawn([keshaBin, "serve", "--port", "0"], { env: { ...process.env, ...env }, stdout: "ignore", stderr: "pipe" });
+      const child = Bun.spawn([keshaBin, "serve", "--port", "0"], { env: cleanEnv(env), stdout: "ignore", stderr: "pipe" });
       const url = await firstMatch(child.stderr, /listening on (http:\/\/\S+)/);
       return {
         alive: () => alive(child),
