@@ -58,6 +58,8 @@ type System = {
   /** The file a fresh run must leave: the Whisper CLIs exit 0 on a file they could not read. */
   output?(path: string): string;
   env: Record<string, string>;
+  /** Asked of the program that is measured: another copy on the machine may differ. */
+  version?(): string;
 };
 
 const timeoutMs = (clip: SetClip) => Math.ceil(Math.max(clip.seconds * 10, 120) * 1000);
@@ -132,6 +134,7 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: 
   const kind = tool === "mlx_whisper" ? "mlx" : "openai";
   return {
     env: {},
+    version: () => output([python, join(import.meta.dir, "benchmark-whisper.py"), kind, "version"]),
     fresh: (path) => [bin, path, ...flags, outputFlags[0], join(outDir, "whisper-txt", kind), outputFlags[1], "txt"],
     output: (path) => join(outDir, "whisper-txt", kind, `${parse(path).name}.txt`),
     async resident() {
@@ -203,11 +206,12 @@ async function accuracy() {
       const todo = clips.slice(0, SIZES.accuracy).filter((c) => !done.has(`${name}/${set}/${c.id}`));
       if (todo.length === 0) continue;
       console.error(`accuracy: ${set}, ${name}, ${todo.length} clips`);
-      let resident = system.accuracy ? undefined : await warmed(system, todo[0]!);
+      // No warm-up: nothing is timed here, and a clip that fails counts against its system like any other.
+      let resident = system.accuracy ? undefined : await system.resident();
       for (const clip of todo) {
         const answer = system.accuracy ? await system.accuracy(clip.path, timeoutMs(clip)) : await resident!.transcribe(clip.path, timeoutMs(clip));
         appendFileSync(path, `${JSON.stringify({ system: name, set, id: clip.id, ...answer })}\n`);
-        if (resident && !resident.alive()) resident = await warmed(system, todo[0]!);
+        if (resident && !resident.alive()) resident = await system.resident();
       }
       await resident?.stop();
     }
@@ -295,9 +299,7 @@ const versions = {
   memoryBytes: Number(output(["sysctl", "-n", "hw.memsize"])),
   macos: output(["sw_vers", "-productVersion"]),
   kesha: output([keshaBin, "--version"]),
-  whisperTools: output(["uv", "tool", "list"])
-    .split("\n")
-    .filter((line) => /^(mlx|openai)-whisper /.test(line)),
+  whisperTools: Object.values(SYSTEMS).flatMap((system) => system.version?.() ?? []),
   keshaStatus: output([keshaBin, "status"], { KESHA_HOME: join(work, "gigaam") }).replaceAll(work, "<work>"),
   models,
 };

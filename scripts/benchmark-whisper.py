@@ -1,11 +1,17 @@
 """Resident Whisper for scripts/benchmark.ts (#1830): loads large-v3-turbo once, then one path per stdin line.
 
-Run by the Python of the installed `mlx_whisper` or `whisper` tool: benchmark-whisper.py mlx|openai
+Run by the Python of the installed `mlx_whisper` or `whisper` tool: benchmark-whisper.py mlx|openai [version]
 Answers each line with one JSON line: {"text"} or {"error"}.
 """
 
 import json
 import sys
+from importlib.metadata import version
+
+if sys.argv[2:] == ["version"]:
+    package = {"mlx": "mlx-whisper", "openai": "openai-whisper"}[sys.argv[1]]
+    print(f"{package} v{version(package)}")
+    sys.exit()
 
 if sys.argv[1] == "mlx":
     import mlx_whisper
