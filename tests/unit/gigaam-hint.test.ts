@@ -86,7 +86,7 @@ describe("kesha install says how to skip language detection (#1848)", () => {
 describe("kesha init offers GigaAM (#1848)", () => {
   const QUESTION = "Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)";
 
-  /** Answers every other question No, and GigaAM with `gigaam`. */
+  /** Keeps the voice picker as it opens, answers No to VAD, and GigaAM with `gigaam`. */
   async function init(home: ReturnType<typeof stageHome>, gigaam: string): Promise<string> {
     const run = runInPty([...KESHA, "init"], home.env);
     await run.waitFor("Select TTS languages");
@@ -107,8 +107,8 @@ describe("kesha init offers GigaAM (#1848)", () => {
       const home = stageHome();
       const output = await init(home, "y");
       expect(output).toContain("  - GigaAM: ");
-      expect(output).toContain("Run: kesha install --gigaam");
-      expect(home.installs()).toEqual(["install --gigaam"]);
+      expect(output).toContain("Run: kesha install --tts en --gigaam");
+      expect(home.installs()).toEqual(["install --tts en --gigaam"]);
       expect(output.split(HINT)).toHaveLength(2);
       expect(output.indexOf(HINT)).toBeLessThan(output.indexOf("Kesha is ready. Try:"));
     },
@@ -120,7 +120,7 @@ describe("kesha init offers GigaAM (#1848)", () => {
     async () => {
       const home = stageHome();
       const output = await init(home, "\r");
-      expect(home.installs()).toEqual(["install"]);
+      expect(home.installs()).toEqual(["install --tts en"]);
       expect(output).toContain("Kesha is ready. Try:");
       expect(output).not.toContain("KESHA_ASR");
     },
