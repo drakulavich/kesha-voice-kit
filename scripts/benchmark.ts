@@ -56,7 +56,7 @@ type System = {
   env: Record<string, string>;
 };
 
-const timeoutMs = (clip: SetClip) => Math.max(clip.seconds * 10, 120) * 1000;
+const timeoutMs = (clip: SetClip) => Math.ceil(Math.max(clip.seconds * 10, 120) * 1000);
 
 async function run(command: string[], env: Record<string, string>, timeout: number) {
   const started = performance.now();
@@ -128,7 +128,7 @@ async function firstMatch(stream: ReadableStream<Uint8Array>, pattern: RegExp): 
   }
 }
 
-function whisper(tool: "mlx_whisper" | "whisper", flags: string[]): System {
+function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: [dir: string, format: string]): System {
   const bin = Bun.which(tool);
   if (!bin) throw new Error(`${tool} is not on PATH`);
   const python = /^#!(.+)$/m.exec(readFileSync(bin, "utf8").split("\n")[0]!)?.[1];
@@ -136,7 +136,7 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[]): System {
   const kind = tool === "mlx_whisper" ? "mlx" : "openai";
   return {
     env: {},
-    fresh: (path) => [bin, path, ...flags, "--output_dir", join(outDir, "whisper-txt"), "--output_format", "txt"],
+    fresh: (path) => [bin, path, ...flags, outputFlags[0], join(outDir, "whisper-txt"), outputFlags[1], "txt"],
     async resident() {
       const child = Bun.spawn([python, join(import.meta.dir, "benchmark-whisper.py"), kind], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
       const read = textReader(child.stdout);
@@ -176,8 +176,8 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[]): System {
 const SYSTEMS: Record<string, System> = {
   kesha: kesha("stock"),
   "kesha gigaam": kesha("gigaam"),
-  "mlx-whisper": whisper("mlx_whisper", ["--model", "mlx-community/whisper-large-v3-turbo"]),
-  "openai-whisper": whisper("whisper", ["--model", "turbo", "--device", "cpu", "--fp16", "False"]),
+  "mlx-whisper": whisper("mlx_whisper", ["--model", "mlx-community/whisper-large-v3-turbo"], ["--output-dir", "--output-format"]),
+  "openai-whisper": whisper("whisper", ["--model", "turbo", "--device", "cpu", "--fp16", "False"], ["--output_dir", "--output_format"]),
 };
 
 /** A dead process is restarted and warmed up again, uncounted; a failed warm-up voids the run. */
@@ -266,6 +266,9 @@ async function speed() {
     thermal.push({ round, before, after: therm() });
     writeFileSync(join(outDir, "timings.json"), JSON.stringify({ rows, coldStarts, thermal }));
   }
+  const failed = rows.filter((r) => r.failed);
+  if (args.smoke && failed.length > 0)
+    throw new Error(`${failed.length} speed runs failed, the first: ${failed[0]!.system}, ${failed[0]!.mode}, ${failed[0]!.id}`);
   const tables = Object.keys(SPEED_SETS).flatMap((set) =>
     (["fresh", "resident"] as const).map((mode) => ({ set, mode, ...rtf(rows.filter((r) => r.set === set && r.mode === mode)) })),
   );
