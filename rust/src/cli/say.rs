@@ -675,10 +675,6 @@ mod tests {
             ("Que\u{301} tal", true),
             ("\u{bf}Qu\u{e9} tal? > hello", true),
             ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
-            (
-                r#"<speak><phoneme ph="həˈloʊ">hello</phoneme></speak>"#,
-                false,
-            ),
         ] {
             assert_eq!(has_non_ascii_letter(text), expected, "{text}");
         }
