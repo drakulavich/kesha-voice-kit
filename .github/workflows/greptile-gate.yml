@@ -23,6 +23,8 @@ defaults:
 
 jobs:
   greptile-gate:
+    # greptile-gate-fork.yml sets the status for a fork's PR.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
