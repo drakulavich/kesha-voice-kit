@@ -687,9 +687,7 @@ Sequoia.
 
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
 cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
-printed. On a Mac with GigaAM installed the Engine SHALL also run every encoder function once, so that the
-first GigaAM Transcription of up to 30 s of audio does not wait for Core ML to
-compile it, and SHALL say that it is preparing GigaAM and how long that took. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
+printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
 up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 
 #### Scenario: First install on Apple Silicon
@@ -721,6 +719,19 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`
 > (TTS Kokoro warm-up on darwin-arm64, timeout 180 s).*
+
+### Requirement: Install on a Mac prepares an installed GigaAM
+
+On a Mac with GigaAM installed the Engine SHALL run every encoder function once after installing models, so
+that the first GigaAM Transcription of up to 30 s of audio does not wait for Core ML to compile it. It SHALL
+say that it is preparing GigaAM and how long that took. A failure SHALL be non-fatal, and `--no-warmup`
+SHALL skip it.
+
+#### Scenario: GigaAM is prepared at install time
+
+- GIVEN Maks's Mac with GigaAM installed
+- WHEN Maks runs `kesha install`
+- THEN the Engine prints `Preparing GigaAM for this engine...` and `GigaAM prepared (dt=<n>ms).`
 
 ### Requirement: `kesha init` is the guided setup
 
