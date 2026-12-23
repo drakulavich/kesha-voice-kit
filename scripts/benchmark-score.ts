@@ -75,3 +75,22 @@ export function score(clips: Clip[]) {
     speakers: Object.fromEntries(Object.entries(speakers).map(([id, s]) => [id, s.errors / s.words])),
   };
 }
+
+export type Timing = { system: string; round: number; id: string; audio: number; seconds: number; failed: boolean };
+
+/** A fast failure would look like speed, so a clip that failed anywhere leaves every system's sums (#1830). */
+export function rtf(timings: Timing[]) {
+  const excluded = [...new Set(timings.filter((t) => t.failed).map((t) => t.id))].sort();
+  const kept = timings.filter((t) => !excluded.includes(t.id));
+  const result: Record<string, number> = {};
+  for (const system of new Set(kept.map((t) => t.system))) {
+    const own = kept.filter((t) => t.system === system);
+    const rounds = [...new Set(own.map((t) => t.round))].map((round) => {
+      const clips = own.filter((t) => t.round === round);
+      return clips.reduce((sum, t) => sum + t.seconds, 0) / clips.reduce((sum, t) => sum + t.audio, 0);
+    });
+    rounds.sort((a, b) => a - b);
+    result[system] = rounds[Math.floor(rounds.length / 2)]!;
+  }
+  return { excluded, rtf: result };
+}

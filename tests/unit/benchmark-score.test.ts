@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { align, normalize, score, type Clip } from "../../scripts/benchmark-score";
+import { align, normalize, rtf, score, type Clip } from "../../scripts/benchmark-score";
 
 describe("benchmark scoring", () => {
   test("normalises case, ё, bracketed tags, digit groups and punctuation", () => {
@@ -46,5 +46,28 @@ describe("benchmark scoring", () => {
       failures: [{ id: "3", error: "timeout" }],
       speakers: { s1: 6 / 8, s2: 1 },
     });
+  });
+});
+
+describe("benchmark timing", () => {
+  test("RTF is the median round total over audio seconds, without clips any system failed in any round", () => {
+    const timing = (system: string, round: number, id: string, seconds: number, failed = false) => ({ system, round, id, audio: 10, seconds, failed });
+
+    expect(
+      rtf([
+        timing("a", 1, "x", 1),
+        timing("a", 2, "x", 3),
+        timing("a", 3, "x", 2),
+        timing("b", 1, "x", 4),
+        timing("b", 2, "x", 4),
+        timing("b", 3, "x", 4),
+        timing("a", 1, "y", 9),
+        timing("a", 2, "y", 9),
+        timing("a", 3, "y", 9),
+        timing("b", 1, "y", 9),
+        timing("b", 2, "y", 0.1, true),
+        timing("b", 3, "y", 9),
+      ]),
+    ).toEqual({ excluded: ["y"], rtf: { a: 0.2, b: 0.4 } });
   });
 });
