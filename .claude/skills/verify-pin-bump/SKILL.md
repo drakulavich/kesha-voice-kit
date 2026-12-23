@@ -62,10 +62,11 @@ Three possible scenarios:
 **A. Upstream legitimately re-published.** Verify by checking the HF repo's commit history:
 
 ```bash
-# the URL in models/manifest.rs pins a commit (/resolve/<sha>/<file>); ask for main to see the latest:
-curl -sIL "https://huggingface.co/<owner>/<repo>/resolve/main/<file>" | grep -i 'x-repo-commit:'
-# then inspect the commit:
-gh api "repos/<owner>/<repo>/commits/<sha>" --jq '.commit.message'
+# <owner>/<repo> is the upstream repository. Our pin is a commit of the drakulavich copy (Step 5),
+# so do not look for it here: read the latest upstream commits. No file is checked out.
+dir=$(mktemp -d)
+git clone --filter=blob:none --no-checkout https://huggingface.co/<owner>/<repo> "$dir"
+git -C "$dir" log -5 --name-status origin/main
 ```
 
 If the commit message says "fix tokenizer" / "re-export with new ONNX opset" / etc — it's a deliberate upstream update. Proceed to Step 5.

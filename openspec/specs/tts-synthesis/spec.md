@@ -1023,6 +1023,29 @@ Engine process besides the cached `describe`.
 > elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The `hi`/`ja`/`zh` rows
 > follow the build, not the machine (`rust/src/tts/voices.rs::ANE_VOICES`, #1870).*
 
+### Requirement: A fallback to the Default voice is named on stderr
+
+When routing falls back to the Default voice, stderr SHALL carry one line that names it, `--lang <code>`
+and `--voice <id>`: after a detection that gave no voice, and, where Language detection (text) is
+unsupported, when the spoken text has a letter outside ASCII. A failed detection on macOS keeps its own
+warning instead.
+
+#### Scenario: A detected language without a voice
+
+- WHEN Maks runs `kesha say "Guten Tag, wie geht es dir?"` on his Mac
+- THEN stderr says that no voice was chosen and that `en-am_michael` reads the text
+- AND the text is synthesized
+
+#### Scenario: Plain ASCII text on Linux
+
+- WHEN Ira runs `kesha say "Build passed"` with no `--voice` or `--lang`
+- THEN no line about the voice is printed
+
+#### Scenario: Accented text on Linux
+
+- WHEN Ira runs `kesha say "¿Qué tal?"` with no `--voice` or `--lang`
+- THEN stderr says that `en-am_michael` reads the text and names `--lang <code>`
+
 ### Requirement: SSML has a strict root and degrades gracefully
 
 With `--ssml`, the input SHALL be parsed as SSML with a `<speak>` root
