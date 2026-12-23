@@ -32,6 +32,18 @@ describe("resolveColorMode (#531)", () => {
     expect(resolveColorMode([], {}).disableColor).toBe(false);
   });
 
+  test.each([
+    ["0", true],
+    ["false", true],
+    ["no", true],
+    ["off", true],
+    ["", false],
+    ["1", false],
+    ["true", false],
+  ])("FORCE_COLOR=%j disables color: %p (#1815)", (value, disabled) => {
+    expect(resolveColorMode([], { FORCE_COLOR: value }).disableColor).toBe(disabled);
+  });
+
   test("no color tokens leaves rawArgs untouched", () => {
     expect(resolveColorMode(["a.ogg", "--json"], {}).rawArgs).toEqual(["a.ogg", "--json"]);
   });
