@@ -1,6 +1,8 @@
 use anyhow::Result;
 use std::path::PathBuf;
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::protocol::events;
 use crate::{models, say_loop, tts};
 
@@ -293,10 +295,8 @@ fn route_auto_voice_with(
     Ok((tts::voices::DEFAULT_VOICE_ID, fell_back))
 }
 
-/// U+0300..U+036F catches a decomposed `é`.
 fn has_non_ascii_letter(text: &str) -> bool {
-    text.chars()
-        .any(|c| !c.is_ascii() && (c.is_alphabetic() || ('\u{300}'..='\u{36f}').contains(&c)))
+    text.nfc().any(|c| c.is_alphabetic() && !c.is_ascii())
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -673,6 +673,7 @@ mod tests {
         for (text, expected) in [
             ("Qu\u{e9} tal", true),
             ("Que\u{301} tal", true),
+            ("Step 1\u{301} of 3", false),
             ("\u{bf}Qu\u{e9} tal? > hello", true),
             ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
         ] {
