@@ -458,7 +458,7 @@ timeout.
 > *Technical Note — the timeout is `transcribeTimeoutMs(recordingSeconds)`:
 > `raycast/src/lib/dictation-config.ts` (`TRANSCRIBE_TIMEOUT_FLOOR_MS = 60_000`
 > plus `TRANSCRIBE_TIMEOUT_PER_SECOND_MS = 2_000`, derivation in the file
-> comment against BENCHMARK.md's ONNX-CPU real-time factors). Recording length
+> comment against the ONNX-CPU real-time factors in docs/decision-log.md). Recording length
 > is the recorder's wall-clock duration, captured in `recordPhase`. Spawn,
 > capture, timeout and force-kill: `startKeshaTranscriber` in
 > `raycast/src/lib/process-tasks.ts` (SIGTERM at the timeout, SIGKILL 3 s

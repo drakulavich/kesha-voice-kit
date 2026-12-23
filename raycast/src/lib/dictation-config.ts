@@ -15,8 +15,8 @@ export const PROBE_TIMEOUT_MS = 5_000;
 // outrun a fixed cap after the audio is already captured (#944): a fixed 60 s
 // was five times shorter than the default 300 s recording cap.
 //
-// Derivation — ONNX-CPU is the slowest supported backend. BENCHMARK.md (M2)
-// shows warm ONNX transcribing 3-10 s clips in 1.7-2.1 s (real-time factor
+// Derivation — ONNX-CPU is the slowest supported backend. docs/decision-log.md records
+// an M2 run where warm ONNX transcribing 3-10 s clips in 1.7-2.1 s (real-time factor
 // ~0.3-0.7) and paying a one-time ~7 s model warmup on the first, cold file.
 // The 60 s floor absorbs that cold-start warmup plus a short note, so a 30 s
 // clip keeps a tight bound. The 2000 ms/s allowance is 2x real-time — roughly
