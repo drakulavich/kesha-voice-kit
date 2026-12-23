@@ -1,6 +1,8 @@
 use anyhow::Result;
 use std::path::PathBuf;
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::protocol::events;
 use crate::{models, say_loop, tts};
 
@@ -247,18 +249,24 @@ fn resolve_voice(
 }
 
 /// `--voice auto`: the stated `--lang`, else Russian for mostly Cyrillic text, else the detected language, routed by [`tts::voices::route_voice`].
-fn route_auto_voice(lang: Option<&str>, text: &str) -> Result<&'static str> {
-    route_auto_voice_with(lang, text, crate::text_lang::detect_text_language)
+/// The flag says kesha fell back to the English voice for text that may not be English.
+fn route_auto_voice(lang: Option<&str>, text: &str, ssml: bool) -> Result<(&'static str, bool)> {
+    route_auto_voice_with(lang, text, ssml, crate::text_lang::detect_text_language)
 }
 
 fn route_auto_voice_with(
     lang: Option<&str>,
     text: &str,
+    ssml: bool,
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
-) -> Result<&'static str> {
+) -> Result<(&'static str, bool)> {
     if let Some(code) = lang {
-        return tts::voices::stated_voice(code, tts::voices::ANE_VOICES);
+        return Ok((
+            tts::voices::stated_voice(code, tts::voices::ANE_VOICES)?,
+            false,
+        ));
     }
+    let mut detection_failed = false;
     // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
     let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
         ("ru".to_string(), 1.0)
@@ -266,6 +274,7 @@ fn route_auto_voice_with(
         match detect(text) {
             Ok(detected) => (detected.code, detected.confidence),
             Err(err) => {
+                detection_failed = true;
                 // Off macOS detection is unsupported by design; on macOS a failure is a broken sidecar (#770).
                 if cfg!(target_os = "macos") {
                     events::warn(
@@ -280,10 +289,21 @@ fn route_auto_voice_with(
             }
         }
     };
-    Ok(
-        tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES)
-            .unwrap_or(tts::voices::DEFAULT_VOICE_ID),
-    )
+    if let Some(voice) = tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES) {
+        return Ok((voice, false));
+    }
+    let fell_back =
+        !detection_failed || (!cfg!(target_os = "macos") && has_non_ascii_letter(text, ssml));
+    Ok((tts::voices::DEFAULT_VOICE_ID, fell_back))
+}
+
+fn has_non_ascii_letter(text: &str, ssml: bool) -> bool {
+    let spoken = ssml.then(|| tts::ssml::spoken_text(text)).flatten();
+    spoken
+        .as_deref()
+        .unwrap_or(text)
+        .nfc()
+        .any(|c| c.is_alphabetic() && !c.is_ascii())
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -475,8 +495,19 @@ pub fn run(a: SayArgs) -> i32 {
 
     let overridden = a.model.is_some() || a.voice_file.is_some();
     let routed = if a.voice.as_deref() == Some("auto") && !overridden {
-        match route_auto_voice(a.lang.as_deref(), &text) {
-            Ok(voice) => Some(voice),
+        match route_auto_voice(a.lang.as_deref(), &text, a.ssml) {
+            Ok((voice, fell_back)) => {
+                if fell_back {
+                    events::warn(
+                        events::W_GENERIC,
+                        format!(
+                            "No voice was chosen for this text's language, so the English voice {voice} reads it. \
+                             Pick another with --lang <code> or --voice <id>."
+                        ),
+                    );
+                }
+                Some(voice)
+            }
             Err(err) => return crate::errors::report(&err),
         }
     } else {
@@ -543,7 +574,9 @@ mod tests {
             "Ссылка на документ: docs.google.com/document/d/abc, пароль в 1Password.",
         ] {
             assert_eq!(
-                route_auto_voice_with(None, text, no_detection).unwrap(),
+                route_auto_voice_with(None, text, false, no_detection)
+                    .unwrap()
+                    .0,
                 "ru-giga-m01",
                 "{text}"
             );
@@ -552,14 +585,14 @@ mod tests {
 
     #[test]
     fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
-        let voice = route_auto_voice_with(Some("en-GB"), "Привет", no_detection);
-        assert_eq!(voice.unwrap(), "en-am_michael");
+        let voice = route_auto_voice_with(Some("en-GB"), "Привет", false, no_detection);
+        assert_eq!(voice.unwrap().0, "en-am_michael");
     }
 
     #[test]
     fn route_auto_voice_picks_hindi_only_in_a_build_that_has_its_voice() {
-        let stated = route_auto_voice_with(Some("hi"), "namaste", no_detection);
-        let detected = route_auto_voice_with(None, "namaste", |_| {
+        let stated = route_auto_voice_with(Some("hi"), "namaste", false, no_detection);
+        let detected = route_auto_voice_with(None, "namaste", false, |_| {
             Ok(crate::text_lang::TextLangResult {
                 code: "hi".into(),
                 confidence: 0.9,
@@ -567,8 +600,8 @@ mod tests {
         });
         #[cfg(all(system_kokoro, target_arch = "aarch64"))]
         {
-            assert_eq!(stated.unwrap(), "hi-hm_omega");
-            assert_eq!(detected.unwrap(), "hi-hm_omega");
+            assert_eq!(stated.unwrap().0, "hi-hm_omega");
+            assert_eq!(detected.unwrap().0, "hi-hm_omega");
         }
         #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
         {
@@ -579,24 +612,101 @@ mod tests {
             );
             let hint = crate::errors::hint_of(&err).expect("a hint");
             assert!(hint.contains("Apple Silicon Mac"), "{hint}");
-            assert_eq!(detected.unwrap(), tts::voices::DEFAULT_VOICE_ID);
+            assert_eq!(detected.unwrap().0, tts::voices::DEFAULT_VOICE_ID);
         }
     }
 
     #[test]
     fn route_auto_voice_detects_text_that_is_not_mostly_cyrillic() {
         let mut detected = None;
-        let voice =
-            route_auto_voice_with(None, "Say привет to the new release notes", |text| {
+        let voice = route_auto_voice_with(
+            None,
+            "Say привет to the new release notes",
+            false,
+            |text| {
                 detected = Some(text.to_string());
                 anyhow::bail!("no detector in this test")
-            })
-            .unwrap();
+            },
+        )
+        .unwrap()
+        .0;
         assert_eq!(
             detected.as_deref(),
             Some("Say привет to the new release notes")
         );
         assert_eq!(voice, tts::voices::DEFAULT_VOICE_ID);
+    }
+
+    fn detected(code: &str, confidence: f64) -> crate::text_lang::TextLangResult {
+        crate::text_lang::TextLangResult {
+            code: code.into(),
+            confidence,
+        }
+    }
+
+    #[test]
+    fn route_auto_voice_reports_the_english_voice_when_detection_gives_no_voice() {
+        for (text, code, confidence) in [("ok", "en", 0.3), ("Guten Tag", "de", 0.9)] {
+            let routed =
+                route_auto_voice_with(None, text, false, |_| Ok(detected(code, confidence)));
+            assert_eq!(
+                routed.unwrap(),
+                ("en-am_michael", true),
+                "{text} {code} {confidence}"
+            );
+        }
+    }
+
+    #[test]
+    fn route_auto_voice_reports_nothing_for_a_voice_it_could_choose() {
+        let english =
+            route_auto_voice_with(None, "Good morning", false, |_| Ok(detected("en", 0.9)));
+        assert_eq!(english.unwrap(), ("en-am_michael", false));
+        let stated = route_auto_voice_with(Some("en"), "¿Qué tal?", false, no_detection);
+        assert_eq!(stated.unwrap(), ("en-am_michael", false));
+    }
+
+    #[test]
+    fn route_auto_voice_without_detection_reports_only_text_with_non_ascii_letters() {
+        let unsupported = |_: &str| anyhow::bail!("unsupported");
+        let plain = route_auto_voice_with(
+            None,
+            "Build passed \u{2014} 3/3 \u{201c}ok\u{201d}",
+            false,
+            unsupported,
+        );
+        assert_eq!(plain.unwrap(), ("en-am_michael", false));
+        // macOS already warns that detection failed.
+        let spanish = route_auto_voice_with(None, "¿Qué tal?", false, unsupported);
+        assert_eq!(
+            spanish.unwrap(),
+            ("en-am_michael", !cfg!(target_os = "macos"))
+        );
+    }
+
+    #[test]
+    fn has_non_ascii_letter_finds_an_accent_in_either_unicode_form() {
+        for (text, expected) in [
+            ("Qu\u{e9} tal", true),
+            ("Que\u{301} tal", true),
+            ("\u{bf}Qu\u{e9} tal? > hello", true),
+            ("Step 1\u{301} of 3", false),
+            ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
+        ] {
+            assert_eq!(has_non_ascii_letter(text, false), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn has_non_ascii_letter_reads_markup_only_without_ssml() {
+        let ipa = r#"<speak><phoneme ph="həˈloʊ">hello</phoneme></speak>"#;
+        for (text, ssml, expected) in [
+            (ipa, true, false),
+            (ipa, false, true),
+            ("<speak>Gr\u{fc}\u{df}e</speak>", true, true),
+        ] {
+            assert_eq!(has_non_ascii_letter(text, ssml), expected, "{text} {ssml}");
+        }
     }
 
     #[test]
