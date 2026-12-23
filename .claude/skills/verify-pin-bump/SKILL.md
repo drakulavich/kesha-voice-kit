@@ -62,10 +62,10 @@ Three possible scenarios:
 **A. Upstream legitimately re-published.** Verify by checking the HF repo's commit history:
 
 ```bash
-# the URL in models/manifest.rs pins a commit (/resolve/<sha>/<file>); ask for main to see the latest:
-git ls-remote https://huggingface.co/<owner>/<repo> HEAD
-# then inspect the commit:
-gh api "repos/<owner>/<repo>/commits/<sha>" --jq '.commit.message'
+# the URL in models/manifest.rs pins a commit (/resolve/<sha>/<file>); read the history since it.
+# No file is checked out, so no weights are downloaded.
+git clone --filter=blob:none --no-checkout https://huggingface.co/<owner>/<repo> /tmp/pin-bump-repo
+git -C /tmp/pin-bump-repo log --stat <sha>..origin/main
 ```
 
 If the commit message says "fix tokenizer" / "re-export with new ONNX opset" / etc — it's a deliberate upstream update. Proceed to Step 5.
