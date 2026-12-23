@@ -150,21 +150,13 @@ An alternate reproducible build for users who already live in Nix. It is not a
 release artifact and not a CI gate; the Bun install is what releases are tested
 against. Prerequisite: [Nix](https://nixos.org/download/) with flakes enabled.
 
-Only the engine derivation builds today:
-
 ```bash
+nix run github:drakulavich/kesha-voice-kit -- --version   # the CLI, wired to the flake-built engine
+nix profile install github:drakulavich/kesha-voice-kit
 nix build github:drakulavich/kesha-voice-kit#kesha-engine
 ./result/bin/kesha-engine describe   # protocol schema: backend, profile, features
 nix develop github:drakulavich/kesha-voice-kit   # pinned rustc/cargo, bun, protoc, cmake
 ```
-
-The flake also defines `packages.kesha` (the CLI wired to the flake-built
-engine), but it cannot build as committed: its Bun dependency closure is a
-fixed-output derivation whose `outputHash` is a placeholder (`lib.fakeHash`), so
-`nix run`, `nix build .#kesha` and `nix profile install` fail with a hash
-mismatch. Populating it (or adopting `bun2nix`) is tracked in
-[#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820); until then,
-install the CLI with Bun.
 
 The flake builds the engine from the `portable` profile.
 
