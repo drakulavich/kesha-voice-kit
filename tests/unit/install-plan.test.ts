@@ -106,6 +106,18 @@ describe("renderInstallPlan", () => {
     expect(existsSync(join(dir, "cache"))).toBe(false);
   });
 
+  test("a CoreML plan with --gigaam names the preparation and its disk cost, an ONNX one does not", async () => {
+    const dir = tempDir("kesha-install-plan-gigaam-warmup-test-");
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
+    const line = "  - GigaAM (CoreML): about 7 s and a few GB of Core ML cache; --no-warmup skips it";
+
+    expect(await renderInstallPlan({ gigaam: true, backend: "coreml" })).toContain(line);
+    expect(await renderInstallPlan({ gigaam: true, backend: "onnx" })).not.toContain(line);
+    expect(await renderInstallPlan({ backend: "coreml" })).not.toContain(line);
+  });
+
   test("--gigaam for a CoreML engine plans the Core ML list without the ONNX encoder", async () => {
     const dir = tempDir("kesha-install-plan-gigaam-mac-test-");
     process.env.HOME = dir;
