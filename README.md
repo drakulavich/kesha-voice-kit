@@ -143,12 +143,12 @@ Full per-file breakdown (Russian + English): [BENCHMARK.md](BENCHMARK.md). The c
 
 ## Other install methods
 
-Except Nix, these install the Bun CLI wrapper; engine + models still download explicitly via `kesha install`.
+All of them install the Bun CLI; models still download explicitly via `kesha install`, which also fetches the engine except under Nix.
 
 - **Homebrew** — `brew install drakulavich/tap/kesha-voice-kit` · [docs/distribution.md](docs/distribution.md#homebrew)
 - **Linux packages** (`.deb`/`.rpm`, x64) — published on stable releases, see [docs/distribution.md](docs/distribution.md#linux-packages)
 - **Docker** (GHCR image) — [docs/docker.md](docs/docker.md)
-- **Nix** (`aarch64-darwin` / `x86_64-linux`) — builds the engine from source (`nix build github:drakulavich/kesha-voice-kit#kesha-engine`). The full `kesha` CLI via `nix run` / `nix profile install` is **not yet available** — it needs a maintainer with Nix to populate a build hash ([#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820)). · [docs/distribution.md](docs/distribution.md#nix)
+- **Nix** (`aarch64-darwin` / `x86_64-linux`) — `nix profile install github:drakulavich/kesha-voice-kit` installs the CLI and builds the engine from source. · [docs/distribution.md](docs/distribution.md#nix)
 - **Shell completions + manpage** — `kesha completions bash|zsh|fish` and `kesha manpage` print the packaged files to install wherever your shell expects them.
 
 ## More
