@@ -63,7 +63,7 @@ Three possible scenarios:
 
 ```bash
 # the URL in models/manifest.rs pins a commit (/resolve/<sha>/<file>); ask for main to see the latest:
-curl -sI "https://huggingface.co/<owner>/<repo>/resolve/main/<file>"   # read the x-repo-commit header
+git ls-remote https://huggingface.co/<owner>/<repo> HEAD
 # then inspect the commit:
 gh api "repos/<owner>/<repo>/commits/<sha>" --jq '.commit.message'
 ```

@@ -122,11 +122,6 @@ jobs:
           plugin_dir: "."
           min_score: 80
           fail_on_severity: high
-          format: json
-          output: scan-report.json
-      - name: Show findings (temporary, #1849)
-        if: always()
-        run: cat scan-report.json
 
   # Aggregator gate = the single required status check for branch protection.
   # Always runs so the context reports on every PR (the audit steps skip on PRs that
