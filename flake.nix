@@ -160,7 +160,6 @@
         # FODs are allowed to fetch as long as `outputHash` matches the
         # resulting tree.
         #
-        # A change of production dependencies changes `outputHash`: CI's mismatch error prints the new one.
         keshaNodeModules = pkgs.stdenv.mkDerivation {
           pname = "kesha-node-modules";
           version = cliPkg.version;
