@@ -292,7 +292,10 @@ const versions = {
 };
 
 rmSync(join(outDir, "whisper-txt"), { recursive: true, force: true });
-const timings = await speed();
+// A rerun after a failure in the accuracy pass keeps the timings it already measured.
+const speedPath = join(outDir, "speed.json");
+const timings = existsSync(speedPath) ? (JSON.parse(readFileSync(speedPath, "utf8")) as Awaited<ReturnType<typeof speed>>) : await speed();
+writeFileSync(speedPath, JSON.stringify(timings));
 const scores = await accuracy();
 const results = { versions, accuracy: scores, speed: timings };
 writeFileSync(join(outDir, "benchmark-results.json"), `${JSON.stringify(results, null, 2)}\n`);
