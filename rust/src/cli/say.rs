@@ -257,7 +257,7 @@ fn route_auto_voice_with(
     detect: impl FnOnce(&str) -> anyhow::Result<crate::text_lang::TextLangResult>,
 ) -> Result<&'static str> {
     if let Some(code) = lang {
-        return tts::voices::stated_voice(code, std::env::consts::OS, std::env::consts::ARCH);
+        return tts::voices::stated_voice(code, tts::voices::ANE_VOICES);
     }
     // Russian is the only Cyrillic voice, and macOS detection calls one-word Russian Bulgarian.
     let (code, confidence) = if crate::util::mostly_cyrillic_words(text) {
@@ -280,13 +280,10 @@ fn route_auto_voice_with(
             }
         }
     };
-    Ok(tts::voices::route_voice(
-        &code,
-        confidence,
-        std::env::consts::OS,
-        std::env::consts::ARCH,
+    Ok(
+        tts::voices::route_voice(&code, confidence, tts::voices::ANE_VOICES)
+            .unwrap_or(tts::voices::DEFAULT_VOICE_ID),
     )
-    .unwrap_or(tts::voices::DEFAULT_VOICE_ID))
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -557,6 +554,33 @@ mod tests {
     fn route_auto_voice_keeps_a_stated_language_for_cyrillic_text() {
         let voice = route_auto_voice_with(Some("en-GB"), "Привет", no_detection);
         assert_eq!(voice.unwrap(), "en-am_michael");
+    }
+
+    #[test]
+    fn route_auto_voice_picks_hindi_only_in_a_build_that_has_its_voice() {
+        let stated = route_auto_voice_with(Some("hi"), "namaste", no_detection);
+        let detected = route_auto_voice_with(None, "namaste", |_| {
+            Ok(crate::text_lang::TextLangResult {
+                code: "hi".into(),
+                confidence: 0.9,
+            })
+        });
+        #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+        {
+            assert_eq!(stated.unwrap(), "hi-hm_omega");
+            assert_eq!(detected.unwrap(), "hi-hm_omega");
+        }
+        #[cfg(not(all(system_kokoro, target_arch = "aarch64")))]
+        {
+            let err = stated.unwrap_err();
+            assert_eq!(
+                crate::errors::code_of(&err),
+                crate::errors::ErrorCode::VoiceUnknown
+            );
+            let hint = crate::errors::hint_of(&err).expect("a hint");
+            assert!(hint.contains("Apple Silicon Mac"), "{hint}");
+            assert_eq!(detected.unwrap(), tts::voices::DEFAULT_VOICE_ID);
+        }
     }
 
     #[test]

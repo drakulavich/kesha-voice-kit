@@ -606,7 +606,7 @@ name Kesha's voices that speak the whole text, or say that there is none.
 
 - WHEN Maks runs `kesha say --voice en-am_michael 'नमस्ते'`
 - THEN the run fails with `E_SCRIPT_UNSUPPORTED` naming Devanagari and `en-am_michael` within 200 ms
-- AND the hint says that no Kesha voice speaks it as written
+- AND the hint says that no voice here speaks it as written
 
 #### Scenario: A Russian sentence naming an English product
 
@@ -865,7 +865,7 @@ their Kokoro voice where the platform has one.
 - GIVEN Maks's Apple Silicon Mac
 - WHEN Maks runs `kesha say "नमस्ते दुनिया"`
 - THEN stderr says the text is mostly Devanagari script, which voice `hi-hm_omega` cannot phonemize, and
-  `Transliterate the text into Latin script; no Kesha voice speaks it as written.`
+  `Transliterate the text into Latin script; no voice here speaks it as written.`
 - AND stdout is empty and the process exits 4
 
 #### Scenario: Sona's agent answers in Japanese
@@ -961,8 +961,20 @@ Engine process besides the cached `describe`.
 #### Scenario: Ira states a language that has a voice on another platform
 
 - WHEN Ira runs `kesha say --lang hi "namaste"` on Linux
-- THEN the run fails with `E_VOICE_UNKNOWN` and the hint says that the Hindi voice needs an Apple Silicon Mac
+- THEN the run fails with `E_VOICE_UNKNOWN` and the hint says that the Hindi voice needs an Apple Silicon Mac and the Engine `kesha install` downloads there
 - AND the process exits 1
+
+#### Scenario: Maks runs a portable Engine on his Mac
+
+- GIVEN an Engine built with the portable profile on Maks's Apple Silicon Mac, as the Nix flake builds it
+- WHEN Maks runs `kesha say --lang hi "namaste"`
+- THEN the run fails as on Linux, and the languages the message lists leave out `hi`, `ja` and `zh`
+
+#### Scenario: Ira pipes kanji on Linux
+
+- WHEN Ira runs `kesha say --voice en-am_michael "東京都庁"` on Linux
+- THEN the run fails with `E_SCRIPT_UNSUPPORTED`, and the hint offers no `zh-zm_050`, which this build does not have
+- AND on Maks's Mac the same hint offers `zh-zm_050`
 
 #### Scenario: The MCP tool reports the voice the Engine chose
 
@@ -991,25 +1003,25 @@ Engine process besides the cached `describe`.
 > one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and
 > split on `-`/`_`):*
 >
-> | Detected/stated lang | darwin-arm64 | darwin-x64 (Intel macOS) | Linux / Windows |
-> |---|---|---|---|
-> | `en` | `en-am_michael` | `en-am_michael` | `en-am_michael` |
-> | `ru` | `ru-giga-m01` | `ru-giga-m01` | `ru-giga-m01` |
-> | `es` | `es-em_alex` | `es-em_alex` | `es-em_alex` |
-> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` | `fr-ff_siwis` |
-> | `hi` | `hi-hm_omega` | *(unmapped)* | *(unmapped)* |
-> | `it` | `it-im_nicola` | `it-im_nicola` | `it-im_nicola` |
-> | `ja` | `ja-jm_kumo` | *(unmapped)* | *(unmapped)* |
-> | `pt` | `pt-pm_alex` | `pt-pm_alex` | `pt-pm_alex` |
-> | `zh` | `zh-zm_050` | *(unmapped)* | *(unmapped)* |
+> | Detected/stated lang | darwin-arm64 Engine | portable Engine, on any platform |
+> |---|---|---|
+> | `en` | `en-am_michael` | `en-am_michael` |
+> | `ru` | `ru-giga-m01` | `ru-giga-m01` |
+> | `es` | `es-em_alex` | `es-em_alex` |
+> | `fr` | `fr-ff_siwis` | `fr-ff_siwis` |
+> | `hi` | `hi-hm_omega` | *(unmapped)* |
+> | `it` | `it-im_nicola` | `it-im_nicola` |
+> | `ja` | `ja-jm_kumo` | *(unmapped)* |
+> | `pt` | `pt-pm_alex` | `pt-pm_alex` |
+> | `zh` | `zh-zm_050` | *(unmapped)* |
 >
 > *`*(unmapped)*`, like a language without a row, is refused when stated by `--lang` and gives the Engine's Default voice when detected. The map does not look at which
 > models are installed: a voice whose model is missing fails with `E_MODEL_MISSING`. Engine-side
 > resolution of a named voice (`rust/src/tts/voices.rs::resolve_voice`) is
 > unchanged: `en-*` → Kokoro; `es/fr/hi/it/ja/pt/zh-*` → FluidAudio Kokoro on
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
-> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The routing function takes
-> the architecture as well as the platform, since the `hi`/`ja`/`zh` rows map on darwin-arm64 only.*
+> elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The `hi`/`ja`/`zh` rows
+> follow the build, not the machine (`rust/src/tts/voices.rs::ANE_VOICES`, #1870).*
 
 ### Requirement: SSML has a strict root and degrades gracefully
 

@@ -41,19 +41,28 @@ API.
 
 ### Requirement: `say(opts)` synthesizes speech and returns audio bytes
 
-`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>`
-containing the raw audio bytes (WAV IEEE-float mono by default, or the format
-specified by `opts.format`). When `opts.out` is set, the Engine writes to the
-file and the returned `Uint8Array` is empty. On any failure `say` SHALL throw a
-`KeshaError` (a subclass of `Error` carrying `exitCode`, `stderr` and `code`),
-with the pre-flight codes and Exit codes the scenarios below name; missing
-`text` counts as empty.
+`say` SHALL accept a `SayOptions` object and return a `Promise<Uint8Array>` of audio bytes, WAV
+IEEE-float mono unless `opts.format` names another format, and empty when `opts.out` is set.
+Without `opts.voice` the voice SHALL be the one `kesha say` picks for the same text and `lang`
+(tts-synthesis). On any failure `say` SHALL throw a `KeshaError` with the codes the scenarios
+below name; missing `text` counts as empty.
 
 #### Scenario: Sona synthesizes a Russian reply
 
 - GIVEN the Russian GigaEdge model is installed
 - WHEN Sona calls `await say({ text: "Привет мир", voice: "ru-giga-m01" })`
 - THEN the result is a non-empty `Uint8Array` of WAV audio bytes
+
+#### Scenario: Sona names the language and no voice
+
+- GIVEN the French voice is installed
+- WHEN Sona calls `await say({ text: "Bonjour", lang: "fr" })`
+- THEN `fr-ff_siwis` speaks
+
+#### Scenario: Sona names a language without a voice
+
+- WHEN Sona calls `await say({ text: "Guten Tag", lang: "de" })`
+- THEN the promise rejects with a `KeshaError` (`err.code === "E_VOICE_UNKNOWN"`), as `kesha say --lang de` fails
 
 #### Scenario: Empty text throws immediately
 
@@ -98,7 +107,8 @@ with the pre-flight codes and Exit codes the scenarios below name; missing
 - THEN the flag is dropped and one `warn` event is rendered
 - AND the promise resolves with audio rather than rejecting
 
-> *Technical Note — `say` in `src/synth.ts`, wrapped by `src/lib.ts::say`.
+> *Technical Note — `say` in `src/synth.ts`, wrapped by `src/lib.ts::say`; it is `sayRouted`, which the
+> CLI and the MCP server call, without the voice id (#1868).
 > `MAX_TEXT_CHARS = 5000` Unicode code points; the text pre-flight is `validateSayText`, which the
 > CLI runs too. Engine-not-installed throws `E_ENGINE_SPAWN` with exit code 1;
 > its message embeds `installHint("--tts")` (`src/install-hint.ts`) — `kesha init
