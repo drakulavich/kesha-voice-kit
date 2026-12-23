@@ -3688,7 +3688,7 @@ describe("stdout purity sweep (#1282)", () => {
 
 describe("FORCE_COLOR=0 (#1815)", () => {
   test.each(["0", "false"])("FORCE_COLOR=%s leaves stderr and status without escape codes", async (value) => {
-    const env = { ...isolatedEnv(), FORCE_COLOR: value, CI: "", NO_COLOR: "" };
+    const env = { ...isolatedEnv(), KESHA_ENGINE_BIN: "", FORCE_COLOR: value, CI: "", NO_COLOR: "" };
     const failed = await runCli(["no-such-file.wav"], { env, stripAnsi: false });
     const status = await runCli(["status"], { env, stripAnsi: false });
 
