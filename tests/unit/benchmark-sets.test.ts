@@ -21,8 +21,7 @@ describe("benchmark sets", () => {
     const dir = tempDir("kesha-bench-sps-");
     writeFileSync(
       join(dir, "ss-corpus-ru.tsv"),
-      "client_id\taudio_file\tduration_ms\ttranscription\tsplit\n" +
-        "s2\tb.mp3\t2500\tдва\ttest\ns1\tc.mp3\t1000\tтри\tdev\ns1\ta.mp3\t1500\tраз\ttest\n",
+      "client_id\taudio_file\tduration_ms\ttranscription\tsplit\n" + "s2\tb.mp3\t2500\tдва\ttest\ns1\tc.mp3\t1000\tтри\tdev\ns1\ta.mp3\t1500\tраз\ttest\n",
     );
 
     expect(spsClips(dir, "ru", "test")).toEqual([
