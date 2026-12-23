@@ -357,3 +357,16 @@ fn an_auto_voice_without_a_language_routes_cyrillic_text_to_gigaedge_off_macos()
         "{v}"
     );
 }
+
+#[test]
+fn auto_routing_warns_on_stderr_when_it_falls_back_to_the_english_voice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let warned = |text: &str| {
+        let out = say(&[text, "--voice", "auto"], tmp.path());
+        String::from_utf8_lossy(&out.stderr).contains(
+            "so the English voice en-am_michael reads it. Pick another with --lang <code> or --voice <id>.",
+        )
+    };
+    assert!(warned("Schöne Grüße, wie geht es dir heute?"));
+    assert!(!warned("Good morning, the build passed."));
+}
