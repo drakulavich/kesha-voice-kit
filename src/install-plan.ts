@@ -573,6 +573,10 @@ function renderFooter(input: {
   ];
 }
 
+function gigaamWarmups(coreml: boolean, options: InstallPlanOptions): PlanWarmup[] {
+  return coreml && options.gigaam ? [{ name: "GigaAM (CoreML)", note: "about 7 s and a few GB of Core ML cache" }] : [];
+}
+
 export async function renderInstallPlan(options: InstallPlanOptions = {}): Promise<string> {
   const cacheRoot = keshaCacheDir();
   const binPath = getEngineBinPath();
@@ -611,7 +615,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     ...renderComponentLines(components),
     ...renderFooter({
       components,
-      warmups: tts.warmups,
+      warmups: [...gigaamWarmups(coreml, options), ...tts.warmups],
       ttsLangs,
       wantsAnyKokoro: tts.wantsAnyKokoro,
       options,

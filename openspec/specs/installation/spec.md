@@ -720,6 +720,19 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`
 > (TTS Kokoro warm-up on darwin-arm64, timeout 180 s).*
 
+### Requirement: Install on a Mac prepares an installed GigaAM
+
+On a Mac with GigaAM installed the Engine SHALL run every encoder function once after installing models, so
+that the first GigaAM Transcription of up to 30 s of audio does not wait for Core ML to compile it. It SHALL
+say that it is preparing GigaAM and how long that took. A failure SHALL be non-fatal, and `--no-warmup`
+SHALL skip it.
+
+#### Scenario: GigaAM is prepared at install time
+
+- GIVEN Maks's Mac with GigaAM installed
+- WHEN Maks runs `kesha install`
+- THEN the Engine prints `Preparing GigaAM for this engine...` and `GigaAM prepared (dt=<n>ms).`
+
 ### Requirement: `kesha init` is the guided setup
 
 `kesha init` SHALL present a guided setup: a description of optional

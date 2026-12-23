@@ -106,6 +106,54 @@ pub fn run(args: InstallArgs) -> Result<()> {
             ),
         }
     }
+    #[cfg(darwin_native)]
+    prepare_gigaam(no_warmup, models::gigaam_installed(), || {
+        backend::gigaam::warm_up(&models::model_dir(models::ModelKind::GigaAm)?)
+    });
     events::progress(None, "Install complete.");
     Ok(())
+}
+
+#[cfg(any(darwin_native, test))]
+fn prepare_gigaam(no_warmup: bool, installed: bool, warm: impl FnOnce() -> Result<()>) {
+    if no_warmup || !installed {
+        return;
+    }
+    events::progress(None, "Preparing GigaAM for this engine...");
+    let t = std::time::Instant::now();
+    match warm() {
+        Ok(()) => events::progress(
+            None,
+            format!("GigaAM prepared (dt={}ms).", t.elapsed().as_millis()),
+        ),
+        Err(e) => events::warn(
+            events::W_INSTALL,
+            format!(
+                "warning: preparing GigaAM failed ({e:#}); install still complete but \
+                 the first transcriptions with GigaAM will be slow."
+            ),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::prepare_gigaam;
+
+    #[test]
+    fn gigaam_is_prepared_only_when_installed_and_warm_up_is_wanted() {
+        for (no_warmup, installed, expected) in
+            [(false, true, 1), (true, true, 0), (false, false, 0)]
+        {
+            let mut runs = 0;
+            prepare_gigaam(no_warmup, installed, || {
+                runs += 1;
+                anyhow::bail!("a failed preparation must not fail the install")
+            });
+            assert_eq!(
+                runs, expected,
+                "no_warmup {no_warmup}, installed {installed}"
+            );
+        }
+    }
 }
