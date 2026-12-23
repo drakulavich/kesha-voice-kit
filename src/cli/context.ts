@@ -14,6 +14,8 @@ export interface ResolvedCliContext extends CliContext {
 /** True when NO_COLOR came from the user's environment, so re-enabling colors must not clear it. */
 export const USER_FORCED_NO_COLOR = process.env.NO_COLOR !== undefined && !isFalsey(process.env.NO_COLOR);
 
+type ColorEnv = { CI?: string; FORCE_COLOR?: string };
+
 /**
  * Strip a boolean global flag out of rawArgs so citty never sees it. Matches
  * any of `names` bare (sets the flag) and the `--name=<value>` form for the
@@ -45,10 +47,12 @@ function stripBooleanFlag(rawArgs: string[], names: string[]): { value: boolean;
  * — GitHub Actions, GitLab, CircleCI, … export `CI=true`). `--no-color=false`
  * and `CI=false`/`CI=0` explicitly opt back in.
  */
-export function resolveColorMode(rawArgs: string[], env: { CI?: string } = process.env as { CI?: string }): { disableColor: boolean; rawArgs: string[] } {
+export function resolveColorMode(rawArgs: string[], env: ColorEnv = process.env as ColorEnv): { disableColor: boolean; rawArgs: string[] } {
   const { value, rawArgs: cleaned } = stripBooleanFlag(rawArgs, ["--no-color"]);
   const ci = env.CI !== undefined && !isFalsey(env.CI);
-  return { disableColor: value || ci, rawArgs: cleaned };
+  // picocolors reads any non-empty FORCE_COLOR as "on", `0` included.
+  const forcedOff = !!env.FORCE_COLOR && isFalsey(env.FORCE_COLOR);
+  return { disableColor: value || ci || forcedOff, rawArgs: cleaned };
 }
 
 /**
@@ -63,7 +67,7 @@ function resolveQuietMode(rawArgs: string[]): { quiet: boolean; rawArgs: string[
 }
 
 /** Resolves every pre-citty global flag into one value, with the tokens stripped from rawArgs. */
-export function resolveCliContext(rawArgs: string[], env: { CI?: string } = process.env as { CI?: string }): ResolvedCliContext {
+export function resolveCliContext(rawArgs: string[], env: ColorEnv = process.env as ColorEnv): ResolvedCliContext {
   const color = resolveColorMode(rawArgs, env);
   const quiet = resolveQuietMode(color.rawArgs);
   return { quiet: quiet.quiet, disableColor: color.disableColor, rawArgs: quiet.rawArgs };

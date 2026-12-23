@@ -16,6 +16,11 @@ export function setColorEnabled(enabled: boolean): void {
   colors = enabled ? pc : pc.createColors(false);
 }
 
+/** The colorizer that honours `setColorEnabled`; importing picocolors directly does not. */
+export function color(): typeof colors {
+  return colors;
+}
+
 export function isColorEnabled(): boolean {
   return colors.isColorSupported;
 }

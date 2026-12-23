@@ -6,7 +6,7 @@ import { cacheComponents, cacheTotalBytes } from "./cache-layout";
 import { humanBytes } from "./format";
 import { filesCached, OLDER_ENGINE_ASR_FILES } from "./install-plan";
 import { installHint } from "./install-hint";
-import { log } from "./log";
+import { color, log } from "./log";
 import { packageVersion } from "./package-info";
 import { keshaCacheDir } from "./paths";
 import {
@@ -22,7 +22,6 @@ import { readInstalledEngineVersion } from "./engine-version-marker";
 import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
 import { installedVoiceIds } from "./voice-inventory";
-import pc from "picocolors";
 
 /** Where this process writes, each with the rule that decided it (openspec `state-directories`). */
 export type StatusPaths = {
@@ -38,7 +37,7 @@ export function collectStatusPaths(): StatusPaths {
 }
 
 export function formatStatusLine(label: string, path: string | null, installed: boolean, missingLabel = "not installed"): string {
-  const status = installed ? pc.green("✓") : pc.red("✗");
+  const status = installed ? color().green("✓") : color().red("✗");
   const value = installed ? path : missingLabel;
   return `  ${status} ${label}: ${value ?? ""}`;
 }
@@ -196,10 +195,10 @@ function logDiskRows(rows: StatusDiskComponent[], total: number, componentTotal:
     log.info(`  ${r.label}:${pad}${humanBytes(r.sizeBytes)}`);
   }
   const totalPad = " ".repeat(labelWidth - "Total".length + 2);
-  log.info(`  ${pc.bold("Total")}:${totalPad}${pc.bold(humanBytes(total))}`);
+  log.info(`  ${color().bold("Total")}:${totalPad}${color().bold(humanBytes(total))}`);
   if (total > componentTotal) {
     const other = total - componentTotal;
-    log.info(pc.dim(`  (includes ${humanBytes(other)} of other cache files)`));
+    log.info(color().dim(`  (includes ${humanBytes(other)} of other cache files)`));
   }
 }
 
@@ -213,10 +212,10 @@ function logExternalRoots(disk: StatusDiskUsage): void {
       log.info(`    ${s.label}: ${humanBytes(s.sizeBytes)}`);
     }
     if (root.otherBytes > 0) {
-      log.info(pc.dim(`    ${humanBytes(root.otherBytes)} not attributed to any subsystem above`));
+      log.info(color().dim(`    ${humanBytes(root.otherBytes)} not attributed to any subsystem above`));
     }
   }
-  log.info(`  ${pc.bold("Grand total")}: ${pc.bold(humanBytes(disk.grandTotalBytes))}`);
+  log.info(`  ${color().bold("Grand total")}: ${color().bold(humanBytes(disk.grandTotalBytes))}`);
 }
 
 function collectDiskUsage(binPath: string, backend?: string, homeDir?: string): StatusDiskUsage {
@@ -258,7 +257,7 @@ function showDiskUsage(disk: StatusDiskUsage): void {
     );
   }
   log.info("");
-  log.info(pc.dim("  To remove everything Kesha installed and wrote: `kesha uninstall`; `kesha install` downloads it again."));
+  log.info(color().dim("  To remove everything Kesha installed and wrote: `kesha uninstall`; `kesha install` downloads it again."));
   log.info("");
 }
 
