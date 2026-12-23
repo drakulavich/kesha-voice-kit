@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { align, normalize, rtf, score, type Clip } from "../../scripts/benchmark-score";
+import { align, normalize, score, speedTables, type Clip } from "../../scripts/benchmark-score";
 
 describe("benchmark scoring", () => {
   test("normalises case, ё, bracketed tags, digit groups and punctuation", () => {
@@ -33,14 +33,15 @@ describe("benchmark scoring", () => {
       { id: "1", speaker: "s1", reference: "a b c d e f", text: "a" },
       { id: "2", speaker: "s1", reference: "room 12", text: "room twelve" },
       { id: "3", speaker: "s2", reference: "x y", error: "timeout" },
+      { id: "4", reference: "a b c d e", text: "a" },
     ];
 
     expect(score(clips)).toEqual({
-      clips: 3,
-      words: 10,
-      errors: 8,
+      clips: 4,
+      words: 15,
+      errors: 12,
       wer: 0.8,
-      werWithoutDigits: 7 / 8,
+      werWithoutDigits: 11 / 13,
       empty: 1,
       droppedStretch: 1,
       failures: [{ id: "3", error: "timeout" }],
@@ -50,24 +51,39 @@ describe("benchmark scoring", () => {
 });
 
 describe("benchmark timing", () => {
-  test("RTF is the median round total over audio seconds, without clips any system failed in any round", () => {
-    const timing = (system: string, round: number, id: string, seconds: number, failed = false) => ({ system, round, id, audio: 10, seconds, failed });
+  test("RTF is the median round total over audio seconds; a clip that failed anywhere in a set leaves both modes and every system", () => {
+    const timing = (system: string, round: number, id: string, seconds: number, mode: "fresh" | "resident" = "resident", failed = false) => ({
+      set: "s",
+      system,
+      mode,
+      round,
+      id,
+      audio: 10,
+      seconds,
+      failed,
+    });
 
     expect(
-      rtf([
-        timing("a", 1, "x", 1),
-        timing("a", 2, "x", 3),
-        timing("a", 3, "x", 2),
-        timing("b", 1, "x", 4),
-        timing("b", 2, "x", 4),
-        timing("b", 3, "x", 4),
-        timing("a", 1, "y", 9),
-        timing("a", 2, "y", 9),
-        timing("a", 3, "y", 9),
-        timing("b", 1, "y", 9),
-        timing("b", 2, "y", 0.1, true),
-        timing("b", 3, "y", 9),
-      ]),
-    ).toEqual({ excluded: ["y"], rtf: { a: 0.2, b: 0.4 } });
+      speedTables(
+        [
+          timing("a", 1, "x", 1),
+          timing("a", 2, "x", 3),
+          timing("a", 3, "x", 2),
+          timing("b", 1, "x", 4),
+          timing("b", 2, "x", 4),
+          timing("b", 3, "x", 4),
+          timing("a", 1, "y", 9),
+          timing("a", 2, "y", 9),
+          timing("b", 1, "y", 9),
+          timing("b", 2, "y", 0.1, "fresh", true),
+          timing("a", 1, "x", 5, "fresh"),
+          timing("a", 1, "y", 7, "fresh"),
+        ],
+        ["s"],
+      ),
+    ).toEqual([
+      { set: "s", mode: "fresh", excluded: ["y"], rtf: { a: 0.5 } },
+      { set: "s", mode: "resident", excluded: ["y"], rtf: { a: 0.2, b: 0.4 } },
+    ]);
   });
 });

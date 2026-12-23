@@ -9,9 +9,10 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { rtf, score, type Clip, type Timing } from "./benchmark-score";
+import { run } from "./benchmark-run";
+import { score, speedTables, type Clip, type Timing } from "./benchmark-score";
 import { fleursClips, speedSample, spsClips, type SetClip } from "./benchmark-sets";
 
 const { values: args } = parseArgs({
@@ -54,19 +55,13 @@ type System = {
   resident(): Promise<Resident>;
   accuracy?(path: string, timeoutMs: number): Promise<Answer>;
   fresh(path: string): string[];
+  /** The file a fresh run must leave: the Whisper CLIs exit 0 on a file they could not read. */
+  output?(path: string): string;
   env: Record<string, string>;
 };
 
 const timeoutMs = (clip: SetClip) => Math.ceil(Math.max(clip.seconds * 10, 120) * 1000);
-
-async function run(command: string[], env: Record<string, string>, timeout: number) {
-  const started = performance.now();
-  const child = Bun.spawn(["/usr/bin/time", "-l", ...command], { env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", timeout });
-  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  const seconds = (performance.now() - started) / 1000;
-  const maxRss = Number(/(\d+)\s+maximum resident set size/.exec(stderr)?.[1] ?? 0);
-  return { code, stdout, stderr, seconds, maxRss };
-}
+const timed = (command: string[]) => ["/usr/bin/time", "-l", ...command];
 
 function kesha(home: string): System {
   const env = { KESHA_HOME: join(work, home) };
@@ -75,7 +70,7 @@ function kesha(home: string): System {
     env,
     fresh: command,
     async accuracy(path, timeout) {
-      const done = await run(command(path), env, timeout);
+      const done = await run(timed(command(path)), env, timeout);
       return done.code === 0 ? { text: done.stdout.trim() } : { error: `exit ${done.code}: ${done.stderr.slice(0, 500)}` };
     },
     async resident() {
@@ -137,7 +132,8 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: 
   const kind = tool === "mlx_whisper" ? "mlx" : "openai";
   return {
     env: {},
-    fresh: (path) => [bin, path, ...flags, outputFlags[0], join(outDir, "whisper-txt"), outputFlags[1], "txt"],
+    fresh: (path) => [bin, path, ...flags, outputFlags[0], join(outDir, "whisper-txt", kind), outputFlags[1], "txt"],
+    output: (path) => join(outDir, "whisper-txt", kind, `${parse(path).name}.txt`),
     async resident() {
       const child = Bun.spawn([python, join(import.meta.dir, "benchmark-whisper.py"), kind], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
       const read = textReader(child.stdout);
@@ -248,8 +244,10 @@ async function speed() {
         const row = (clip: SetClip, mode: Row["mode"], seconds: number, failed: boolean, maxRss?: number) =>
           rows.push({ set, mode, system: name, round, id: clip.id, audio: clip.seconds, seconds, failed, maxRss });
         for (const clip of speedSample(clips, SIZES.fresh)) {
-          const done = await run(system.fresh(clip.path), system.env, timeoutMs(clip));
-          row(clip, "fresh", done.seconds, done.code !== 0, done.maxRss);
+          const wrote = system.output?.(clip.path);
+          if (wrote) rmSync(wrote, { force: true });
+          const done = await run(timed(system.fresh(clip.path)), system.env, timeoutMs(clip));
+          row(clip, "fresh", done.seconds, done.code !== 0 || (wrote !== undefined && !existsSync(wrote)), done.maxRss);
         }
         const sample = speedSample(clips, SIZES.resident);
         const started = performance.now();
@@ -270,9 +268,7 @@ async function speed() {
   const failed = rows.filter((r) => r.failed);
   if (args.smoke && failed.length > 0)
     throw new Error(`${failed.length} speed runs failed, the first: ${failed[0]!.system}, ${failed[0]!.mode}, ${failed[0]!.id}`);
-  const tables = Object.keys(SPEED_SETS).flatMap((set) =>
-    (["fresh", "resident"] as const).map((mode) => ({ set, mode, ...rtf(rows.filter((r) => r.set === set && r.mode === mode)) })),
-  );
+  const tables = speedTables(rows, Object.keys(SPEED_SETS));
   const peakRss = Object.fromEntries(names.map((name) => [name, Math.max(...rows.filter((r) => r.system === name).map((r) => r.maxRss ?? 0))]));
   return { tables, coldStarts, peakRss, thermal };
 }
@@ -306,7 +302,12 @@ const versions = {
   models,
 };
 
-rmSync(join(outDir, "whisper-txt"), { recursive: true, force: true });
+// Saved timings and transcripts are resumed only under the versions that produced them.
+const stampPath = join(outDir, "stamp.json");
+const stamp = JSON.stringify([versions.chip, versions.macos, versions.kesha, versions.whisperTools, models]);
+if ((measured || existsSync(join(outDir, "accuracy.jsonl"))) && (!existsSync(stampPath) || readFileSync(stampPath, "utf8") !== stamp))
+  throw new Error(`${outDir} holds results of other versions; move it away to measure again`);
+writeFileSync(stampPath, stamp);
 // A rerun after a failure in the accuracy pass keeps the timings it already measured.
 const timings = measured ? (JSON.parse(readFileSync(speedPath, "utf8")) as Awaited<ReturnType<typeof speed>>) : await speed();
 if (!measured) writeFileSync(speedPath, JSON.stringify(timings));

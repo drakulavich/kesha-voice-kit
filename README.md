@@ -137,7 +137,7 @@ Against Whisper `large-v3-turbo` on an Apple M5 Max, on public speech sets. WER 
 
 | Set | WER: Kesha / mlx / openai | Faster, a process per file | Faster, model loaded (`kesha serve`) |
 |---|---|---|---|
-| Russian, spontaneous | 10.3% / 11.4% / 10.9% | 4.1x / 22x | 2.6x / 31x |
+| Russian, spontaneous | 10.2% / 11.4% / 10.9% | 4.1x / 22x | 2.6x / 31x |
 | English, spontaneous | 10.3% / 12.7% / 15.2% | 4.2x / 23x | 1.8x / 24x |
 | Russian, read | 5.6% / 4.7% / 4.7% | 4.8x / 26x | 4.5x / 63x |
 | English, read | 5.7% / 5.1% / 5.1% | 5.0x / 25x | 4.7x / 69x |

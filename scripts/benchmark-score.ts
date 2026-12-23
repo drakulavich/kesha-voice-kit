@@ -79,8 +79,7 @@ export function score(clips: Clip[]) {
 export type Timing = { system: string; round: number; id: string; audio: number; seconds: number; failed: boolean };
 
 /** A fast failure would look like speed, so a clip that failed anywhere leaves every system's sums (#1830). */
-export function rtf(timings: Timing[]) {
-  const excluded = [...new Set(timings.filter((t) => t.failed).map((t) => t.id))].sort();
+function rtf(timings: Timing[], excluded: string[]) {
   const kept = timings.filter((t) => !excluded.includes(t.id));
   const result: Record<string, number> = {};
   for (const system of new Set(kept.map((t) => t.system))) {
@@ -92,5 +91,21 @@ export function rtf(timings: Timing[]) {
     rounds.sort((a, b) => a - b);
     result[system] = rounds[Math.floor(rounds.length / 2)]!;
   }
-  return { excluded, rtf: result };
+  return result;
+}
+
+export function speedTables(rows: (Timing & { set: string; mode: "fresh" | "resident" })[], sets: string[]) {
+  return sets.flatMap((set) => {
+    const own = rows.filter((r) => r.set === set);
+    const excluded = [...new Set(own.filter((r) => r.failed).map((r) => r.id))].sort();
+    return (["fresh", "resident"] as const).map((mode) => ({
+      set,
+      mode,
+      excluded,
+      rtf: rtf(
+        own.filter((r) => r.mode === mode),
+        excluded,
+      ),
+    }));
+  });
 }
