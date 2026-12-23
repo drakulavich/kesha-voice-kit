@@ -106,7 +106,7 @@ export async function promptInitSelection(
   noCache = resolveNoCacheFlag(args),
   promptTts: TtsLangPrompt = promptTtsLangs,
 ): Promise<InitSelection> {
-  const ttsLangs = await promptTts(args.tts ? ["en"] : []);
+  const ttsLangs = await promptTts(["en"]);
   const vad = await prompt("Install VAD for long or silence-heavy audio?", args.vad);
   const gigaam = await prompt("Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)", false);
 

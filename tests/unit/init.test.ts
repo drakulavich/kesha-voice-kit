@@ -69,7 +69,7 @@ describe("init onboarding", () => {
       "Install VAD for long or silence-heavy audio?",
       "Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)",
     ]);
-    expect(ttsPreselects).toEqual([[]]);
+    expect(ttsPreselects).toEqual([["en"]]);
   });
 
   test("interactive TTS multiselect result flows into the selection", async () => {
