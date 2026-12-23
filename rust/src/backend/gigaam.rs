@@ -220,7 +220,7 @@ impl Encoder {
 #[cfg(darwin_native)]
 use staged::Encoder;
 
-/// Core ML compiles each function on its first run by an engine binary, so install runs them all (#1831).
+/// Core ML compiles each function on its first run on a Mac, so install runs them all (#1831).
 #[cfg(darwin_native)]
 pub fn warm_up(model_dir: &Path) -> Result<()> {
     Encoder::open(model_dir)?.warm_up(&language_vector("ru")?)
