@@ -573,8 +573,12 @@ function renderFooter(input: {
   ];
 }
 
-function gigaamWarmups(coreml: boolean, installed: boolean): PlanWarmup[] {
-  return coreml && installed ? [{ name: "GigaAM (CoreML)", note: "about 7 s and a few GB of Core ML cache" }] : [];
+/** Mirrors the Engine's `gigaam_installed` as it will read after this install. */
+function gigaamWarmups(cacheRoot: string, options: InstallPlanOptions, coreml: boolean, states: ModelStates | null): PlanWarmup[] {
+  const present = (key: string, files: PlanFile[]) => (states ? whole(key)(states) : undefined) ?? filesCached(cacheRoot, files);
+  const gigaam = options.gigaam === true || present("gigaam", GIGAAM_COREML_FILES);
+  const vad = options.gigaam === true || options.vad === true || present("vad", VAD_FILES);
+  return coreml && gigaam && vad ? [{ name: "GigaAM (CoreML)", note: "about 7 s and a few GB of Core ML cache" }] : [];
 }
 
 export async function renderInstallPlan(options: InstallPlanOptions = {}): Promise<string> {
@@ -615,7 +619,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     ...renderComponentLines(components),
     ...renderFooter({
       components,
-      warmups: [...gigaamWarmups(coreml, options.gigaam === true || (states?.gigaam === true && states.vad === true)), ...tts.warmups],
+      warmups: [...gigaamWarmups(cacheRoot, options, coreml, states), ...tts.warmups],
       ttsLangs,
       wantsAnyKokoro: tts.wantsAnyKokoro,
       options,
