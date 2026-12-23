@@ -220,6 +220,12 @@ impl Encoder {
 #[cfg(darwin_native)]
 use staged::Encoder;
 
+/// Core ML compiles each function on its first run by an engine binary, so install runs them all (#1831).
+#[cfg(darwin_native)]
+pub fn warm_up(model_dir: &Path) -> Result<()> {
+    Encoder::open(model_dir)?.warm_up(&language_vector("ru")?)
+}
+
 #[cfg(darwin_native)]
 mod staged {
     use std::collections::{hash_map::Entry, HashMap};
@@ -265,6 +271,18 @@ mod staged {
                 table: read_languages(&model_dir.join("languages.f32"))?,
                 stages: HashMap::new(),
             })
+        }
+
+        /// Every function once on silence, on the units audio of up to 30 s takes.
+        pub(super) fn warm_up(
+            &mut self,
+            language_vector: &[f32; LANGUAGE_VECTOR_SIZE],
+        ) -> Result<()> {
+            for (function, frames) in FUNCTIONS {
+                self.encode(vec![0.0; MELS * frames], frames, language_vector, false)
+                    .with_context(|| format!("the {function} function"))?;
+            }
+            Ok(())
         }
 
         /// Encoder output, row-major `[1, D, T]`, with D, T and the valid length.

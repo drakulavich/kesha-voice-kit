@@ -687,7 +687,9 @@ Sequoia.
 
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
 cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
-printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
+printed. On a Mac with GigaAM installed the Engine SHALL also run every encoder function once, so that the
+first GigaAM Transcription of up to 30 s of audio after an install or upgrade does not wait for Core ML to
+compile it, and SHALL say that it is preparing GigaAM and how long that took. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
 up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 
 #### Scenario: First install on Apple Silicon

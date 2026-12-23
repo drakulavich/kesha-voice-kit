@@ -19,6 +19,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **The first GigaAM transcription after an install or upgrade is no longer 2 to 4 s on a Mac.** Core ML compiles the encoder again for every new engine binary, so `kesha install` now does that itself when GigaAM is installed and says how long it took; `--no-warmup` skips it. Audio over 30 s still compiles on its first run ([#1831](https://github.com/drakulavich/kesha-voice-kit/issues/1831)).
 - **`FORCE_COLOR=0` turns colour off.** It used to force colour on, `FORCE_COLOR=false` too. `kesha status` now also honours `--no-color` and `CI` ([#1815](https://github.com/drakulavich/kesha-voice-kit/issues/1815)).
 - **`nix run` and `nix profile install` build the CLI.** They stopped on a placeholder dependency hash ([#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820)).
 - **`kesha init` opens the voice picker with English checked, as its documentation says.** It was checked only with `--tts`, so pressing Enter skipped text to speech ([#1859](https://github.com/drakulavich/kesha-voice-kit/issues/1859)).

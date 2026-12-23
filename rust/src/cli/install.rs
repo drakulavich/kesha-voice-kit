@@ -106,6 +106,26 @@ pub fn run(args: InstallArgs) -> Result<()> {
             ),
         }
     }
+    #[cfg(darwin_native)]
+    if !no_warmup && models::gigaam_installed() {
+        events::progress(None, "Preparing GigaAM for this engine...");
+        let t = std::time::Instant::now();
+        let warmed = models::model_dir(models::ModelKind::GigaAm)
+            .and_then(|dir| backend::gigaam::warm_up(&dir));
+        match warmed {
+            Ok(()) => events::progress(
+                None,
+                format!("GigaAM prepared (dt={}ms).", t.elapsed().as_millis()),
+            ),
+            Err(e) => events::warn(
+                events::W_INSTALL,
+                format!(
+                    "warning: preparing GigaAM failed ({e:#}); install still complete but \
+                     the first transcriptions with GigaAM will be slow."
+                ),
+            ),
+        }
+    }
     events::progress(None, "Install complete.");
     Ok(())
 }
