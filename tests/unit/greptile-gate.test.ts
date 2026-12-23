@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blockingFindings, failureReport, fetchReviewState, openForkPr, runGate, type GhApi, type ReviewComment } from "../../.github/scripts/greptile-gate";
+import { blockingFindings, failureReport, fetchReviewState, runGate, type GhApi, type ReviewComment } from "../../.github/scripts/greptile-gate";
 import recorded from "../fixtures/greptile/review-comments.json";
 
 const COMMENTS = recorded as ReviewComment[];
@@ -113,86 +113,83 @@ describe("fetchReviewState", () => {
 });
 
 describe("runGate (#1361)", () => {
+  const REPO = "drakulavich/kesha-voice-kit";
   const SHA = "0123456789abcdef0123456789abcdef01234567";
-  const threadsPage = (nodes: unknown[]) => ({
-    data: {
-      repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } },
-    },
-  });
-  function fakeGh(initial: ReviewComment[]) {
-    const pr = { comments: initial };
-    const statuses: Record<string, string>[] = [];
+  const NO_THREADS = { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } };
+  type Pr = { number: number; sha: string; comments: ReviewComment[] };
+
+  /** Two pages of open PRs, the last PR alone on the second. */
+  function fakeGh(prs: Pr[]) {
+    const statuses: string[] = [];
     const gh: GhApi = async (args) => {
-      if (args[0] === "graphql") return threadsPage([]);
-      if (args[0] === `repos/drakulavich/kesha-voice-kit/statuses/${SHA}`) {
-        const fields = Object.fromEntries(args.filter((a) => a.includes("=")).map((a) => a.split(/=(.*)/s).slice(0, 2)));
-        statuses.push(fields);
-        return {};
-      }
-      return [pr.comments];
-    };
-    return { gh, statuses, pr };
-  }
-
-  test("an unanswered finding sets the unanswered-findings status on the head commit to failure", async () => {
-    const { gh, statuses } = fakeGh(COMMENTS);
-    expect(await runGate(gh, "drakulavich/kesha-voice-kit", "1", SHA)).toBe(1);
-    expect(statuses.at(-1)).toMatchObject({ context: "unanswered-findings", state: "failure" });
-  });
-
-  test("once every finding is answered, the next run turns the same status from failure to success", async () => {
-    const { gh, statuses, pr } = fakeGh(COMMENTS);
-    expect(await runGate(gh, "drakulavich/kesha-voice-kit", "1", SHA)).toBe(1);
-    pr.comments = [...COMMENTS, replyTo(UNANSWERED_P1, "drakulavich", 1), replyTo(UNANSWERED_P2, "drakulavich", 2)];
-    expect(await runGate(gh, "drakulavich/kesha-voice-kit", "1", SHA)).toBe(0);
-    expect(statuses.map((s) => `${s.context} ${s.state}`)).toEqual([
-      "unanswered-findings pending",
-      "unanswered-findings failure",
-      "unanswered-findings pending",
-      "unanswered-findings success",
-    ]);
-  });
-});
-
-describe("runGate when the review state can't be read (#1361)", () => {
-  test("a run that fails before it decides leaves the status pending, never an earlier success", async () => {
-    const SHA = "0123456789abcdef0123456789abcdef01234567";
-    const statuses: string[] = [`unanswered-findings success`];
-    const gh: GhApi = async (args) => {
-      if (args[0] === `repos/drakulavich/kesha-voice-kit/statuses/${SHA}`) {
+      if (args[0] === "graphql") return NO_THREADS;
+      if (args[0] === `repos/${REPO}/statuses/${SHA}`) {
         const field = (k: string) => args.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1);
         statuses.push(`${field("context")} ${field("state")}`);
         return {};
       }
-      throw new Error("HTTP 502 from api.github.com");
+      const path = args.at(-1);
+      if (path === `repos/${REPO}/pulls?state=open&per_page=100`) {
+        const items = prs.map((p) => ({ number: p.number, head: { sha: p.sha } }));
+        return [items.slice(0, -1), items.slice(-1)];
+      }
+      const pr = prs.find((p) => path === `repos/${REPO}/pulls/${p.number}/comments`);
+      if (!pr) throw new Error(`HTTP 502 for ${path}`);
+      return [pr.comments];
     };
-    await expect(runGate(gh, "drakulavich/kesha-voice-kit", "1", SHA)).rejects.toThrow(/502/);
-    expect(statuses.at(-1)).toBe("unanswered-findings pending");
-  });
-});
+    return { gh, statuses };
+  }
 
-describe("openForkPr (#1875)", () => {
-  const PULLS = [
-    { number: 7, state: "open", base: "main", head: "someone:fix", sha: "a".repeat(40) },
-    { number: 8, state: "open", base: "main", head: "other:fix", sha: "b".repeat(40) },
-    { number: 9, state: "open", base: "next", head: "other:fix", sha: "b".repeat(40) },
-    { number: 6, state: "closed", base: "main", head: "third:fix", sha: "c".repeat(40) },
-  ];
-  /** Filters as GitHub's `GET /pulls` does. */
-  const gh: GhApi = async (args) => {
-    expect(args.slice(0, 3)).toEqual(["-X", "GET", "repos/drakulavich/kesha-voice-kit/pulls"]);
-    const query = Object.fromEntries(args.filter((a) => a.includes("=")).map((a) => a.split(/=(.*)/s).slice(0, 2)));
-    return PULLS.filter((p) => p.state === query.state && p.base === query.base && p.head === query.head).map((p) => ({
-      number: p.number,
-      head: { sha: p.sha },
-    }));
-  };
-
-  test("finds the fork's own PR into main and its head commit", async () => {
-    expect(await openForkPr(gh, "drakulavich/kesha-voice-kit", "main", "other:fix")).toEqual({ pr: "8", sha: "b".repeat(40) });
+  test("an unanswered finding sets the unanswered-findings status on the head commit to failure", async () => {
+    const { gh, statuses } = fakeGh([{ number: 1, sha: SHA, comments: COMMENTS }]);
+    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    expect(statuses.at(-1)).toBe("unanswered-findings failure");
   });
 
-  test("a branch whose PR is closed has none", async () => {
-    expect(await openForkPr(gh, "drakulavich/kesha-voice-kit", "main", "third:fix")).toBeUndefined();
+  test("once every finding is answered, the next run turns the same status from failure to success", async () => {
+    const pr = { number: 1, sha: SHA, comments: COMMENTS };
+    const { gh, statuses } = fakeGh([pr]);
+    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    pr.comments = [...COMMENTS, replyTo(UNANSWERED_P1, "drakulavich", 1), replyTo(UNANSWERED_P2, "drakulavich", 2)];
+    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    expect(statuses).toEqual(["unanswered-findings pending", "unanswered-findings failure", "unanswered-findings pending", "unanswered-findings success"]);
   });
+
+  test("a clean PR does not pass the commit it shares with a PR that has an unanswered finding (#1875)", async () => {
+    const { gh, statuses } = fakeGh([
+      { number: 1, sha: SHA, comments: [] },
+      { number: 2, sha: SHA, comments: COMMENTS },
+    ]);
+    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    expect(statuses.at(-1)).toBe("unanswered-findings failure");
+  });
+
+  test("another commit's findings do not count", async () => {
+    const { gh, statuses } = fakeGh([
+      { number: 1, sha: "f".repeat(40), comments: COMMENTS },
+      { number: 2, sha: SHA, comments: [] },
+    ]);
+    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    expect(statuses.at(-1)).toBe("unanswered-findings success");
+  });
+
+  test("a commit no open PR has as its head never passes", async () => {
+    const { gh, statuses } = fakeGh([{ number: 1, sha: "f".repeat(40), comments: [] }]);
+    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    expect(statuses).toEqual(["unanswered-findings pending"]);
+  });
+
+  for (const unreadable of ["pulls?state=open&per_page=100", "pulls/1/comments"]) {
+    test(`a run that cannot read ${unreadable} leaves the status pending, never an earlier success`, async () => {
+      const { gh, statuses } = fakeGh([{ number: 1, sha: SHA, comments: [] }]);
+      await runGate(gh, REPO, SHA);
+      expect(statuses.at(-1)).toBe("unanswered-findings success");
+      const failing: GhApi = async (args) => {
+        if (args.at(-1) === `repos/${REPO}/${unreadable}`) throw new Error("HTTP 502 from api.github.com");
+        return gh(args);
+      };
+      await expect(runGate(failing, REPO, SHA)).rejects.toThrow(/502/);
+      expect(statuses.at(-1)).toBe("unanswered-findings pending");
+    });
+  }
 });

@@ -99,41 +99,42 @@ export async function fetchReviewState(gh: GhApi, repo: string, pr: string): Pro
   return { comments, resolved };
 }
 
-export async function runGate(gh: GhApi, repo: string, pr: string, sha: string): Promise<number> {
+/** The status belongs to the commit, so it answers for every open PR with that head. A run for a fork's PR names none (#1875). */
+async function openPrs(gh: GhApi, repo: string, sha: string): Promise<string[]> {
+  const pages = (await gh(["--paginate", "--slurp", `repos/${repo}/pulls?state=open&per_page=100`])) as { number: number; head: { sha: string } }[][];
+  return pages
+    .flat()
+    .filter((p) => p.head.sha === sha)
+    .map((p) => String(p.number));
+}
+
+export async function runGate(gh: GhApi, repo: string, sha: string): Promise<number> {
   const setStatus = (state: string, description: string) =>
     gh([`repos/${repo}/statuses/${sha}`, "-f", `state=${state}`, "-f", "context=unanswered-findings", "-f", `description=${description}`]);
   await setStatus("pending", "Checking Greptile findings");
-  const { comments, resolved } = await fetchReviewState(gh, repo, pr);
-  const findings = blockingFindings(comments, resolved);
-  if (findings.length > 0) await setStatus("failure", `${findings.length} Greptile P1/P2 finding(s) have no reply`);
-  else await setStatus("success", "Every Greptile P1/P2 finding has a reply or a resolved thread");
+  const prs = await openPrs(gh, repo, sha);
+  if (prs.length === 0) {
+    console.error(`No open PR has ${sha} as its head; the status stays pending.`);
+    return 0;
+  }
+  const states = await Promise.all(prs.map((pr) => fetchReviewState(gh, repo, pr)));
+  const findings = states.flatMap(({ comments, resolved }) => blockingFindings(comments, resolved));
   if (findings.length > 0) {
+    await setStatus("failure", `${findings.length} Greptile P1/P2 finding(s) have no reply`);
     console.error(failureReport(findings));
     return 1;
   }
-  console.error(`No unanswered Greptile P1/P2 findings among ${comments.length} review comment(s) on #${pr}.`);
+  await setStatus("success", "Every Greptile P1/P2 finding has a reply or a resolved thread");
+  console.error(`No unanswered Greptile P1/P2 findings on #${prs.join(", #")}.`);
   return 0;
 }
 
-/** A workflow_run payload names no PR for a fork, so the open one is looked up by its `owner:branch`. */
-export async function openForkPr(gh: GhApi, repo: string, base: string, head: string): Promise<{ pr: string; sha: string } | undefined> {
-  const [found] = (await gh(["-X", "GET", `repos/${repo}/pulls`, "-f", "state=open", "-f", `base=${base}`, "-f", `head=${head}`])) as {
-    number: number;
-    head: { sha: string };
-  }[];
-  return found && { pr: String(found.number), sha: found.head.sha };
-}
-
 if (import.meta.main) {
-  const { REPO: repo, PR_NUMBER, HEAD_SHA, BASE, FORK_HEAD } = process.env;
-  if (!repo || !(FORK_HEAD ? BASE : PR_NUMBER && HEAD_SHA)) {
-    console.error("usage: REPO=<owner/name> (PR_NUMBER=<n> HEAD_SHA=<sha> | BASE=<branch> FORK_HEAD=<owner:branch>) bun .github/scripts/greptile-gate.ts");
+  const repo = process.env.REPO;
+  const sha = process.env.HEAD_SHA;
+  if (!repo || !sha) {
+    console.error("usage: REPO=<owner/name> HEAD_SHA=<sha> bun .github/scripts/greptile-gate.ts");
     process.exit(2);
   }
-  const target = FORK_HEAD ? await openForkPr(ghApi, repo, BASE!, FORK_HEAD) : { pr: PR_NUMBER!, sha: HEAD_SHA! };
-  if (!target) {
-    console.error(`No open PR from ${FORK_HEAD} into ${BASE}.`);
-    process.exit(0);
-  }
-  process.exit(await runGate(ghApi, repo, target.pr, target.sha));
+  process.exit(await runGate(ghApi, repo, sha));
 }
