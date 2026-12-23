@@ -148,7 +148,7 @@ All of them install the Bun CLI; models still download explicitly via `kesha ins
 - **Homebrew** — `brew install drakulavich/tap/kesha-voice-kit` · [docs/distribution.md](docs/distribution.md#homebrew)
 - **Linux packages** (`.deb`/`.rpm`, x64) — published on stable releases, see [docs/distribution.md](docs/distribution.md#linux-packages)
 - **Docker** (GHCR image) — [docs/docker.md](docs/docker.md)
-- **Nix** (`aarch64-darwin` / `x86_64-linux`) — builds the engine from source: `nix profile install github:drakulavich/kesha-voice-kit`. · [docs/distribution.md](docs/distribution.md#nix)
+- **Nix** (`aarch64-darwin` / `x86_64-linux`) — `nix profile install github:drakulavich/kesha-voice-kit` installs the CLI and builds the engine from source. · [docs/distribution.md](docs/distribution.md#nix)
 - **Shell completions + manpage** — `kesha completions bash|zsh|fish` and `kesha manpage` print the packaged files to install wherever your shell expects them.
 
 ## More
