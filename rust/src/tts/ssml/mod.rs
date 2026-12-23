@@ -98,6 +98,15 @@ fn attribute_holding<'a>(input: &'a str, value: &str) -> Option<&'a str> {
     None
 }
 
+/// The character data of an SSML document, without its attributes; `None` for anything else.
+pub fn spoken_text(input: &str) -> Option<String> {
+    if !input.trim_start().starts_with("<speak") {
+        return None;
+    }
+    let parsed = ssml_parser::parse_ssml(&substitute_cdata(input)).ok()?;
+    Some(parsed.get_text().to_string())
+}
+
 /// Parse an SSML string into a linear segment list.
 /// Unknown tags emit a single stderr warning per name and are otherwise stripped
 /// (their text content is still synthesized).

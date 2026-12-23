@@ -296,7 +296,12 @@ fn route_auto_voice_with(
 }
 
 fn has_non_ascii_letter(text: &str) -> bool {
-    text.nfc().any(|c| c.is_alphabetic() && !c.is_ascii())
+    let spoken = tts::ssml::spoken_text(text);
+    spoken
+        .as_deref()
+        .unwrap_or(text)
+        .nfc()
+        .any(|c| c.is_alphabetic() && !c.is_ascii())
 }
 
 /// Build the [`tts::EngineChoice`] from the resolved voice and playback rate.
@@ -674,6 +679,11 @@ mod tests {
             ("Qu\u{e9} tal", true),
             ("Que\u{301} tal", true),
             ("Step 1\u{301} of 3", false),
+            (
+                r#"<speak><phoneme ph="həˈloʊ">hello</phoneme></speak>"#,
+                false,
+            ),
+            ("<speak>Gr\u{fc}\u{df}e</speak>", true),
             ("\u{bf}Qu\u{e9} tal? > hello", true),
             ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
         ] {

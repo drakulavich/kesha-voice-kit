@@ -897,27 +897,6 @@ to its language default voice without Language detection (text), or refused with
 or more, mapped to its voice; else the Default voice `en-am_michael`. One `kesha say` SHALL start one
 Engine process besides the cached `describe`.
 
-When routing falls back to the Default voice, stderr SHALL carry one line that names it and `--lang <code>`
-and `--voice <id>`: after a detection that gave no voice, and, where Language detection (text) is
-unsupported, when the text has a letter outside ASCII. A failed detection on macOS keeps its own warning
-instead.
-
-#### Scenario: A detected language without a voice
-
-- WHEN Maks runs `kesha say "Guten Tag, wie geht es dir?"` on his Mac
-- THEN stderr says that no voice was chosen and that `en-am_michael` reads the text
-- AND the text is synthesized
-
-#### Scenario: Plain ASCII text on Linux
-
-- WHEN Ira runs `kesha say "Build passed"` with no `--voice` or `--lang`
-- THEN no line about the voice is printed
-
-#### Scenario: Accented text on Linux
-
-- WHEN Ira runs `kesha say "¿Qué tal?"` with no `--voice` or `--lang`
-- THEN stderr says that `en-am_michael` reads the text and names `--lang <code>`
-
 #### Scenario: Explicit voice beats explicit language
 
 - WHEN Maks runs `kesha say --voice ru-giga-f01 --lang en "привет"`
@@ -1043,6 +1022,29 @@ instead.
 > the darwin-arm64 `system_kokoro` build, `es/fr/it/pt-*` → ONNX Kokoro
 > elsewhere; `ru-*` → GigaEdge (the `giga-` infix is optional). The `hi`/`ja`/`zh` rows
 > follow the build, not the machine (`rust/src/tts/voices.rs::ANE_VOICES`, #1870).*
+
+### Requirement: A fallback to the Default voice is named on stderr
+
+When routing falls back to the Default voice, stderr SHALL carry one line that names it, `--lang <code>`
+and `--voice <id>`: after a detection that gave no voice, and, where Language detection (text) is
+unsupported, when the spoken text has a letter outside ASCII. A failed detection on macOS keeps its own
+warning instead.
+
+#### Scenario: A detected language without a voice
+
+- WHEN Maks runs `kesha say "Guten Tag, wie geht es dir?"` on his Mac
+- THEN stderr says that no voice was chosen and that `en-am_michael` reads the text
+- AND the text is synthesized
+
+#### Scenario: Plain ASCII text on Linux
+
+- WHEN Ira runs `kesha say "Build passed"` with no `--voice` or `--lang`
+- THEN no line about the voice is printed
+
+#### Scenario: Accented text on Linux
+
+- WHEN Ira runs `kesha say "¿Qué tal?"` with no `--voice` or `--lang`
+- THEN stderr says that `en-am_michael` reads the text and names `--lang <code>`
 
 ### Requirement: SSML has a strict root and degrades gracefully
 
