@@ -293,11 +293,9 @@ fn route_auto_voice_with(
     Ok((tts::voices::DEFAULT_VOICE_ID, fell_back))
 }
 
-/// Markup is skipped: SSML attributes carry IPA. U+0300..U+036F catches a decomposed `é`.
+/// U+0300..U+036F catches a decomposed `é`.
 fn has_non_ascii_letter(text: &str) -> bool {
-    text.split('<')
-        .map(|part| part.split_once('>').map_or(part, |(_, spoken)| spoken))
-        .flat_map(str::chars)
+    text.chars()
         .any(|c| !c.is_ascii() && (c.is_alphabetic() || ('\u{300}'..='\u{36f}').contains(&c)))
 }
 
@@ -671,11 +669,11 @@ mod tests {
     }
 
     #[test]
-    fn has_non_ascii_letter_reads_the_spoken_text_in_either_unicode_form() {
+    fn has_non_ascii_letter_finds_an_accent_in_either_unicode_form() {
         for (text, expected) in [
             ("Qu\u{e9} tal", true),
             ("Que\u{301} tal", true),
-            ("5 < 6, gr\u{fc}n", true),
+            ("\u{bf}Qu\u{e9} tal? > hello", true),
             ("Build passed \u{2014} \u{201c}ok\u{201d}", false),
             (
                 r#"<speak><phoneme ph="həˈloʊ">hello</phoneme></speak>"#,
