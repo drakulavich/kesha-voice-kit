@@ -159,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn an_install_replaces_an_opt_in_model_an_older_engine_pinned_and_fetches_no_other() {
+    fn an_install_asks_for_a_stale_opt_in_model_until_it_lands_and_for_no_other() {
         use crate::util::test_env::{lock, EnvGuard};
         use std::io::{Read, Write};
         let mirror = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -187,10 +187,10 @@ mod tests {
 
         let env = lock();
         let _mirror = EnvGuard::set(&env, "KESHA_MODEL_MIRROR", &base);
-        install_required(tmp.path(), &[], false).unwrap_err();
-
-        assert_eq!(requests.try_iter().collect::<Vec<_>>(), ["silero_vad.onnx"]);
-        assert!(!vad.exists(), "the stale model still counts as installed");
+        for _ in 0..2 {
+            install_required(tmp.path(), &[], false).unwrap_err();
+            assert_eq!(requests.try_iter().collect::<Vec<_>>(), ["silero_vad.onnx"]);
+        }
     }
 
     #[cfg(unix)]
