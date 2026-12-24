@@ -91,15 +91,33 @@ pub(super) fn parallel_download(
     manifest: &[&ModelFile],
     no_cache: bool,
 ) -> Result<()> {
+    in_parallel(manifest, |f| download_verified(cache, f, no_cache))
+}
+
+/// Brings the files already under `root` to this Engine's pins and fetches no others:
+/// a release can pin new bytes at an old path, and the existence checks cannot tell.
+/// A stale file stays until its replacement lands, or the next install would not retry it.
+pub(super) fn refresh_present(root: &Path, files: &[ModelFile]) -> Result<()> {
+    in_parallel(&files.iter().collect::<Vec<_>>(), |f| {
+        let target = join_rel(root, f.rel_path);
+        if !target.exists() || verify_sha256(&target, f.sha256)? {
+            return Ok(());
+        }
+        download_with_retries(&apply_mirror(f.url), f, &target)?;
+        events::progress(None, format!("OK  {}", f.rel_path));
+        Ok(())
+    })
+}
+
+fn in_parallel(
+    manifest: &[&ModelFile],
+    fetch: impl Fn(&ModelFile) -> Result<()> + Sync,
+) -> Result<()> {
     use rayon::prelude::*;
     let mut failures: Vec<(&'static str, anyhow::Error)> = download_pool().install(|| {
         manifest
             .par_iter()
-            .filter_map(|f| {
-                download_verified(cache, f, no_cache)
-                    .err()
-                    .map(|e| (f.rel_path, e))
-            })
+            .filter_map(|f| fetch(f).err().map(|e| (f.rel_path, e)))
             .collect()
     });
     if failures.is_empty() {

@@ -47,7 +47,7 @@ use anyhow::Result;
 use download::cleanup_orphan_staging;
 #[cfg(not(feature = "coreml"))]
 use download::remove_fp32_weights;
-use download::{parallel_download, remove_speaker_model};
+use download::{parallel_download, refresh_present, remove_speaker_model};
 use manifest::*;
 
 pub fn install(no_cache: bool) -> Result<()> {
@@ -64,11 +64,39 @@ pub fn install(no_cache: bool) -> Result<()> {
     let manifest: Vec<&ModelFile> = ASR_FILES.iter().chain(LANG_ID_FILES.iter()).collect();
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
-    install_required(&cache, &manifest, no_cache)
+    install_required(&cache, &manifest, no_cache)?;
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    {
+        let ane = fluidaudio_ane_kokoro_dir()?;
+        refresh_present(&ane, ANE_EN_FILES)?;
+        refresh_present(&ane, ANE_KOKORO_VOICES)?;
+        refresh_present(&fluidaudio_kokoro_g2p_dir()?, KOKORO_G2P_FILES)?;
+        let zh = fluidaudio_ane_zh_kokoro_dir()?;
+        refresh_present(
+            &zh,
+            &[ANE_ZH_FILES, ANE_ZH_G2P_ASSETS, ANE_ZH_HMM_ASSETS].concat(),
+        )?;
+    }
+    Ok(())
+}
+
+/// Every opt-in model file this build keeps in the Kesha cache.
+fn opt_in_files() -> Vec<ModelFile> {
+    let mut files = VAD_FILES.to_vec();
+    #[cfg(feature = "coreml")]
+    files.extend_from_slice(COHERE_FILES);
+    #[cfg(any(portable, darwin_native))]
+    files.extend_from_slice(GIGAAM_FILES);
+    #[cfg(feature = "tts")]
+    files.extend_from_slice(GIGAEDGE_RU_FILES);
+    #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
+    files.extend(kokoro_manifest_for(&["en", "es", "fr", "it", "pt"]));
+    files
 }
 
 fn install_required(cache: &Path, manifest: &[&ModelFile], no_cache: bool) -> Result<()> {
     parallel_download(cache, manifest, no_cache)?;
+    refresh_present(cache, &opt_in_files())?;
     for event in remove_speaker_model(cache) {
         event.emit();
     }
@@ -117,6 +145,41 @@ mod tests {
         }
         for dir in kept {
             assert!(tmp.path().join(dir).exists(), "{dir} is gone");
+        }
+    }
+
+    #[test]
+    fn an_install_asks_for_a_stale_opt_in_model_until_it_lands_and_for_no_other() {
+        use crate::util::test_env::{lock, EnvGuard};
+        use std::io::{Read, Write};
+        let mirror = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", mirror.local_addr().unwrap());
+        let (asked, requests) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in mirror.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = [0u8; 1024];
+                let n = stream.read(&mut head).unwrap();
+                let head = String::from_utf8_lossy(&head[..n]).into_owned();
+                let file = head.split(' ').nth(1).unwrap().rsplit('/').next().unwrap();
+                asked.send(file.to_owned()).unwrap();
+                stream
+                    .write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+            }
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let vad = tmp.path().join("models/silero-vad/silero_vad.onnx");
+        std::fs::create_dir_all(vad.parent().unwrap()).unwrap();
+        std::fs::write(&vad, b"the bytes an older engine pinned").unwrap();
+
+        let env = lock();
+        let _mirror = EnvGuard::set(&env, "KESHA_MODEL_MIRROR", &base);
+        for _ in 0..2 {
+            install_required(tmp.path(), &[], false).unwrap_err();
+            assert_eq!(requests.try_iter().collect::<Vec<_>>(), ["silero_vad.onnx"]);
         }
     }
 
