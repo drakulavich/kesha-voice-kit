@@ -154,15 +154,14 @@ describe("ResidentEngine on a clock the test sets", () => {
     await engine.shutdown();
   });
 
-  // On Windows the write to a dead Engine is an unhandled EPIPE in src/serve/resident.ts: https://github.com/drakulavich/kesha-voice-kit/issues/1888
-  test.skipIf(process.platform === "win32")("an Engine that died unseen fails its request with the signal, and the next request gets a new one", async () => {
+  test("an Engine that died unseen fails its request with its exit, and the next request gets a new one", async () => {
     const { engine, audio, spawned } = await setup(60_000, testClock(0));
     await engine.transcribe(audio, new AbortController().signal);
     process.kill(spawned()[0]!, "SIGKILL");
     Bun.sleepSync(50);
     await expect(engine.transcribe(audio, new AbortController().signal)).rejects.toMatchObject({
       code: "E_INTERNAL",
-      message: expect.stringContaining("SIGKILL"),
+      message: expect.stringContaining(process.platform === "win32" ? "exited with code 1" : "SIGKILL"),
     });
     expect((await engine.transcribe(audio, new AbortController().signal)).text).toBe("текст one");
     expect(spawned()).toHaveLength(2);
