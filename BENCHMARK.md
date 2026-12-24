@@ -1,6 +1,6 @@
 # Benchmark: speech to text
 
-How often Kesha gets a word wrong and how long it takes, next to Whisper `large-v3-turbo`, on public recordings. Measured on one Mac (Apple M5 Max) on 23 December 2026. Every number, with per-speaker WER and the weights used: [`benchmark-results.json`](benchmark-results.json).
+How often Kesha gets a word wrong and how long it takes, next to Whisper `large-v3-turbo`, on public recordings. Measured on one Mac (Apple M5 Max) on 23 December 2026 with kesha 2.13.0-beta.2, mlx-whisper 0.4.3 and openai-whisper 20250625. Every number, with per-speaker WER and the weights used: [`benchmark-results.json`](benchmark-results.json).
 
 ## In short
 
@@ -9,7 +9,7 @@ How often Kesha gets a word wrong and how long it takes, next to Whisper `large-
 | Everyday, unscripted speech | **about 10** errors per 100 words (**7** in Russian with GigaAM) | 11 to 15 |
 | Sentences read aloud | 6 (Russian drops to **3** with GigaAM) | **5** |
 | One minute of audio, one command per file | **1 to 2 s** (2 to 5 s with GigaAM) | 5 to 9 s (mlx), 28 to 46 s (openai) |
-| Memory | **0.1 GB** (2.3 GB with GigaAM) | 1.9 GB (mlx), 6.8 GB (openai) |
+| Peak process memory (may leave out what macOS holds for Core ML) | **0.1 GB** (2.3 GB with GigaAM) | 1.9 GB (mlx), 6.8 GB (openai) |
 
 **Which Kesha:** plain `kesha install` uses the Parakeet model. If you dictate in Russian, add `kesha install --gigaam`: fewer mistakes, but slower.
 
