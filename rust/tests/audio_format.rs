@@ -159,6 +159,20 @@ fn an_ogg_without_an_end_has_no_length_in_the_probe_and_decodes_whole() {
 }
 
 #[test]
+fn a_webm_reports_the_length_its_container_declares() {
+    // `ffmpeg -f lavfi -i sine=d=2 -c:a libopus -b:a 6k tone-2s.webm`: a browser-style
+    // WebM names its length for the whole file, not for the track.
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("tone-2s.webm");
+    let probed = audio::probe_duration_seconds(fixture.to_str().unwrap())
+        .expect("probe should open the container")
+        .expect("the container declares 2 s");
+    assert!((1.98..2.05).contains(&probed), "probed {probed} s");
+}
+
+#[test]
 fn ensure_audio_track_accepts_uppercase_extension() {
     // F21: `build_hint` lowercases the extension before handing it to
     // symphonia. Symphonia's matching is case-insensitive today, but

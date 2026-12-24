@@ -356,7 +356,7 @@ pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
 }
 
 /// Probe audio duration in seconds without decoding. Returns `None` when the
-/// container doesn't report a frame count (some streaming Ogg/Opus files);
+/// container reports neither a frame count nor its own length (some streaming Ogg/Opus files);
 /// callers should treat `None` as "unknown — skip auto-trigger" rather than
 /// falling back to a decode-and-measure, which would defeat the purpose of a
 /// cheap probe.
@@ -364,7 +364,14 @@ pub fn probe_duration_seconds(path: &str) -> Result<Option<f32>> {
     let track = open_format(Path::new(path))?;
     match (track.num_frames, track.codec_params.sample_rate) {
         (Some(n), Some(sr)) if sr > 0 => Ok(Some(n as f32 / sr as f32)),
-        _ => Ok(None),
+        // WebM names its length for the whole file, not for the track.
+        _ => {
+            let info = track.format.media_info();
+            let length = info.time_base.zip(info.duration);
+            Ok(length
+                .and_then(|(base, ticks)| base.calc_duration(ticks))
+                .map(|t| t.as_secs_f64() as f32))
+        }
     }
 }
 
