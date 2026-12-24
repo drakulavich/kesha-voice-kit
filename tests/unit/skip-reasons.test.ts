@@ -95,6 +95,15 @@ describe("addSkipReasons", () => {
     expect(skipped.attempts[0]!.annotations[0]!.description).toBeUndefined();
   });
 
+  test("keeps a description the report already has", () => {
+    const dir = tempDir("kesha-skip-reasons-");
+    writeFileSync(join(dir, "a.test.ts"), SOURCE);
+    const skipped = skippedAt("a.test.ts", "direct");
+    skipped.attempts[0]!.annotations[0]!.description = "TODO";
+    addSkipReasons([{ tests: [skipped] }], dir);
+    expect(skipped.attempts[0]!.annotations[0]!.description).toBe("TODO");
+  });
+
   test("still explains the other tests when a source cannot be read", () => {
     const dir = tempDir("kesha-skip-reasons-");
     writeFileSync(join(dir, "a.test.ts"), SOURCE);
