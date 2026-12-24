@@ -4,74 +4,69 @@ import { join } from "node:path";
 import { addSkipReasons, type Suite } from "../../.github/scripts/skip-reasons";
 import { tempDir } from "../helpers/temp-dir";
 
+/** `@name` marks the line Bun reports for that test. */
 const SOURCE = `const posixTest = test.if(process.platform !== "win32");
+const chosen = canChmod ? test : test.skip;
 
 // Windows has no signals.
-test.skipIf(process.platform === "win32")("direct", () => {});
-posixTest("alias", () => {});
+test.skipIf(process.platform === "win32")("прямой", () => {}); // @direct
+posixTest("alias", () => {}); // @alias
+chosen("chosen alias", () => {}); // @chosen
+;(isArm ? it.skip : it)("choice", () => {}); // @choice
 describe.skipIf(!has("ffmpeg"))("group", () => {
-  test("inner", () => {});
+  test("inner", () => {}); // @inner
 });
-test("no gate", () => {});
 test.skipIf(process.platform !== "win32")(
-  "split over lines",
+  "split over lines", // @split
   () => {},
 );
-(isArm ? it.skip : it)("choice", () => {});
-const readOnlyTest = canChmod ? test : test.skip;
-readOnlyTest("chosen alias", () => {});
-describe.skipIf(true)("skipped group", () => {
-  test.skipIf(false)("gated again", () => {});
+describe.skipIf(false)("outer", () => {
+  test.skipIf(
+    true
+  )("multiline gate", () => {}); // @nested
 });
+// Waits for a fix.
+test.skip("plain", () => {}); // @commented
+test.skip("no comment", () => {}); // @bare
+test("no gate", () => {}); // @ungated
 `;
 
-function described(line: number, suiteLine?: number): string | undefined {
+const lineOf = (mark: string) => SOURCE.split("\n").findIndex((line) => line.includes(`// @${mark}`)) + 1;
+
+function skippedAt(file: string, mark: string) {
+  const annotation: { type: string; description?: string } = { type: "skipped" };
+  return { location: { file, line: lineOf(mark) }, attempts: [{ annotations: [annotation] }] };
+}
+
+function described(mark: string): string | undefined {
   const dir = tempDir("kesha-skip-reasons-");
   writeFileSync(join(dir, "a.test.ts"), SOURCE);
-  const annotation: { type: string; description?: string } = { type: "skipped" };
-  const test = { location: { file: "a.test.ts", line }, attempts: [{ annotations: [annotation] }] };
-  const suite: Suite = suiteLine ? { suites: [{ location: { file: "a.test.ts", line: suiteLine }, tests: [test] }] } : { tests: [test] };
-  addSkipReasons([suite], dir);
-  return annotation.description;
+  const skipped = skippedAt("a.test.ts", mark);
+  addSkipReasons([{ tests: [skipped] }], dir);
+  return skipped.attempts[0]!.annotations[0]!.description;
 }
 
 describe("addSkipReasons", () => {
-  test("gives the condition and the comment above the gate", () => {
-    expect(described(4)).toBe('skipIf(process.platform === "win32"): Windows has no signals.');
+  test.each([
+    ["direct", 'skipIf(process.platform === "win32"): Windows has no signals.'],
+    ["alias", 'if(process.platform !== "win32")'],
+    ["chosen", "canChmod ? test : test.skip"],
+    ["choice", "isArm ? it.skip : it"],
+    ["inner", 'skipIf(!has("ffmpeg"))'],
+    ["split", 'skipIf(process.platform !== "win32")'],
+    ["commented", "Waits for a fix."],
+  ])("explains the %s skip", (mark, reason) => {
+    expect(described(mark)).toBe(reason);
   });
 
-  test("follows an alias to the gate it was declared with", () => {
-    expect(described(5)).toBe('if(process.platform !== "win32")');
-  });
-
-  test("takes the gate of the enclosing describe, with a call inside the condition", () => {
-    expect(described(7, 6)).toBe('skipIf(!has("ffmpeg"))');
-  });
-
-  test("finds the gate above a name on its own line", () => {
-    expect(described(11)).toBe('skipIf(process.platform !== "win32")');
-  });
-
-  test("gives the whole expression when it picks between it and it.skip", () => {
-    expect(described(14)).toBe("(isArm ? it.skip : it)");
-  });
-
-  test("gives the choice an alias was declared with", () => {
-    expect(described(16)).toBe("canChmod ? test : test.skip");
-  });
-
-  test("gives no reason when the test and its describe are both gated", () => {
-    expect(described(18, 17)).toBeUndefined();
+  test.each(["nested", "bare", "ungated"])("leaves the %s skip without a reason", (mark) => {
+    expect(described(mark)).toBeUndefined();
   });
 
   test("still explains the other tests when a source cannot be read", () => {
     const dir = tempDir("kesha-skip-reasons-");
     writeFileSync(join(dir, "a.test.ts"), SOURCE);
-    const skipped = (file: string) => ({ location: { file, line: 4 }, attempts: [{ annotations: [{ type: "skipped" }] }] });
-    expect(addSkipReasons([{ tests: [skipped("."), skipped("a.test.ts")] }], dir)).toEqual({ explained: 1, unexplained: 1 });
-  });
-
-  test("leaves the reason empty when the source shows no gate", () => {
-    expect(described(9)).toBeUndefined();
+    const suites: Suite[] = [{ tests: [skippedAt(".", "direct"), skippedAt("a.test.ts", "direct")] }];
+    expect(addSkipReasons(suites, dir)).toEqual({ explained: 1, unexplained: 1 });
   });
 });

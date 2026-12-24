@@ -92,6 +92,7 @@
     "@types/bun": "latest",
     "fast-xml-parser": "^5.12.1",
     "knip": "^6.38.0",
+    "oxc-parser": "^0.155.0",
     "yaml": "^2.9.0"
   },
   "dependencies": {

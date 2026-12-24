@@ -17,7 +17,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addSkipReasons, type Suite } from "./skip-reasons";
+import type { Suite } from "./skip-reasons";
 
 const MACOS_NORMALISED = /^\d+\.\d+$/;
 
@@ -102,6 +102,17 @@ async function run(command: string[]): Promise<void> {
   }
 }
 
+// Loaded late and never fatal: a job without node_modules still has a report to upload.
+async function explainSkips(report: Report): Promise<void> {
+  try {
+    const { addSkipReasons } = await import("./skip-reasons");
+    const { explained, unexplained } = addSkipReasons(report.suites ?? []);
+    console.error(`Added a skip reason to ${explained} test(s), ${unexplained} left without one.`);
+  } catch (err) {
+    console.error(`Skip reasons not added: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 async function main(): Promise<void> {
   const [junitPath, category, projectArg] = process.argv.slice(2);
   const project = projectArg ?? process.env.FLAKINESS_PROJECT;
@@ -126,9 +137,8 @@ async function main(): Promise<void> {
 
     const report = JSON.parse(readFileSync(reportPath, "utf8")) as Report;
     const { normalised, skipped } = normaliseReport(report);
-    const reasons = addSkipReasons(report.suites ?? []);
+    await explainSkips(report);
     writeFileSync(reportPath, JSON.stringify(report));
-    console.error(`Added a skip reason to ${reasons.explained} test(s), ${reasons.unexplained} left without one.`);
     console.error(`Normalised ${normalised} macOS environment(s), left ${skipped} untouched.`);
 
     await run(["bunx", UPLOADER, "upload", reportPath, "--project", project]);

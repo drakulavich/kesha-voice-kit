@@ -4,89 +4,134 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseSync } from "oxc-parser";
 
 type Annotation = { type: string; description?: string };
 type Location = { file: string; line: number };
 type Test = { location?: Location; attempts?: { annotations?: Annotation[] }[] };
 export type Suite = { location?: Location; suites?: Suite[]; tests?: Test[] };
 
-const GATE = /\b(?:test|it|describe)\.(skipIf|todoIf|if|skip|todo)\b/;
-const CHOICE = /\?\s*(?:test|it|describe)(?:\.skip)?\s*:/;
+type Node = {
+  type: string;
+  start: number;
+  end: number;
+  name: string;
+  id: Node;
+  init: Node | null;
+  object: Node;
+  property: Node;
+  callee: Node;
+  arguments: Node[];
+  consequent: Node;
+  alternate: Node;
+};
+type Gate = { condition: string; at: number };
+/** A call that declares a test or a describe: the lines Bun may report for it, and the gates on it and around it. */
+type Declaration = { from: number; to: number; gates: Gate[] };
+type Source = { declarations: Declaration[]; lines: string[]; lineOf: (offset: number) => number };
 
-/** The parenthesised group that starts at `at`, or nothing when `at` opens none. */
-function group(text: string, at: number): string {
-  let end = at;
-  let depth = 0;
-  while (text[end] === "(" || (depth > 0 && end < text.length)) {
-    if (text[end] === "(") depth++;
-    else if (text[end] === ")") depth--;
-    end++;
-    if (depth === 0) break;
-  }
-  return text.slice(at, end);
+const ROOTS = new Set(["test", "it", "describe"]);
+const CONDITIONAL = new Set(["skipIf", "todoIf", "if"]);
+
+function children(node: Node): Node[] {
+  const values: unknown[] = Object.values(node).flat();
+  return values.filter((value): value is Node => typeof (value as Partial<Node> | null)?.type === "string");
 }
 
-function condition(lines: string[], at: number): string {
-  const text = lines
-    .slice(at, at + 5)
-    .join(" ")
-    .trim();
-  if (CHOICE.test(lines[at]!)) return text.startsWith("(") ? group(text, 0) : /=\s*([^;]+)/.exec(text)![1]!.trim();
-  const gate = GATE.exec(text)!;
-  const after = gate.index + gate[0].length;
-  return gate[1] + group(text, after);
+function parse(file: string, text: string): Source {
+  const program = parseSync(file, text, { preserveParens: false }).program as unknown as Node;
+  const starts = [0, ...[...text.matchAll(/\n/g)].map((m) => m.index + 1)];
+  const lineOf = (offset: number) => starts.findLastIndex((start) => start <= offset) + 1;
+  const source = (node: Node) => text.slice(node.start, node.end).replace(/\s+/g, " ");
+
+  const variables: Node[] = [];
+  const collect = (node: Node): void => {
+    if (node.type === "VariableDeclarator" && node.init) variables.push(node);
+    for (const child of children(node)) collect(child);
+  };
+  collect(program);
+
+  /** The gates of an expression that evaluates to a test function, or nothing when it is not one. */
+  const resolve = (node: Node, seen: Set<Node> = new Set()): Gate[] | undefined => {
+    if (node.type === "Identifier") {
+      if (ROOTS.has(node.name)) return [];
+      const variable = variables.findLast((v) => v.id.name === node.name && v.start < node.start);
+      if (!variable || seen.has(variable)) return undefined;
+      return resolve(variable.init!, new Set([...seen, variable]))?.map((gate) => ({ ...gate, at: variable.start }));
+    }
+    if (node.type === "MemberExpression") {
+      const gates = resolve(node.object, seen);
+      const name = node.property.name;
+      return gates && (name === "skip" || name === "todo") ? [...gates, { condition: "", at: node.start }] : gates;
+    }
+    if (node.type === "CallExpression") {
+      const { callee } = node;
+      if (callee.type === "MemberExpression" && CONDITIONAL.has(callee.property.name)) {
+        const gates = resolve(callee.object, seen);
+        return gates && [...gates, { condition: `${callee.property.name}(${node.arguments.map(source).join(", ")})`, at: node.start }];
+      }
+      return resolve(callee, seen);
+    }
+    if (node.type === "ConditionalExpression") {
+      const branches = [resolve(node.consequent, seen), resolve(node.alternate, seen)];
+      if (branches.every((gates) => gates === undefined)) return undefined;
+      return branches.some((gates) => gates?.length) ? [{ condition: source(node), at: node.start }] : [];
+    }
+    return undefined;
+  };
+
+  const declarations: Declaration[] = [];
+  const walk = (node: Node, outer: Gate[]): void => {
+    let inner = outer;
+    if (node.type === "CallExpression" && node.arguments.some((a) => a.type.endsWith("FunctionExpression"))) {
+      const own = resolve(node.callee);
+      if (own) {
+        inner = [...outer, ...own];
+        declarations.push({ from: lineOf(node.callee.end), to: lineOf(node.arguments[0]!.start), gates: inner });
+      }
+    }
+    for (const child of children(node)) walk(child, inner);
+  };
+  walk(program, []);
+  return { declarations, lines: text.split(/\r?\n/), lineOf };
 }
 
-function commentAbove(lines: string[], at: number): string {
+function commentAbove(lines: string[], line: number): string {
   const block: string[] = [];
-  for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*|\*)/.test(lines[i]!); i--) block.unshift(lines[i]!);
+  for (let i = line - 2; i >= 0 && /^\s*(\/\/|\/\*|\*)/.test(lines[i]!); i--) block.unshift(lines[i]!);
   return block
-    .map((line) => line.replace(/^\s*(\/\/|\/\*+|\*\/?)\s?|\s*\*\/\s*$/g, ""))
+    .map((text) => text.replace(/^\s*(\/\/|\/\*+|\*\/?)\s?|\s*\*\/\s*$/g, ""))
     .join(" ")
     .trim();
-}
-
-/** The line that gates the test at `line`: that line, or the declaration of the alias it calls (`posixTest`). */
-function gateLine(lines: string[], line: number): number | undefined {
-  // Bun reports the line of the test's name when the gate call is split over lines.
-  if (/^\s*["'`]/.test(lines[line - 1] ?? "")) line--;
-  const text = lines[line - 1] ?? "";
-  if (GATE.test(text)) return line - 1;
-  const alias = /^\s*(\w+)[.(]/.exec(text)?.[1];
-  if (!alias) return undefined;
-  const at = lines.findIndex((l) => new RegExp(`\\bconst ${alias} =`).test(l) && GATE.test(l));
-  return at === -1 ? undefined : at;
 }
 
 /** Sets the description of every `skipped` annotation whose gate the source shows; returns how many skips got one. */
 export function addSkipReasons(suites: Suite[], root: string = process.cwd()): { explained: number; unexplained: number } {
-  const sources = new Map<string, string[]>();
-  const read = (file: string): string[] => {
-    const path = join(root, file);
+  const sources = new Map<string, Source | undefined>();
+  const read = (file: string): Source | undefined => {
     if (!sources.has(file)) {
-      let lines: string[] = [];
       try {
-        lines = readFileSync(path, "utf8").split(/\r?\n/);
+        sources.set(file, parse(file, readFileSync(join(root, file), "utf8")));
       } catch (err) {
         console.error(`No skip reasons from ${file}: ${err instanceof Error ? err.message : String(err)}`);
+        sources.set(file, undefined);
       }
-      sources.set(file, lines);
     }
-    return sources.get(file)!;
+    return sources.get(file);
   };
   const counts = { explained: 0, unexplained: 0 };
 
-  // With two gates in the chain the source cannot tell which one fired.
   const reason = (chain: Location[]): string | undefined => {
-    const gates = chain.flatMap(({ file, line }) => {
-      const lines = read(file);
-      const at = gateLine(lines, line);
-      return at === undefined ? [] : [{ lines, at }];
-    });
-    if (gates.length !== 1) return undefined;
-    const { lines, at } = gates[0]!;
-    const comment = commentAbove(lines, at);
-    return comment ? `${condition(lines, at)}: ${comment}` : condition(lines, at);
+    const found = new Map<string, string>();
+    for (const { file, line } of chain) {
+      const source = read(file);
+      for (const gate of source?.declarations.find((d) => d.from <= line && line <= d.to)?.gates ?? []) {
+        const comment = commentAbove(source!.lines, source!.lineOf(gate.at));
+        found.set(`${file}:${gate.at}`, [gate.condition, comment].filter(Boolean).join(": "));
+      }
+    }
+    // With two gates the source cannot tell which one fired.
+    return found.size === 1 ? [...found.values()][0] || undefined : undefined;
   };
 
   const walk = (suite: Suite, outer: Location[]): void => {
