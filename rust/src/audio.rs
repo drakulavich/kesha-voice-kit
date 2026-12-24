@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ops::ControlFlow;
 use std::path::Path;
 
@@ -142,13 +143,13 @@ fn open_format(path: &Path) -> Result<OpenedTrack> {
 }
 
 /// Stream `path` through the decoder, handing every decoded buffer's
-/// interleaved samples to `on_samples`. Returns the track's sample rate and
-/// channel count. Consumers that don't need the audio itself must not retain
-/// the slice, so they stay O(1) in memory.
-fn decode_packets<F: FnMut(&[f32]) -> ControlFlow<()>>(
+/// interleaved samples and the channel count to `on_samples`. Returns the
+/// track's sample rate. Consumers that don't need the audio itself must not
+/// retain the slice, so they stay O(1) in memory.
+fn decode_packets<F: FnMut(&[f32], usize) -> ControlFlow<()>>(
     path: &Path,
     mut on_samples: F,
-) -> Result<(u32, usize)> {
+) -> Result<u32> {
     let OpenedTrack {
         mut format,
         track_id,
@@ -203,31 +204,24 @@ fn decode_packets<F: FnMut(&[f32]) -> ControlFlow<()>>(
         };
 
         decoded.copy_to_vec_interleaved(&mut samples);
-        if on_samples(&samples).is_break() {
+        if on_samples(&samples, channels).is_break() {
             break;
         }
     }
 
-    Ok((sample_rate, channels))
+    Ok(sample_rate)
 }
 
-fn decode_audio(path: &Path) -> Result<(Vec<f32>, u32, usize)> {
-    let mut all_samples: Vec<f32> = Vec::new();
-    let (sample_rate, channels) = decode_packets(path, |samples| {
-        all_samples.extend_from_slice(samples);
-        ControlFlow::Continue(())
-    })?;
-    Ok((all_samples, sample_rate, channels))
-}
-
-fn mix_to_mono(samples: &[f32], channels: usize) -> Vec<f32> {
+fn mix_to_mono(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
     if channels <= 1 {
-        return samples.to_vec();
+        mono.extend_from_slice(samples);
+        return;
     }
-    samples
-        .chunks_exact(channels)
-        .map(|frame| frame.iter().sum::<f32>() / channels as f32)
-        .collect()
+    mono.extend(
+        samples
+            .chunks_exact(channels)
+            .map(|frame| frame.iter().sum::<f32>() / channels as f32),
+    );
 }
 
 /// One filter shape for every resampling path in the engine, so live capture and
@@ -250,9 +244,14 @@ pub(crate) fn sinc_resampler(ratio: f64, chunk_size: usize) -> Result<Async<f32>
 
 pub(crate) const RESAMPLER_CHUNK_SIZE: usize = 1024;
 
-pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Result<Vec<f32>> {
+pub(crate) fn resample_mono<'a>(
+    samples: impl Into<Cow<'a, [f32]>>,
+    src_rate: u32,
+    dst_rate: u32,
+) -> Result<Vec<f32>> {
+    let samples = samples.into();
     if src_rate == dst_rate {
-        return Ok(samples.to_vec());
+        return Ok(samples.into_owned());
     }
 
     let ratio = dst_rate as f64 / src_rate as f64;
@@ -261,8 +260,7 @@ pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Re
 
     let mut resampler = sinc_resampler(ratio, chunk_size)?;
 
-    let input_data = [samples.to_vec()];
-    let total_frames = input_data[0].len();
+    let total_frames = samples.len();
 
     let mut output_mono: Vec<f32> =
         Vec::with_capacity((total_frames as f64 * ratio * 1.1) as usize);
@@ -275,10 +273,7 @@ pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Re
             break;
         }
 
-        let chunk: Vec<Vec<f32>> = input_data
-            .iter()
-            .map(|ch| ch[frame_offset..frame_offset + frames_needed].to_vec())
-            .collect();
+        let chunk = [samples[frame_offset..frame_offset + frames_needed].to_vec()];
 
         let input_adapter = SequentialSliceOfVecs::new(&chunk, channels, frames_needed)
             .context("failed to create input adapter")?;
@@ -300,7 +295,7 @@ pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Re
     if frame_offset < total_frames {
         let remaining = total_frames - frame_offset;
         let frames_needed = resampler.input_frames_next();
-        let mut last_chunk: Vec<f32> = input_data[0][frame_offset..].to_vec();
+        let mut last_chunk: Vec<f32> = samples[frame_offset..].to_vec();
         last_chunk.resize(frames_needed, 0.0);
 
         let chunk: Vec<Vec<f32>> = vec![last_chunk];
@@ -328,9 +323,12 @@ pub(crate) fn resample_mono(samples: &[f32], src_rate: u32, dst_rate: u32) -> Re
 /// express an arbitrary OS path without a lossy round-trip (#958).
 pub fn load_audio(path: &Path) -> Result<Vec<f32>> {
     stage("audio", || {
-        let (interleaved, sample_rate, channels) = decode_audio(path)?;
-        let mono = mix_to_mono(&interleaved, channels);
-        resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)
+        let mut mono: Vec<f32> = Vec::new();
+        let sample_rate = decode_packets(path, |samples, channels| {
+            mix_to_mono(samples, channels, &mut mono);
+            ControlFlow::Continue(())
+        })?;
+        resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)
     })
 }
 
@@ -340,20 +338,18 @@ pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
         let path = Path::new(path);
         let params = open_format(path)?.codec_params;
         let rate = params.sample_rate.unwrap_or(TARGET_SAMPLE_RATE);
-        let channels = params.channels.as_ref().map_or(1, |c| c.count());
         // A second past the window keeps the resampler's zero-padded flush out of it.
-        let keep = ((max_seconds + 1.0) * rate as f32) as usize * channels;
-        let mut interleaved: Vec<f32> = Vec::new();
-        let (sample_rate, channels) = decode_packets(path, |samples| {
-            interleaved.extend_from_slice(samples);
-            if interleaved.len() >= keep {
+        let keep = ((max_seconds + 1.0) * rate as f32) as usize;
+        let mut mono: Vec<f32> = Vec::new();
+        let sample_rate = decode_packets(path, |samples, channels| {
+            mix_to_mono(samples, channels, &mut mono);
+            if mono.len() >= keep {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         })?;
-        let mono = mix_to_mono(&interleaved, channels);
-        let samples = resample_mono(&mono, sample_rate, TARGET_SAMPLE_RATE)?;
+        let samples = resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)?;
         let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
         Ok(samples.into_iter().take(max_samples).collect())
     })
@@ -382,7 +378,7 @@ pub fn samples_are_digital_silence(samples: &[f32]) -> bool {
 pub fn is_digital_silence(path: &Path) -> Result<bool> {
     let mut decoded = 0usize;
     let mut silent = true;
-    decode_packets(path, |samples| {
+    decode_packets(path, |samples, _| {
         decoded += samples.len();
         if !samples_are_digital_silence(samples) {
             silent = false;
@@ -477,27 +473,33 @@ mod tests {
         assert_eq!(truncated, full[..160_000]);
     }
 
+    fn mixed(samples: &[f32], channels: usize) -> Vec<f32> {
+        let mut mono = Vec::new();
+        mix_to_mono(samples, channels, &mut mono);
+        mono
+    }
+
     #[test]
     fn mix_to_mono_passes_mono_through() {
         let samples = vec![0.1, -0.2, 0.3];
-        assert_eq!(mix_to_mono(&samples, 1), samples);
+        assert_eq!(mixed(&samples, 1), samples);
     }
 
     #[test]
     fn mix_to_mono_averages_interleaved_frames() {
         let stereo = vec![1.0, 0.0, 0.0, 1.0, -1.0, -1.0];
-        assert_eq!(mix_to_mono(&stereo, 2), vec![0.5, 0.5, -1.0]);
+        assert_eq!(mixed(&stereo, 2), vec![0.5, 0.5, -1.0]);
 
         let six = vec![0.6; 6];
-        let mixed = mix_to_mono(&six, 6);
-        assert_eq!(mixed.len(), 1);
-        assert!((mixed[0] - 0.6).abs() < 1e-6);
+        let mono = mixed(&six, 6);
+        assert_eq!(mono.len(), 1);
+        assert!((mono[0] - 0.6).abs() < 1e-6);
     }
 
     #[test]
     fn mix_to_mono_does_not_panic_on_zero_channels() {
         let samples = vec![0.1, 0.2];
-        assert_eq!(mix_to_mono(&samples, 0), samples);
+        assert_eq!(mixed(&samples, 0), samples);
     }
 
     #[test]
@@ -523,7 +525,7 @@ mod tests {
 
     #[test]
     fn resample_mono_upsamples_short_input() {
-        let out = resample_mono(&vec![0.0f32; 800], 8000, 16000).unwrap();
+        let out = resample_mono(vec![0.0f32; 800], 8000, 16000).unwrap();
         let delta = (out.len() as i64 - 1600).abs();
         assert!(delta <= 16, "expected ~1600 frames, got {}", out.len());
     }

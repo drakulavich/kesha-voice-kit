@@ -271,8 +271,8 @@ The Engine SHALL answer duration from container metadata without decoding, and S
 - `load_audio_truncated` decodes the entire file and then discards the tail, so
   the bounded-prefix guarantee is about what the model sees, not about decode
   cost. On a 90-minute file, language detection still pays a full decode.
-- `load_audio` materialises every decoded sample in memory before mixing and
-  resampling, so peak memory scales with duration. Nothing caps it, and no
+- `load_audio` holds the whole recording in memory as mono samples at the source
+  rate before resampling, so peak memory scales with duration. Nothing caps it, and no
   requirement above states a supported maximum input length.
 - `rust/src/audio.rs::mix_to_mono` treats a zero-channel track as mono and
   returns the interleaved buffer unchanged (covered by a unit test that
