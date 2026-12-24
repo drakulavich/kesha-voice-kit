@@ -64,11 +64,49 @@ pub fn install(no_cache: bool) -> Result<()> {
     let manifest: Vec<&ModelFile> = ASR_FILES.iter().chain(LANG_ID_FILES.iter()).collect();
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
-    install_required(&cache, &manifest, no_cache)
+    install_required(&cache, &manifest, no_cache)?;
+    #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+    {
+        let ane = fluidaudio_ane_kokoro_dir()?;
+        refresh_present(&ane, ANE_EN_FILES)?;
+        refresh_present(&ane, ANE_KOKORO_VOICES)?;
+        refresh_present(&fluidaudio_kokoro_g2p_dir()?, KOKORO_G2P_FILES)?;
+        let zh = fluidaudio_ane_zh_kokoro_dir()?;
+        refresh_present(
+            &zh,
+            &[ANE_ZH_FILES, ANE_ZH_G2P_ASSETS, ANE_ZH_HMM_ASSETS].concat(),
+        )?;
+    }
+    Ok(())
+}
+
+/// Every opt-in model file this build keeps in the Kesha cache.
+fn opt_in_files() -> Vec<ModelFile> {
+    let mut files = VAD_FILES.to_vec();
+    #[cfg(feature = "coreml")]
+    files.extend_from_slice(COHERE_FILES);
+    #[cfg(any(portable, darwin_native))]
+    files.extend_from_slice(GIGAAM_FILES);
+    #[cfg(feature = "tts")]
+    files.extend_from_slice(GIGAEDGE_RU_FILES);
+    #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
+    files.extend(kokoro_manifest_for(&["en", "es", "fr", "it", "pt"]));
+    files
+}
+
+/// Brings the files already under `root` to this Engine's pins and fetches no others:
+/// a release can pin new bytes at an old path, and the existence checks cannot tell.
+fn refresh_present(root: &Path, files: &[ModelFile]) -> Result<()> {
+    let present: Vec<&ModelFile> = files
+        .iter()
+        .filter(|f| join_rel(root, f.rel_path).exists())
+        .collect();
+    parallel_download(root, &present, false)
 }
 
 fn install_required(cache: &Path, manifest: &[&ModelFile], no_cache: bool) -> Result<()> {
     parallel_download(cache, manifest, no_cache)?;
+    refresh_present(cache, &opt_in_files())?;
     for event in remove_speaker_model(cache) {
         event.emit();
     }
@@ -118,6 +156,40 @@ mod tests {
         for dir in kept {
             assert!(tmp.path().join(dir).exists(), "{dir} is gone");
         }
+    }
+
+    #[test]
+    fn an_install_replaces_an_opt_in_model_an_older_engine_pinned_and_fetches_no_other() {
+        use crate::util::test_env::{lock, EnvGuard};
+        use std::io::{Read, Write};
+        let mirror = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", mirror.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let (mut stream, _) = mirror.accept().unwrap();
+            let mut head = [0u8; 1024];
+            let n = stream.read(&mut head).unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+            String::from_utf8_lossy(&head[..n]).into_owned()
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let vad = tmp.path().join("models/silero-vad/silero_vad.onnx");
+        std::fs::create_dir_all(vad.parent().unwrap()).unwrap();
+        std::fs::write(&vad, b"the bytes an older engine pinned").unwrap();
+
+        let env = lock();
+        let _mirror = EnvGuard::set(&env, "KESHA_MODEL_MIRROR", &base);
+        let err = install_required(tmp.path(), &[], false).unwrap_err();
+
+        assert!(
+            format!("{err:#}").contains("models/silero-vad/silero_vad.onnx failed after 1 attempt"),
+            "{err:#}"
+        );
+        assert!(asked.join().unwrap().contains("/silero_vad.onnx "));
+        assert!(!vad.exists(), "the stale model still counts as installed");
     }
 
     #[cfg(unix)]
