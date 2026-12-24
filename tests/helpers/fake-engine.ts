@@ -249,14 +249,14 @@ fi
 }
 
 /**
- * An engine that writes its pid to `pidFile` and never exits. With `features` it answers `describe` first; without, `describe` hangs
- * as well. It runs on Bun because `$$` in an MSYS shell is not a Windows pid.
+ * An engine that, run as `command`, writes its pid to `pidFile` and never exits; another command exits 2. With `features` it
+ * answers `describe` first. It runs on Bun because `$$` in an MSYS shell is not a Windows pid.
  */
-export function writeHangingEngine(path: string, pidFile: string, features?: string[]): string {
+export function writeHangingEngine(path: string, pidFile: string, command: string, features?: string[]): string {
   const describe = features && `if (Bun.argv[2] === "describe") {\n  console.log(${JSON.stringify(describeJson({ features }))});\n  process.exit(0);\n}\n`;
   writeExecutable(
     path,
-    `#!${process.execPath}\n${describe ?? ""}await Bun.write(${JSON.stringify(pidFile)}, String(process.pid));\nawait Bun.sleep(30_000);\n`,
+    `#!${process.execPath}\n${describe ?? ""}if (Bun.argv[2] !== ${JSON.stringify(command)}) process.exit(2);\nawait Bun.write(${JSON.stringify(pidFile)}, String(process.pid));\nawait Bun.sleep(30_000);\n`,
   );
   return path;
 }

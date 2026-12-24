@@ -276,7 +276,7 @@ describe("an abort mid-run", () => {
       const dir = tempDir("kesha-synth-abort-");
       const pidFile = join(dir, "engine.pid");
       const restore = saveEngineEnv();
-      process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile, ["tts"]);
+      process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile, "say", ["tts"]);
       try {
         const controller = new AbortController();
         const pending = run(controller.signal).then(
@@ -300,7 +300,7 @@ describe("an abort mid-run", () => {
     const dir = tempDir("kesha-say-abort-describe-");
     const pidFile = join(dir, "describe.pid");
     const restore = saveEngineEnv();
-    process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile);
+    process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile, "describe");
     try {
       const controller = new AbortController();
       const pending = say({ text: "hi", signal: controller.signal }).then(
