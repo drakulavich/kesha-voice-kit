@@ -6,25 +6,27 @@ export interface PtyRun {
   /** Resolves once the screen shows `text`; rejects with the screen so far after `timeoutMs`. */
   waitFor(text: string, timeoutMs?: number): Promise<void>;
   write(keys: string): void;
-  /** Resolves with the exit code; kills the process and rejects after `timeoutMs`. */
+  /** Resolves with the exit code once all output has arrived; kills the process and rejects after `timeoutMs`. */
   exited(timeoutMs?: number): Promise<number>;
 }
 
-/** Runs `argv` with stdin, stdout and stderr on one pseudo-terminal (#1414). POSIX only: Bun has no PTY on Windows. */
+/** Runs `argv` with stdin, stdout and stderr on one pseudo-terminal (#1414). Wider on Windows, where ConPTY breaks a hint at the last column. */
 export function runInPty(argv: string[], env: Record<string, string | undefined>): PtyRun {
   let screen = "";
   const waiters = new Set<() => void>();
   const decoder = new TextDecoder();
+  const streamEnd = Promise.withResolvers<undefined>();
   const proc = Bun.spawn(argv, {
     cwd: REPO_ROOT,
     env,
     terminal: {
-      cols: 120,
+      cols: process.platform === "win32" ? 240 : 120,
       rows: 40,
       data(_terminal, chunk) {
         screen += decoder.decode(chunk, { stream: true });
         for (const check of waiters) check();
       },
+      exit: () => streamEnd.resolve(undefined),
     },
   });
 
@@ -52,6 +54,8 @@ export function runInPty(argv: string[], env: Record<string, string | undefined>
       const code = await proc.exited;
       clearTimeout(timer);
       if (proc.signalCode === "SIGKILL") throw new Error(`still running after ${timeoutMs} ms; the terminal showed:\n${screen}`);
+      // ConPTY can deliver the last output after the process has exited.
+      await streamEnd.promise;
       return code;
     },
   };

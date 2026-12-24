@@ -13,7 +13,8 @@ import { engineVersion, packageName, packageVersion } from "../../src/package-in
 import { enableStats } from "../../src/stats";
 import { isDarwinArm64 } from "../../src/engine-targets";
 import { KOKORO_ANE_EN_REQUIRED, KOKORO_G2P_REQUIRED } from "../../src/kokoro-ane";
-import { tempDir } from "../helpers/temp-dir";
+import { removeTempDir, tempDir } from "../helpers/temp-dir";
+import { executableBytes, writeExecutable } from "../helpers/executable";
 
 const fakeCapabilities = describeDocument({
   backend: "fake-coreml",
@@ -21,11 +22,8 @@ const fakeCapabilities = describeDocument({
 });
 
 function writeEngineStub(path: string, body: string): void {
-  writeFileSync(path, body);
-  chmodSync(path, 0o755);
+  writeExecutable(path, body);
 }
-
-const posixEngineTest = process.platform === "win32" ? test.skip : test;
 
 describe("redactDiagnosticValue", () => {
   test("redacts secret-like keys", () => {
@@ -62,7 +60,8 @@ describe("redactDiagnosticValue", () => {
     expect(redactDiagnosticValue("KESHA_CACHE_DIR", "/srv/kesha", "")).toBe("/srv/kesha");
   });
 
-  posixEngineTest("a directory that only differs in case is a different directory", () => {
+  // Windows paths ignore case.
+  test.skipIf(process.platform === "win32")("a directory that only differs in case is a different directory", () => {
     expect(redactDiagnosticValue("KESHA_CACHE_DIR", "/tmp/Home/cache", "/tmp/home")).toBe("/tmp/Home/cache");
   });
 });
@@ -163,7 +162,7 @@ describe("collectDoctorReport", () => {
         expect(optional["TTS (Kokoro ANE)"]).toBeUndefined();
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -185,7 +184,7 @@ describe("collectDoctorReport", () => {
       expect(root?.subsystems.map((s) => s.path)).toEqual([join(dir, ".cache", "fluidaudio", "Models", "kokoro")]);
       expect(report.cache.grandTotalBytes).toBe(report.cache.totalBytes + root!.sizeBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -206,7 +205,7 @@ describe("collectDoctorReport", () => {
       const report = formatDoctorReport(await collectDoctorReport({ redact: false }));
       expect(report).toContain("ASR (Cohere Transcribe): incomplete - missing vocab.json; re-run `kesha install --cohere`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -241,7 +240,7 @@ describe("collectDoctorReport", () => {
       expect(partial).toContain(`TTS (Kokoro ANE): incomplete - missing ${KOKORO_ANE_EN_REQUIRED[0]}; re-run \`kesha install --tts\``);
       expect(partial).toContain("TTS (Kokoro G2P): installed");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -272,11 +271,12 @@ describe("collectDoctorReport", () => {
       expect(output).toContain("Environment:");
       expect(output).toMatch(/Cache:.*KB/);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("reports diagnostic log collection errors without throwing", async () => {
+  // Windows ignores the mode that makes the directory unreadable.
+  test.skipIf(process.platform === "win32")("reports diagnostic log collection errors without throwing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-log-error-test-"));
     const logDir = join(dir, "logs");
     try {
@@ -308,11 +308,11 @@ describe("collectDoctorReport", () => {
       expect(output).toContain("Error:");
     } finally {
       chmodSync(logDir, 0o700);
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("reports installed engine capabilities", async () => {
+  test("reports installed engine capabilities", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-engine-test-"));
     try {
       const binDir = join(dir, "engine", "bin");
@@ -342,7 +342,7 @@ exit 2
       expect(output).toContain("fake-coreml, protocol v4");
       expect(output).toContain("transcribe.cohere");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -358,7 +358,7 @@ exit 2
       expect(output).toContain("Stats:");
       expect(output).toContain("Error:");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -615,12 +615,12 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(report.engine.probeError).toBeNull();
       expect(report.engine.capabilities).toBeNull();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
   // #801: this is the #796 stub verbatim — it ran, so doctor called it installed.
-  posixEngineTest("an engine that runs but describes nothing is a fault, not a footnote", async () => {
+  test("an engine that runs but describes nothing is a fault, not a footnote", async () => {
     const { dir, binDir } = stage("kesha-doctor-mute-engine-");
     writeEngineStub(join(binDir, "kesha-engine"), "#!/bin/sh\nexit 0\n");
     try {
@@ -634,11 +634,11 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(binaryLine).toContain("installed but not functional (reports no capabilities)");
       expect(binaryLine).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("capabilities that do not parse read as the same fault as none", async () => {
+  test("capabilities that do not parse read as the same fault as none", async () => {
     const { dir, binDir } = stage("kesha-doctor-silent-engine-");
     writeEngineStub(join(binDir, "kesha-engine"), "#!/bin/sh\nexit 2\n");
     try {
@@ -647,11 +647,11 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(report.engine.capabilities).toBeNull();
       expect(report.engine.probeError).toContain("reports no capabilities");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a stale engine is named as a protocol mismatch, not a mute one", async () => {
+  test("a stale engine is named as a protocol mismatch, not a mute one", async () => {
     const { dir, binDir } = stage("kesha-doctor-protocol-engine-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -672,11 +672,11 @@ exit 2
       expect(rendered).toContain("E_ENGINE_PROTOCOL");
       expect(rendered).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a CoreML engine gets the in-cache FluidAudio row, not the ONNX model dir", async () => {
+  test("a CoreML engine gets the in-cache FluidAudio row, not the ONNX model dir", async () => {
     const { dir, binDir } = stage("kesha-doctor-coreml-cache-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -695,11 +695,11 @@ exit 2
       expect(labels).toContain("FluidAudio (in cache)");
       expect(labels).not.toContain("ASR (Parakeet)");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("an ONNX engine keeps the ONNX model dir and no in-cache FluidAudio row", async () => {
+  test("an ONNX engine keeps the ONNX model dir and no in-cache FluidAudio row", async () => {
     const { dir, binDir } = stage("kesha-doctor-onnx-cache-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -716,11 +716,11 @@ exit 2
       expect(labels).toContain("ASR (Parakeet)");
       expect(labels).not.toContain("FluidAudio (in cache)");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a CoreML engine names the ONNX leftovers it does not use (#1473 S5-5)", async () => {
+  test("a CoreML engine names the ONNX leftovers it does not use (#1473 S5-5)", async () => {
     const { dir, cache, binDir } = stage("kesha-doctor-leftover-cache-");
     writeEngineStub(
       join(binDir, "kesha-engine"),
@@ -742,26 +742,27 @@ exit 2
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("an engine inside the cache is counted once, outside it is added", async () => {
+  test("an engine inside the cache is counted once, outside it is added", async () => {
     const { dir, cache, binDir } = stage("kesha-doctor-cache-total-");
     writeEngineStub(join(binDir, "kesha-engine"), "#!/bin/sh\nexit 2\n");
     mkdirSync(join(cache, "models", "silero-vad"), { recursive: true });
     writeFileSync(join(cache, "models", "silero-vad", "model.onnx"), "x".repeat(128));
-    const engineBytes = readFileSync(join(binDir, "kesha-engine")).length;
+    const cachedEngineBytes = executableBytes(join(binDir, "kesha-engine"));
+    const outsideEngineBytes = statSync(join(binDir, "kesha-engine")).size;
     try {
-      expect((await collectDoctorReport()).cache.totalBytes).toBe(engineBytes + 128);
+      expect((await collectDoctorReport()).cache.totalBytes).toBe(cachedEngineBytes + 128);
 
       const outside = join(dir, "opt", "engine", "bin");
       mkdirSync(outside, { recursive: true });
       writeEngineStub(join(outside, "kesha-engine"), "#!/bin/sh\nexit 2\n");
       process.env.KESHA_ENGINE_BIN = join(outside, "kesha-engine");
-      expect((await collectDoctorReport()).cache.totalBytes).toBe(engineBytes + 128 + engineBytes);
+      expect((await collectDoctorReport()).cache.totalBytes).toBe(cachedEngineBytes + 128 + outsideEngineBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -784,7 +785,7 @@ exit 2
       expect(byName("TTS (GigaEdge)")).toMatchObject({ exists: false, sizeBytes: 0 });
       expect(byName("TTS (GigaEdge)").note).toBe("enabled with `kesha install --tts ru`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -802,7 +803,7 @@ exit 2
           : ["  TTS (Kokoro): missing", "  TTS (Kokoro): missing - enabled with `kesha install --tts`"],
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -817,7 +818,7 @@ exit 2
         arch: process.arch,
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -829,7 +830,7 @@ exit 2
       expect(output).toContain("Enabled: yes");
       expect(output).toContain("Runs: 0");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -893,7 +894,7 @@ describe("createSupportBundle", () => {
       expect(archive).not.toContain("user:pass");
       expect(archive).not.toContain("token=abc");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -929,7 +930,7 @@ describe("createSupportBundle", () => {
       expect(archive).toContain('"event":"command.finish"');
       expect(archive).not.toContain(process.env.KESHA_LOG_DIR);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -985,7 +986,7 @@ describe("engine version drift (#738)", () => {
     expect(engineVersionState(null, "2.2.0")).toBe("unrecorded");
   });
 
-  posixEngineTest("names both versions when an override is installed", async () => {
+  test("names both versions when an override is installed", async () => {
     const dir = stageEngine("kesha-doctor-drift-", "9.9.9-alpha.1");
     try {
       const report = await collectDoctorReport();
@@ -999,11 +1000,11 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("differs from the pinned");
       expect(output).not.toContain(`Binary: ${report.engine.path} (missing)`);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("calls an engine older than the CLI supports unsupported (#1365)", async () => {
+  test("calls an engine older than the CLI supports unsupported (#1365)", async () => {
     const dir = stageEngine("kesha-doctor-too-old-", "1.25.0");
     try {
       const report = await collectDoctorReport();
@@ -1013,11 +1014,11 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("Version state: installed v1.25.0 is older than v1.26.0, the oldest engine this CLI supports; run `kesha install`");
       expect(output).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("stays quiet when the installed engine matches the pin", async () => {
+  test("stays quiet when the installed engine matches the pin", async () => {
     const dir = stageEngine("kesha-doctor-nodrift-", engineVersion);
     try {
       const report = await collectDoctorReport();
@@ -1025,11 +1026,11 @@ describe("engine version drift (#738)", () => {
       expect(formatDoctorReport(report)).toContain("Version state: matches the pin");
       expect(formatDoctorReport(report)).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("reports a missing marker as its own state, not as drift", async () => {
+  test("reports a missing marker as its own state, not as drift", async () => {
     const dir = stageEngine("kesha-doctor-nomarker-", null);
     try {
       const report = await collectDoctorReport();
@@ -1040,7 +1041,7 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("no recorded version beside the binary");
       expect(output).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1087,7 +1088,7 @@ describe("doctor separates corrupt components from missing ones", () => {
     return report.optionalComponents.filter((c) => c.name.endsWith("sidecar")).map((c) => ({ name: c.name, exists: c.exists, runnable: c.runnable }));
   }
 
-  posixEngineTest("a truncated sidecar reports as corrupt, not installed", async () => {
+  test("a truncated sidecar reports as corrupt, not installed", async () => {
     const dir = stageInstall("kesha-doctor-corrupt-sidecar-", "#!/bin/sh\nexit 0\n", TRUNCATED);
     try {
       const report = await collectDoctorReport();
@@ -1097,34 +1098,34 @@ describe("doctor separates corrupt components from missing ones", () => {
       expect(output).toContain("Text language sidecar: installed but not executable (corrupt)");
       expect(output).toContain("re-run `kesha install`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
   // The sidecars exit non-zero with no work to do, so "it ran" is the only fair health bar.
-  posixEngineTest("a working sidecar still reports as installed", async () => {
+  test("a working sidecar still reports as installed", async () => {
     const dir = stageInstall("kesha-doctor-ok-sidecar-", "#!/bin/sh\nexit 0\n", "#!/bin/sh\nexit 1\n");
     try {
       const report = await collectDoctorReport();
       expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: true }]);
       expect(formatDoctorReport(report)).not.toContain("corrupt");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("an absent sidecar stays missing rather than corrupt", async () => {
+  test("an absent sidecar stays missing rather than corrupt", async () => {
     const dir = stageInstall("kesha-doctor-no-sidecar-", "#!/bin/sh\nexit 0\n", null);
     try {
       const report = await collectDoctorReport();
       expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: false, runnable: undefined }]);
       expect(formatDoctorReport(report)).toContain("Text language sidecar: missing");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a truncated engine is named as corrupt rather than probed for capabilities", async () => {
+  test("a truncated engine is named as corrupt rather than probed for capabilities", async () => {
     const dir = stageInstall("kesha-doctor-corrupt-engine-", TRUNCATED, null);
     try {
       const report = await collectDoctorReport();
@@ -1135,7 +1136,7 @@ describe("doctor separates corrupt components from missing ones", () => {
       const output = formatDoctorReport(report);
       expect(output).toContain(`Binary: ${report.engine.path} (installed but not executable (corrupt) - re-run \`kesha install\`)`);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1148,7 +1149,7 @@ describe("doctor on an unspawnable KESHA_ENGINE_BIN", () => {
   afterEach(() => restore());
 
   // Reinstalling cannot fix an override that points at a broken file, so its own advice must survive the probe.
-  posixEngineTest("names the override as the thing to fix, once, without a nested error line", async () => {
+  test("names the override as the thing to fix, once, without a nested error line", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-bad-override-"));
     try {
       // Doctor sizes the binary's grandparent, which directly under tmpdir is the whole shared tmpdir (#1295).
@@ -1164,7 +1165,7 @@ describe("doctor on an unspawnable KESHA_ENGINE_BIN", () => {
       expect(probeError.split("KESHA_ENGINE_BIN points at it; fix the path or unset it and run `kesha install`")).toHaveLength(2);
       expect(probeError).not.toContain("error [");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1187,7 +1188,7 @@ describe("doctor and status agree on the disk total (#790)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  posixEngineTest("an engine in a prefix-sharing sibling of the cache counts in both", async () => {
+  test("an engine in a prefix-sharing sibling of the cache counts in both", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-status-sibling-"));
     const cache = join(dir, ".cache", "kesha");
     const binDir = join(`${cache}-alt`, "bin");
@@ -1217,11 +1218,11 @@ exit 2
       expect(doctorTotal).toBe(64 + statSync(binPath).size);
       expect(statusTotal).toBe(doctorTotal);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixEngineTest("an overridden engine is sized as its binary and sidecars in both (#1313)", async () => {
+  test("an overridden engine is sized as its binary and sidecars in both (#1313)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-status-prefix-"));
     const cache = join(dir, ".cache", "kesha");
     const prefix = join(dir, "usr", "local");
@@ -1249,13 +1250,13 @@ exit 2
       expect(doctor.totalBytes).toBe(64 + engineBytes);
       expect((await collectStatus({ disk: true })).disk!.totalBytes).toBe(doctor.totalBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
   // Two commands reporting different FluidAudio totals is the #790 failure again, one root
   // further out — so both read the same resolver and the same helper (#688).
-  posixEngineTest("both name the same FluidAudio roots and the same grand total", async () => {
+  test("both name the same FluidAudio roots and the same grand total", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-doctor-status-fluid-"));
     const fluidHome = mkdtempSync(join(tmpdir(), "kesha-doctor-status-fluid-home-"));
     const cache = join(dir, ".cache", "kesha");
@@ -1292,8 +1293,8 @@ exit 2
       expect(doctor.grandTotalBytes).toBe(disk.grandTotalBytes);
       expect(doctor.grandTotalBytes).toBe(doctor.totalBytes + 50);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 });
@@ -1355,9 +1356,7 @@ describe("doctor's optional components follow the Engine model state", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  const posixTest = process.platform === "win32" ? test.skip : test;
-
-  posixTest("a VAD directory the Engine reports missing is incomplete, named by its label and its install flag", async () => {
+  test("a VAD directory the Engine reports missing is incomplete, named by its label and its install flag", async () => {
     const home = stageEngineHome("kesha-doctor-engine-vad-");
     writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: false, gigaedgeRu: true });
     mkdirSync(join(home.cache, "models", "silero-vad"), { recursive: true });
@@ -1375,7 +1374,7 @@ describe("doctor's optional components follow the Engine model state", () => {
   });
 
   // Review finding #1757: an ONNX Engine names no `cohere` key, so the plan files still decide.
-  posixTest("an empty Cohere dir under an ONNX-shaped answer is reported with its missing plan files", async () => {
+  test("an empty Cohere dir under an ONNX-shaped answer is reported with its missing plan files", async () => {
     const home = stageEngineHome("kesha-doctor-engine-no-cohere-key-");
     writeModelStateEngine(home.binDir, { asr: true, langId: true, vad: true });
     const dir = "models/cohere-transcribe-2.0-nano";
@@ -1387,7 +1386,7 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(cohere?.missing).toEqual(modelPlan.cohere.map((f) => f.relPath.slice(dir.length + 1)));
   });
 
-  posixTest("GigaAM is installed only when the Engine reports both it and the VAD model", async () => {
+  test("GigaAM is installed only when the Engine reports both it and the VAD model", async () => {
     const home = stageEngineHome("kesha-doctor-engine-gigaam-");
     mkdirSync(join(home.cache, "models", "gigaam-multilingual-v2"), { recursive: true });
     const report = async (gigaam: boolean, vad: boolean) => {
@@ -1400,7 +1399,7 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(await report(true, false)).toContain("ASR (GigaAM): incomplete - missing Silero VAD model; re-run `kesha install --gigaam`");
   });
 
-  posixTest("GigaAM without the VAD model is incomplete when the Engine reports no states", async () => {
+  test("GigaAM without the VAD model is incomplete when the Engine reports no states", async () => {
     const home = stageEngineHome("kesha-doctor-engine-gigaam-files-");
     writeModelStateEngine(home.binDir, "garbage");
     const stage = (relPath: string) => {
@@ -1415,7 +1414,7 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(await report()).toContain("ASR (GigaAM): installed");
   });
 
-  posixTest("for a CoreML Engine the ONNX GigaAM files without the Core ML stages are incomplete", async () => {
+  test("for a CoreML Engine the ONNX GigaAM files without the Core ML stages are incomplete", async () => {
     const home = stageEngineHome("kesha-doctor-engine-gigaam-mac-files-");
     writeModelStateEngine(home.binDir, "garbage", "coreml");
     for (const relPath of [...modelPlan.gigaam.map((f) => f.relPath), "models/silero-vad/silero_vad.onnx"]) {
@@ -1428,7 +1427,7 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(text).toContain("ASR (GigaAM): incomplete - missing languages.f32, stage-00.mlmodelc/analytics/coremldata.bin,");
   });
 
-  posixTest("--redact keeps the home directory out of a failed models command's message", async () => {
+  test("--redact keeps the home directory out of a failed models command's message", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-redact-");
     writeModelStateEngine(home.binDir, "garbage");
     const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
@@ -1440,7 +1439,7 @@ describe("doctor's optional components follow the Engine model state", () => {
     expect(stderr).not.toContain(home.dir);
   });
 
-  posixTest("an Engine whose models command fails is named with its error code, and doctor still reports", async () => {
+  test("an Engine whose models command fails is named with its error code, and doctor still reports", async () => {
     const home = stageEngineHome("kesha-doctor-engine-models-fail-");
     writeModelStateEngine(home.binDir, null);
     const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };

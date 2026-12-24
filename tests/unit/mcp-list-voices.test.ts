@@ -10,8 +10,7 @@ import { errorMessage } from "../../src/error-utils";
 import { describeJson } from "../helpers/fake-engine";
 import { KeshaError } from "../../src/engine/events";
 import { tempDir } from "../helpers/temp-dir";
-
-const skipOnWin32 = process.platform === "win32" ? test.skip : test;
+import { writeExecutable } from "../helpers/executable";
 
 async function withEngineBin<T>(bin: string, fn: () => Promise<T>): Promise<T> {
   const prevBin = process.env.KESHA_ENGINE_BIN;
@@ -73,7 +72,7 @@ describe("list_voices / list_languages guard when the engine is missing", () => 
 });
 
 describe("list_voices guard when the engine is present but not executable", () => {
-  skipOnWin32("list_voices tool returns isError with E_ENGINE_SPAWN, not a raw spawn exception", async () => {
+  test("list_voices tool returns isError with E_ENGINE_SPAWN, not a raw spawn exception", async () => {
     const dir = tempDir("kesha-mcp-not-exec-");
     const notExecutable = join(dir, "kesha-engine");
     writeFileSync(notExecutable, "not a binary");
@@ -94,11 +93,10 @@ function voiceListingEngine(voiceIds: string[]): string {
   const dir = tempDir("kesha-mcp-voices-");
   const path = join(dir, "kesha-engine");
   const args = voiceIds.map((id) => `'${id}'`).join(" ");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' ${args}\n  exit 0\nfi\nexit 2\n`,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
@@ -108,16 +106,15 @@ const STUB_VOICES = ["en-am_michael", "en-bf_emma", "ru-giga-m01"];
 function babblingVoicesEngine(): string {
   const dir = tempDir("kesha-mcp-voices-babble-");
   const path = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' 'en-am_michael'\n  echo "loading voice pack..." >&2\n  exit 0\nfi\nexit 2\n`,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
 describe("list_voices() surfaces a non-event stderr line even on a clean exit", () => {
-  skipOnWin32("rejects with E_INTERNAL quoting the offending line", async () => {
+  test("rejects with E_INTERNAL quoting the offending line", async () => {
     await withEngineBin(babblingVoicesEngine(), async () => {
       await expect(listVoices()).rejects.toThrow('kesha-engine say --list-voices wrote a line that is not a protocol event: "loading voice pack..."');
       try {
@@ -136,7 +133,7 @@ describe("list_voices() surfaces a non-event stderr line even on a clean exit", 
 
 describe("list_voices tool", () => {
   // #1168: an empty list is an empty stdout on protocol 4, and the client still learns what to do next.
-  skipOnWin32("answers zero voices and the install hint when nothing is installed", async () => {
+  test("answers zero voices and the install hint when nothing is installed", async () => {
     await withEngineBin(voiceListingEngine([]), async () => {
       const res = await call("list_voices");
       expect(res.isError).toBeUndefined();
@@ -146,7 +143,7 @@ describe("list_voices tool", () => {
     });
   });
 
-  skipOnWin32("returns structured voices with new schema", async () => {
+  test("returns structured voices with new schema", async () => {
     await withEngineBin(voiceListingEngine(STUB_VOICES), async () => {
       const res = await call("list_voices");
       expect(res.isError).toBeUndefined();
@@ -184,7 +181,7 @@ describe("list_voices tool", () => {
 });
 
 describe("list_languages tool", () => {
-  skipOnWin32("returns structured languages", async () => {
+  test("returns structured languages", async () => {
     await withEngineBin(voiceListingEngine(STUB_VOICES), async () => {
       const res = await call("list_languages");
       expect(res.isError).toBeUndefined();
@@ -201,14 +198,13 @@ describe("list_languages tool", () => {
 });
 
 describe("list_voices() validates against describe before spawning", () => {
-  skipOnWin32("a stale engine that cannot describe itself is E_ENGINE_PROTOCOL pointing at kesha install", async () => {
+  test("a stale engine that cannot describe itself is E_ENGINE_PROTOCOL pointing at kesha install", async () => {
     const dir = tempDir("kesha-mcp-voices-stale-");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh\nif [ "$1" = "say" ]; then\n  printf '%s\\n' 'en-am_michael'\n  echo "Model mirror active: https://example" >&2\n  exit 0\nfi\necho "error: unrecognized subcommand describe" >&2\nexit 2\n`,
     );
-    chmodSync(path, 0o755);
     await withEngineBin(path, async () => {
       const err = await listVoices().then(
         () => null,
@@ -220,15 +216,14 @@ describe("list_voices() validates against describe before spawning", () => {
     });
   });
 
-  skipOnWin32("a build without tts is E_INVALID_ARG and the engine is never asked", async () => {
+  test("a build without tts is E_INVALID_ARG and the engine is never asked", async () => {
     const dir = tempDir("kesha-mcp-voices-notts-");
     const path = join(dir, "kesha-engine");
     const marker = join(dir, "say-was-spawned");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'\n  exit 0\nfi\ntouch '${marker}'\nexit 2\n`,
     );
-    chmodSync(path, 0o755);
     await withEngineBin(path, async () => {
       const err = await listVoices().then(
         () => null,
@@ -251,16 +246,15 @@ function voiceListingErrorEngine(): string {
     message: "the TTS bundle is missing",
     hint: "run kesha install --tts",
   });
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' '${errorEvent}' >&2\n  exit 1\nfi\nexit 2\n`,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
 describe("list_voices / list_languages surface an engine-reported failure coded", () => {
-  skipOnWin32("list_voices tool returns isError carrying the engine's code and hint", async () => {
+  test("list_voices tool returns isError carrying the engine's code and hint", async () => {
     await withEngineBin(voiceListingErrorEngine(), async () => {
       const res = await call("list_voices");
       expect(res.isError).toBe(true);
@@ -270,7 +264,7 @@ describe("list_voices / list_languages surface an engine-reported failure coded"
     });
   });
 
-  skipOnWin32("list_languages tool returns isError carrying the engine's code and hint", async () => {
+  test("list_languages tool returns isError carrying the engine's code and hint", async () => {
     await withEngineBin(voiceListingErrorEngine(), async () => {
       const res = await call("list_languages");
       expect(res.isError).toBe(true);

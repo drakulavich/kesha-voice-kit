@@ -5,6 +5,7 @@ import { pidIsAlive, reapLeakedProcesses, stubbornShell, trackPid, waitForPidExi
 import { readRepoFile, repoPath } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
 
+// The guard finds a leak through `ps`, which Windows does not have.
 const posix = process.platform === "win32" ? test.skip : test;
 
 /** `label` lands in argv as `$0`, which is what makes the fixture recognisable in `ps`. */
@@ -145,7 +146,7 @@ describe("process leak guard", () => {
   });
 
   /** #1131: an interrupted run reaches no hook at all, so the fixture has to end itself. */
-  posix("expires on its own clock when no reaper ever signals it", async () => {
+  test("expires on its own clock when no reaper ever signals it", async () => {
     const proc = spawnStubborn("kesha-engine-leak-guard-fixture", 2);
 
     expect(await waitForPidExit(proc.pid)).toBe(true);
@@ -155,7 +156,7 @@ describe("process leak guard", () => {
 
 describe("pid files", () => {
   /** #1274: `Bun.write` creates the file before it writes the pid, and read in between, `Number("")` was pid 0, which `kill(0, 0)` always finds alive. */
-  posix("a pid file read before its pid lands waits for the pid", async () => {
+  test("a pid file read before its pid lands waits for the pid", async () => {
     const fixture = Bun.spawn(["sleep", "300"], { stdout: "ignore", stderr: "ignore" });
     const path = join(tempDir("kesha-pid-file-"), "engine.pid");
     writeFileSync(path, "");

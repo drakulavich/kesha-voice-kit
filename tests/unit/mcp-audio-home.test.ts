@@ -1,17 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { describeJson, saveEngineEnv } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
-
-const skipOnWin32 = process.platform === "win32" ? test.skip : test;
+import { writeExecutable } from "../helpers/executable";
 
 function sayingEngine(dir: string): string {
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -28,12 +27,11 @@ fi
 exit 2
 `,
   );
-  chmodSync(binPath, 0o755);
   return binPath;
 }
 
 describe("MCP audio under KESHA_HOME (openspec state-directories)", () => {
-  skipOnWin32("synthesized audio lands in <home>/mcp-audio, not the temp directory", async () => {
+  test("synthesized audio lands in <home>/mcp-audio, not the temp directory", async () => {
     const dir = tempDir("kesha-mcp-home-");
     const home = join(dir, "state");
     const restore = saveEngineEnv();
@@ -50,10 +48,13 @@ describe("MCP audio under KESHA_HOME (openspec state-directories)", () => {
         arguments: { text: "hello", voice: "en-am_michael" },
       });
       const { path } = res.structuredContent as { path: string };
-      expect(path.startsWith(`${join(home, "mcp-audio")}/`)).toBe(true);
+      expect(path.startsWith(join(home, "mcp-audio") + sep)).toBe(true);
       expect(existsSync(path)).toBe(true);
-      expect(statSync(path).mode & 0o777).toBe(0o600);
-      expect(statSync(join(home, "mcp-audio")).mode & 0o777).toBe(0o700);
+      // Windows has no mode bits.
+      if (process.platform !== "win32") {
+        expect(statSync(path).mode & 0o777).toBe(0o600);
+        expect(statSync(join(home, "mcp-audio")).mode & 0o777).toBe(0o700);
+      }
       expect(readdirSync(home)).toEqual(["mcp-audio"]);
     } finally {
       restore();
@@ -71,7 +72,7 @@ async function connectedClient(): Promise<Client> {
 }
 
 describe("MCP audio folder errors", () => {
-  skipOnWin32("an audio folder that cannot be created is a coded error naming it", async () => {
+  test("an audio folder that cannot be created is a coded error naming it", async () => {
     const dir = tempDir("kesha-mcp-home-file-");
     const home = join(dir, "state");
     writeFileSync(home, "a file, not a directory");

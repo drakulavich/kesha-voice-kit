@@ -91,7 +91,7 @@ describe("support-bundle --output a disk refuses (#1345)", () => {
     expect(bundle.sizeBytes).toBe(fs.readFileSync(output).byteLength);
   });
 
-  (process.platform === "win32" ? test.skip : test)("a dangling symlink in the way is named as the blocker", async () => {
+  test("a dangling symlink in the way is named as the blocker", async () => {
     const link = join(process.env.HOME!, "link");
     fs.symlinkSync(join(process.env.HOME!, "nowhere"), link);
     const output = join(link, "bundle.tar.gz");
@@ -108,6 +108,7 @@ describe("support-bundle --output a disk refuses (#1345)", () => {
     expect((error as KeshaError).hint).toContain(`remove or rename the file blocking ${link}`);
   });
 
+  // Windows ignores the mode that locks the directory, and root reads through it.
   (process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test)(
     "a symlink to a directory this user cannot reach reports the permission, not a blocker",
     async () => {

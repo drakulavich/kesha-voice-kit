@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, removeUnusedAsrEncoder, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
@@ -10,6 +10,8 @@ import { isDarwinArm64 } from "../../src/engine-targets";
 import { KeshaError } from "../../src/engine/events";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { linkScriptLauncher, writeExecutable } from "../helpers/executable";
+import { removeTempDir } from "../helpers/temp-dir";
 
 /** The thrown KeshaError, so a test can assert on code and hint rather than on prose. */
 async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
@@ -65,7 +67,6 @@ let releaseCacheIsolation: () => void = () => {};
 let argvLog = "";
 let envLog = "";
 
-const posixTest = process.platform === "win32" ? test.skip : test;
 /** The host the GigaAM case on a Mac describes; the fake engine it stages is a CoreML build whatever the runner is. */
 const DARWIN_ARM64 = ["darwin", "arm64", "24.0.0"] as const;
 /** The Kokoro warmup and the sidecars only ever run on darwin-arm64. */
@@ -88,7 +89,7 @@ afterEach(() => {
     } catch {
       // only the read-only case created that directory
     }
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -110,15 +111,13 @@ function stageInstalledEngine(prefix: string, stub: EngineStub = {}): string {
   tempDirs.push(dir);
   const binPath = join(dir, "bin", "kesha-engine");
   mkdirSync(join(dir, "bin"), { recursive: true });
-  writeFileSync(binPath, engineScript(stub));
-  chmodSync(binPath, 0o755);
+  writeExecutable(binPath, engineScript(stub));
   writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
   // A sidecar that cannot run is re-downloaded on every cache hit (#770), which would
   // drag an unrelated fetch into these tests.
   for (const spec of SIDECARS) {
     const path = join(dir, "bin", spec.fileBasename);
-    writeFileSync(path, "#!/bin/sh\nexit 0\n");
-    chmodSync(path, 0o755);
+    writeExecutable(path, "#!/bin/sh\nexit 0\n");
   }
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -130,6 +129,7 @@ function stageEmptyEngineDir(prefix: string): string {
   tempDirs.push(dir);
   const binPath = join(dir, "bin", "kesha-engine");
   mkdirSync(join(dir, "bin"), { recursive: true });
+  linkScriptLauncher(binPath);
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
 }
@@ -159,7 +159,8 @@ const realEngineBin = join(homedir(), ".cache", "kesha", "engine", "bin", "kesha
 // The developer's real ~/.cache/kesha was overwritten with a test stub because pointing
 // KESHA_ENGINE_BIN at a temp path is opt-in per test, and the fallback is the real cache.
 describe("an install only ever writes where it was pointed (#796)", () => {
-  posixTest(
+  // The default path ends in .exe on Windows, where the served script is no program.
+  test.skipIf(process.platform === "win32")(
     "with no KESHA_ENGINE_BIN it installs under KESHA_CACHE_DIR",
     async () => {
       delete process.env.KESHA_ENGINE_BIN;
@@ -180,17 +181,17 @@ describe("an install only ever writes where it was pointed (#796)", () => {
   // rather than reaching ~/.cache/kesha. Asserted on the predicate, never by running an
   // install at the real path — under mutation a disabled guard would do exactly the damage
   // this test exists to rule out.
-  posixTest("a test that forgets to isolate is refused, not silently served", () => {
+  test("a test that forgets to isolate is refused, not silently served", () => {
     expect(() => assertNotRealCacheUnderTest(realEngineBin)).toThrow(/real\s+per-user cache/);
   });
 
-  posixTest("the guard leaves a redirected cache alone", () => {
+  test("the guard leaves a redirected cache alone", () => {
     expect(() => assertNotRealCacheUnderTest(join(process.env.KESHA_CACHE_DIR!, "engine", "bin", "kesha-engine"))).not.toThrow();
   });
 
   // The half the binary-path check could not see: isolating only KESHA_ENGINE_BIN satisfied
   // the guard while `kesha-engine install` still wrote models to the real cache (#876).
-  posixTest("an isolated binary with a real model cache is refused too", () => {
+  test("an isolated binary with a real model cache is refused too", () => {
     const saved = { KESHA_CACHE_DIR: process.env.KESHA_CACHE_DIR, KESHA_HOME: process.env.KESHA_HOME };
     delete process.env.KESHA_CACHE_DIR;
     delete process.env.KESHA_HOME;
@@ -207,7 +208,7 @@ describe("an install only ever writes where it was pointed (#796)", () => {
 
   // The guard must not cost a real user their install: outside `bun test` it is inert, even
   // for the very path it refuses under one.
-  posixTest("outside a test run the real cache is allowed", () => {
+  test("outside a test run the real cache is allowed", () => {
     const saved = process.env.NODE_ENV;
     delete process.env.NODE_ENV;
     try {
@@ -230,17 +231,13 @@ describe("an install only ever writes where it was pointed (#796)", () => {
  * path, which an isolated `KESHA_ENGINE_BIN` satisfies on its own (#876).
  */
 describe("the engine children see the cache dir the parent resolved (#876)", () => {
-  posixTest(
-    "the model install is handed the cache dir set after startup",
-    async () => {
-      stageInstalledEngine("kesha-install-env-");
+  test("the model install is handed the cache dir set after startup", async () => {
+    stageInstalledEngine("kesha-install-env-");
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineCacheSightings()).toContain(`install KESHA_CACHE_DIR=${process.env.KESHA_CACHE_DIR}`);
-    },
-    30_000,
-  );
+    expect(engineCacheSightings()).toContain(`install KESHA_CACHE_DIR=${process.env.KESHA_CACHE_DIR}`);
+  }, 30_000);
 
   darwinArmTest(
     "the Kokoro warm-up is handed the same cache dir",
@@ -256,172 +253,125 @@ describe("the engine children see the cache dir the parent resolved (#876)", () 
 });
 
 describe("capabilities gate the flags forwarded to the engine (#772)", () => {
-  posixTest(
-    "a backend the installed engine does not provide fails by name",
-    async () => {
-      const binPath = stageInstalledEngine("kesha-caps-backend-mismatch-");
-      const before = readFileSync(binPath, "utf8");
-      stubRelease();
+  test("a backend the installed engine does not provide fails by name", async () => {
+    const binPath = stageInstalledEngine("kesha-caps-backend-mismatch-");
+    const before = readFileSync(binPath, "utf8");
+    stubRelease();
 
-      await expect(installEngine({ backend: "coreml" })).rejects.toThrow(/coreml.*onnx|onnx.*coreml/s);
+    await expect(installEngine({ backend: "coreml" })).rejects.toThrow(/coreml.*onnx|onnx.*coreml/s);
 
-      expect(readFileSync(binPath, "utf8")).toBe(before);
-    },
-    30_000,
-  );
+    expect(readFileSync(binPath, "utf8")).toBe(before);
+  }, 30_000);
 
-  posixTest(
-    "the backend the engine reports is accepted",
-    async () => {
-      const binPath = stageInstalledEngine("kesha-caps-backend-match-");
-      stubRelease();
+  test("the backend the engine reports is accepted", async () => {
+    const binPath = stageInstalledEngine("kesha-caps-backend-match-");
+    stubRelease();
 
-      expect(await installEngine({ backend: "onnx" })).toBe(binPath);
-    },
-    30_000,
-  );
+    expect(await installEngine({ backend: "onnx" })).toBe(binPath);
+  }, 30_000);
 
-  posixTest(
-    "a supported --tts request reaches the engine unmangled",
-    async () => {
-      stageInstalledEngine("kesha-caps-tts-argv-");
-      stubRelease();
+  test("a supported --tts request reaches the engine unmangled", async () => {
+    stageInstalledEngine("kesha-caps-tts-argv-");
+    stubRelease();
 
-      await installEngine({ noCache: true, ttsLangs: ["en"] });
+    await installEngine({ noCache: true, ttsLangs: ["en"] });
 
-      expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --no-cache --tts en");
-    },
-    30_000,
-  );
+    expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --no-cache --tts en");
+  }, 30_000);
 
-  posixTest(
-    "--cohere off darwin-arm64 is refused before the lock, the download or any engine",
-    async () => {
-      stageEmptyEngineDir("kesha-caps-precheck-");
-      const urls = stubRelease();
+  test("--cohere off darwin-arm64 is refused before the lock, the download or any engine", async () => {
+    stageEmptyEngineDir("kesha-caps-precheck-");
+    const urls = stubRelease();
 
-      const err = await failure(() => installEngine({ cohere: true }, "linux", "x64"));
-      expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
-      expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
+    const err = await failure(() => installEngine({ cohere: true }, "linux", "x64"));
+    expect(err.code).toBe("E_UNSUPPORTED_PLATFORM");
+    expect(err.message).toBe("--cohere needs the CoreML engine, which ships for darwin-arm64 only; this host is linux x64");
 
-      expect(urls).toHaveLength(0);
-      expect(engineInvocations()).toHaveLength(0);
-    },
-    30_000,
-  );
+    expect(urls).toHaveLength(0);
+    expect(engineInvocations()).toHaveLength(0);
+  }, 30_000);
 
-  posixTest(
-    "--gigaam on an Apple Silicon Mac reaches an engine that has GigaAM",
-    async () => {
-      stageInstalledEngine("kesha-gigaam-darwin-argv-", { caps: describeJson({ backend: "coreml", features: ["tts", "transcribe.gigaam"] }) });
-      stubRelease();
+  test("--gigaam on an Apple Silicon Mac reaches an engine that has GigaAM", async () => {
+    stageInstalledEngine("kesha-gigaam-darwin-argv-", { caps: describeJson({ backend: "coreml", features: ["tts", "transcribe.gigaam"] }) });
+    stubRelease();
 
-      await installEngine({ gigaam: true }, ...DARWIN_ARM64);
+    await installEngine({ gigaam: true }, ...DARWIN_ARM64);
 
-      expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
-    },
-    30_000,
-  );
+    expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
+  }, 30_000);
 
-  posixTest(
-    "--gigaam with an engine released before it fails before any model download",
-    async () => {
-      stageInstalledEngine("kesha-gigaam-v2.10.0-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.cohere"] }) });
-      stubRelease();
+  test("--gigaam with an engine released before it fails before any model download", async () => {
+    stageInstalledEngine("kesha-gigaam-v2.10.0-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.cohere"] }) });
+    stubRelease();
 
-      const err = await failure(() => installEngine({ gigaam: true }, "linux", "x64"));
-      expect(err.code).toBe("E_INVALID_ARG");
-      expect(err.message).toBe("The installed engine has no GigaAM: engines carry it from v2.11.0 on.");
-      expect(err.hint).toBe("run `kesha install --gigaam` without --engine-version");
+    const err = await failure(() => installEngine({ gigaam: true }, "linux", "x64"));
+    expect(err.code).toBe("E_INVALID_ARG");
+    expect(err.message).toBe("The installed engine has no GigaAM: engines carry it from v2.11.0 on.");
+    expect(err.hint).toBe("run `kesha install --gigaam` without --engine-version");
 
-      expect(engineInvocations().filter((a) => a.startsWith("install"))).toEqual([]);
-    },
-    30_000,
-  );
+    expect(engineInvocations().filter((a) => a.startsWith("install"))).toEqual([]);
+  }, 30_000);
 
-  posixTest(
-    "--gigaam reaches an engine that has GigaAM",
-    async () => {
-      stageInstalledEngine("kesha-gigaam-argv-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.gigaam"] }) });
-      stubRelease();
+  test("--gigaam reaches an engine that has GigaAM", async () => {
+    stageInstalledEngine("kesha-gigaam-argv-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.gigaam"] }) });
+    stubRelease();
 
-      await installEngine({ gigaam: true }, "linux", "x64");
+    await installEngine({ gigaam: true }, "linux", "x64");
 
-      expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
-    },
-    30_000,
-  );
+    expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
+  }, 30_000);
 
   // Reached through a download because a cached engine that describes nothing is repaired before any flag is validated (#801); every protocol-4 gate treats a silent `describe` as E_ENGINE_PROTOCOL, not a command-specific message (see validateRecordRequest's equivalent case).
-  posixTest(
-    "--vad is refused when the engine cannot describe itself",
-    async () => {
-      stageEmptyEngineDir("kesha-caps-silent-");
-      stubRelease({ caps: null });
+  test("--vad is refused when the engine cannot describe itself", async () => {
+    stageEmptyEngineDir("kesha-caps-silent-");
+    stubRelease({ caps: null });
 
-      await expect(installEngine({ vad: true })).rejects.toThrow(/did not answer `describe`/);
-    },
-    30_000,
-  );
+    await expect(installEngine({ vad: true })).rejects.toThrow(/did not answer `describe`/);
+  }, 30_000);
 
-  posixTest(
-    "a cached engine that describes nothing is repaired before the flag is judged",
-    async () => {
-      const binPath = stageInstalledEngine("kesha-caps-mute-cache-", { caps: null });
-      const urls = stubRelease();
+  test("a cached engine that describes nothing is repaired before the flag is judged", async () => {
+    const binPath = stageInstalledEngine("kesha-caps-mute-cache-", { caps: null });
+    const urls = stubRelease();
 
-      await expect(installEngine({ gigaam: true }, "linux", "x64")).rejects.toThrow(/has no GigaAM/);
+    await expect(installEngine({ gigaam: true }, "linux", "x64")).rejects.toThrow(/has no GigaAM/);
 
-      expect(engineDownloads(urls)).toHaveLength(1);
-      expect(readFileSync(binPath, "utf8")).toContain("describe");
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(1);
+    expect(readFileSync(binPath, "utf8")).toContain("describe");
+  }, 30_000);
 });
 
 describe("a failing model install is not reported as success", () => {
-  posixTest(
-    "the engine's exit code reaches the caller",
-    async () => {
-      stageInstalledEngine("kesha-model-install-fails-", { installExit: 42 });
-      stubRelease();
+  test("the engine's exit code reaches the caller", async () => {
+    stageInstalledEngine("kesha-model-install-fails-", { installExit: 42 });
+    stubRelease();
 
-      await expect(installEngine()).rejects.toThrow(/42/);
-    },
-    30_000,
-  );
+    await expect(installEngine()).rejects.toThrow(/42/);
+  }, 30_000);
 });
 
 describe("cache validity (#775)", () => {
-  posixTest(
-    "--no-cache re-downloads an engine the marker vouches for",
-    async () => {
-      stageInstalledEngine("kesha-nocache-writable-");
-      const urls = stubRelease();
+  test("--no-cache re-downloads an engine the marker vouches for", async () => {
+    stageInstalledEngine("kesha-nocache-writable-");
+    const urls = stubRelease();
 
-      await installEngine({ noCache: true });
+    await installEngine({ noCache: true });
 
-      expect(engineDownloads(urls)).toHaveLength(1);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(1);
+  }, 30_000);
 
-  posixTest(
-    "without --no-cache the same install downloads nothing",
-    async () => {
-      stageInstalledEngine("kesha-nocache-off-");
-      const urls = stubRelease();
+  test("without --no-cache the same install downloads nothing", async () => {
+    stageInstalledEngine("kesha-nocache-off-");
+    const urls = stubRelease();
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineDownloads(urls)).toHaveLength(0);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(0);
+  }, 30_000);
 
   // On a read-only engine dir --no-cache cannot re-download, and turning that into a hard
   // error would break the Nix-store install, which is read-only by construction.
-  posixTest(
+  // Windows ignores the mode that makes the directory read-only.
+  test.skipIf(process.platform === "win32")(
     "--no-cache on a read-only engine dir keeps the cached binary",
     async () => {
       if (process.getuid?.() === 0) return; // root writes through the mode bits
@@ -439,7 +389,8 @@ describe("cache validity (#775)", () => {
   );
 
   // A read-only dir's skipped health probe (#801) must not force a bare install through describe too.
-  posixTest.skipIf(process.getuid?.() === 0)(
+  // Windows ignores the mode that makes the directory read-only.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "a bare install on a read-only engine dir does not need the engine to describe itself",
     async () => {
       const binPath = stageInstalledEngine("kesha-bare-readonly-no-describe-", { caps: null });
@@ -455,23 +406,19 @@ describe("cache validity (#775)", () => {
 });
 
 describe("a download that never starts", () => {
-  posixTest(
-    "a fetch that throws blames the network and keeps the old binary",
-    async () => {
-      const binPath = stageEmptyEngineDir("kesha-fetch-throws-");
-      writeFileSync(binPath, "previous engine");
-      writeFileSync(`${binPath}.version`, "1.0.0\n");
-      globalThis.fetch = (async (_input: Request | URL | string): Promise<Response> => {
-        throw new Error("getaddrinfo ENOTFOUND github.com");
-      }) as typeof fetch;
+  test("a fetch that throws blames the network and keeps the old binary", async () => {
+    const binPath = stageEmptyEngineDir("kesha-fetch-throws-");
+    writeFileSync(binPath, "previous engine");
+    writeFileSync(`${binPath}.version`, "1.0.0\n");
+    globalThis.fetch = (async (_input: Request | URL | string): Promise<Response> => {
+      throw new Error("getaddrinfo ENOTFOUND github.com");
+    }) as typeof fetch;
 
-      // The cause has to survive: "download failed" without the DNS failure is not actionable.
-      await expect(installEngine()).rejects.toThrow(/ENOTFOUND/);
+    // The cause has to survive: "download failed" without the DNS failure is not actionable.
+    await expect(installEngine()).rejects.toThrow(/ENOTFOUND/);
 
-      expect(readFileSync(binPath, "utf8")).toBe("previous engine");
-    },
-    30_000,
-  );
+    expect(readFileSync(binPath, "utf8")).toBe("previous engine");
+  }, 30_000);
 });
 
 describe("Kokoro warmup follows the languages asked for", () => {
@@ -524,11 +471,10 @@ describe("a Kokoro warmup that outlives its timeout", () => {
       tempDirs.push(dir);
       const binPath = join(dir, "kesha-engine");
       const pidFile = join(dir, "say.pid");
-      writeFileSync(
+      writeExecutable(
         binPath,
         `#!/bin/sh\ncase "$1" in\n  describe) printf '%s\\n' ${shQuote(PLAIN_CAPS)}; exit 0 ;;\n  say) echo $$ > ${shQuote(pidFile)}; ${stubbornShell("TERM")} ;;\nesac\nexit 2\n`,
       );
-      chmodSync(binPath, 0o755);
       process.env.KESHA_ENGINE_BIN = binPath;
       const warnings: string[] = [];
       const savedWarn = log.warn;
@@ -618,38 +564,30 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
     legacyBundle = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
   });
 
-  posixTest(
-    "an install removes it from the kesha cache and keeps the files the engine loads",
-    async () => {
-      stageInstalledEngine("kesha-old-encoder-");
-      stubRelease();
-      const old = seedBundle(cacheBundle, ["Encoder_v2.mlmodelc"]);
+  test("an install removes it from the kesha cache and keeps the files the engine loads", async () => {
+    stageInstalledEngine("kesha-old-encoder-");
+    stubRelease();
+    const old = seedBundle(cacheBundle, ["Encoder_v2.mlmodelc"]);
 
-      await installEngine();
+    await installEngine();
 
-      expect(existsSync(old)).toBe(false);
-      expect(readFileSync(join(cacheBundle, "Decoder.mlmodelc", "weight.bin"), "utf8")).toBe("Decoder.mlmodelc");
-      expect(readFileSync(join(cacheBundle, "Encoder_v2.mlmodelc", "weight.bin"), "utf8")).toBe("Encoder_v2.mlmodelc");
-    },
-    30_000,
-  );
+    expect(existsSync(old)).toBe(false);
+    expect(readFileSync(join(cacheBundle, "Decoder.mlmodelc", "weight.bin"), "utf8")).toBe("Decoder.mlmodelc");
+    expect(readFileSync(join(cacheBundle, "Encoder_v2.mlmodelc", "weight.bin"), "utf8")).toBe("Encoder_v2.mlmodelc");
+  }, 30_000);
 
-  posixTest(
-    "it is gone before the model download starts, so the disk never holds both encoders",
-    async () => {
-      stageInstalledEngine("kesha-old-encoder-fails-", { installExit: 42 });
-      stubRelease();
-      const old = seedBundle(cacheBundle);
+  test("it is gone before the model download starts, so the disk never holds both encoders", async () => {
+    stageInstalledEngine("kesha-old-encoder-fails-", { installExit: 42 });
+    stubRelease();
+    const old = seedBundle(cacheBundle);
 
-      // The model install fails, so anything that ran after it would have left the encoder.
-      await expect(installEngine()).rejects.toThrow(/42/);
+    // The model install fails, so anything that ran after it would have left the encoder.
+    await expect(installEngine()).rejects.toThrow(/42/);
 
-      expect(existsSync(old)).toBe(false);
-    },
-    30_000,
-  );
+    expect(existsSync(old)).toBe(false);
+  }, 30_000);
 
-  // Root ignores the directory's mode, so the deletion would succeed there.
+  // Root and Windows ignore the directory's mode, so the deletion would succeed there.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "an encoder that cannot be removed costs a warning, not the install",
     async () => {
@@ -673,19 +611,15 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
     30_000,
   );
 
-  posixTest(
-    "installing an engine before v2.10, which still loads it, keeps it",
-    async () => {
-      stageInstalledEngine("kesha-old-encoder-downgrade-");
-      stubRelease();
-      const old = seedBundle(cacheBundle);
+  test("installing an engine before v2.10, which still loads it, keeps it", async () => {
+    stageInstalledEngine("kesha-old-encoder-downgrade-");
+    stubRelease();
+    const old = seedBundle(cacheBundle);
 
-      await installEngine({ version: "2.9.0" });
+    await installEngine({ version: "2.9.0" });
 
-      expect(existsSync(old)).toBe(true);
-    },
-    30_000,
-  );
+    expect(existsSync(old)).toBe(true);
+  }, 30_000);
 
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
     const shared = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);

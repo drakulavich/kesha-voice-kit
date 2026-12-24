@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { quoteSystemd, serveProgram } from "../../src/serve/service";
 import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
+import { writeExecutable } from "../helpers/executable";
 
 const REPO = join(import.meta.dir, "../..");
 const ENTRY = join(REPO, "src/cli-entry.ts");
@@ -18,13 +19,12 @@ function fakeHome(): string {
   mkdirSync(bin);
   for (const tool of ["launchctl", "systemctl"]) {
     const script = join(bin, tool);
-    writeFileSync(
+    writeExecutable(
       script,
       `#!/bin/sh\necho "${tool} $*" >> "${home}/calls.log"\n` +
         `if [ -f "${home}/${tool}.refuse" ]; then read word code < "${home}/${tool}.refuse"; ` +
         `case " $* " in *" $word "*) echo "${tool} refused" >&2; exit "$code";; esac; fi\n`,
     );
-    chmodSync(script, 0o755);
   }
   return home;
 }
@@ -259,6 +259,7 @@ describe("kesha serve --install", () => {
 });
 
 describe("kesha serve --install names the speech model when GigaAM is installed (#1848)", () => {
+  // `kesha serve --install` supports macOS and Linux only.
   const posixTest = test.if(process.platform !== "win32");
   const MODEL_LINE = "kesha serve: speech model: ";
 
@@ -270,8 +271,7 @@ describe("kesha serve --install names the speech model when GigaAM is installed 
         { name: "gigaam", languages: ["ru"], state: gigaam },
       ],
     };
-    writeFileSync(path, `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ features: ["transcribe.gigaam"], asr })}'\n`);
-    chmodSync(path, 0o755);
+    writeExecutable(path, `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ features: ["transcribe.gigaam"], asr })}'\n`);
     return { KESHA_ENGINE_BIN: path };
   }
 

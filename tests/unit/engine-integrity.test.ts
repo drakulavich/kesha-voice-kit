@@ -18,6 +18,7 @@ import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
+import { linkScriptLauncher, writeExecutable } from "../helpers/executable";
 
 const OVERRIDE = "9.9.9-alpha.1";
 const PINNED = "7.7.7";
@@ -33,10 +34,9 @@ const savedRetryDelay = sha256SumsRetry.delayMs;
 const savedWarn = log.warn;
 let releaseCacheIsolation: () => void = () => {};
 
-// The fake engine is a shell script, which Windows cannot spawn.
-const posixTest = process.platform === "win32" ? test.skip : test;
 /** Sidecars are only ever fetched on darwin-arm64. */
 const sidecarTest = isDarwinArm64() ? test : test.skip;
+/** Windows ignores the mode, and root writes through it. */
 const canChmod = process.platform !== "win32" && process.getuid?.() !== 0;
 const readOnlyTest = canChmod ? test : test.skip;
 const readOnlySidecarTest = canChmod && isDarwinArm64() ? test : test.skip;
@@ -77,6 +77,7 @@ function stageEngineDir(): string {
   const dir = tempDir("kesha-integrity-");
   mkdirSync(join(dir, "bin"), { recursive: true });
   const binPath = join(dir, "bin", "kesha-engine");
+  linkScriptLauncher(binPath);
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
 }
@@ -115,108 +116,80 @@ function sumsLine(hash: string): string {
 
 describe("the engine binary is installed only when its SHA-256 matches", () => {
   // The release's own SHA256SUMS vouches for the served bytes here, so only the pin can refuse them.
-  posixTest(
-    "the pinned release refuses a binary whose hash is not the pin, and keeps no copy of it",
-    async () => {
-      const binPath = stageEngineDir();
-      const urls = stubRelease(sumsLine(sha256(ENGINE)));
+  test("the pinned release refuses a binary whose hash is not the pin, and keeps no copy of it", async () => {
+    const binPath = stageEngineDir();
+    const urls = stubRelease(sumsLine(sha256(ENGINE)));
 
-      const err = await installEngine({ version: PINNED }).then(
-        () => null,
-        (e: unknown) => e,
-      );
+    const err = await installEngine({ version: PINNED }).then(
+      () => null,
+      (e: unknown) => e,
+    );
 
-      expect(err).toBeInstanceOf(Error);
-      expect((err as Error).message).toContain(`expected sha256`);
-      expect((err as Error).message).toContain(`got ${sha256(ENGINE)}`);
-      expect(urls.filter((u) => u.endsWith("/SHA256SUMS"))).toEqual([]);
-      expect(existsSync(binPath)).toBe(false);
-      expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
-    },
-    30_000,
-  );
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain(`expected sha256`);
+    expect((err as Error).message).toContain(`got ${sha256(ENGINE)}`);
+    expect(urls.filter((u) => u.endsWith("/SHA256SUMS"))).toEqual([]);
+    expect(existsSync(binPath)).toBe(false);
+    expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "a failed check also removes the marker a previous install left",
-    async () => {
-      const binPath = stageEngineDir();
-      writeFileSync(binPath, "#!/bin/sh\nexit 1\n");
-      writeFileSync(getVersionMarkerPath(binPath), "1.0.0\n");
-      stubRelease(null);
+  test("a failed check also removes the marker a previous install left", async () => {
+    const binPath = stageEngineDir();
+    writeFileSync(binPath, "#!/bin/sh\nexit 1\n");
+    writeFileSync(getVersionMarkerPath(binPath), "1.0.0\n");
+    stubRelease(null);
 
-      await expect(installEngine({ version: PINNED })).rejects.toThrow(/sha256/i);
+    await expect(installEngine({ version: PINNED })).rejects.toThrow(/sha256/i);
 
-      expect(existsSync(binPath)).toBe(false);
-      expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
-    },
-    30_000,
-  );
+    expect(existsSync(binPath)).toBe(false);
+    expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "an overridden release installs when its SHA256SUMS vouches for the binary",
-    async () => {
-      const binPath = stageEngineDir();
-      stubRelease(`${sha256("other")}  ./SHA256SUMS.sigstore.json\n${sumsLine(sha256(ENGINE))}`);
+  test("an overridden release installs when its SHA256SUMS vouches for the binary", async () => {
+    const binPath = stageEngineDir();
+    stubRelease(`${sha256("other")}  ./SHA256SUMS.sigstore.json\n${sumsLine(sha256(ENGINE))}`);
 
-      await installEngine({ version: OVERRIDE });
+    await installEngine({ version: OVERRIDE });
 
-      expect(readInstalledEngineVersion(binPath)).toBe(OVERRIDE);
-    },
-    30_000,
-  );
+    expect(readInstalledEngineVersion(binPath)).toBe(OVERRIDE);
+  }, 30_000);
 
-  posixTest(
-    "an overridden release installs when SHA256SUMS answers 504 before it answers",
-    async () => {
-      const binPath = stageEngineDir();
-      stubSumsOutage([504, 502], sumsLine(sha256(ENGINE)));
+  test("an overridden release installs when SHA256SUMS answers 504 before it answers", async () => {
+    const binPath = stageEngineDir();
+    stubSumsOutage([504, 502], sumsLine(sha256(ENGINE)));
 
-      await installEngine({ version: OVERRIDE });
+    await installEngine({ version: OVERRIDE });
 
-      expect(readInstalledEngineVersion(binPath)).toBe(OVERRIDE);
-    },
-    30_000,
-  );
+    expect(readInstalledEngineVersion(binPath)).toBe(OVERRIDE);
+  }, 30_000);
 
-  posixTest(
-    "a SHA256SUMS that keeps answering 5xx reads as an outage, not a missing file",
-    async () => {
-      const binPath = stageEngineDir();
-      stubSumsOutage([503, 503, 503], sumsLine(sha256(ENGINE)));
+  test("a SHA256SUMS that keeps answering 5xx reads as an outage, not a missing file", async () => {
+    const binPath = stageEngineDir();
+    stubSumsOutage([503, 503, 503], sumsLine(sha256(ENGINE)));
 
-      await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(
-        `Failed to fetch SHA256SUMS for release v${OVERRIDE}: GitHub answered HTTP 503 on all 3 attempts.`,
-      );
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(
+      `Failed to fetch SHA256SUMS for release v${OVERRIDE}: GitHub answered HTTP 503 on all 3 attempts.`,
+    );
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "an overridden release refuses a binary its SHA256SUMS does not vouch for",
-    async () => {
-      const binPath = stageEngineDir();
-      const wrong = sha256("a different binary");
-      stubRelease(sumsLine(wrong));
+  test("an overridden release refuses a binary its SHA256SUMS does not vouch for", async () => {
+    const binPath = stageEngineDir();
+    const wrong = sha256("a different binary");
+    stubRelease(sumsLine(wrong));
 
-      await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(`expected sha256 ${wrong}, got ${sha256(ENGINE)}`);
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(`expected sha256 ${wrong}, got ${sha256(ENGINE)}`);
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "an overridden release without SHA256SUMS is refused before its binary is downloaded",
-    async () => {
-      const binPath = stageEngineDir();
-      const urls = stubRelease(null);
+  test("an overridden release without SHA256SUMS is refused before its binary is downloaded", async () => {
+    const binPath = stageEngineDir();
+    const urls = stubRelease(null);
 
-      await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(`release v${OVERRIDE} publishes no SHA256SUMS`);
-      expect(urls.filter((u) => u.endsWith(`/${getEngineBinaryName()}`))).toEqual([]);
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    await expect(installEngine({ version: OVERRIDE })).rejects.toThrow(`release v${OVERRIDE} publishes no SHA256SUMS`);
+    expect(urls.filter((u) => u.endsWith(`/${getEngineBinaryName()}`))).toEqual([]);
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 
   sidecarTest(
     "a sidecar that does not match is discarded while the verified engine still installs",
@@ -240,8 +213,7 @@ describe("the engine binary is installed only when its SHA-256 matches", () => {
       const binPath = stageEngineDir();
       for (const spec of SIDECARS) {
         const path = join(dirname(binPath), spec.fileBasename);
-        writeFileSync(path, "#!/bin/sh\nexit 0\n");
-        chmodSync(path, 0o755);
+        writeExecutable(path, "#!/bin/sh\nexit 0\n");
       }
       stubRelease(sumsLine(sha256(ENGINE)));
 
@@ -253,35 +225,31 @@ describe("the engine binary is installed only when its SHA-256 matches", () => {
     30_000,
   );
 
-  posixTest(
-    "kesha install renders the refusal and exits 1",
-    async () => {
-      const binPath = stageEngineDir();
-      const dir = tempDir("kesha-integrity-cli-");
-      const script = join(dir, "install.ts");
-      writeFileSync(
-        script,
-        `import { performInstall } from ${JSON.stringify(join(import.meta.dir, "../../src/cli/install.ts"))};\n` +
-          `import { engineChecksums } from ${JSON.stringify(join(import.meta.dir, "../../src/engine-install.ts"))};\n` +
-          `engineChecksums.pins = ${JSON.stringify(PINS)};\n` +
-          `const body = ${JSON.stringify(ENGINE)};\n` +
-          `globalThis.fetch = (async () => new Response(body, { status: 200 })) as typeof fetch;\n` +
-          `await performInstall({ noCache: false, ttsLangs: [], engineVersion: ${JSON.stringify(PINNED)} });\n`,
-      );
-      const proc = Bun.spawn([process.execPath, script], {
-        env: { ...process.env, KESHA_ENGINE_BIN: binPath },
-        stdout: "ignore",
-        stderr: "pipe",
-      });
-      const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+  test("kesha install renders the refusal and exits 1", async () => {
+    const binPath = stageEngineDir();
+    const dir = tempDir("kesha-integrity-cli-");
+    const script = join(dir, "install.ts");
+    writeFileSync(
+      script,
+      `import { performInstall } from ${JSON.stringify(join(import.meta.dir, "../../src/cli/install.ts"))};\n` +
+        `import { engineChecksums } from ${JSON.stringify(join(import.meta.dir, "../../src/engine-install.ts"))};\n` +
+        `engineChecksums.pins = ${JSON.stringify(PINS)};\n` +
+        `const body = ${JSON.stringify(ENGINE)};\n` +
+        `globalThis.fetch = (async () => new Response(body, { status: 200 })) as typeof fetch;\n` +
+        `await performInstall({ noCache: false, ttsLangs: [], engineVersion: ${JSON.stringify(PINNED)} });\n`,
+    );
+    const proc = Bun.spawn([process.execPath, script], {
+      env: { ...process.env, KESHA_ENGINE_BIN: binPath },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
 
-      expect(exitCode).toBe(1);
-      expect(stderr).toContain(`kesha-engine binary ${getEngineBinaryName()} from release v${PINNED} does not match its pinned SHA-256`);
-      expect(stderr).toContain("hint: re-run `kesha install`");
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(`kesha-engine binary ${getEngineBinaryName()} from release v${PINNED} does not match its pinned SHA-256`);
+    expect(stderr).toContain("hint: re-run `kesha install`");
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 });
 
 /** An engine that runs and describes itself like the real one, but is not the bytes any release published. */
@@ -291,29 +259,25 @@ const ALTERED = `${ENGINE}# altered after install\n`;
 function stageAlteredInstall(binPath: string, marker = PINNED): void {
   mkdirSync(dirname(binPath), { recursive: true });
   for (const path of [binPath, ...SIDECARS.map((s) => join(dirname(binPath), s.fileBasename))]) {
-    writeFileSync(path, ALTERED);
-    chmodSync(path, 0o755);
+    writeExecutable(path, ALTERED);
   }
   writeFileSync(getVersionMarkerPath(binPath), `${marker}\n`);
 }
 
 describe("a cached install of the pinned engine is held to the pin", () => {
-  posixTest(
-    "an altered engine behind a matching marker is not trusted as a cache hit",
-    async () => {
-      const binPath = getEngineBinPath();
-      stageAlteredInstall(binPath);
-      stubRelease(null);
+  test("an altered engine behind a matching marker is not trusted as a cache hit", async () => {
+    const binPath = getEngineBinPath();
+    stageAlteredInstall(binPath);
+    stubRelease(null);
 
-      await expect(installEngine({ version: PINNED })).rejects.toThrow("does not match its pinned SHA-256");
+    await expect(installEngine({ version: PINNED })).rejects.toThrow("does not match its pinned SHA-256");
 
-      expect(existsSync(binPath)).toBe(false);
-      expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
-    },
-    30_000,
-  );
+    expect(existsSync(binPath)).toBe(false);
+    expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
+  }, 30_000);
 
-  posixTest(
+  // The default path ends in .exe on Windows, where the served script is no program.
+  test.skipIf(process.platform === "win32")(
     "an altered engine is replaced by a verified download",
     async () => {
       const binPath = getEngineBinPath();
@@ -379,8 +343,7 @@ describe("a cached install of the pinned engine is held to the pin", () => {
     beforeEach(() => {
       // Stands in for `codesign --force --sign -`: rewrites the file once, then leaves it as is.
       fakeBin = tempDir("kesha-fake-codesign-");
-      writeFileSync(join(fakeBin, "codesign"), `#!/bin/sh\nf="$4"\ngrep -q '^# re-signed$' "$f" || printf '# re-signed\\n' >> "$f"\n`);
-      chmodSync(join(fakeBin, "codesign"), 0o755);
+      writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nf="$4"\ngrep -q '^# re-signed$' "$f" || printf '# re-signed\\n' >> "$f"\n`);
     });
 
     /** One `kesha install` in its own process, so the stub codesign on PATH is the one it spawns. */
@@ -407,6 +370,7 @@ describe("a cached install of the pinned engine is held to the pin", () => {
       return stderr;
     }
 
+    // kesha serve has no Unix socket on Windows.
     test.skipIf(process.platform === "win32")(
       "kesha install asks a running kesha serve to stop its Engine",
       async () => {
@@ -490,19 +454,15 @@ describe("a cached install of the pinned engine is held to the pin", () => {
     );
   });
 
-  posixTest(
-    "an engine the user supplied through KESHA_ENGINE_BIN is their own build and is not held to the pin",
-    async () => {
-      const binPath = stageEngineDir();
-      stageAlteredInstall(binPath);
-      stubRelease(null);
+  test("an engine the user supplied through KESHA_ENGINE_BIN is their own build and is not held to the pin", async () => {
+    const binPath = stageEngineDir();
+    stageAlteredInstall(binPath);
+    stubRelease(null);
 
-      await installEngine({ version: PINNED });
+    await installEngine({ version: PINNED });
 
-      expect(readFileSync(binPath, "utf8")).toBe(ALTERED);
-    },
-    30_000,
-  );
+    expect(readFileSync(binPath, "utf8")).toBe(ALTERED);
+  }, 30_000);
 });
 
 async function rejectionOf(p: Promise<unknown>): Promise<KeshaError> {
@@ -698,95 +658,71 @@ describe("without an injected pin, the Engine is held to its release's own SHA25
     engineChecksums.pins = undefined;
   });
 
-  posixTest(
-    "a matching SHA256SUMS installs",
-    async () => {
-      const binPath = stageEngineDir();
-      stubRelease(sumsLine(sha256(ENGINE)));
+  test("a matching SHA256SUMS installs", async () => {
+    const binPath = stageEngineDir();
+    stubRelease(sumsLine(sha256(ENGINE)));
 
-      await installEngine();
+    await installEngine();
 
-      expect(readInstalledEngineVersion(binPath)).toBe(engineVersion);
-    },
-    30_000,
-  );
+    expect(readInstalledEngineVersion(binPath)).toBe(engineVersion);
+  }, 30_000);
 
-  posixTest(
-    "a mismatching SHA256SUMS refuses",
-    async () => {
-      const binPath = stageEngineDir();
-      stubRelease(sumsLine(sha256("a different binary")));
+  test("a mismatching SHA256SUMS refuses", async () => {
+    const binPath = stageEngineDir();
+    stubRelease(sumsLine(sha256("a different binary")));
 
-      await expect(installEngine()).rejects.toThrow(`SHA256SUMS of release v${engineVersion}`);
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    await expect(installEngine()).rejects.toThrow(`SHA256SUMS of release v${engineVersion}`);
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "a missing SHA256SUMS refuses",
-    async () => {
-      const binPath = stageEngineDir();
-      stubRelease(null);
+  test("a missing SHA256SUMS refuses", async () => {
+    const binPath = stageEngineDir();
+    stubRelease(null);
 
-      await expect(installEngine()).rejects.toThrow(`release v${engineVersion} publishes no SHA256SUMS`);
-      expect(existsSync(binPath)).toBe(false);
-    },
-    30_000,
-  );
+    await expect(installEngine()).rejects.toThrow(`release v${engineVersion} publishes no SHA256SUMS`);
+    expect(existsSync(binPath)).toBe(false);
+  }, 30_000);
 
-  posixTest(
-    "a missing SHA256SUMS points to a published release instead of asking for a bug report",
-    async () => {
-      stageEngineDir();
-      stubRelease(null);
+  test("a missing SHA256SUMS points to a published release instead of asking for a bug report", async () => {
+    stageEngineDir();
+    stubRelease(null);
 
-      const err = await installEngine().then(
-        () => null,
-        (e: unknown) => e as KeshaError,
-      );
+    const err = await installEngine().then(
+      () => null,
+      (e: unknown) => e as KeshaError,
+    );
 
-      expect(err?.hint).toContain("kesha install --engine-version <version>");
-      expect(err?.hint).toContain("https://github.com/drakulavich/kesha-voice-kit/releases");
-      expect(err?.hint).not.toContain("report it");
-    },
-    30_000,
-  );
+    expect(err?.hint).toContain("kesha install --engine-version <version>");
+    expect(err?.hint).toContain("https://github.com/drakulavich/kesha-voice-kit/releases");
+    expect(err?.hint).not.toContain("report it");
+  }, 30_000);
 
-  posixTest(
-    "a SHA256SUMS that omits the engine points to a published release instead of asking for a bug report",
-    async () => {
-      stageEngineDir();
-      stubRelease(`${sha256("other")}  ./some-other-asset\n`);
+  test("a SHA256SUMS that omits the engine points to a published release instead of asking for a bug report", async () => {
+    stageEngineDir();
+    stubRelease(`${sha256("other")}  ./some-other-asset\n`);
 
-      const err = await installEngine().then(
-        () => null,
-        (e: unknown) => e as KeshaError,
-      );
+    const err = await installEngine().then(
+      () => null,
+      (e: unknown) => e as KeshaError,
+    );
 
-      expect(err?.message).toContain(`the SHA256SUMS of release v${engineVersion} does not list it`);
-      expect(err?.hint).toContain("kesha install --engine-version <version>");
-      expect(err?.hint).not.toContain("report it");
-    },
-    30_000,
-  );
+    expect(err?.message).toContain(`the SHA256SUMS of release v${engineVersion} does not list it`);
+    expect(err?.hint).toContain("kesha install --engine-version <version>");
+    expect(err?.hint).not.toContain("report it");
+  }, 30_000);
 
-  posixTest(
-    "an overridden release without SHA256SUMS asks for another published release, not the checkout's own",
-    async () => {
-      stageEngineDir();
-      stubRelease(null);
+  test("an overridden release without SHA256SUMS asks for another published release, not the checkout's own", async () => {
+    stageEngineDir();
+    stubRelease(null);
 
-      const err = await installEngine({ version: OVERRIDE }).then(
-        () => null,
-        (e: unknown) => e as KeshaError,
-      );
+    const err = await installEngine({ version: OVERRIDE }).then(
+      () => null,
+      (e: unknown) => e as KeshaError,
+    );
 
-      expect(err?.message).toContain(`release v${OVERRIDE} publishes no SHA256SUMS`);
-      expect(err?.hint).toContain("https://github.com/drakulavich/kesha-voice-kit/releases");
-      expect(err?.hint).not.toContain("this source checkout installs its own version");
-      expect(err?.hint).not.toContain("without --engine-version");
-    },
-    30_000,
-  );
+    expect(err?.message).toContain(`release v${OVERRIDE} publishes no SHA256SUMS`);
+    expect(err?.hint).toContain("https://github.com/drakulavich/kesha-voice-kit/releases");
+    expect(err?.hint).not.toContain("this source checkout installs its own version");
+    expect(err?.hint).not.toContain("without --engine-version");
+  }, 30_000);
 });

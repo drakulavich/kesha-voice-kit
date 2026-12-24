@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deviceOutRefusal, sayCommand, shouldRejectMissingSayText } from "../../src/cli/say";
 import { parseArgs } from "citty";
 import { setColorEnabled } from "../../src/log";
 import { describeJson, saveEngineEnv, writeOutParsingEngine } from "../helpers/fake-engine";
+import { writeExecutable } from "../helpers/executable";
+import { removeTempDir } from "../helpers/temp-dir";
 
 // picocolors turns colour on under CI, and this harness captures the raw stderr bytes.
 setColorEnabled(false);
@@ -36,7 +38,7 @@ describe("say --out destinations (T1-15)", () => {
   test("a regular file and a FIFO are accepted", () => {
     if (process.platform === "win32") return;
     const dir = mkdtempSync(join(tmpdir(), "kesha-say-out-dest-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => removeTempDir(dir));
     const file = join(dir, "note.wav");
     writeFileSync(file, "");
     const fifo = join(dir, "note.fifo");
@@ -72,7 +74,7 @@ afterEach(() => {
 
 function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => removeTempDir(dir));
   return dir;
 }
 
@@ -80,11 +82,10 @@ function tempDir(prefix: string): string {
 function failingEngine(exitCode: number, code: string, message: string): string {
   const dir = tempDir("kesha-say-fail-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ncat > /dev/null\nprintf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\nexit ${exitCode}\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -121,12 +122,10 @@ async function runSay(args: Record<string, unknown>, rawArgs: string[] = []): Pr
   }
 }
 
-const skipOnWin32 = process.platform === "win32" ? test.skip : test;
-
 // Nothing exercised this path: `say.test.ts` only ever hands the CLI an engine that succeeds,
 // so a failure flattened into "exit 1, generic message" would have gone unnoticed.
 describe("kesha say relays an engine failure", () => {
-  skipOnWin32("exits with the engine's own status and prints its stderr", async () => {
+  test("exits with the engine's own status and prints its stderr", async () => {
     failingEngine(3, "E_VOICE_NOT_FOUND", "voice zz-nobody is not installed");
 
     const { exitCode, stderr } = await runSay({
@@ -141,7 +140,7 @@ describe("kesha say relays an engine failure", () => {
     expect(stderr).toContain("voice zz-nobody is not installed");
   });
 
-  skipOnWin32("does not swallow a failure into a success exit", async () => {
+  test("does not swallow a failure into a success exit", async () => {
     failingEngine(1, "E_INTERNAL", "synthesis aborted");
 
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
@@ -153,18 +152,17 @@ describe("kesha say relays an engine failure", () => {
 
 function engineRecordedAs(version: string): void {
   const binPath = join(tempDir("kesha-say-old-engine-"), "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "detect-text-lang" ]; then\n  if [ -z "$2" ]; then\n    printf '%s\\n' 'Usage: kesha-engine detect-text-lang <TEXT>' >&2\n    exit 2\n  fi\n  printf '%s\\n' '{"code":"ru","confidence":0.9}'\n  exit 0\nfi\ncat > /dev/null\nprintf RIFF\nexit 0\n`,
   );
-  chmodSync(binPath, 0o755);
   writeFileSync(`${binPath}.version`, `${version}\n`);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
 }
 
 describe("kesha say refuses an engine older than the CLI supports (#1365)", () => {
-  skipOnWin32("an engine recorded as 1.25.0 is refused before detection or synthesis, naming both versions", async () => {
+  test("an engine recorded as 1.25.0 is refused before detection or synthesis, naming both versions", async () => {
     engineRecordedAs("1.25.0");
     const { exitCode, stderr, stdout } = await runSay({ text: "Привет, как дела", rate: "1.0" });
     expect(exitCode).toBe(1);
@@ -176,7 +174,7 @@ describe("kesha say refuses an engine older than the CLI supports (#1365)", () =
     expect(stdout).toBe("");
   });
 
-  skipOnWin32("with an explicit voice, an engine recorded as 1.25.0 is still refused before synthesis", async () => {
+  test("with an explicit voice, an engine recorded as 1.25.0 is still refused before synthesis", async () => {
     engineRecordedAs("1.25.0");
     const { exitCode, stderr, stdout } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
     expect(exitCode).toBe(1);
@@ -185,7 +183,7 @@ describe("kesha say refuses an engine older than the CLI supports (#1365)", () =
     expect(stdout).toBe("");
   });
 
-  skipOnWin32("an engine recorded as 1.26.0 is not refused", async () => {
+  test("an engine recorded as 1.26.0 is not refused", async () => {
     engineRecordedAs("1.26.0");
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
     expect(stderr).not.toContain("E_ENGINE_PROTOCOL");
@@ -194,7 +192,7 @@ describe("kesha say refuses an engine older than the CLI supports (#1365)", () =
 });
 
 describe("kesha say with an explicitly empty positional (T1-2)", () => {
-  skipOnWin32("is E_TEXT_EMPTY exit 2 and never reaches the engine", async () => {
+  test("is E_TEXT_EMPTY exit 2 and never reaches the engine", async () => {
     failingEngine(3, "E_VOICE_NOT_FOUND", "the engine must not have been asked");
     const { exitCode, stderr, stdout } = await runSay({ text: "", rate: "1.0" });
     expect(exitCode).toBe(2);
@@ -202,7 +200,7 @@ describe("kesha say with an explicitly empty positional (T1-2)", () => {
     expect(stdout).toBe("");
   });
 
-  skipOnWin32("does not announce synthesis to an --out file it will never write", async () => {
+  test("does not announce synthesis to an --out file it will never write", async () => {
     failingEngine(3, "E_VOICE_NOT_FOUND", "the engine must not have been asked");
     const out = join(tempDir("kesha-say-empty-out-"), "e.wav");
     const { exitCode, stderr } = await runSay({ text: "", out, rate: "1.0" });
@@ -212,7 +210,7 @@ describe("kesha say with an explicitly empty positional (T1-2)", () => {
 });
 
 describe("kesha say --out with a file name starting with - (#1503)", () => {
-  skipOnWin32("writes the file instead of the engine reading the name as a flag", async () => {
+  test("writes the file instead of the engine reading the name as a flag", async () => {
     cleanups.push(saveEngineEnv());
     process.env.KESHA_ENGINE_BIN = writeOutParsingEngine("kesha-engine-say-dash-", "say", ["tts"]);
     const dir = tempDir("kesha-say-dash-out-");
@@ -229,7 +227,7 @@ describe("kesha say --out with a file name starting with - (#1503)", () => {
 });
 
 describe("kesha say --out with an extension kesha cannot encode (#1473 S2-4)", () => {
-  skipOnWin32("is E_INVALID_ARG exit 2 naming the supported extensions, and writes nothing", async () => {
+  test("is E_INVALID_ARG exit 2 naming the supported extensions, and writes nothing", async () => {
     failingEngine(3, "E_VOICE_NOT_FOUND", "the engine must not have been asked");
     const dir = tempDir("kesha-say-mp3-");
     for (const name of ["x.mp3", "x.m4a"]) {
@@ -243,7 +241,7 @@ describe("kesha say --out with an extension kesha cannot encode (#1473 S2-4)", (
     }
   });
 
-  skipOnWin32("an extensionless name and every supported extension still synthesize", async () => {
+  test("an extensionless name and every supported extension still synthesize", async () => {
     cleanups.push(saveEngineEnv());
     process.env.KESHA_ENGINE_BIN = writeOutParsingEngine("kesha-engine-say-ext-", "say", ["tts"]);
     const dir = tempDir("kesha-say-ext-");
@@ -259,14 +257,13 @@ describe("kesha say --out with an extension kesha cannot encode (#1473 S2-4)", (
 /** A stub engine whose `say` echoes the text it was given as the audio. */
 function echoTextEngine(): void {
   const binPath = join(tempDir("kesha-say-echo-"), "kesha-engine");
-  writeFileSync(binPath, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ncat\n`);
-  chmodSync(binPath, 0o755);
+  writeExecutable(binPath, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ncat\n`);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
 }
 
 describe("kesha say with text starting with a negative number (#1473 S2-5)", () => {
-  skipOnWin32("synthesizes the whole text", async () => {
+  test("synthesizes the whole text", async () => {
     echoTextEngine();
     const rawArgs = ["-5 degrees outside", "--voice", "en-am_michael"];
     const { exitCode, stderr, stdout } = await runSay(parseArgs(rawArgs, sayCommand.args as never), rawArgs);
@@ -278,15 +275,14 @@ describe("kesha say with text starting with a negative number (#1473 S2-5)", () 
 
 // T1-14: a FluidAudio line quoted the user's whole input, and the transcript then echoed it again.
 describe("kesha say reports a non-event engine line once, bounded", () => {
-  skipOnWin32("quotes at most 200 characters of it and does not echo the input again", async () => {
+  test("quotes at most 200 characters of it and does not echo the input again", async () => {
     const token = "x".repeat(400);
     const dir = tempDir("kesha-say-rawline-");
     const binPath = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ncat > /dev/null\nprintf '[WARN] G2P failed on word %s\\n' "${token}" >&2\nexit 4\n`,
     );
-    chmodSync(binPath, 0o755);
     cleanups.push(saveEngineEnv());
     process.env.KESHA_ENGINE_BIN = binPath;
 
@@ -304,11 +300,10 @@ describe("kesha say reports a non-event engine line once, bounded", () => {
 function failingListVoicesEngine(exitCode: number, code: string, message: string): string {
   const dir = tempDir("kesha-say-listfail-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\n  exit ${exitCode}\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -318,11 +313,10 @@ function failingListVoicesEngine(exitCode: number, code: string, message: string
 function untrimmedListVoicesEngine(): string {
   const dir = tempDir("kesha-say-listuntrim-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '  en-am_adam  \\n\\nru-giga-m01\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -332,11 +326,10 @@ function untrimmedListVoicesEngine(): string {
 function listVoicesErrorEventExitsZero(code: string, message: string): string {
   const dir = tempDir("kesha-say-listerr0-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ] && [ "$2" = "--list-voices" ]; then\n  printf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\n  printf 'en-am_michael\\nru-giga-m01\\n'\n  exit 0\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -346,11 +339,10 @@ function listVoicesErrorEventExitsZero(code: string, message: string): string {
 function engineAdvertising(features: string[]): string {
   const dir = tempDir("kesha-say-describe-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features })}'\n  exit 0\nfi\necho "unexpected invocation: $@" >&2\nexit 9\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -360,8 +352,7 @@ function engineAdvertising(features: string[]): string {
 function engineWithoutDescribe(exitCode: number): string {
   const dir = tempDir("kesha-say-nodescribe-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(binPath, `#!/bin/sh\nexit ${exitCode}\n`);
-  chmodSync(binPath, 0o755);
+  writeExecutable(binPath, `#!/bin/sh\nexit ${exitCode}\n`);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -371,11 +362,10 @@ function engineWithoutDescribe(exitCode: number): string {
 function engineDescribeReportsError(exitCode: number, code: string, message: string): string {
   const dir = tempDir("kesha-say-describe-err-");
   const binPath = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '{"kind":"error","code":"${code}","message":"${message}"}' >&2\n  exit ${exitCode}\nfi\necho "unexpected invocation: $*" >&2\nexit 99\n`,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -392,7 +382,7 @@ function missingEngine(): string {
 
 // getDescribe()/validateArgv() throw a KeshaError with no exit code; it must not flatten to E_INTERNAL/exit 4.
 describe("kesha say relays a bare KeshaError from the describe/validateArgv preflight", () => {
-  skipOnWin32("an ungated flag reports E_INVALID_ARG and exits 2, never spawning `say`", async () => {
+  test("an ungated flag reports E_INVALID_ARG and exits 2, never spawning `say`", async () => {
     engineAdvertising(["tts"]);
 
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.2" });
@@ -402,7 +392,7 @@ describe("kesha say relays a bare KeshaError from the describe/validateArgv pref
     expect(stderr).not.toContain("unexpected invocation");
   });
 
-  skipOnWin32("an engine that fails `describe` reports E_ENGINE_PROTOCOL and exits 1, not the probe's own status", async () => {
+  test("an engine that fails `describe` reports E_ENGINE_PROTOCOL and exits 1, not the probe's own status", async () => {
     engineWithoutDescribe(2);
 
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
@@ -412,7 +402,7 @@ describe("kesha say relays a bare KeshaError from the describe/validateArgv pref
     expect(stderr).toContain("kesha install");
   });
 
-  skipOnWin32("a missing/unspawnable engine reports E_ENGINE_SPAWN and exits 1", async () => {
+  test("a missing/unspawnable engine reports E_ENGINE_SPAWN and exits 1", async () => {
     missingEngine();
 
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
@@ -424,14 +414,14 @@ describe("kesha say relays a bare KeshaError from the describe/validateArgv pref
 });
 
 describe("kesha say --list-voices speaks protocol 4", () => {
-  skipOnWin32("an engine that fails the listing exits with its status and prints the coded line", async () => {
+  test("an engine that fails the listing exits with its status and prints the coded line", async () => {
     failingListVoicesEngine(3, "E_MODEL_MISSING", "no voices installed");
     const { exitCode, stderr } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(3);
     expect(stderr).toContain("error [E_MODEL_MISSING]: no voices installed");
   });
 
-  skipOnWin32("a build without tts is refused before any spawn", async () => {
+  test("a build without tts is refused before any spawn", async () => {
     // No tts feature means no `say` subcommand at all (describe.rs's `("say", _) => TTS_BUILD`), not a gated flag.
     engineAdvertising([]);
     const { exitCode, stderr } = await runSay({ "list-voices": true });
@@ -441,7 +431,7 @@ describe("kesha say --list-voices speaks protocol 4", () => {
     expect(stderr).not.toContain("unexpected invocation");
   });
 
-  skipOnWin32("an engine that fails `describe` is E_ENGINE_PROTOCOL, exit 1", async () => {
+  test("an engine that fails `describe` is E_ENGINE_PROTOCOL, exit 1", async () => {
     engineWithoutDescribe(3);
     const { exitCode, stderr } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(1);
@@ -449,21 +439,21 @@ describe("kesha say --list-voices speaks protocol 4", () => {
     expect(stderr).toContain("kesha install");
   });
 
-  skipOnWin32("an engine whose describe reports an error event exits with its own status, not 4", async () => {
+  test("an engine whose describe reports an error event exits with its own status, not 4", async () => {
     engineDescribeReportsError(1, "E_MODEL_MISSING", "the TTS bundle is missing");
     const { exitCode, stderr } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(1);
     expect(stderr).toContain("error [E_MODEL_MISSING]: the TTS bundle is missing");
   });
 
-  skipOnWin32("trims each id and drops blank lines before printing them", async () => {
+  test("trims each id and drops blank lines before printing them", async () => {
     untrimmedListVoicesEngine();
     const { exitCode, stdout } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(0);
     expect(stdout).toBe("en-am_adam\nru-giga-m01\n");
   });
 
-  skipOnWin32("an error event fails the listing even though the engine exits 0, and no ids reach stdout", async () => {
+  test("an error event fails the listing even though the engine exits 0, and no ids reach stdout", async () => {
     listVoicesErrorEventExitsZero("E_MODEL_MISSING", "the TTS bundle is missing");
     const { exitCode, stderr, stdout } = await runSay({ "list-voices": true });
     expect(exitCode).toBe(4);
@@ -481,7 +471,7 @@ function routingEngine(features: string[], voiceEvent?: string): { calls: () => 
   const binPath = join(dir, "kesha-engine");
   const log = join(dir, "calls");
   const event = voiceEvent === undefined ? "" : `printf '%s\\n' '{"kind":"voice","voice":"${voiceEvent}"}' >&2`;
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -495,14 +485,13 @@ printf RIFF
 exit 0
 `,
   );
-  chmodSync(binPath, 0o755);
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return { calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) };
 }
 
 describe("kesha say leaves the voice to the Engine (#1676)", () => {
-  skipOnWin32("one Engine process: an Engine with voice routing is asked once, for say --voice auto", async () => {
+  test("one Engine process: an Engine with voice routing is asked once, for say --voice auto", async () => {
     const engine = routingEngine(["tts", "tts.voice_routing"], "ru-giga-m01");
     const { exitCode, stderr } = await runSay({ text: "Привет", rate: "1.0" });
     expect(stderr).toBe("");
@@ -510,21 +499,21 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
     expect(engine.calls()).toEqual(["say --voice auto"]);
   });
 
-  skipOnWin32("one Engine process: --lang still reaches the Engine beside --voice auto", async () => {
+  test("one Engine process: --lang still reaches the Engine beside --voice auto", async () => {
     const engine = routingEngine(["tts", "tts.voice_routing"], "ru-giga-m01");
     const { exitCode } = await runSay({ text: "Сборка прошла успешно", lang: "ru", rate: "1.0" });
     expect(exitCode).toBe(0);
     expect(engine.calls()).toEqual(["say --voice auto --lang ru"]);
   });
 
-  skipOnWin32("an explicit --voice is passed as given and never replaced by auto", async () => {
+  test("an explicit --voice is passed as given and never replaced by auto", async () => {
     const engine = routingEngine(["tts", "tts.voice_routing"]);
     const { exitCode } = await runSay({ text: "Привет", voice: "ru-giga-f01", rate: "1.0" });
     expect(exitCode).toBe(0);
     expect(engine.calls()).toEqual(["say --voice ru-giga-f01"]);
   });
 
-  skipOnWin32("older Engine: without tts.voice_routing the CLI passes no --voice and the run exits 0", async () => {
+  test("older Engine: without tts.voice_routing the CLI passes no --voice and the run exits 0", async () => {
     const engine = routingEngine(["tts"]);
     const { exitCode, stderr } = await runSay({ text: "Hola", rate: "1.0" });
     expect(stderr).toBe("");
@@ -532,7 +521,7 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
     expect(engine.calls()).toEqual(["say"]);
   });
 
-  skipOnWin32("--verbose names the voice the Engine's voice event reported", async () => {
+  test("--verbose names the voice the Engine's voice event reported", async () => {
     routingEngine(["tts", "tts.voice_routing"], "ja-jm_kumo");
     const { exitCode, stderr } = await runSay({ text: "konnichiwa sekai", rate: "1.0", verbose: true });
     expect(exitCode).toBe(0);

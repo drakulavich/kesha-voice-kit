@@ -9,9 +9,16 @@ function testsRoot(): string {
   return root;
 }
 
+/** Whether a removal failed only because Windows still holds a file in the directory. */
+export function isHeldFile(platform: NodeJS.Platform, code: string | undefined): boolean {
+  return platform === "win32" && (code === "EBUSY" || code === "EPERM");
+}
+
 export interface TempDirRegistry {
   /** Creates a temp directory this registry will remove; removing it by hand too is safe (#1175). */
   tempDir(prefix: string): string;
+  /** Removes `dir` now, or leaves it to the reap when Windows still holds a file in it: the CI runner's daemon opens each executable that was just started (#1886). */
+  removeTempDir(dir: string): void;
   /** Removes every directory this registry handed out and returns the ones that are gone. */
   reapTempDirs(): string[];
 }
@@ -24,6 +31,15 @@ export function createTempDirRegistry(): TempDirRegistry {
       const dir = mkdtempSync(join(testsRoot(), prefix));
       trackedDirs.add(dir);
       return dir;
+    },
+    removeTempDir(dir: string): void {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        const { code } = err as NodeJS.ErrnoException;
+        if (!isHeldFile(process.platform, code)) throw err;
+        trackedDirs.add(dir);
+      }
     },
     reapTempDirs(): string[] {
       const tracked = [...trackedDirs];
@@ -48,6 +64,9 @@ const shared = createTempDirRegistry();
 
 /** A temp directory the preloaded guard removes when the test process ends; removing it by hand too is safe (#1175). */
 export const tempDir = shared.tempDir;
+
+/** Removes a directory at the end of a test; only a file Windows still holds in it is left to the reap. */
+export const removeTempDir = shared.removeTempDir;
 
 /** Removes every directory `tempDir()` handed out and returns the ones that are gone; one already gone is not an error. */
 export const reapTempDirs = shared.reapTempDirs;

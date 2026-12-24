@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { MAX_TEXT_CHARS } from "../../src/synth";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { engineVersion } from "../../src/package-info";
@@ -10,6 +10,7 @@ import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
 import { wav } from "../helpers/loop-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 import { DEFAULT_TIMEOUT_MS, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
 // bun's 5 s per-test default sits below the harness budget, so a scenario dies by
@@ -541,7 +542,7 @@ function expectContract(
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 

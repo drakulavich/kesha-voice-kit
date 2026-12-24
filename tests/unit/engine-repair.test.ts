@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { getEngineBinaryName, installEngine, SIDECARS } from "../../src/engine-install";
@@ -9,6 +9,8 @@ import { getEngineCapabilities } from "../../src/engine";
 import { isDarwinArm64 } from "../../src/engine-targets";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { linkScriptLauncher, writeExecutable } from "../helpers/executable";
+import { removeTempDir } from "../helpers/temp-dir";
 
 // #770: an interrupted `kesha install` left a truncated binary that the kernel refuses to
 // load, while the `.version` marker still vouched for it. Every repair path then failed.
@@ -73,11 +75,13 @@ async function sleepingEngineSurvives(marker: string): Promise<boolean> {
   return out.trim().length > 0;
 }
 
+/** Windows has no `pgrep` to find the engine that was left running. */
+const pgrepTest = process.platform === "win32" ? test.skip : test;
+
 const savedFetch = globalThis.fetch;
 const tempDirs: string[] = [];
 let releaseCacheIsolation: () => void = () => {};
 
-const posixTest = process.platform === "win32" ? test.skip : test;
 /** Sidecars are only ever fetched on darwin-arm64, so only there can their repair be observed. */
 const sidecarTest = isDarwinArm64() ? test : test.skip;
 
@@ -88,7 +92,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = savedFetch;
   releaseCacheIsolation();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeTempDir(dir);
 });
 
 /** Installs a binary at the pinned version, so only its health can decide the cache check. */
@@ -97,8 +101,7 @@ function stageEngine(prefix: string, body: string): string {
   tempDirs.push(dir);
   const binPath = join(dir, "bin", "kesha-engine");
   mkdirSync(join(dir, "bin"), { recursive: true });
-  writeFileSync(binPath, body);
-  chmodSync(binPath, 0o755);
+  writeExecutable(binPath, body);
   writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
   process.env.KESHA_ENGINE_BIN = binPath;
   return binPath;
@@ -113,6 +116,7 @@ function stubRelease(withSidecars = false): string[] {
   globalThis.fetch = (async (input: Request | URL | string) => {
     const url = String(input instanceof Request ? input.url : input);
     urls.push(url);
+    linkScriptLauncher(process.env.KESHA_ENGINE_BIN!);
     return served.some((name) => url.endsWith(name))
       ? new Response(WORKING_ENGINE, {
           status: 200,
@@ -129,12 +133,12 @@ function engineDownloads(urls: string[]): string[] {
 }
 
 describe("probeExecutable (#770)", () => {
-  posixTest("a binary that runs is healthy whatever it exits with", async () => {
+  test("a binary that runs is healthy whatever it exits with", async () => {
     const binPath = stageEngine("kesha-probe-ok-", "#!/bin/sh\nexit 3\n");
     expect(await probeExecutable(binPath, ["--version"])).toEqual({ status: "ok" });
   });
 
-  posixTest("a truncated image is unusable, not merely present", async () => {
+  test("a truncated image is unusable, not merely present", async () => {
     const binPath = stageEngine("kesha-probe-corrupt-", CORRUPT_ENGINE);
     const health = await probeExecutable(binPath, ["--version"]);
     expect(health.status).toBe("unusable");
@@ -148,12 +152,12 @@ describe("probeExecutable (#770)", () => {
 });
 
 describe("readExecutableVersion (#997)", () => {
-  posixTest("reads the version the binary claims for itself", async () => {
+  test("reads the version the binary claims for itself", async () => {
     const binPath = stageEngine("kesha-version-ok-", "#!/bin/sh\necho 'kesha-engine 1.24.9'\n");
     expect(await readExecutableVersion(binPath)).toBe("1.24.9");
   });
 
-  posixTest(
+  pgrepTest(
     "a binary that never exits is no version within the deadline, and is killed",
     async () => {
       const binPath = stageEngine("kesha-version-hang-", hangingEngine("63.5"));
@@ -172,19 +176,19 @@ describe("readExecutableVersion (#997)", () => {
 // #801: the developer machine's engine was MUTE_ENGINE for weeks and every health surface
 // called it fine, because exit 0 was the whole test.
 describe("engineFunctionalHealth (#801)", () => {
-  posixTest("an engine that runs but describes nothing is mute, not ok", async () => {
+  test("an engine that runs but describes nothing is mute, not ok", async () => {
     stageEngine("kesha-functional-mute-", MUTE_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("mute");
   });
 
-  posixTest("capabilities that do not parse are the same fault as none at all", async () => {
+  test("capabilities that do not parse are the same fault as none at all", async () => {
     stageEngine("kesha-functional-babble-", BABBLING_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("mute");
   });
 
-  posixTest("an engine that describes itself is functional, and hands back what it said", async () => {
+  test("an engine that describes itself is functional, and hands back what it said", async () => {
     stageEngine("kesha-functional-ok-", WORKING_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("ok");
@@ -196,7 +200,7 @@ describe("engineFunctionalHealth (#801)", () => {
     expect(await engineFunctionalHealth()).toEqual({ status: "missing" });
   });
 
-  posixTest("a binary the loader refuses stays unusable, distinct from mute", async () => {
+  test("a binary the loader refuses stays unusable, distinct from mute", async () => {
     stageEngine("kesha-functional-corrupt-", CORRUPT_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("unusable");
@@ -205,23 +209,19 @@ describe("engineFunctionalHealth (#801)", () => {
   // The capabilities probe is the primary one, so it carries the deadline the `--version`
   // probe has had since #775 — otherwise a hung binary stalls doctor, status and the
   // install cache check for as long as it likes.
-  posixTest(
-    "a binary that hangs is unusable within the deadline, never mute",
-    async () => {
-      stageEngine("kesha-functional-hang-", hangingEngine("61.5"));
+  test("a binary that hangs is unusable within the deadline, never mute", async () => {
+    stageEngine("kesha-functional-hang-", hangingEngine("61.5"));
 
-      const startedAt = performance.now();
-      const health = await engineFunctionalHealth(500);
-      const elapsed = performance.now() - startedAt;
+    const startedAt = performance.now();
+    const health = await engineFunctionalHealth(500);
+    const elapsed = performance.now() - startedAt;
 
-      expect(health.status).toBe("unusable");
-      expect(health.status === "unusable" && health.detail).toContain("no exit within");
-      expect(elapsed).toBeLessThan(5_000);
-    },
-    15_000,
-  );
+    expect(health.status).toBe("unusable");
+    expect(health.status === "unusable" && health.detail).toContain("no exit within");
+    expect(elapsed).toBeLessThan(5_000);
+  }, 15_000);
 
-  posixTest(
+  pgrepTest(
     "the hung engine is killed, not left running behind us",
     async () => {
       stageEngine("kesha-functional-hang-kill-", hangingEngine("62.5"));
@@ -235,18 +235,14 @@ describe("engineFunctionalHealth (#801)", () => {
     15_000,
   );
 
-  posixTest(
-    "an engine that answers slowly is ok, not timed out",
-    async () => {
-      stageEngine("kesha-functional-slow-", SLOW_ENGINE);
-      const health = await engineFunctionalHealth(10_000);
-      expect(health.status).toBe("ok");
-    },
-    20_000,
-  );
+  test("an engine that answers slowly is ok, not timed out", async () => {
+    stageEngine("kesha-functional-slow-", SLOW_ENGINE);
+    const health = await engineFunctionalHealth(10_000);
+    expect(health.status).toBe("ok");
+  }, 20_000);
 
   // A protocol mismatch used to fall through to `mute`, hiding the real cause from status/doctor.
-  posixTest("a stale engine is protocol-mismatched, not mute", async () => {
+  test("a stale engine is protocol-mismatched, not mute", async () => {
     stageEngine("kesha-functional-protocol-", STALE_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("protocol");
@@ -255,7 +251,7 @@ describe("engineFunctionalHealth (#801)", () => {
   });
 
   // A describe that breaks the event stream is a protocol fault, not the corrupt binary `mute` reports.
-  posixTest("a describe that also writes a non-event line is a protocol fault, not mute", async () => {
+  test("a describe that also writes a non-event line is a protocol fault, not mute", async () => {
     stageEngine("kesha-functional-noise-", LOADER_NOISE_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("protocol");
@@ -264,7 +260,7 @@ describe("engineFunctionalHealth (#801)", () => {
     );
   });
 
-  posixTest("a describe the engine itself fails is a protocol fault, not mute", async () => {
+  test("a describe the engine itself fails is a protocol fault, not mute", async () => {
     stageEngine("kesha-functional-describe-error-", DESCRIBE_ERROR_ENGINE);
     const health = await engineFunctionalHealth();
     expect(health.status).toBe("protocol");
@@ -273,66 +269,50 @@ describe("engineFunctionalHealth (#801)", () => {
 });
 
 describe("install repairs a corrupt engine (#770)", () => {
-  posixTest(
-    "a matching version marker no longer vouches for a binary that cannot run",
-    async () => {
-      const binPath = stageEngine("kesha-repair-corrupt-", CORRUPT_ENGINE);
-      const urls = stubRelease();
+  test("a matching version marker no longer vouches for a binary that cannot run", async () => {
+    const binPath = stageEngine("kesha-repair-corrupt-", CORRUPT_ENGINE);
+    const urls = stubRelease();
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineDownloads(urls)).toHaveLength(1);
-      expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(1);
+    expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
+  }, 30_000);
 
   // #801: exit 0 satisfied the #770 probe, so the marker vouched for a binary that
   // could not answer a single question about itself.
-  posixTest(
-    "a cached engine that describes nothing is re-downloaded, marker or not",
-    async () => {
-      const binPath = stageEngine("kesha-repair-mute-", MUTE_ENGINE);
-      const urls = stubRelease();
+  test("a cached engine that describes nothing is re-downloaded, marker or not", async () => {
+    const binPath = stageEngine("kesha-repair-mute-", MUTE_ENGINE);
+    const urls = stubRelease();
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineDownloads(urls)).toHaveLength(1);
-      expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(1);
+    expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
+  }, 30_000);
 
   // A stale protocol used to fall through with a wrong "binary disappeared" diagnosis, but must still repair.
-  posixTest(
-    "a cached engine that speaks a stale protocol is re-downloaded",
-    async () => {
-      const binPath = stageEngine("kesha-repair-protocol-", STALE_ENGINE);
-      const urls = stubRelease();
+  test("a cached engine that speaks a stale protocol is re-downloaded", async () => {
+    const binPath = stageEngine("kesha-repair-protocol-", STALE_ENGINE);
+    const urls = stubRelease();
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineDownloads(urls)).toHaveLength(1);
-      expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(1);
+    expect(readFileSync(binPath, "utf8")).toBe(WORKING_ENGINE);
+  }, 30_000);
 
-  posixTest(
-    "a healthy cached engine is still not re-downloaded",
-    async () => {
-      stageEngine("kesha-repair-healthy-", WORKING_ENGINE);
-      const urls = stubRelease();
+  test("a healthy cached engine is still not re-downloaded", async () => {
+    stageEngine("kesha-repair-healthy-", WORKING_ENGINE);
+    const urls = stubRelease();
 
-      await installEngine();
+    await installEngine();
 
-      expect(engineDownloads(urls)).toHaveLength(0);
-    },
-    30_000,
-  );
+    expect(engineDownloads(urls)).toHaveLength(0);
+  }, 30_000);
 
   // getEngineCapabilities() reads null on any KeshaError since protocol v4 (Task 4) — no reject to survive here anymore.
-  posixTest("the pre-install capabilities probe survives an unspawnable engine", async () => {
+  test("the pre-install capabilities probe survives an unspawnable engine", async () => {
     stageEngine("kesha-repair-caps-", CORRUPT_ENGINE);
 
     expect(await getEngineCapabilities()).toBeNull();
@@ -346,8 +326,7 @@ describe("install repairs a corrupt engine (#770)", () => {
     async () => {
       const binPath = stageEngine("kesha-repair-sidecar-", WORKING_ENGINE);
       const sidecarPath = join(dirname(binPath), SIDECARS[0]!.fileBasename);
-      writeFileSync(sidecarPath, CORRUPT_ENGINE);
-      chmodSync(sidecarPath, 0o755);
+      writeExecutable(sidecarPath, CORRUPT_ENGINE);
       const urls = stubRelease(true);
 
       await installEngine();

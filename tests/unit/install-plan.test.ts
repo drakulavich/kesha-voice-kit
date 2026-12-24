@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { renderInstallPlan } from "../../src/install-plan";
@@ -7,7 +7,7 @@ import { engineVersion } from "../../src/package-info";
 import { downloadedAssetNames } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
 import { writeModelStateEngine } from "../helpers/fake-engine";
-import { tempDir } from "../helpers/temp-dir";
+import { removeTempDir, tempDir } from "../helpers/temp-dir";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
 const savedEnv = {
@@ -55,7 +55,7 @@ describe("renderInstallPlan", () => {
         expect(output).not.toContain("TTS Kokoro (ANE): 0 B");
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -72,7 +72,7 @@ describe("renderInstallPlan", () => {
       expect(output).toContain("VAD Silero v5");
       expect(output).toContain("Run: kesha install --no-cache --vad");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -88,7 +88,7 @@ describe("renderInstallPlan", () => {
       expect(output).toContain("  - ASR Cohere Transcribe 2.0 Nano: 530 MB (529766194 bytes, needed, model cache)");
       expect(output).toContain("Run: kesha install --cohere");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -153,7 +153,7 @@ describe("renderInstallPlan", () => {
       expect(output).toContain("TTS Kokoro graph + voices");
       expect(output).toContain("voices for en, es, fr, it, pt");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -169,7 +169,7 @@ describe("renderInstallPlan", () => {
       expect(out).not.toContain("GigaEdge RU");
       expect(out).toContain("--tts en");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -185,7 +185,7 @@ describe("renderInstallPlan", () => {
       expect(out).not.toContain("Kokoro");
       expect(out).toContain("--tts ru");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -210,7 +210,7 @@ describe("renderInstallPlan", () => {
         expect(output).not.toContain("Sidecar kesha-textlang-darwin-arm64");
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -221,7 +221,7 @@ describe("the plan's download economics", () => {
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "bin", "kesha-engine");
-    return run(join(dir, "cache")).finally(() => rmSync(dir, { recursive: true, force: true }));
+    return run(join(dir, "cache")).finally(() => removeTempDir(dir));
   }
 
   function seed(cacheRoot: string, relPath: string, sizeBytes: number) {
@@ -337,7 +337,7 @@ describe("release asset sizes come from the injected Engine pin", () => {
       expect(output.match(assetLine)?.[0]).toContain("size unknown (not pinned in this build, needed,");
       expect(output).toMatch(/Not counted \(size unknown\): Engine kesha-engine-/);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -376,7 +376,7 @@ describe("release asset sizes come from the injected Engine pin", () => {
       expect(render("9.9.8").match(assetLine)?.[0]).toContain("size unknown");
     } finally {
       unlinkSync(join(dir, "node_modules"));
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -413,7 +413,7 @@ describe("install plan with --engine-version (#738)", () => {
         expect(await renderInstallPlan({ engineVersion: "9.9.9-alpha.1" })).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, needed,/);
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -431,7 +431,7 @@ describe("install plan carries no platform block (#216)", () => {
       expect(output).not.toMatch(/blocked/i);
       expect(output).not.toMatch(/#216/);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -476,7 +476,7 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       expect(output).toContain(`(${sum(esPack)} bytes, needed,`);
       expect(output).not.toContain("Expected Kesha-managed network for this run: 0 B");
     } finally {
-      rmSync(staged.home, { recursive: true, force: true });
+      removeTempDir(staged.home);
     }
   });
 
@@ -500,7 +500,7 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       expect(spanish).toContain(`(${sum(modelPlan.aneEn)} bytes, cached,`);
       expect(spanish).toContain(`(${sum(esPack)} bytes, needed,`);
     } finally {
-      rmSync(staged.home, { recursive: true, force: true });
+      removeTempDir(staged.home);
     }
   });
 
@@ -517,14 +517,13 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       stageFiles(zhDir, [...modelPlan.aneZh, ...modelPlan.aneZhG2p]);
       expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain(`(${bundleBytes} bytes, cached,`);
     } finally {
-      rmSync(staged.home, { recursive: true, force: true });
+      removeTempDir(staged.home);
     }
   });
 });
 
 // #1677: with an Engine that advertises `models`, the plan takes cached-or-needed from it, not from file sizes.
 describe("Engine model state", () => {
-  const posixTest = process.platform === "win32" ? test.skip : test;
   const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
 
   function stage(prefix: string, langId: boolean, installedVersion = engineVersion): { dir: string; cache: string } {
@@ -548,17 +547,17 @@ describe("Engine model state", () => {
     }
   }
 
-  posixTest("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
+  test("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-installed-", true);
     try {
       seedLangId(cache, (pinned) => pinned + 1);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixTest("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
+  test("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-replaced-", true, "1.99.0");
     try {
       seedLangId(cache, (pinned) => pinned + 1);
@@ -566,11 +565,11 @@ describe("Engine model state", () => {
       seedLangId(cache, (pinned) => pinned);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixTest("an Engine the install replaces does not choose the planned backend (#1777)", async () => {
+  test("an Engine the install replaces does not choose the planned backend (#1777)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-replaced-backend-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -589,29 +588,32 @@ describe("Engine model state", () => {
         releaseIsCoreml ? { replaced: "v3 (CoreML)", kept: "Ultra", refetched: "v3 (CoreML)" } : { replaced: "Ultra", kept: "v3 (CoreML)", refetched: "Ultra" },
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  // Root can write to a 0555 directory, so under it the Engine is not read-only.
-  (process.getuid?.() === 0 ? test.skip : posixTest)("--no-cache keeps a read-only Engine, so it still chooses the planned backend", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-read-only-backend-"));
-    process.env.HOME = dir;
-    process.env.KESHA_CACHE_DIR = join(dir, "cache");
-    const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
-    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, releaseIsCoreml ? "onnx" : "coreml");
-    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
-    process.env.KESHA_ENGINE_BIN = binPath;
-    try {
-      chmodSync(dirname(binPath), 0o555);
-      expect(/ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache: true }))?.[1]).toBe(releaseIsCoreml ? "Ultra" : "v3 (CoreML)");
-    } finally {
-      chmodSync(dirname(binPath), 0o755);
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  // Root can write to a 0555 directory, and Windows ignores the mode, so there the Engine is not read-only.
+  (process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test)(
+    "--no-cache keeps a read-only Engine, so it still chooses the planned backend",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-read-only-backend-"));
+      process.env.HOME = dir;
+      process.env.KESHA_CACHE_DIR = join(dir, "cache");
+      const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
+      const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, releaseIsCoreml ? "onnx" : "coreml");
+      writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+      process.env.KESHA_ENGINE_BIN = binPath;
+      try {
+        chmodSync(dirname(binPath), 0o555);
+        expect(/ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache: true }))?.[1]).toBe(releaseIsCoreml ? "Ultra" : "v3 (CoreML)");
+      } finally {
+        chmodSync(dirname(binPath), 0o755);
+        removeTempDir(dir);
+      }
+    },
+  );
 
-  posixTest("an Engine that --no-cache replaces does not vouch for the FluidAudio bundle", async () => {
+  test("an Engine that --no-cache replaces does not vouch for the FluidAudio bundle", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-refetched-state-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -623,12 +625,12 @@ describe("Engine model state", () => {
     try {
       expect({ kept: await asr(false), replaced: await asr(true) }).toEqual({ kept: "cached", replaced: "needed" });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
   // Review finding #1756: the ONNX Engine's `asr` says nothing about FluidAudio, so its own check decides.
-  posixTest("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
+  test("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
     const { dir } = stage("kesha-install-plan-engine-other-backend-", true);
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
@@ -639,11 +641,11 @@ describe("Engine model state", () => {
       const plan = await renderInstallPlan({ backend: "coreml" });
       expect(/ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(plan)?.[1]).toBe("cached");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixTest("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
+  test("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-gigaam-other-backend-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -655,12 +657,12 @@ describe("Engine model state", () => {
         "  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)",
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
   // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
-  posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
+  test("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
     const { dir } = stage("kesha-install-plan-older-engine-", true);
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
@@ -672,7 +674,7 @@ describe("Engine model state", () => {
         /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", engineVersion }))?.[1];
       expect({ older: await state("2.7.0"), current: await state() }).toEqual({ older: "cached", current: "needed" });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -690,7 +692,7 @@ describe("Engine model state", () => {
         after: "728003112",
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -709,11 +711,11 @@ describe("Engine model state", () => {
         unparsable: ["TTS GigaEdge RU", "279639309"],
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixTest("the Engine's own answer decides whether the Russian voice is installed", async () => {
+  test("the Engine's own answer decides whether the Russian voice is installed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-ru-state-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -723,17 +725,17 @@ describe("Engine model state", () => {
     try {
       expect(status(await renderInstallPlan({ ttsLangs: ["ru"] }), "TTS GigaEdge RU")).toBe("cached");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
-  posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
+  test("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
     try {
       seedLangId(cache, (pinned) => pinned);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
