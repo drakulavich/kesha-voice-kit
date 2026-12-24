@@ -1,6 +1,6 @@
 # Benchmark: speech to text
 
-How often Kesha gets a word wrong and how long it takes, next to Whisper `large-v3-turbo`, on public recordings. Measured on one Mac (Apple M5 Max) on 23 December 2026.
+How often Kesha gets a word wrong and how long it takes, next to Whisper `large-v3-turbo`, on public recordings. Measured on one Mac (Apple M5 Max) on 23 December 2026. Every number, with per-speaker WER and the weights used: [`benchmark-results.json`](benchmark-results.json).
 
 ## In short
 
