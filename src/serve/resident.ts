@@ -113,9 +113,9 @@ class LoopProcess {
     const answer = new Promise<LoopAnswer>((resolve, reject) => (this.waiting = { id, resolve, reject }));
     const cancel = abortOnSignal(this.tree, signal);
     try {
-      void this.stdin((sink) => {
-        void sink.write(`${JSON.stringify({ id, args })}\n`);
-        return sink.flush();
+      void this.stdin(async (sink) => {
+        await sink.write(`${JSON.stringify({ id, args })}\n`);
+        await sink.flush();
       });
       const result = await answer;
       if (cancel.aborted) throw engineAbortError();
