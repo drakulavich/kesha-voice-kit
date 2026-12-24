@@ -24,8 +24,15 @@ type Node = {
   arguments: Node[];
   consequent: Node;
   alternate: Node;
+  params: Node[];
+  body: Node[] | Node;
+  declarations: Node[];
+  left: Node;
 };
-type Gate = { condition: string; at: number };
+/** `id` tells two gates apart, `at` is where the comment on it sits. */
+type Gate = { id: number; condition: string; at: number };
+/** Names declared in one lexical scope; a name bound to anything but `const x = …` maps to nothing. */
+type Scope = { names: Map<string, Node | undefined>; outer?: Scope };
 /** A call that declares a test or a describe: the lines Bun may report for it, and the gates on it and around it. */
 type Declaration = { from: number; to: number; gates: Gate[] };
 type Source = { declarations: Declaration[]; lines: string[]; lineOf: (offset: number) => number };
@@ -38,61 +45,77 @@ function children(node: Node): Node[] {
   return values.filter((value): value is Node => typeof (value as Partial<Node> | null)?.type === "string");
 }
 
+/** The names a parameter or loop pattern binds. */
+function identifiers(node: Node): string[] {
+  return node.type === "Identifier" ? [node.name] : children(node).flatMap(identifiers);
+}
+
 function parse(file: string, text: string): Source {
   const program = parseSync(file, text, { preserveParens: false }).program as unknown as Node;
   const starts = [0, ...[...text.matchAll(/\n/g)].map((m) => m.index + 1)];
   const lineOf = (offset: number) => starts.findLastIndex((start) => start <= offset) + 1;
   const source = (node: Node) => text.slice(node.start, node.end).replace(/\s+/g, " ");
 
-  const variables: Node[] = [];
-  const collect = (node: Node): void => {
-    if (node.type === "VariableDeclarator" && node.init) variables.push(node);
-    for (const child of children(node)) collect(child);
+  const open = (node: Node, outer: Scope): Scope => {
+    const statements = node.type === "Program" || node.type === "BlockStatement" ? (node.body as Node[]) : undefined;
+    const bound = [...(node.params ?? []), ...(node.type.startsWith("For") && node.left ? [node.left] : [])];
+    if (!statements && bound.length === 0) return outer;
+    const names: Scope["names"] = new Map();
+    for (const pattern of bound) for (const name of identifiers(pattern)) names.set(name, undefined);
+    for (const statement of statements ?? []) {
+      for (const declared of statement.declarations ?? [])
+        if (declared.id.type === "Identifier") names.set(declared.id.name, declared.init ? declared : undefined);
+    }
+    return { names, outer };
   };
-  collect(program);
 
   /** The gates of an expression that evaluates to a test function, or nothing when it is not one. */
-  const resolve = (node: Node, seen: Set<Node> = new Set()): Gate[] | undefined => {
+  const resolve = (node: Node, scope: Scope, seen: Set<Node> = new Set()): Gate[] | undefined => {
     if (node.type === "Identifier") {
-      if (ROOTS.has(node.name)) return [];
-      const variable = variables.findLast((v) => v.id.name === node.name && v.start < node.start);
+      let holder: Scope | undefined = scope;
+      while (holder && !holder.names.has(node.name)) holder = holder.outer;
+      if (!holder) return ROOTS.has(node.name) ? [] : undefined;
+      const variable = holder.names.get(node.name);
       if (!variable || seen.has(variable)) return undefined;
-      return resolve(variable.init!, new Set([...seen, variable]))?.map((gate) => ({ ...gate, at: variable.start }));
+      return resolve(variable.init!, holder, new Set([...seen, variable]))?.map((gate) => ({ ...gate, at: variable.start }));
     }
     if (node.type === "MemberExpression") {
-      const gates = resolve(node.object, seen);
+      const gates = resolve(node.object, scope, seen);
       const name = node.property.name;
-      return gates && (name === "skip" || name === "todo") ? [...gates, { condition: "", at: node.start }] : gates;
+      return gates && (name === "skip" || name === "todo") ? [...gates, { id: node.end, condition: "", at: node.start }] : gates;
     }
     if (node.type === "CallExpression") {
       const { callee } = node;
       if (callee.type === "MemberExpression" && CONDITIONAL.has(callee.property.name)) {
-        const gates = resolve(callee.object, seen);
-        return gates && [...gates, { condition: `${callee.property.name}(${node.arguments.map(source).join(", ")})`, at: node.start }];
+        const gates = resolve(callee.object, scope, seen);
+        const condition = `${callee.property.name}(${node.arguments.map(source).join(", ")})`;
+        return gates && [...gates, { id: node.end, condition, at: node.start }];
       }
-      return resolve(callee, seen);
+      return resolve(callee, scope, seen);
     }
     if (node.type === "ConditionalExpression") {
-      const branches = [resolve(node.consequent, seen), resolve(node.alternate, seen)];
+      const branches = [resolve(node.consequent, scope, seen), resolve(node.alternate, scope, seen)];
       if (branches.every((gates) => gates === undefined)) return undefined;
-      return branches.some((gates) => gates?.length) ? [{ condition: source(node), at: node.start }] : [];
+      return branches.some((gates) => gates?.length) ? [{ id: node.end, condition: source(node), at: node.start }] : [];
     }
     return undefined;
   };
 
   const declarations: Declaration[] = [];
-  const walk = (node: Node, outer: Gate[]): void => {
+  const walk = (node: Node, outer: Gate[], around: Scope): void => {
+    const scope = open(node, around);
     let inner = outer;
-    if (node.type === "CallExpression" && node.arguments.some((a) => a.type.endsWith("FunctionExpression"))) {
-      const own = resolve(node.callee);
+    // A name and something to run, or a bare `test.todo("name")`; `skipIf(x)` and `each(rows)` are neither.
+    if (node.type === "CallExpression" && (node.arguments.length > 1 || node.arguments[0]?.type === "Literal")) {
+      const own = resolve(node.callee, scope);
       if (own) {
         inner = [...outer, ...own];
         declarations.push({ from: lineOf(node.callee.end), to: lineOf(node.arguments[0]!.start), gates: inner });
       }
     }
-    for (const child of children(node)) walk(child, inner);
+    for (const child of children(node)) walk(child, inner, scope);
   };
-  walk(program, []);
+  walk(program, [], { names: new Map() });
   return { declarations, lines: text.split(/\r?\n/), lineOf };
 }
 
@@ -121,16 +144,20 @@ export function addSkipReasons(suites: Suite[], root: string = process.cwd()): {
   };
   const counts = { explained: 0, unexplained: 0 };
 
-  const reason = (chain: Location[]): string | undefined => {
+  // The test's own declaration must be recognised, and one gate must be on it and around it; else any reason is a guess.
+  const reason = (own: Location, suiteChain: Location[]): string | undefined => {
     const found = new Map<string, string>();
-    for (const { file, line } of chain) {
+    for (const [index, { file, line }] of [own, ...suiteChain].entries()) {
       const source = read(file);
-      for (const gate of source?.declarations.find((d) => d.from <= line && line <= d.to)?.gates ?? []) {
+      const matches = source?.declarations.filter((d) => d.from <= line && line <= d.to) ?? [];
+      if (index === 0 && matches.length === 0) return undefined;
+      // Two declarations on one line carry gates of their own, and the report does not say which this is.
+      if (new Set(matches.map((d) => d.gates.map((gate) => gate.id).join())).size > 1) return undefined;
+      for (const gate of matches[0]?.gates ?? []) {
         const comment = commentAbove(source!.lines, source!.lineOf(gate.at));
-        found.set(`${file}:${gate.at}`, [gate.condition, comment].filter(Boolean).join(": "));
+        found.set(`${file}:${gate.id}`, [gate.condition, comment].filter(Boolean).join(": "));
       }
     }
-    // With two gates the source cannot tell which one fired.
     return found.size === 1 ? [...found.values()][0] || undefined : undefined;
   };
 
@@ -140,7 +167,7 @@ export function addSkipReasons(suites: Suite[], root: string = process.cwd()): {
     for (const test of suite.tests ?? []) {
       const skips = (test.attempts ?? []).flatMap((a) => a.annotations ?? []).filter((a) => a.type === "skipped" && !a.description);
       if (skips.length === 0) continue;
-      const found = reason(test.location ? [test.location, ...chain] : chain);
+      const found = test.location && reason(test.location, chain);
       counts[found ? "explained" : "unexplained"]++;
       if (found) for (const skip of skips) skip.description = found;
     }

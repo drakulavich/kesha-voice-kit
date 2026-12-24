@@ -29,6 +29,22 @@ describe.skipIf(false)("outer", () => {
 test.skip("plain", () => {}); // @commented
 test.skip("no comment", () => {}); // @bare
 test("no gate", () => {}); // @ungated
+test.skipIf(false).skipIf(true)("chained", () => {}); // @chained
+describe.skipIf(false)("outer", () => {
+  chosenElsewhere("named callback", body); // @unrecognised
+  test.skipIf(true)("named callback", body); // @named
+});
+{
+  const posixTest = test.skip;
+  posixTest("shadowed", () => {}); // @shadow
+}
+test.skipIf(false)("a", () => {}); test.skipIf(true)("b", () => {}); // @sameline
+function row() {
+  test("from a helper", () => {}); // @helper
+}
+describe.skipIf(process.platform === "linux")("rows", () => { // @group
+  row();
+});
 `;
 
 const lineOf = (mark: string) => SOURCE.split("\n").findIndex((line) => line.includes(`// @${mark}`)) + 1;
@@ -59,8 +75,19 @@ describe("addSkipReasons", () => {
     expect(described(mark)).toBe(reason);
   });
 
-  test.each(["nested", "bare", "ungated"])("leaves the %s skip without a reason", (mark) => {
-    expect(described(mark)).toBeUndefined();
+  test.each(["nested", "bare", "ungated", "chained", "unrecognised", "named", "shadow", "sameline", "helper"])(
+    "leaves the %s skip without a reason",
+    (mark) => {
+      expect(described(mark)).toBeUndefined();
+    },
+  );
+
+  test("takes the gate of the report's suite for a test a helper declares", () => {
+    const dir = tempDir("kesha-skip-reasons-");
+    writeFileSync(join(dir, "a.test.ts"), SOURCE);
+    const skipped = skippedAt("a.test.ts", "helper");
+    addSkipReasons([{ suites: [{ location: { file: "a.test.ts", line: lineOf("group") }, tests: [skipped] }] }], dir);
+    expect(skipped.attempts[0]!.annotations[0]!.description).toBe('skipIf(process.platform === "linux")');
   });
 
   test("still explains the other tests when a source cannot be read", () => {
