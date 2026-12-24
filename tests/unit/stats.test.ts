@@ -1015,7 +1015,9 @@ describe("sanitizeStatsError", () => {
   test("a path under the home or working directory leaves none of its folders or its name", () => {
     expect(sanitizeStatsError(new Error(`open ${join(homedir(), "Therapy", "a.wav")} failed`)).message).toBe("open <path> failed");
     expect(sanitizeStatsError(new Error(`open ${join(process.cwd(), "Therapy", "a.wav")} failed`)).message).toBe("open <path> failed");
-    expect(sanitizeStatsError(new Error(`no engine at ${join(homedir(), "Client Alice", "cache", "kesha-engine")} yet`)).message).toBe("no engine at <path> yet");
+    expect(sanitizeStatsError(new Error(`no engine at ${join(homedir(), "Client Alice", "cache", "kesha-engine")} yet`)).message).toBe(
+      "no engine at <path> yet",
+    );
   });
 
   test.each([
