@@ -15,4 +15,4 @@ Ten clips of the [FLEURS](https://huggingface.co/datasets/google/fleurs) `ru_ru`
 | 09-ptitsy-kak-dinozavry.ogg | 7845069817689735197.wav | Но еще можно многое сказать о птицах, которые всё ещё выглядят как динозавры. |
 | 10-lyzhnyi-marshrut.ogg | 925957722491074475.wav | Представьте, что лыжный маршрут — это пешеходный маршрут. |
 
-Accuracy is measured on the whole test set (775 clips), not on these ten: see [BENCHMARK.md](../../../BENCHMARK.md#russian-accuracy-on-fleurs-onnx-linux-x64).
+Accuracy is measured on the whole test set (775 clips), not on these ten: see [the decision log](../../../docs/decision-log.md#russian-accuracy-on-fleurs-onnx-linux-x64).

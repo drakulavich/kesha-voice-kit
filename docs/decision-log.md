@@ -83,6 +83,78 @@ issue/PR that drove it). Newest concerns first within each section.
   quantizes them per tensor, is about 2 points of WER worse.
 - **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
 
+### Russian accuracy on FLEURS (ONNX, Linux x64)
+
+Measured in GitHub Actions on `ubuntu-latest` with a source-built portable engine, ONNX fp32, December 2026 ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)). Sets: FLEURS `ru_ru` test (775 clips, 15 098 reference words) and the ten English TTS clips of `tests/fixtures/benchmark-en`. WER is word-level after lowercasing, `ё` → `е` and stripping everything but letters and digits.
+
+#### Decoder: beam search against greedy (Parakeet TDT v3)
+
+| Set | Beam search, width 4 | Greedy, as NeMo and onnx-asr |
+| --- | --- | --- |
+| fleurs-ru | 6.8% | **5.5%** |
+| fixtures-en | 1.3% | **0.0%** |
+
+The beam scored hypotheses by raw logits and advanced the decoder state on blanks; greedy decoding replaced it ([#1741](https://github.com/drakulavich/kesha-voice-kit/issues/1741)). Runs: [beam](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50256659591), [greedy](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50270468327).
+
+#### `<unk>` in transcripts
+
+Fluid Speech Pro writes `<unk>` where a reference has a quote mark: 290 times on FLEURS ru against once for Parakeet v3. Counted as words they took Pro's FLEURS WER from 4.7% to 6.6%. Transcripts now drop `<unk>` ([#1742](https://github.com/drakulavich/kesha-voice-kit/issues/1742)).
+
+#### Three models on the fixed decoder
+
+| Set | Parakeet TDT v3 | Fluid Speech Pro | Parakeet TDT Ultra |
+| --- | --- | --- | --- |
+| fleurs-ru | 5.5% | 4.7% | **4.6%** |
+| fixtures-en | 0.0% | 0.0% | 1.3% |
+| Ukrainian letters `і ї є ґ`, fleurs-ru | 1 | 15 | 0 |
+| s/clip, fleurs-ru | 4.43 | 4.69 | **4.02** |
+
+Weights: Pro `FluidVoice-Labs/fluid-speech-pro-onnx@fa588e9`, Ultra `Masterx/parakeet-tdt-0.6b-ultra-onnx@99b09f0`; both use Parakeet v3's `vocab.txt` and preprocessor. Ultra's English 1.3% is one normalisation (`3 p.m.` → `3 pm`). The switch rule of [#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705): a model replaces Parakeet v3 when, on the engine it ships on, its FLEURS ru WER is at least 10% lower, it adds no Ukrainian letters on FLEURS, and a pass over the clips where the two differ finds no class of error Parakeet does not make. Ultra passes on ONNX (−16.8%, 0 letters against 1) and is the ONNX default; Pro adds 15 Ukrainian letters. [Run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50296561752).
+
+#### The int8 encoder (Parakeet TDT Ultra)
+
+FLEURS `ru_ru` (775 clips) and `en_us` (647 clips), 2 threads, same runners for both encoders ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767), [run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50474458494)):
+
+| | fp32 | int8 |
+| --- | --- | --- |
+| Model size | 2.55 GB | **0.73 GB** |
+| WER, fleurs-ru | **4.59%** | 4.74% |
+| WER, fleurs-en | **4.84%** | 4.92% |
+| Clips with Ukrainian letters, fleurs-ru | 0 | 1 |
+| s/clip, fleurs-ru | 3.67 | **2.52** |
+| Peak memory, fleurs-ru | 2552 MB | **1118 MB** |
+
+On CPUs without VNNI ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50478233387), 273 Russian clips) the int8 encoder scores 5.38% against 5.27%, with no empty transcripts. kesha ships the int8 encoder.
+
+#### macOS: the CoreML encoder build (Parakeet TDT v3)
+
+Same sets through kesha's CoreML path (FluidAudio 0.18.7) on an Apple Silicon Mac, only the v3 encoder build changed:
+
+| Set | ONNX fp32 (above) | CoreML, 6-bit `Encoder.mlmodelc` | CoreML, int8 `Encoder_v2.mlmodelc` |
+| --- | --- | --- | --- |
+| fleurs-ru | 5.5% | 6.1% | **5.5%** |
+| Ukrainian letters, fleurs-ru | 1 | 0 | 1 |
+| s/clip, fleurs-ru | — | 0.34 | 0.35 |
+
+The int8 build reproduces the ONNX numbers on every set; the 6-bit build drifts both ways and costs 0.6 points on FLEURS. Clips longer than the 15 s CoreML window are not the cause: the 6-bit gap is already there on clips that fit one window (5.8% against 5.3%). kesha loads the int8 build ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705#issuecomment-7844010901)).
+
+### Russian accuracy on spontaneous speech (CoreML, macOS)
+
+Common Voice Spontaneous Speech 6.0, Russian: the 483 clips with a split (268 `test`, 215 `dev`, 19 speakers), people answering a prompt in their own words. Run on an Apple M5 Max through kesha's CoreML path, one engine build, December 2026 ([#1765](https://github.com/drakulavich/kesha-voice-kit/issues/1765#issuecomment-7916890333)). WER is scored as above, after dropping bracketed tags such as `[dramatic pause]` from the references. The licence forbids re-hosting the set, so no clip or transcript is in the repository.
+
+| | GigaAM | Parakeet v3, int8 | Parakeet Ultra |
+| --- | --- | --- | --- |
+| WER, 483 clips | **6.54%** | 9.41% | 9.25% |
+| WER, 268 `test` clips | **6.93%** | 10.25% | 9.77% |
+| WER, clips ≤ 15 s / > 15 s | **5.90%** / **6.64%** | 8.00% / 9.65% | 8.44% / 9.39% |
+| Speakers where Ultra beats v3 int8 | | | 6 of 19 |
+| Clips with 5+ reference words deleted in a row | 9 | **0** | 1 |
+
+Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra to beat v3 int8 for more than half of the speakers, with no more empty transcripts (none for any model) and no more dropped stretches. Ultra fails the speaker count and the dropped stretches. With the optional `kesha install --gigaam` download, Russian keeps routing to GigaAM, the most accurate of the three here; see the [routing rules and exceptions](languages.md#russian-and-eleven-more-languages). Its dropped stretches, 8 of them on clips over 15 s, are [#1828](https://github.com/drakulavich/kesha-voice-kit/issues/1828).
+
+### Raycast's transcription timeout
+- **Measured:** April 2026, ten clips of 3-10 s on an Apple M2 with ONNX on CPU, one `kesha` process a file: 1.7-2.1 s a warm clip (real-time factor about 0.3-0.7) and about 7 s more on the first, cold one. `raycast/src/lib/dictation-config.ts` derives its floor and per-second allowance from these.
+
 ## Text-to-speech (TTS)
 
 ### Two engines selected by voice-id prefix

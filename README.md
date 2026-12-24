@@ -133,13 +133,16 @@ kesha say "Hello" --format flac --out hi.flac     # FLAC — lossless, plays in 
 
 ## Performance
 
-> **Up to ~19x faster than Whisper** on Apple Silicon (M2), **~10x faster** on an x86 Linux CPU (~2.5x faster than faster-whisper)
+Against Whisper `large-v3-turbo` on an Apple M5 Max, on public speech sets. WER is word errors per 100 reference words, lower is better; "faster" is Kesha against mlx-whisper and openai-whisper.
 
-Compared against Whisper `large-v3-turbo`, all engines auto-detecting language:
+| Set | WER: Kesha / mlx / openai | Faster, a process per file | Faster, model loaded (`kesha serve`) |
+|---|---|---|---|
+| Russian, spontaneous | 10.2% / 11.4% / 10.9% | 4.1x / 22x | 2.6x / 31x |
+| English, spontaneous | 10.3% / 12.7% / 15.2% | 4.2x / 23x | 1.8x / 24x |
+| Russian, read | 5.6% / 4.7% / 4.7% | 4.8x / 26x | 4.5x / 63x |
+| English, read | 5.7% / 5.1% / 5.1% | 5.0x / 25x | 4.7x / 69x |
 
-![Benchmark: openai-whisper vs faster-whisper vs Kesha Voice Kit](https://github.com/drakulavich/kesha-voice-kit/raw/main/docs/assets/benchmark.svg)
-
-Full per-file breakdown (Russian + English): [BENCHMARK.md](BENCHMARK.md). The chart is from an M2. The x86 figure comes from a GitHub-hosted `ubuntu-latest` runner (AMD EPYC, ONNX on CPU), where openai-whisper runs in FP32.
+With `kesha install --gigaam`, Russian WER drops to 6.9% spontaneous and 3.2% read, at a lower speed. All numbers, the sets and the method: [BENCHMARK.md](BENCHMARK.md).
 
 ## Other install methods
 
