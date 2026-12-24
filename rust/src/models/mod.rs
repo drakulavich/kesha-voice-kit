@@ -164,16 +164,21 @@ mod tests {
         use std::io::{Read, Write};
         let mirror = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", mirror.local_addr().unwrap());
-        let asked = std::thread::spawn(move || {
-            let (mut stream, _) = mirror.accept().unwrap();
-            let mut head = [0u8; 1024];
-            let n = stream.read(&mut head).unwrap();
-            stream
-                .write_all(
-                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                )
-                .unwrap();
-            String::from_utf8_lossy(&head[..n]).into_owned()
+        let (asked, requests) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in mirror.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = [0u8; 1024];
+                let n = stream.read(&mut head).unwrap();
+                let head = String::from_utf8_lossy(&head[..n]).into_owned();
+                let file = head.split(' ').nth(1).unwrap().rsplit('/').next().unwrap();
+                asked.send(file.to_owned()).unwrap();
+                stream
+                    .write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+            }
         });
         let tmp = tempfile::tempdir().unwrap();
         let vad = tmp.path().join("models/silero-vad/silero_vad.onnx");
@@ -182,13 +187,9 @@ mod tests {
 
         let env = lock();
         let _mirror = EnvGuard::set(&env, "KESHA_MODEL_MIRROR", &base);
-        let err = install_required(tmp.path(), &[], false).unwrap_err();
+        install_required(tmp.path(), &[], false).unwrap_err();
 
-        assert!(
-            format!("{err:#}").contains("models/silero-vad/silero_vad.onnx failed after 1 attempt"),
-            "{err:#}"
-        );
-        assert!(asked.join().unwrap().contains("/silero_vad.onnx "));
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), ["silero_vad.onnx"]);
         assert!(!vad.exists(), "the stale model still counts as installed");
     }
 
