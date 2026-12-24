@@ -1012,6 +1012,19 @@ describe("sanitizeStatsError", () => {
     expect(sanitizeStatsError(new Error("open C:\\Users\\bob\\a.wav failed")).message).toBe("open <path> failed");
   });
 
+  test("a path under the home or working directory leaves none of its folders or its name", () => {
+    expect(sanitizeStatsError(new Error(`open ${join(homedir(), "Therapy", "a.wav")} failed`)).message).toBe("open <path> failed");
+    expect(sanitizeStatsError(new Error(`open ${join(process.cwd(), "Therapy", "a.wav")} failed`)).message).toBe("open <path> failed");
+  });
+
+  test.each([
+    ["a relative name", "therapy.wav", "unsupported audio format: therapy.wav"],
+    ["a name with a space outside every known folder", "/Volumes/USB/my therapy.wav", "unsupported audio format: /Volumes/USB/my therapy.wav"],
+    ["the name alone, for a path given with folders", "notes/my therapy.wav", "unsupported audio format: my therapy.wav"],
+  ])("the command's own file is removed: %s", (_case, file, message) => {
+    expect(sanitizeStatsError(new Error(message), file).message).toBe("unsupported audio format: <path>");
+  });
+
   test("falls back to the class when there is no message, and reports non-errors", () => {
     expect(sanitizeStatsError(new Error("")).message).toBe("Error");
     expect(sanitizeStatsError("plain failure")).toEqual({
@@ -1044,6 +1057,30 @@ describe("sanitizeStatsError", () => {
     expect(sanitized.message).not.toContain("private transcript");
     expect(sanitized.message).not.toContain("at frame");
     expect(sanitized.message.length).toBeLessThanOrEqual(300);
+  });
+});
+
+describe("a Stats database another run has locked", () => {
+  const dir = useTempStatsDb("kesha-stats-locked-");
+
+  test("is waited for, so the run is still recorded", async () => {
+    enableStats();
+    const path = join(dir(), "stats.sqlite");
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const db = new (require("bun:sqlite").Database)(process.argv[1]); db.exec("pragma locking_mode = exclusive; begin exclusive"); console.log("locked"); setTimeout(() => db.close(), 200);`,
+        path,
+      ],
+      { stdout: "pipe", stderr: "inherit" },
+    );
+    await holder.stdout.getReader().read();
+    const recorder = createStatsRecorder("transcribe");
+    expect(recorder.enabled).toBe(true);
+    recorder.finish("success", 1);
+    await holder.exited;
+    expect(getWeekSummary().runs).toBe(1);
   });
 });
 

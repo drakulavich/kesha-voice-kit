@@ -257,7 +257,7 @@ const ENGLISH = "the quick brown fox jumps over the lazy dog every morning";
 
 describe("transcribe() resolves to a TranscribeResult", () => {
   function englishEngine(): string {
-    return writeTranscribingEngine("kesha-lib-result-", ["transcribe"], `  printf '%s\\n' '${ENGLISH}'`);
+    return writeTranscribingEngine("kesha-lib-result-", ["transcribe", "detect-text-lang"], `  printf '%s\\n' '${ENGLISH}'`);
   }
 
   it("carries file, text and lang, and no segments", async () => {

@@ -5,7 +5,7 @@ import { fileSize } from "./diagnostic-paths";
 import { humanBytes } from "./format";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, extname } from "node:path";
+import { basename, dirname, extname } from "node:path";
 import { log } from "./log";
 import { packageVersion } from "./package-info";
 import { resolveStatePaths } from "./state-paths";
@@ -35,7 +35,8 @@ export interface StatsRecorder {
   readonly enabled: boolean;
   recordArtifact(input: StatsArtifactInput): void;
   timeStage<T>(stage: string, fn: () => Promise<T>): Promise<T>;
-  recordError(stage: string, err: unknown, errorCode?: string): void;
+  /** `file` is the command's own input or output, whose name must not reach the database. */
+  recordError(stage: string, err: unknown, errorCode?: string, file?: string): void;
   finish(status: StatsRunStatus, itemCount?: number): void;
 }
 
@@ -91,8 +92,8 @@ class SqliteStatsRecorder implements StatsRecorder {
     }
   }
 
-  recordError(stage: string, err: unknown, errorCode?: string): void {
-    const { errorClass, message } = sanitizeStatsError(err);
+  recordError(stage: string, err: unknown, errorCode?: string, file?: string): void {
+    const { errorClass, message } = sanitizeStatsError(err, file);
     this.safeWrite(() => {
       this.db
         .query(
@@ -610,10 +611,13 @@ export function artifactFromBytes(bytes: number, kind: StatsArtifactInput["kind"
   };
 }
 
-export function sanitizeStatsError(err: unknown): { errorClass: string; message: string } {
+export function sanitizeStatsError(err: unknown, file?: string): { errorClass: string; message: string } {
   const errorClass = err instanceof Error ? err.name : typeof err;
-  const raw = err instanceof Error ? err.message || err.name : String(err);
-  let message = raw
+  let message = err instanceof Error ? err.message || err.name : String(err);
+  for (const name of file ? [file, basename(file)] : []) {
+    message = message.replace(new RegExp(`(?<!\\w)${escapeRegExp(name)}(?!\\w)`, "g"), "<path>");
+  }
+  message = message
     .split(/\r?\n/)
     .filter((line) => !/^\s*at\s+/.test(line))
     .join(" ")
@@ -624,7 +628,7 @@ export function sanitizeStatsError(err: unknown): { errorClass: string; message:
   const cwd = process.cwd();
   for (const path of [home, cwd]) {
     if (path) {
-      message = message.replace(new RegExp(escapeRegExp(path), "g"), "<path>");
+      message = message.replace(new RegExp(`${escapeRegExp(path)}[^\\s)"']*`, "g"), "<path>");
     }
   }
 
@@ -648,8 +652,9 @@ function openStatsDatabase(dbPath: string): Database {
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = new Database(dbPath);
   try {
-    db.exec("pragma journal_mode = WAL");
+    // First: the WAL switch takes a lock too, and fails at once without a timeout.
     db.exec("pragma busy_timeout = 1000");
+    db.exec("pragma journal_mode = WAL");
     migrateStatsDatabase(db);
     return db;
   } catch (err) {

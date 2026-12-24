@@ -748,7 +748,7 @@ describe("audio language from the transcribing Engine (asr-languages-from-engine
       `#!/bin/sh
 printf '%s\\n' "$*" >> '${log}'
 case "$1" in
-  describe) printf '%s\\n' '${describeJson(engine)}' ;;
+  describe) printf '%s\\n' '${describeJson({ ...engine, features: [...engine.features, "detect-text-lang"] })}' ;;
   transcribe)
     case " $* " in
       *" --lang-id "*) printf '%s\\n' '${asrEvent}' >&2 ;;

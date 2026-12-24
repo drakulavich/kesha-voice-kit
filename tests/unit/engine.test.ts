@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
-import { chmodSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeJson, envEchoEngine, saveEngineEnv, writeOutParsingEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { applyColorEnv } from "../../src/cli/context";
@@ -40,13 +40,17 @@ function fakeEngine(features: string[]): string {
   return writeTranscribingEngine("kesha-engine-test-", features, "  printf '%s\\n' 'ok'");
 }
 
-/** A stub answering one flagless lang-detect command; `body` runs before the forced `exit 0`. */
+/** A stub answering one flagless lang-detect command, which it advertises; `body` runs before the forced `exit 0`. */
 function langDetectEngine(prefix: string, command: string, body: string): string {
   const dir = tempDir(prefix);
   const path = join(dir, "kesha-engine");
   writeExecutable(
     path,
     `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  printf '%s\\n' '${describeJson({ features: [command] })}'
+  exit 0
+fi
 if [ "$1" = "${command}" ]; then
 ${body}
   exit 0
@@ -856,7 +860,7 @@ describe("text language detection degrades loudly (#770)", () => {
     const savedEngineBin = process.env.KESHA_ENGINE_BIN;
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
-    process.env.KESHA_ENGINE_BIN = fakeEngine([]);
+    process.env.KESHA_ENGINE_BIN = fakeEngine(["detect-text-lang"]);
     process.stderr.write = (chunk: string | Uint8Array) => {
       captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
@@ -872,6 +876,26 @@ describe("text language detection degrades loudly (#770)", () => {
 
     const warned = captured.some((line) => line.includes("Text language detection failed"));
     expect(warned).toBe(process.platform === "darwin");
+  });
+
+  test("an engine that does not advertise detect-text-lang is not asked", async () => {
+    const asked = join(tempDir("kesha-engine-no-text-lang-"), "asked");
+    const path = join(dirname(asked), "kesha-engine");
+    writeExecutable(
+      path,
+      `#!/bin/sh
+if [ "$1" = "describe" ]; then
+  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'
+  exit 0
+fi
+: > '${asked}'
+printf '%s\\n' '{"code":"ru","confidence":0.87}'
+`,
+    );
+    await withEngineEnv(path, async () => {
+      expect(await detectTextLanguageEngine("hello")).toBeNull();
+    });
+    expect(existsSync(asked)).toBe(false);
   });
 
   test("an error event on detect-text-lang is null, not a confident wrong guess, and still warns (#1166)", async () => {
@@ -1173,8 +1197,7 @@ exit 2
 
   // Blank text has no language to detect; spending a subprocess on it would be pure latency.
   test("blank text resolves null while real text still reaches the engine", async () => {
-    const path = join(tempDir("kesha-engine-textlang-"), "kesha-engine");
-    writeExecutable(path, `#!/bin/sh\nif [ "$1" = "detect-text-lang" ]; then\n  printf '%s\\n' '{"code":"ru","confidence":0.9}'\n  exit 0\nfi\nexit 2\n`);
+    const path = langDetectEngine("kesha-engine-textlang-", "detect-text-lang", `  printf '%s\\n' '{"code":"ru","confidence":0.9}'`);
     await withEngineEnv(path, async () => {
       expect(await detectTextLanguageEngine("привет")).toEqual({ code: "ru", confidence: 0.9 });
       expect(await detectTextLanguageEngine("   \n\t ")).toBeNull();

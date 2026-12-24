@@ -75,7 +75,7 @@ if (process.env.KESHA_FAKE_FAIL_COMMAND === args[0]) {
 }
 
 if (args[0] === "describe") {
-  console.log(
+  const doc = JSON.parse(
     process.env.KESHA_FAKE_COHERE
       ? ${JSON.stringify(
         describeJson({
@@ -91,6 +91,8 @@ if (args[0] === "describe") {
       )}
       : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.gigaam", "tts"] }))},
   );
+  if (!process.env.KESHA_FAKE_TEXT_LANG_UNSUPPORTED) doc.features.push("detect-text-lang");
+  console.log(JSON.stringify(doc));
   process.exit(0);
 }
 
@@ -346,7 +348,7 @@ function createFinishOnSignalTranscribeEngine(dir: string, enginePidsPath: strin
 import { appendFileSync } from "fs";
 const args = Bun.argv.slice(2);
 if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ backend: "fake", features: [] }))});
+  console.log(${JSON.stringify(describeJson({ backend: "fake", features: ["detect-text-lang"] }))});
   process.exit(0);
 }
 appendFileSync(${JSON.stringify(enginePidsPath)}, process.pid + "\\n");
@@ -2360,6 +2362,20 @@ process.exit(99);
     expect(envelope.errors.map((e) => [e.file, e.code])).toEqual(files.map((file) => [file, "E_INTERRUPTED"]));
     // The stub dies on the first SIGINT; before the fix the CLI always sat out the full force-kill grace (1 000 ms + 50 ms).
     expect(exitedAfterMs).toBeLessThan(1_000);
+  });
+
+  test("Stats keeps no name of a file the Engine refused", async () => {
+    const dir = makeTempDir("kesha-cli-contract-stats-name-");
+    const audio = join(dir, "private notes.wav");
+    writeFileSync(audio, "RIFF");
+    const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: createFakeEngine(dir), KESHA_FAKE_TRANSCRIBE_ERROR: `unsupported audio format: ${audio}` };
+    await runCli(["stats", "enable"], { env });
+    expect((await runCli([audio], { env })).exitCode).not.toBe(0);
+    expectContract(await runCli(["stats", "errors"], { env }), {
+      exitCode: 0,
+      stdoutContains: ["unsupported audio format: <path>"],
+      stdoutNotContains: ["notes.wav"],
+    });
   });
 
   test("no engine spawns after Ctrl+C, even for a file whose transcription finished under the signal", async () => {
