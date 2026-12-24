@@ -226,7 +226,7 @@ export function writeTranscribingEngine(prefix: string, features: string[], tran
     path,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
-  printf '%s\\n' '${describeJson({ features })}'
+  printf '%s\\n' '${describeJson({ features: detectedLang === undefined ? features : [...features, "detect-text-lang"] })}'
   exit 0
 fi
 if [ "$1" = "transcribe" ]; then

@@ -496,7 +496,7 @@ export async function detectAudioLanguageEngine(audioPath: string, opts: RunEngi
 export async function detectTextLanguageEngine(text: string, opts: RunEngineOptions = {}, fallback = "the default voice"): Promise<LangDetectResult | null> {
   if (text.trim().length === 0) return null;
   if (!isEngineInstalled()) return null;
-  assertEngineSupported(getEngineBinPath());
+  if (!(await getDescribe()).features.includes("detect-text-lang")) return null;
   const run = await runEngine(["detect-text-lang"], { ...opts, stdin: text });
   if (reportedFailure(run)) {
     const warning = textLangFailureWarning(run.stderr, process.platform, fallback);

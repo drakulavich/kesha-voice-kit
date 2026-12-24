@@ -414,7 +414,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
     progress?.stop();
     const code = err instanceof KeshaError ? err.code : "E_TRANSCRIBE_FAILED";
     const stderrText = errorMessage(err);
-    stats.recordError("transcribe", err, code);
+    stats.recordError("transcribe", err, code, file);
     diagnosticLog.event("engine.exit", {
       command: "transcribe",
       status: "failed",

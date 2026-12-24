@@ -281,7 +281,7 @@ async function synthesizeAndEmit(opts: SayOpts, verbose: boolean, session: Comma
   } catch (err) {
     const code = err instanceof KeshaError ? err.code : "E_INTERNAL";
     const exitCode = exitCodeFor(err);
-    stats.recordError("tts", err, code);
+    stats.recordError("tts", err, code, opts.out);
     log.error(errorMessage(err));
     return {
       status: "failed",
