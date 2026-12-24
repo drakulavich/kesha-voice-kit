@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -7,8 +7,7 @@ import { createKeshaMcpServer } from "../../src/mcp/server";
 import { DEFAULT_VOICE_ID } from "../../src/voice-routing";
 import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
-
-const skipOnWin32 = process.platform === "win32" ? test.skip : test;
+import { writeExecutable } from "../helpers/executable";
 
 const rustSource = (...parts: string[]) => readFileSync(join(import.meta.dir, "..", "..", "rust", "src", ...parts), "utf8").replace(/\r\n/g, "\n");
 
@@ -27,7 +26,7 @@ function synthesizingEngine(features: string[], voiceEvent: string | null): Synt
   const binPath = join(dir, "kesha-engine");
   const argvPath = join(dir, "say-argv");
   const event = voiceEvent === null ? ":" : `printf '%s\\n' '{"kind":"voice","voice":"${voiceEvent}"}' >&2`;
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -49,7 +48,6 @@ fi
 exit 2
 `,
   );
-  chmodSync(binPath, 0o755);
   return {
     binPath,
     sayArgs: () => readFileSync(argvPath, "utf8").split("\n").filter(Boolean),
@@ -77,7 +75,7 @@ async function synthesize(engine: SynthesizingEngine, args: Record<string, unkno
 }
 
 describe("synthesize_speech reports the voice that spoke, from the voice event (#942, #1676)", () => {
-  skipOnWin32("voice omitted: hands the engine --voice auto and reports the voice event's voice", async () => {
+  test("voice omitted: hands the engine --voice auto and reports the voice event's voice", async () => {
     const engine = synthesizingEngine(ROUTING, "es-em_alex");
     const { res, voice } = await synthesize(engine, { text: "Hola, la reunión empieza ahora." });
 
@@ -86,7 +84,7 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "auto"]);
   });
 
-  skipOnWin32("empty voice routes the same as an omitted one (#1473)", async () => {
+  test("empty voice routes the same as an omitted one (#1473)", async () => {
     const engine = synthesizingEngine(ROUTING, "ru-giga-m01");
     const { res, voice } = await synthesize(engine, { text: "Совещание начинается.", voice: "" });
 
@@ -95,7 +93,7 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "auto"]);
   });
 
-  skipOnWin32("the caller's voice is echoed back verbatim, with no voice event to read", async () => {
+  test("the caller's voice is echoed back verbatim, with no voice event to read", async () => {
     const engine = synthesizingEngine(ROUTING, null);
     const { res, voice } = await synthesize(engine, { text: "Hola", voice: "es-em_alex" });
 
@@ -104,7 +102,7 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(engine.sayArgs().slice(0, 3)).toEqual(["say", "--voice", "es-em_alex"]);
   });
 
-  skipOnWin32("a capable engine that writes no voice event is E_ENGINE_PROTOCOL, never a guessed voice", async () => {
+  test("a capable engine that writes no voice event is E_ENGINE_PROTOCOL, never a guessed voice", async () => {
     const engine = synthesizingEngine(ROUTING, null);
     const { res, text, voice } = await synthesize(engine, { text: "Meeting starts now." });
 
@@ -113,7 +111,7 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(voice).toBeUndefined();
   });
 
-  skipOnWin32("an older engine without voice routing gets no --voice and is reported as speaking the default voice", async () => {
+  test("an older engine without voice routing gets no --voice and is reported as speaking the default voice", async () => {
     const engine = synthesizingEngine(["tts"], null);
     const { res, voice } = await synthesize(engine, { text: "Hola" });
 

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { fetchPins, gigaedgePins, unverified } from "../../.github/scripts/fetch-gigaedge-model";
+import { writeExecutable } from "../helpers/executable";
 import { readRepoFile } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -36,14 +37,13 @@ describe("fetch-gigaedge-model.ts", () => {
     expect(unverified(dir, [pin("good"), pin("changed"), pin("absent")])).toEqual(["changed", "absent"]);
   });
 
-  // A shell-script stub is not something Windows can start as `curl`.
-  test.skipIf(process.platform === "win32")("HF_TOKEN reaches curl on stdin and never in its arguments", async () => {
+  test("HF_TOKEN reaches curl on stdin and never in its arguments", async () => {
     const dir = tempDir("kesha-gigaedge-stub-curl-");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    writeFileSync(join(bin, "curl"), `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > '${dir}/argv'\ncat > '${dir}/stdin'\nexit 22\n`, { mode: 0o755 });
+    writeExecutable(join(bin, "curl"), `#!/bin/sh\nprintf '%s\\n' "$@" > '${dir}/argv'\ncat > '${dir}/stdin'\nexit 22\n`);
     const run = Bun.spawn(["bun", ".github/scripts/fetch-gigaedge-model.ts", join(dir, "out")], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HF_TOKEN: "zq7" },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, HF_TOKEN: "zq7" },
       stdout: "ignore",
       stderr: "ignore",
     });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { SIDECARS } from "../../src/engine-install";
 import { isDarwinArm64 } from "../../src/engine-targets";
@@ -8,13 +8,12 @@ import { describeJson } from "../helpers/fake-engine";
 import { runInPty } from "../helpers/pty";
 import { REPO_ROOT } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
+import { writeExecutable } from "../helpers/executable";
 
 const HINT =
   "If you only speak GigaAM's languages (Russian and 11 more), set KESHA_ASR=gigaam to skip language detection; " +
   "speech in other languages then comes out unreliable.";
 const KESHA = [process.execPath, "--preload", join(REPO_ROOT, "tests/helpers/no-network.ts"), join(REPO_ROOT, "bin/kesha.js")];
-
-const posixTest = process.platform === "win32" ? test.skip : test;
 
 /** A home with a cached Engine of the pinned version that logs its `install` calls, and a signed-out `gh`, so the star prompt prints. */
 function stageHome(installExit = 0) {
@@ -33,8 +32,7 @@ function stageHome(installExit = 0) {
   };
   for (const spec of SIDECARS) executables[spec.fileBasename] = "exit 0";
   for (const [name, body] of Object.entries(executables)) {
-    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
-    chmodSync(join(bin, name), 0o755);
+    writeExecutable(join(bin, name), `#!/bin/sh\n${body}\n`);
   }
   writeFileSync(`${engine}.version`, `${engineVersion}\n`);
   const env: Record<string, string | undefined> = {
@@ -56,7 +54,7 @@ function install(home: ReturnType<typeof stageHome>, args: string[]) {
 }
 
 describe("kesha install says how to skip language detection (#1848)", () => {
-  posixTest("--gigaam ends stderr with the line, after the star prompt", () => {
+  test("--gigaam ends stderr with the line, after the star prompt", () => {
     const home = stageHome();
     const run = install(home, ["--gigaam"]);
     expect(run.exitCode).toBe(0);
@@ -67,14 +65,14 @@ describe("kesha install says how to skip language detection (#1848)", () => {
   });
 
   for (const args of [[], ["--vad"], ["--gigaam", "--plan"], ["--gigaam", "--quiet"]]) {
-    posixTest(`\`${["kesha install", ...args].join(" ")}\` does not name KESHA_ASR`, () => {
+    test(`\`${["kesha install", ...args].join(" ")}\` does not name KESHA_ASR`, () => {
       const run = install(stageHome(), args);
       expect(run.exitCode).toBe(0);
       expect(run.stdout + run.stderr).not.toContain("KESHA_ASR");
     });
   }
 
-  posixTest("a GigaAM install that fails prints only its error", () => {
+  test("a GigaAM install that fails prints only its error", () => {
     const home = stageHome(1);
     const run = install(home, ["--gigaam"]);
     expect(run.exitCode).not.toBe(0);
@@ -101,29 +99,21 @@ describe("kesha init offers GigaAM (#1848)", () => {
     return run.output();
   }
 
-  posixTest(
-    "Yes installs it and prints the line before the closing commands",
-    async () => {
-      const home = stageHome();
-      const output = await init(home, "y");
-      expect(output).toContain("  - GigaAM: ");
-      expect(output).toContain("Run: kesha install --tts en --gigaam");
-      expect(home.installs()).toEqual(["install --tts en --gigaam"]);
-      expect(output.split(HINT)).toHaveLength(2);
-      expect(output.indexOf(HINT)).toBeLessThan(output.indexOf("Kesha is ready. Try:"));
-    },
-    60_000,
-  );
+  test("Yes installs it and prints the line before the closing commands", async () => {
+    const home = stageHome();
+    const output = await init(home, "y");
+    expect(output).toContain("  - GigaAM: ");
+    expect(output).toContain("Run: kesha install --tts en --gigaam");
+    expect(home.installs()).toEqual(["install --tts en --gigaam"]);
+    expect(output.split(HINT)).toHaveLength(2);
+    expect(output.indexOf(HINT)).toBeLessThan(output.indexOf("Kesha is ready. Try:"));
+  }, 60_000);
 
-  posixTest(
-    "Enter keeps the default, No, and nothing names KESHA_ASR",
-    async () => {
-      const home = stageHome();
-      const output = await init(home, "\r");
-      expect(home.installs()).toEqual(["install --tts en"]);
-      expect(output).toContain("Kesha is ready. Try:");
-      expect(output).not.toContain("KESHA_ASR");
-    },
-    60_000,
-  );
+  test("Enter keeps the default, No, and nothing names KESHA_ASR", async () => {
+    const home = stageHome();
+    const output = await init(home, "\r");
+    expect(home.installs()).toEqual(["install --tts en"]);
+    expect(output).toContain("Kesha is ready. Try:");
+    expect(output).not.toContain("KESHA_ASR");
+  }, 60_000);
 });

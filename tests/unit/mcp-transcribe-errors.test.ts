@@ -20,7 +20,7 @@ describe("transcribe_audio result", () => {
   let restore: (() => void) | undefined;
   afterEach(() => restore?.());
 
-  test.skipIf(process.platform === "win32")("is the text alone, for a client that still sends timestamps too (#1864)", async () => {
+  test("is the text alone, for a client that still sends timestamps too (#1864)", async () => {
     restore = isolateEngineCache();
     process.env.KESHA_ENGINE_BIN = writeTranscribingEngine("kesha-mcp-text-", [], "  printf '%s\\n' 'hello there'");
     const path = join(tempDir("kesha-mcp-text-audio-"), "note.wav");

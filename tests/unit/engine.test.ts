@@ -23,6 +23,7 @@ import { log } from "../../src/log";
 import { errorMessage } from "../../src/error-utils";
 import { transcribeRouted, validateTranscribeRequest } from "../../src/transcribe";
 import { tempDir } from "../helpers/temp-dir";
+import { writeExecutable } from "../helpers/executable";
 
 /** The thrown KeshaError, so a test can assert on code and hint rather than on prose. */
 async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
@@ -39,13 +40,11 @@ function fakeEngine(features: string[]): string {
   return writeTranscribingEngine("kesha-engine-test-", features, "  printf '%s\\n' 'ok'");
 }
 
-const fakeEngineTest = process.platform === "win32" ? test.skip : test;
-
 /** A stub answering one flagless lang-detect command; `body` runs before the forced `exit 0`. */
 function langDetectEngine(prefix: string, command: string, body: string): string {
   const dir = tempDir(prefix);
   const path = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh
 if [ "$1" = "${command}" ]; then
@@ -55,23 +54,21 @@ fi
 exit 2
 `,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
 function capsEngineWithVersion(protocolVersion: number): string {
   const path = join(tempDir("kesha-engine-proto-"), "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["transcribe"], protocolVersion })}'\n  exit 0\nfi\nexit 2\n`,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
 function fakeLongRunningEngine(dir: string, helperPidFile: string): string {
   const path = join(dir, "kesha-engine-long-running");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!${process.execPath}
 const args = Bun.argv.slice(2);
@@ -91,7 +88,6 @@ console.error("unexpected args: " + JSON.stringify(args));
 process.exit(2);
 `,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 
@@ -190,14 +186,14 @@ describe("engine", () => {
     );
   }
 
-  fakeEngineTest("--itn forwards to the engine", async () => {
+  test("--itn forwards to the engine", async () => {
     await withEngineEnv(itnEngine(), async () => {
       expect(await transcribeEngine("audio.wav", { itn: true })).toBe("itn");
       expect(await transcribeEngine("audio.wav", {})).toBe("plain");
     });
   });
 
-  fakeEngineTest("validateTranscribeRequest with no engine is E_ENGINE_SPAWN naming the install step", async () => {
+  test("validateTranscribeRequest with no engine is E_ENGINE_SPAWN naming the install step", async () => {
     const empty = tempDir("kesha-engine-absent-");
     await withEngineEnv(join(empty, "kesha-engine"), async () => {
       const err = await failure(() => validateTranscribeRequest({}));
@@ -209,11 +205,10 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("validateTranscribeRequest against an engine that cannot describe itself is E_ENGINE_PROTOCOL", async () => {
+  test("validateTranscribeRequest against an engine that cannot describe itself is E_ENGINE_PROTOCOL", async () => {
     const dir = tempDir("kesha-engine-old-transcribe-");
     const old = join(dir, "kesha-engine");
-    writeFileSync(old, "#!/bin/sh\necho 'error: unrecognized subcommand describe' >&2\nexit 2\n");
-    chmodSync(old, 0o755);
+    writeExecutable(old, "#!/bin/sh\necho 'error: unrecognized subcommand describe' >&2\nexit 2\n");
     await withEngineEnv(old, async () => {
       const err = await failure(() => validateTranscribeRequest({}));
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
@@ -221,7 +216,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("validateTranscribeRequest refuses a flag the build lacks before any spawn", async () => {
+  test("validateTranscribeRequest refuses a flag the build lacks before any spawn", async () => {
     await withEngineEnv(fakeEngine(["transcribe"]), async () => {
       const err = await failure(() => validateTranscribeRequest({ itn: true }));
       expect(err.code).toBe("E_INVALID_ARG");
@@ -231,7 +226,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("a library call with no engine is E_ENGINE_SPAWN from the engine layer", async () => {
+  test("a library call with no engine is E_ENGINE_SPAWN from the engine layer", async () => {
     const empty = tempDir("kesha-engine-absent-lib-");
     await withEngineEnv(join(empty, "kesha-engine"), async () => {
       const err = await failure(() => transcribeRouted("audio.wav"));
@@ -240,7 +235,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("--live is refused where record.live is absent, with the two-step remedy", async () => {
+  test("--live is refused where record.live is absent, with the two-step remedy", async () => {
     await withEngineEnv(fakeEngine(["transcribe"]), async () => {
       const err = await failure(() => validateRecordRequest({ live: true }, 10));
       expect(err.code).toBe("E_INVALID_ARG");
@@ -251,7 +246,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("auto-stop needs record.live.auto-stop", async () => {
+  test("auto-stop needs record.live.auto-stop", async () => {
     const autoStop = { silenceMs: 800, threshold: 0.5, minSpeechMs: 250 };
     await withEngineEnv(fakeEngine(["transcribe", "record.live"]), async () => {
       const err = await failure(() => validateRecordRequest({ live: true, autoStop }, 10));
@@ -263,11 +258,10 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("an engine that cannot describe itself is E_ENGINE_PROTOCOL pointing at kesha install", async () => {
+  test("an engine that cannot describe itself is E_ENGINE_PROTOCOL pointing at kesha install", async () => {
     const dir = tempDir("kesha-engine-old-");
     const old = join(dir, "kesha-engine");
-    writeFileSync(old, "#!/bin/sh\necho 'error: unrecognized subcommand describe' >&2\nexit 2\n");
-    chmodSync(old, 0o755);
+    writeExecutable(old, "#!/bin/sh\necho 'error: unrecognized subcommand describe' >&2\nexit 2\n");
     await withEngineEnv(old, async () => {
       const err = await failure(() => validateRecordRequest({ out: join(dir, "o.wav") }, 10));
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
@@ -278,7 +272,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("a newer protocol is E_ENGINE_PROTOCOL pointing at the CLI upgrade", async () => {
+  test("a newer protocol is E_ENGINE_PROTOCOL pointing at the CLI upgrade", async () => {
     await withEngineEnv(capsEngineWithVersion(5), async () => {
       const err = await failure(() => transcribeEngine("audio.wav"));
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
@@ -286,7 +280,7 @@ describe("engine", () => {
     });
   });
 
-  fakeEngineTest("transcribeEngine surfaces E_ENGINE_SPAWN instead of a raw spawn exception", async () => {
+  test("transcribeEngine surfaces E_ENGINE_SPAWN instead of a raw spawn exception", async () => {
     const dir = tempDir("kesha-engine-not-exec-");
     const notExecutable = join(dir, "kesha-engine");
     writeFileSync(notExecutable, "not a binary");
@@ -304,7 +298,7 @@ describe("engine", () => {
   function writeRecordingEngine(prefix: string, body: string, exitCode = 0): string {
     const dir = tempDir(prefix);
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -318,7 +312,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(path, 0o755);
     return path;
   }
 
@@ -370,7 +363,7 @@ exit 2
    * Live recording prints its transcript on the engine's stdout while the ticker holds a \r row on
    * stderr, so an inherited stdout landed the transcript inside that row (review of #1185).
    */
-  fakeEngineTest("a live transcript starts at column 0, not inside the open ticker row", async () => {
+  test("a live transcript starts at column 0, not inside the open ticker row", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-live-out-",
       `  printf '%s\\n' '{"kind":"progress","message":"Listening... 1s"}' >&2
@@ -386,7 +379,7 @@ exit 2
    * would fill a terminal over a minute of dictation, so the ticker must collapse to one row
    * while every other announcement keeps its own line.
    */
-  fakeEngineTest("recordTicksInPlace: the elapsed-second ticker repaints, other progress does not", async () => {
+  test("recordTicksInPlace: the elapsed-second ticker repaints, other progress does not", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-tick-",
       `  printf '%s\\n' '{"kind":"progress","message":"Listening (16000 Hz)... transcript prints when recording stops."}' >&2
@@ -404,7 +397,7 @@ exit 2
   });
 
   /** The engine owned record's stderr until protocol 4, so `--quiet` never reached it; the CLI announces it now. */
-  fakeEngineTest("--quiet silences record's announcements but not its failures", async () => {
+  test("--quiet silences record's announcements but not its failures", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-quiet-",
       `  printf '%s\\n' '{"kind":"progress","message":"Listening (16000 Hz)... transcript prints when recording stops."}' >&2
@@ -421,7 +414,7 @@ exit 2
   });
 
   /** Exploratory S3-F2: the recording's outcome is a result that lives on stderr, so quiet keeps it and drops only the chatter. */
-  fakeEngineTest("--quiet keeps the Recorded line and the no-speech outcome", async () => {
+  test("--quiet keeps the Recorded line and the no-speech outcome", async () => {
     const outEngine = writeRecordingEngine(
       "kesha-engine-record-quiet-result-",
       `  printf '%s\\n' '{"kind":"progress","message":"Listening (16000 Hz)... transcript prints when recording stops."}' >&2
@@ -445,7 +438,7 @@ exit 2
     }
   });
 
-  fakeEngineTest("record --out takes a file name starting with - (#1503)", async () => {
+  test("record --out takes a file name starting with - (#1503)", async () => {
     const engine = writeOutParsingEngine("kesha-engine-record-dash-", "record", ["record.live"]);
     const dir = tempDir("kesha-record-dash-out-");
     const cwd = process.cwd();
@@ -458,7 +451,7 @@ exit 2
     expect(readFileSync(join(dir, "-x.wav"), "utf8")).toBe("RIFF");
   });
 
-  fakeEngineTest("recordEngine reports an engine error event as a coded failure", async () => {
+  test("recordEngine reports an engine error event as a coded failure", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-err-",
       `  printf '%s\\n' '{"kind":"error","code":"E_AUDIO_DEVICE","message":"no input device","hint":"check System Settings"}' >&2`,
@@ -472,7 +465,7 @@ exit 2
   });
 
   /** Ctrl-C is how a live recording normally ends, so its status is not a failure to report. */
-  fakeEngineTest("recordEngine treats a signalled live exit as success", async () => {
+  test("recordEngine treats a signalled live exit as success", async () => {
     const engine = writeRecordingEngine("kesha-engine-record-sigint-", `  printf '%s\\n' '{"kind":"progress","message":"Listening... 1s"}' >&2`, 130);
     await withEngineEnv(engine, async () => {
       await expect(recordEngine({ live: true }, 10)).resolves.toBeUndefined();
@@ -483,7 +476,7 @@ exit 2
    * A clean interrupt delivers the transcript and exits 128+signal saying nothing, so an error
    * event beside that status is a real failure the signal must not excuse (Greptile P1 on #1185).
    */
-  fakeEngineTest("an error event outranks an accepted signal exit", async () => {
+  test("an error event outranks an accepted signal exit", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-sig-err-",
       `  printf '%s\\n' '{"kind":"error","code":"E_AUDIO_DEVICE","message":"microphone went away"}' >&2`,
@@ -495,7 +488,7 @@ exit 2
     });
   });
 
-  fakeEngineTest("an off-protocol line outranks an accepted signal exit", async () => {
+  test("an off-protocol line outranks an accepted signal exit", async () => {
     const engine = writeRecordingEngine("kesha-engine-record-sig-prose-", `  printf '%s\\n' 'thread panicked at src/record.rs:1' >&2`, 143);
     await withEngineEnv(engine, async () => {
       const err = await failure(() => recordEngine({ live: true }, 10));
@@ -509,7 +502,7 @@ exit 2
    * longer help (Greptile P2 on #1185). Order is the contract — the warning must precede the tick
    * that followed it out of the engine, not trail the whole run.
    */
-  fakeEngineTest("a warning reaches the user before the progress that followed it", async () => {
+  test("a warning reaches the user before the progress that followed it", async () => {
     const engine = writeRecordingEngine(
       "kesha-engine-record-warn-",
       `  printf '%s\\n' '{"kind":"warn","code":"W_RECOVERY_AUDIO","message":"recovery audio stopped early"}' >&2
@@ -520,7 +513,7 @@ exit 2
     expect(out.indexOf("recovery audio stopped early")).toBeLessThan(out.indexOf("Recorded /tmp/out.wav"));
   });
 
-  fakeEngineTest("recordEngine surfaces E_ENGINE_SPAWN instead of a raw spawn exception", async () => {
+  test("recordEngine surfaces E_ENGINE_SPAWN instead of a raw spawn exception", async () => {
     const dir = tempDir("kesha-engine-not-exec-record-");
     const notExecutable = join(dir, "kesha-engine");
     writeFileSync(notExecutable, "not a binary");
@@ -537,11 +530,10 @@ exit 2
    * then exits 128+signal, so treating those two codes as a failure would put an
    * error line under a transcript that arrived intact (#962).
    */
-  fakeEngineTest("recordEngine accepts a live session that stopped on a signal", async () => {
+  test("recordEngine accepts a live session that stopped on a signal", async () => {
     const dir = tempDir("kesha-engine-record-signal-");
     const enginePath = join(dir, "kesha-engine");
-    writeFileSync(enginePath, "#!/bin/sh\nexit ${KESHA_TEST_RECORD_EXIT:-0}\n");
-    chmodSync(enginePath, 0o755);
+    writeExecutable(enginePath, "#!/bin/sh\nexit ${KESHA_TEST_RECORD_EXIT:-0}\n");
     await withEngineEnv(enginePath, async () => {
       for (const code of ["130", "143"]) {
         process.env.KESHA_TEST_RECORD_EXIT = code;
@@ -555,17 +547,16 @@ exit 2
   });
 
   /** A capture-to-WAV run has no signal handler, so a signalled exit really is a lost recording. */
-  fakeEngineTest("recordEngine still reports a signalled capture-to-WAV run as a failure", async () => {
+  test("recordEngine still reports a signalled capture-to-WAV run as a failure", async () => {
     const dir = tempDir("kesha-engine-record-wav-signal-");
     const enginePath = join(dir, "kesha-engine");
-    writeFileSync(enginePath, "#!/bin/sh\nexit 130\n");
-    chmodSync(enginePath, 0o755);
+    writeExecutable(enginePath, "#!/bin/sh\nexit 130\n");
     await withEngineEnv(enginePath, async () => {
       await expect(recordEngine({ out: join(dir, "out.wav") }, 10)).rejects.toThrow(/exited with code 130/);
     });
   });
 
-  fakeEngineTest("abort terminates the spawned engine process tree", async () => {
+  test("abort terminates the spawned engine process tree", async () => {
     const dir = tempDir("kesha-engine-tree-");
     const helperPidFile = join(dir, "helper.pid");
     const enginePath = fakeLongRunningEngine(dir, helperPidFile);
@@ -589,7 +580,7 @@ exit 2
    * progress reaches the caller while the engine still works — is asserted with no
    * wall-clock comparison to go flaky.
    */
-  fakeEngineTest("progress reaches the caller while the engine is still running", async () => {
+  test("progress reaches the caller while the engine is still running", async () => {
     const ack = join(tempDir("kesha-live-progress-"), "ack");
     const engine = writeTranscribingEngine(
       "kesha-engine-live-progress-",
@@ -623,7 +614,7 @@ exit 2
 
   /** The other half of that contract: a failure still arrives whole through the thrown
    *  error, and the progress already shown live is not replayed inside it. */
-  fakeEngineTest("a failure keeps its own report and does not repeat live progress", async () => {
+  test("a failure keeps its own report and does not repeat live progress", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-progress-failure-",
       ["transcribe"],
@@ -648,7 +639,7 @@ exit 2
     expect(errorMessage(err)).not.toContain("loading the CoreML model");
   });
 
-  fakeEngineTest("a stderr line that is not an event is E_INTERNAL quoting the line", async () => {
+  test("a stderr line that is not an event is E_INTERNAL quoting the line", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-prose-",
       ["transcribe"],
@@ -665,10 +656,10 @@ exit 2
     });
   });
 
-  fakeEngineTest("a describe that also writes a non-event line is E_INTERNAL, never a cached document", async () => {
+  test("a describe that also writes a non-event line is E_INTERNAL, never a cached document", async () => {
     const dir = tempDir("kesha-engine-babble-");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -679,7 +670,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(path, 0o755);
     await withEngineEnv(path, async () => {
       const err = await failure(() => transcribeEngine("audio.wav"));
       expect(err.code).toBe("E_INTERNAL");
@@ -689,10 +679,10 @@ exit 2
     });
   });
 
-  fakeEngineTest("a newer protocol plus a stray stderr line is still E_ENGINE_PROTOCOL", async () => {
+  test("a newer protocol plus a stray stderr line is still E_ENGINE_PROTOCOL", async () => {
     const dir = tempDir("kesha-engine-newer-babble-");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -703,7 +693,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(path, 0o755);
     await withEngineEnv(path, async () => {
       const err = await failure(() => transcribeEngine("audio.wav"));
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
@@ -711,7 +700,7 @@ exit 2
     });
   });
 
-  fakeEngineTest("CRLF-terminated events are accepted", async () => {
+  test("CRLF-terminated events are accepted", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-crlf-",
       ["transcribe"],
@@ -725,7 +714,7 @@ exit 2
     expect(seen).toEqual(["crlf"]);
   });
 
-  fakeEngineTest("an error event fails the run even when the engine exits 0 (#1163)", async () => {
+  test("an error event fails the run even when the engine exits 0 (#1163)", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-error-exit-0-",
       ["transcribe"],
@@ -739,7 +728,7 @@ exit 2
     });
   });
 
-  fakeEngineTest("a run that fails on the error event alone is not also echoed to stderr as a warning (#1163)", async () => {
+  test("a run that fails on the error event alone is not also echoed to stderr as a warning (#1163)", async () => {
     const engine = writeTranscribingEngine(
       "kesha-engine-error-no-echo-",
       ["transcribe"],
@@ -762,7 +751,7 @@ exit 2
     expect(captured.join("")).not.toContain("E_MODEL_MISSING");
   });
 
-  fakeEngineTest("an error event on detect-lang is null, not a confident wrong guess (#1166)", async () => {
+  test("an error event on detect-lang is null, not a confident wrong guess (#1166)", async () => {
     const engine = langDetectEngine(
       "kesha-engine-detect-lang-error-",
       "detect-lang",
@@ -774,7 +763,8 @@ exit 2
     });
   });
 
-  fakeEngineTest("a detect-lang killed by a signal warns with the signal and a bug report, not a reinstall (#1512)", async () => {
+  // Windows has no signals, so the exit carries no name.
+  test.skipIf(process.platform === "win32")("a detect-lang killed by a signal warns with the signal and a bug report, not a reinstall (#1512)", async () => {
     const engine = langDetectEngine("kesha-engine-detect-lang-crash-", "detect-lang", "  kill -SEGV $$");
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
@@ -795,7 +785,7 @@ exit 2
     );
   });
 
-  fakeEngineTest("a stray non-event line on detect-lang does not blind language detection (#1166 follow-up)", async () => {
+  test("a stray non-event line on detect-lang does not blind language detection (#1166 follow-up)", async () => {
     const engine = langDetectEngine(
       "kesha-engine-detect-lang-noisy-",
       "detect-lang",
@@ -811,7 +801,7 @@ exit 2
   function dashStrictEngine(): string {
     const dir = tempDir("kesha-engine-dash-");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -836,11 +826,10 @@ case "$cmd" in
 esac
 `,
     );
-    chmodSync(path, 0o755);
     return path;
   }
 
-  fakeEngineTest("a file name starting with - reaches the engine as a file (#1464)", async () => {
+  test("a file name starting with - reaches the engine as a file (#1464)", async () => {
     await withEngineEnv(dashStrictEngine(), async () => {
       expect(await transcribeEngine("-dash.wav")).toBe("heard -dash.wav");
       expect(await transcribeEngine("--help.wav")).toBe("heard --help.wav");
@@ -862,7 +851,7 @@ describe("text language detection degrades loudly (#770)", () => {
     expect(textLangFailureWarning("unsupported on this platform", "win32")).toBeNull();
   });
 
-  fakeEngineTest("a failing subprocess warns on stderr and still resolves null", async () => {
+  test("a failing subprocess warns on stderr and still resolves null", async () => {
     const savedEngineBin = process.env.KESHA_ENGINE_BIN;
     const savedWrite = process.stderr.write;
     const captured: string[] = [];
@@ -884,7 +873,7 @@ describe("text language detection degrades loudly (#770)", () => {
     expect(warned).toBe(process.platform === "darwin");
   });
 
-  fakeEngineTest("an error event on detect-text-lang is null, not a confident wrong guess, and still warns (#1166)", async () => {
+  test("an error event on detect-text-lang is null, not a confident wrong guess, and still warns (#1166)", async () => {
     const engine = langDetectEngine(
       "kesha-engine-detect-text-lang-error-",
       "detect-text-lang",
@@ -908,7 +897,7 @@ describe("text language detection degrades loudly (#770)", () => {
     expect(plain.includes("Text language detection failed")).toBe(process.platform === "darwin");
   });
 
-  fakeEngineTest("a stray non-event line on detect-text-lang does not blind language detection (#1166 follow-up)", async () => {
+  test("a stray non-event line on detect-text-lang does not blind language detection (#1166 follow-up)", async () => {
     const engine = langDetectEngine(
       "kesha-engine-detect-text-lang-noisy-",
       "detect-text-lang",
@@ -1023,8 +1012,7 @@ describe("engine subprocess env", () => {
 describe("the engine boundary refuses to pass a malformed reply through", () => {
   function describingEngine(payload: string, exitCode = 0): string {
     const path = join(tempDir("kesha-engine-describe-"), "kesha-engine");
-    writeFileSync(path, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${payload}'\n  exit ${exitCode}\nfi\nexit 2\n`);
-    chmodSync(path, 0o755);
+    writeExecutable(path, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${payload}'\n  exit ${exitCode}\nfi\nexit 2\n`);
     return path;
   }
 
@@ -1047,7 +1035,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
       '{"protocolVersion":4,"backend":"onnx","profile":"linux","features":[],"commands":{},"tts":{"languages":[{"code":"en"}]}}',
     ],
   ] as const) {
-    fakeEngineTest(`describe carrying ${shape} reads as no capabilities`, async () => {
+    test(`describe carrying ${shape} reads as no capabilities`, async () => {
       await withEngineEnv(describingEngine(payload), async () => {
         expect(await getEngineCapabilities()).toBeNull();
       });
@@ -1056,20 +1044,20 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
 
   // The exit code is the engine's own verdict on what it just printed: a probe that failed
   // must read as no capabilities even when the bytes on stdout happen to parse.
-  fakeEngineTest("capabilities printed by a failing probe are not trusted", async () => {
+  test("capabilities printed by a failing probe are not trusted", async () => {
     await withEngineEnv(describingEngine(describeJson({ features: ["tts"] }), 3), async () => {
       expect(await getEngineCapabilities()).toBeNull();
     });
   });
 
   // Null, not undefined: callers branch on `caps === null` for the "could not read it" message.
-  fakeEngineTest("stdout that is not JSON at all reads as no capabilities", async () => {
+  test("stdout that is not JSON at all reads as no capabilities", async () => {
     await withEngineEnv(describingEngine("not json"), async () => {
       expect(await getEngineCapabilities()).toBeNull();
     });
   });
 
-  fakeEngineTest("well-formed capabilities are returned as they came", async () => {
+  test("well-formed capabilities are returned as they came", async () => {
     await withEngineEnv(describingEngine(describeJson({ backend: "onnx", features: ["tts"] })), async () => {
       expect(await getEngineCapabilities()).toMatchObject({
         protocolVersion: 4,
@@ -1079,10 +1067,9 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
     });
   });
 
-  fakeEngineTest("a binary replaced after missing the deadline is probed again even when its mtime is restored", async () => {
+  test("a binary replaced after missing the deadline is probed again even when its mtime is restored", async () => {
     const path = join(tempDir("kesha-engine-replaced-"), "kesha-engine");
-    writeFileSync(path, "#!/bin/sh\nwhile :; do sleep 1; done\n");
-    chmodSync(path, 0o755);
+    writeExecutable(path, "#!/bin/sh\nwhile :; do sleep 1; done\n");
     const stamp = 1_700_000_000;
     utimesSync(path, stamp, stamp);
     await withEngineEnv(path, async () => {
@@ -1096,7 +1083,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
     });
   });
 
-  fakeEngineTest("an advertised tts language list survives the probe", async () => {
+  test("an advertised tts language list survives the probe", async () => {
     const payload = describeJson({
       backend: "onnx",
       features: ["tts"],
@@ -1120,13 +1107,12 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
 describe("the capability probe stays in step with the installed binary", () => {
   function capsEngine(dir: string, features: string[]): string {
     const path = join(dir, "kesha-engine");
-    writeFileSync(path, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features })}'\n  exit 0\nfi\nexit 2\n`);
-    chmodSync(path, 0o755);
+    writeExecutable(path, `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features })}'\n  exit 0\nfi\nexit 2\n`);
     return path;
   }
 
   // #248: `kesha install` overwrites the binary in place, so the path alone cannot key the cache.
-  fakeEngineTest("an in-place reinstall is not served from the cache", async () => {
+  test("an in-place reinstall is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-");
     await withEngineEnv(capsEngine(dir, ["transcribe"]), async () => {
       expect((await getDescribe()).features).toEqual(["transcribe"]);
@@ -1140,7 +1126,7 @@ describe("the capability probe stays in step with the installed binary", () => {
   });
 
   // #1258: whole seconds, because a Date-based restore drops the sub-millisecond part and changes mtimeMs.
-  fakeEngineTest("a binary replaced with its mtime restored is not served from the cache", async () => {
+  test("a binary replaced with its mtime restored is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-mtime-");
     const stamp = 1_700_000_000;
     const path = capsEngine(dir, ["transcribe"]);
@@ -1155,7 +1141,7 @@ describe("the capability probe stays in step with the installed binary", () => {
     });
   });
 
-  fakeEngineTest("a missing binary reads as no capabilities rather than throwing", async () => {
+  test("a missing binary reads as no capabilities rather than throwing", async () => {
     const missing = join(tempDir("kesha-engine-absent-"), "kesha-engine");
     await withEngineEnv(missing, async () => {
       expect(await getEngineCapabilities()).toBeNull();
@@ -1163,10 +1149,10 @@ describe("the capability probe stays in step with the installed binary", () => {
     });
   });
 
-  fakeEngineTest("a describe that reports an error event fails even though its document parses (#1163 follow-up)", async () => {
+  test("a describe that reports an error event fails even though its document parses (#1163 follow-up)", async () => {
     const dir = tempDir("kesha-engine-describe-error-");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -1177,7 +1163,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(path, 0o755);
     await withEngineEnv(path, async () => {
       const err = await failure(() => getDescribe());
       expect(err.code).toBe("E_MODEL_MISSING");
@@ -1186,10 +1171,9 @@ exit 2
   });
 
   // Blank text has no language to detect; spending a subprocess on it would be pure latency.
-  fakeEngineTest("blank text resolves null while real text still reaches the engine", async () => {
+  test("blank text resolves null while real text still reaches the engine", async () => {
     const path = join(tempDir("kesha-engine-textlang-"), "kesha-engine");
-    writeFileSync(path, `#!/bin/sh\nif [ "$1" = "detect-text-lang" ]; then\n  printf '%s\\n' '{"code":"ru","confidence":0.9}'\n  exit 0\nfi\nexit 2\n`);
-    chmodSync(path, 0o755);
+    writeExecutable(path, `#!/bin/sh\nif [ "$1" = "detect-text-lang" ]; then\n  printf '%s\\n' '{"code":"ru","confidence":0.9}'\n  exit 0\nfi\nexit 2\n`);
     await withEngineEnv(path, async () => {
       expect(await detectTextLanguageEngine("привет")).toEqual({ code: "ru", confidence: 0.9 });
       expect(await detectTextLanguageEngine("   \n\t ")).toBeNull();

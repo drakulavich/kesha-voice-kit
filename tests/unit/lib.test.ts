@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   capabilities,
@@ -16,7 +16,7 @@ import {
 } from "../../src/lib";
 // @ts-expect-error -- removed in 2.0.0; `transcribe` returns the structured result (docs/api.md#migrating-to-200)
 import type { TranscriptionOutput } from "../../src/lib";
-import { describeJson, isolateEngineCache, writeFakeEngine, writeTranscribingEngine } from "../helpers/fake-engine";
+import { describeJson, isolateEngineCache, writeFakeEngine, writeHangingEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { transcribeRouted, validateTranscribeRequest } from "../../src/transcribe";
 import { SIDECARS } from "../../src/engine-install";
 import { isDarwinArm64 } from "../../src/engine-targets";
@@ -25,12 +25,11 @@ import { engineVersion } from "../../src/package-info";
 import { repoPath } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
 import { waitForPidExit, waitForPidFile } from "../helpers/process";
+import { writeExecutable } from "../helpers/executable";
 
 function fakeEngine(features: string[]): string {
   return writeTranscribingEngine("kesha-transcribe-test-", features, "  printf '%s\\n' 'ok'");
 }
-
-const fakeEngineIt = process.platform === "win32" ? it.skip : it;
 
 async function withEngine<T>(enginePath: string, fn: () => T | Promise<T>): Promise<T> {
   const saved = process.env.KESHA_ENGINE_BIN;
@@ -62,7 +61,7 @@ describe("transcribe.ts internals", () => {
     }
   });
 
-  fakeEngineIt("returns the text, the model and no segments", async () => {
+  it("returns the text, the model and no segments", async () => {
     await withEngine(fakeEngine(["transcribe"]), async () => {
       await expect(transcribeRouted("audio.wav")).resolves.toEqual({
         text: "ok",
@@ -73,13 +72,13 @@ describe("transcribe.ts internals", () => {
   });
 
   // transcribeRouted skips the CLI gate, so the refusal comes from the spawn-side validation (#710).
-  fakeEngineIt("refuses itn when the engine lacks it", async () => {
+  it("refuses itn when the engine lacks it", async () => {
     await withEngine(fakeEngine(["transcribe"]), async () => {
       await expect(transcribeRouted("audio.wav", { itn: true })).rejects.toThrow("--itn needs transcribe.itn");
     });
   });
 
-  fakeEngineIt("lets itn through when the engine advertises it", async () => {
+  it("lets itn through when the engine advertises it", async () => {
     await withEngine(fakeEngine(["transcribe", "transcribe.itn"]), async () => {
       await expect(transcribeRouted("audio.wav", { itn: true })).resolves.toEqual({
         text: "ok",
@@ -101,7 +100,7 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     process.env.KESHA_ENGINE_BIN = writeTranscribingEngine("kesha-routed-", features, `  shift\n  printf '%s\\n' '${asrEvent}' >&2\n  printf '%s\\n' "$*"`);
   }
 
-  fakeEngineIt("passes --lang to an Engine that routes, and reports the model it picked", async () => {
+  it("passes --lang to an Engine that routes, and reports the model it picked", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","cohere":"installed"}');
     const out = await transcribeRouted("audio.wav", { expectedLang: "ja" });
     expect(out.text).toBe("--asr auto --lang ja -- audio.wav");
@@ -110,14 +109,14 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     expect(out.audioLanguage).toBeUndefined();
   });
 
-  fakeEngineIt("returns the language the Engine detected, for reuse", async () => {
+  it("returns the language the Engine detected, for reuse", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.93},"cohere":"installed"}');
     const out = await transcribeRouted("audio.wav");
     expect(out.text).toBe("--asr auto -- audio.wav");
     expect(out.audioLanguage).toEqual({ code: "ja", confidence: 0.93 });
   });
 
-  fakeEngineIt("transcribe() gives the model with the Engine's reason, and the model alone when it gives none (#1784)", async () => {
+  it("transcribe() gives the model with the Engine's reason, and the model alone when it gives none (#1784)", async () => {
     const audio = join(tempDir("kesha-lib-asr-reason-"), "note.wav");
     writeFileSync(audio, "");
     routedEngine(["transcribe.gigaam"], '{"kind":"asr","model":"gigaam","cohere":"unsupported","reason":"text"}');
@@ -127,7 +126,7 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     expect((await transcribe(audio)).asr).toEqual({ model: "gigaam" });
   });
 
-  fakeEngineIt("asks for --lang-id only from an Engine that has transcribe.lang_id", async () => {
+  it("asks for --lang-id only from an Engine that has transcribe.lang_id", async () => {
     routedEngine(["transcribe.lang_id"], '{"kind":"asr","model":"parakeet","language":{"code":"ru","confidence":0.97},"cohere":"unsupported"}');
     const asked = await transcribeRouted("audio.wav", { langId: true });
     expect(asked.text).toBe("--lang-id -- audio.wav");
@@ -135,14 +134,14 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     expect(asked.audioLanguage).toEqual({ code: "ru", confidence: 0.97 });
   });
 
-  fakeEngineIt("an Engine without transcribe.lang_id is not sent --lang-id", async () => {
+  it("an Engine without transcribe.lang_id is not sent --lang-id", async () => {
     routedEngine([], '{"kind":"debug","t_ms":1,"message":"older engine"}');
     const older = await transcribeRouted("audio.wav", { langId: true });
     expect(older.text).toBe("-- audio.wav");
     expect(older.langIdRan).toBe(false);
   });
 
-  fakeEngineIt("an Engine without Cohere gets neither --lang nor --asr parakeet, and the model is Parakeet", async () => {
+  it("an Engine without Cohere gets neither --lang nor --asr parakeet, and the model is Parakeet", async () => {
     routedEngine([], '{"kind":"progress","message":"x"}');
     const out = await transcribeRouted("audio.wav", { expectedLang: "ja", asr: "parakeet" });
     expect(out.text).toBe("-- audio.wav");
@@ -150,7 +149,7 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     expect(out.cohere).toBeUndefined();
   });
 
-  fakeEngineIt("an Engine with GigaAM gets --asr auto and --lang, and --asr cohere is still refused", async () => {
+  it("an Engine with GigaAM gets --asr auto and --lang, and --asr cohere is still refused", async () => {
     routedEngine(["transcribe.gigaam"], '{"kind":"asr","model":"gigaam","cohere":"unsupported"}');
     const out = await transcribeRouted("audio.wav", { expectedLang: "ru" });
     expect(out.text).toBe("--asr auto --lang ru -- audio.wav");
@@ -158,12 +157,12 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     await expect(transcribeRouted("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   });
 
-  fakeEngineIt("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
+  it("--asr cohere on an Engine without Cohere is an unsupported platform, before it runs", async () => {
     routedEngine([], '{"kind":"progress","message":"x"}');
     await expect(transcribeRouted("audio.wav", { asr: "cohere" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   });
 
-  fakeEngineIt("--asr parakeet reaches an Engine that routes, so it does not pick Cohere", async () => {
+  it("--asr parakeet reaches an Engine that routes, so it does not pick Cohere", async () => {
     routedEngine(["transcribe.cohere"], '{"kind":"asr","model":"parakeet","cohere":"installed"}');
     const out = await transcribeRouted("audio.wav", { asr: "parakeet" });
     expect(out.text).toBe("--asr parakeet -- audio.wav");
@@ -171,12 +170,12 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
 });
 
 describe("transcribe() abort", () => {
-  fakeEngineIt("an aborted call rejects with E_INTERRUPTED and leaves no engine running", async () => {
+  it("an aborted call rejects with E_INTERRUPTED and leaves no engine running", async () => {
     const dir = tempDir("kesha-lib-abort-");
     const pidFile = join(dir, "engine.pid");
     const audio = join(dir, "audio.wav");
     writeFileSync(audio, "");
-    const enginePath = writeTranscribingEngine("kesha-lib-abort-engine-", [], `  printf '%s' "$$" > '${pidFile}'\n  sleep 30`);
+    const enginePath = writeHangingEngine(join(dir, "kesha-engine"), pidFile, []);
     await withEngine(enginePath, async () => {
       const controller = new AbortController();
       const run = transcribe(audio, { signal: controller.signal });
@@ -192,7 +191,7 @@ describe("transcribe() abort", () => {
     });
   });
 
-  fakeEngineIt("an already-aborted signal rejects with E_INTERRUPTED before any engine is spawned", async () => {
+  it("an already-aborted signal rejects with E_INTERRUPTED before any engine is spawned", async () => {
     const dir = tempDir("kesha-lib-preaborted-");
     const marker = join(dir, "spawned");
     const audio = join(dir, "audio.wav");
@@ -209,7 +208,7 @@ describe("transcribe() abort", () => {
 
 // Exploratory S8-3: the CLI answered a directory with E_INVALID_ARG while the API let the engine call it E_BAD_AUDIO.
 describe("transcribe() on a directory", () => {
-  fakeEngineIt("rejects with E_INVALID_ARG before any engine is spawned", async () => {
+  it("rejects with E_INVALID_ARG before any engine is spawned", async () => {
     const dir = tempDir("kesha-lib-directory-");
     const marker = join(dir, "spawned");
     const enginePath = writeTranscribingEngine("kesha-lib-directory-engine-", [], `  : > '${marker}'`);
@@ -224,7 +223,8 @@ describe("transcribe() on a directory", () => {
 });
 
 describe("transcribe() on a named pipe (#1468)", () => {
-  fakeEngineIt("rejects with E_INVALID_ARG before any engine is spawned", async () => {
+  // Windows has no FIFO files.
+  it.skipIf(process.platform === "win32")("rejects with E_INVALID_ARG before any engine is spawned", async () => {
     const dir = tempDir("kesha-lib-fifo-");
     const fifo = join(dir, "fifo.wav");
     Bun.spawnSync(["mkfifo", fifo]);
@@ -260,7 +260,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     return writeTranscribingEngine("kesha-lib-result-", ["transcribe"], `  printf '%s\\n' '${ENGLISH}'`);
   }
 
-  fakeEngineIt("carries file, text and lang, and no segments", async () => {
+  it("carries file, text and lang, and no segments", async () => {
     const audio = join(tempDir("kesha-lib-result-audio-"), "note.wav");
     writeFileSync(audio, "");
     await withEngine(englishEngine(), async () => {
@@ -274,7 +274,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     });
   });
 
-  fakeEngineIt("takes lang from the engine's text detector when it answers, as the CLI does (#1581)", async () => {
+  it("takes lang from the engine's text detector when it answers, as the CLI does (#1581)", async () => {
     const enginePath = writeTranscribingEngine("kesha-lib-textlang-", ["transcribe"], "  printf '%s\\n' 'ok then'", "en");
     const audio = join(tempDir("kesha-lib-textlang-audio-"), "short-english.wav");
     writeFileSync(audio, "");
@@ -311,7 +311,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
     expect(warnings[0]).toContain("Falling back to the bundled tinyld guess.");
   });
 
-  fakeEngineIt("ignores timestamps, removed in 2.13.0, and has no segments (#1864)", async () => {
+  it("ignores timestamps, removed in 2.13.0, and has no segments (#1864)", async () => {
     const audio = join(tempDir("kesha-lib-result-audio-"), "note.wav");
     writeFileSync(audio, "");
     await withEngine(englishEngine(), async () => {
@@ -347,7 +347,7 @@ describe("transcribe() resolves to a TranscribeResult", () => {
 });
 
 describe("capabilities() resolves to the describe document", () => {
-  fakeEngineIt("names the installed engine's features and profile", async () => {
+  it("names the installed engine's features and profile", async () => {
     const bin = writeFakeEngine(join(tempDir("kesha-lib-caps-"), "bin"), ["tts", "transcribe.cohere"]);
     await withEngine(bin, async () => {
       const doc = await capabilities();
@@ -357,7 +357,7 @@ describe("capabilities() resolves to the describe document", () => {
     });
   });
 
-  fakeEngineIt("hands out a copy, so a caller's edit cannot reach the next call", async () => {
+  it("hands out a copy, so a caller's edit cannot reach the next call", async () => {
     const bin = writeFakeEngine(join(tempDir("kesha-lib-caps-copy-"), "bin"), ["tts"]);
     await withEngine(bin, async () => {
       const first = await capabilities();
@@ -391,7 +391,6 @@ describe("say() rejects with a coded KeshaError", () => {
 });
 
 describe("install() mirrors kesha install", () => {
-  const posixIt = process.platform === "win32" ? it.skip : it;
   let restore: () => void = () => {};
   const realFetch = globalThis.fetch;
   let requested: string[] = [];
@@ -419,12 +418,11 @@ describe("install() mirrors kesha install", () => {
     mkdirSync(binDir, { recursive: true });
     for (const spec of SIDECARS) {
       const path = join(binDir, spec.fileBasename);
-      writeFileSync(path, "#!/bin/sh\nexit 0\n");
-      chmodSync(path, 0o755);
+      writeExecutable(path, "#!/bin/sh\nexit 0\n");
     }
     const binPath = join(binDir, "kesha-engine");
     const argvFile = join(dir, "install-argv");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 case "$1" in
@@ -437,7 +435,6 @@ esac
 exit 0
 `,
     );
-    chmodSync(binPath, 0o755);
     writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
     process.env.KESHA_ENGINE_BIN = binPath;
     return { binPath, argvFile };
@@ -449,7 +446,7 @@ exit 0
     recordDownloads();
   }
 
-  posixIt("installs the TTS languages and VAD it is asked for", async () => {
+  it("installs the TTS languages and VAD it is asked for", async () => {
     const { argvFile } = stageInstalledEngine();
     await install({ tts: ["en", "ru"], vad: true });
     const argv = readFileSync(argvFile, "utf8").trim().split(" ");
@@ -458,19 +455,19 @@ exit 0
     expect(argv).toContain("--vad");
   });
 
-  posixIt("with no options installs the engine and ASR models only", async () => {
+  it("with no options installs the engine and ASR models only", async () => {
     const { argvFile } = stageInstalledEngine();
     await install();
     expect(readFileSync(argvFile, "utf8").trim()).toBe("install");
   });
 
-  posixIt("gigaam: true asks the engine for GigaAM", async () => {
+  it("gigaam: true asks the engine for GigaAM", async () => {
     const { argvFile } = stageInstalledEngine();
     await install({ gigaam: true });
     expect(readFileSync(argvFile, "utf8").trim()).toBe("install --gigaam");
   });
 
-  posixIt("an install failure nothing coded still rejects as E_INTERNAL", async () => {
+  it("an install failure nothing coded still rejects as E_INTERNAL", async () => {
     stageInstalledEngine("    exit 3");
     const err = await rejectionOf(install());
     expect(err.code).toBe("E_INTERNAL");

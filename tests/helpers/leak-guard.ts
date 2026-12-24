@@ -7,11 +7,14 @@
  * a suite that leaves one behind is using the helper right.
  */
 import { afterAll, afterEach } from "bun:test";
+import { launcherPath } from "./executable";
 import { harnessHome } from "./harness-home";
 import { installInterruptReaper, reapLeakedProcesses } from "./process";
 import { reapTempDirs, sweepStaleTempDirs, tempDir } from "./temp-dir";
 
 installInterruptReaper();
+// Compiled before any test, or the seconds it takes count against the timeout of the first test that needs it.
+if (process.platform === "win32") launcherPath();
 // Without it every suite appends to the developer's real diagnostic log and Stats DB; only logs, Stats and MCP audio move (#741).
 Object.assign(
   process.env,

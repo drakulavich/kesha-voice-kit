@@ -19,9 +19,6 @@ import { acquireInstallLock } from "../../src/install-lock";
 
 const tempDirs: string[] = [];
 
-// The waiters are spawned processes; the FIFO and the umask case need POSIX semantics.
-const posixTest = process.platform === "win32" ? test.skip : test;
-
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -117,7 +114,8 @@ async function waitForFiles(dir: string, prefix: string, count: number): Promise
 }
 
 describe("acquireInstallLock (#997)", () => {
-  posixTest(
+  // Windows has no FIFO files.
+  test.skipIf(process.platform === "win32")(
     "a waiter cannot clear the lock that replaced the dead one it judged",
     async () => {
       const binPath = stageBinPath("kesha-lock-handover-");
@@ -160,29 +158,26 @@ describe("acquireInstallLock (#997)", () => {
     30_000,
   );
 
-  posixTest(
-    "waiters that all find a dead owner still take the lock one at a time",
-    async () => {
-      const binPath = stageBinPath("kesha-lock-takeover-");
-      const dir = tempDir("kesha-lock-takeover-run-");
-      mkdirSync(`${binPath}.lock`, { recursive: true });
-      writeOwner(`${binPath}.lock`, "crashed-owner", await deadPid());
+  test("waiters that all find a dead owner still take the lock one at a time", async () => {
+    const binPath = stageBinPath("kesha-lock-takeover-");
+    const dir = tempDir("kesha-lock-takeover-run-");
+    mkdirSync(`${binPath}.lock`, { recursive: true });
+    writeOwner(`${binPath}.lock`, "crashed-owner", await deadPid());
 
-      const waiters = Array.from({ length: 6 }, () => spawnWaiter(binPath, dir, { maxWaitMs: 30_000, holdMs: 60, barrier: true }));
-      await waitForFiles(dir, "ready", waiters.length);
-      writeFileSync(join(dir, "go"), "");
-      const exits = await Promise.all(waiters.map((w) => w.exited));
+    const waiters = Array.from({ length: 6 }, () => spawnWaiter(binPath, dir, { maxWaitMs: 30_000, holdMs: 60, barrier: true }));
+    await waitForFiles(dir, "ready", waiters.length);
+    writeFileSync(join(dir, "go"), "");
+    const exits = await Promise.all(waiters.map((w) => w.exited));
 
-      expect(exits).toEqual(waiters.map(() => 0));
-      const log = join(dir, "holders.log");
-      expect(maxHolders(log)).toBe(1);
-      expect(readFileSync(log, "utf8").match(/^enter /gm)).toHaveLength(waiters.length);
-      expect(existsSync(`${binPath}.lock`)).toBe(false);
-    },
-    60_000,
-  );
+    expect(exits).toEqual(waiters.map(() => 0));
+    const log = join(dir, "holders.log");
+    expect(maxHolders(log)).toBe(1);
+    expect(readFileSync(log, "utf8").match(/^enter /gm)).toHaveLength(waiters.length);
+    expect(existsSync(`${binPath}.lock`)).toBe(false);
+  }, 60_000);
 
-  posixTest("an acquisition that fails partway leaves no lock behind", async () => {
+  // Windows ignores the umask that makes the lock unwritable.
+  test.skipIf(process.platform === "win32")("an acquisition that fails partway leaves no lock behind", async () => {
     // A mode-000 directory stands in for the ENOSPC/EIO write failure: everyone but root is
     // locked out of it, so the test asks nothing of the filesystem underneath.
     if (process.getuid?.() === 0) return;
@@ -202,33 +197,29 @@ describe("acquireInstallLock (#997)", () => {
     second();
   });
 
-  posixTest(
-    "a waiter says which lock to delete as soon as it starts waiting, not after the timeout (Exploratory S4-F2)",
-    async () => {
-      const binPath = stageBinPath("kesha-lock-hint-");
-      const dir = tempDir("kesha-lock-hint-run-");
-      let release: (() => void) | null = await acquireInstallLock(binPath, 2_000);
-      const waiter = spawnWaiter(binPath, dir, { maxWaitMs: 5_000, stderr: "pipe" });
-      if (!waiter.stderr) throw new Error("the waiter's stderr is not piped");
-      const decoder = new TextDecoder();
-      let seen = "";
-      try {
-        for await (const chunk of waiter.stderr) {
-          seen += decoder.decode(chunk, { stream: true });
-          if (release && seen.includes(`delete ${binPath}.lock`)) {
-            release();
-            release = null;
-          }
+  test("a waiter says which lock to delete as soon as it starts waiting, not after the timeout (Exploratory S4-F2)", async () => {
+    const binPath = stageBinPath("kesha-lock-hint-");
+    const dir = tempDir("kesha-lock-hint-run-");
+    let release: (() => void) | null = await acquireInstallLock(binPath, 2_000);
+    const waiter = spawnWaiter(binPath, dir, { maxWaitMs: 5_000, stderr: "pipe" });
+    if (!waiter.stderr) throw new Error("the waiter's stderr is not piped");
+    const decoder = new TextDecoder();
+    let seen = "";
+    try {
+      for await (const chunk of waiter.stderr) {
+        seen += decoder.decode(chunk, { stream: true });
+        if (release && seen.includes(`delete ${binPath}.lock`)) {
+          release();
+          release = null;
         }
-      } finally {
-        release?.();
       }
+    } finally {
+      release?.();
+    }
 
-      expect(seen).toContain(`delete ${binPath}.lock`);
-      expect(await waiter.exited).toBe(0);
-    },
-    30_000,
-  );
+    expect(seen).toContain(`delete ${binPath}.lock`);
+    expect(await waiter.exited).toBe(0);
+  }, 30_000);
 
   test("a lock whose owner file does not parse is cleared on the first poll, not after the stale ceiling (#1224)", async () => {
     const binPath = stageBinPath("kesha-lock-corrupt-owner-");
@@ -242,7 +233,8 @@ describe("acquireInstallLock (#997)", () => {
     expect(existsSync(lockDir)).toBe(false);
   });
 
-  posixTest("an owner file that cannot be read is a held lock, not a corrupt one", async () => {
+  // Windows ignores the mode that makes the file unreadable.
+  test.skipIf(process.platform === "win32")("an owner file that cannot be read is a held lock, not a corrupt one", async () => {
     // Greptile P1 on #1225: EACCES on a live owner must not read as "does not parse" and get cleared.
     if (process.getuid?.() === 0) return;
     const binPath = stageBinPath("kesha-lock-unreadable-owner-");
@@ -271,7 +263,7 @@ describe("acquireInstallLock (#997)", () => {
     expect(existsSync(join(lockDir, "README"))).toBe(true);
   });
 
-  posixTest("waiting on a live owner ends by naming it instead of hanging", async () => {
+  test("waiting on a live owner ends by naming it instead of hanging", async () => {
     const binPath = stageBinPath("kesha-lock-timeout-");
     const release = await acquireInstallLock(binPath, 2_000);
     try {
@@ -284,21 +276,17 @@ describe("acquireInstallLock (#997)", () => {
     }
   });
 
-  posixTest(
-    "KESHA_INSTALL_LOCK_WAIT_SECS caps the wait instead of the six-hour default",
-    async () => {
-      const binPath = stageBinPath("kesha-lock-env-wait-");
-      const release = await acquireInstallLock(binPath, 2_000);
-      const restoreEnv = withLockWaitSecs("1");
-      try {
-        await expect(acquireInstallLock(binPath)).rejects.toMatchObject({ code: "E_INSTALL_RACE" });
-      } finally {
-        restoreEnv();
-        release();
-      }
-    },
-    30_000,
-  );
+  test("KESHA_INSTALL_LOCK_WAIT_SECS caps the wait instead of the six-hour default", async () => {
+    const binPath = stageBinPath("kesha-lock-env-wait-");
+    const release = await acquireInstallLock(binPath, 2_000);
+    const restoreEnv = withLockWaitSecs("1");
+    try {
+      await expect(acquireInstallLock(binPath)).rejects.toMatchObject({ code: "E_INSTALL_RACE" });
+    } finally {
+      restoreEnv();
+      release();
+    }
+  }, 30_000);
 
   test("a KESHA_INSTALL_LOCK_WAIT_SECS that is not a positive number is rejected", async () => {
     const binPath = stageBinPath("kesha-lock-env-bad-");

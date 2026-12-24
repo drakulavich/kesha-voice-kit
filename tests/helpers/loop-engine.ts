@@ -1,5 +1,5 @@
-import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeExecutable } from "./executable";
 import { describeJson } from "./fake-engine";
 
 /**
@@ -13,7 +13,7 @@ import { describeJson } from "./fake-engine";
 export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.itn", "transcribe.stdin_loop"]): string {
   const path = join(dir, "kesha-engine");
   const calls = join(dir, "calls.log");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!${process.execPath}
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -79,7 +79,6 @@ if (existsSync(${JSON.stringify(dir)} + "/linger")) await Bun.sleep(300);
 appendFileSync(${JSON.stringify(calls)}, "exit " + process.pid + "\\n");
 `,
   );
-  chmodSync(path, 0o755);
   return path;
 }
 

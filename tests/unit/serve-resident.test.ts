@@ -52,7 +52,7 @@ async function setup(keepAliveMs: number, clock: Clock) {
   return { engine, dir, audio, write, spawned, lines };
 }
 
-describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the test sets", () => {
+describe("ResidentEngine on a clock the test sets", () => {
   test("the keep-alive timer starts when the queue empties, not when a request ends", async () => {
     const clock = testClock(1_000);
     const { engine, audio } = await setup(300_000, clock);
@@ -154,7 +154,8 @@ describe.skipIf(process.platform === "win32")("ResidentEngine on a clock the tes
     await engine.shutdown();
   });
 
-  test("an Engine that died unseen fails its request with the signal, and the next request gets a new one", async () => {
+  // On Windows the write to a dead Engine is an unhandled EPIPE in src/serve/resident.ts: https://github.com/drakulavich/kesha-voice-kit/issues/1888
+  test.skipIf(process.platform === "win32")("an Engine that died unseen fails its request with the signal, and the next request gets a new one", async () => {
     const { engine, audio, spawned } = await setup(60_000, testClock(0));
     await engine.transcribe(audio, new AbortController().signal);
     process.kill(spawned()[0]!, "SIGKILL");

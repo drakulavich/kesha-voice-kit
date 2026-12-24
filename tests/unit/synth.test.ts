@@ -1,13 +1,14 @@
 import { describe, it, expect } from "bun:test";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listVoiceIds, buildSayArgs, engineCrashMessage, MAX_TEXT_CHARS, say, validateSayText, type SayOptions } from "../../src/synth";
 import { getDescribe } from "../../src/engine";
 import { KeshaError } from "../../src/engine/events";
-import { describeJson, saveEngineEnv } from "../helpers/fake-engine";
+import { describeJson, saveEngineEnv, writeHangingEngine } from "../helpers/fake-engine";
 import { errorMessage } from "../../src/error-utils";
 import { tempDir } from "../helpers/temp-dir";
 import { waitForPidExit, waitForPidFile } from "../helpers/process";
+import { writeExecutable } from "../helpers/executable";
 
 describe("SayOptions type contract", () => {
   const oggOpusOptions: SayOptions = {
@@ -86,17 +87,14 @@ describe("--no-expand-abbrev", () => {
 });
 
 describe("listVoiceIds under cancellation", () => {
-  const posixIt = process.platform === "win32" ? it.skip : it;
-
-  posixIt("a request that is already aborted never spawns the inventory and rejects at once", async () => {
+  it("a request that is already aborted never spawns the inventory and rejects at once", async () => {
     const dir = tempDir("kesha-list-voices-abort-");
     const spawned = join(dir, "spawned");
     const path = join(dir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ntouch "${spawned}"\nsleep 5\nexit 0\n`,
     );
-    chmodSync(path, 0o755);
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = path;
     try {
@@ -118,19 +116,16 @@ describe("listVoiceIds under cancellation", () => {
 });
 
 describe("say on protocol 4", () => {
-  const posixIt = process.platform === "win32" ? it.skip : it;
-
   function sayEngine(body: string): string {
     const path = join(tempDir("kesha-say-v4-"), "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\nif [ "$1" = "say" ]; then\n${body}\nfi\nexit 2\n`,
     );
-    chmodSync(path, 0o755);
     return path;
   }
 
-  posixIt("carries the engine's error code and hint on a KeshaError", async () => {
+  it("carries the engine's error code and hint on a KeshaError", async () => {
     const engine = sayEngine(
       `  printf '%s\\n' '{"kind":"error","code":"E_VOICE_UNKNOWN","message":"no such voice: xx","hint":"kesha say --list-voices"}' >&2\n  exit 1`,
     );
@@ -152,7 +147,7 @@ describe("say on protocol 4", () => {
     }
   });
 
-  posixIt("a non-event stderr line renders as E_INTERNAL, not as the raw line", async () => {
+  it("a non-event stderr line renders as E_INTERNAL, not as the raw line", async () => {
     const engine = sayEngine(`  echo "loading voice pack..." >&2
   printf 'RIFF'
   exit 0`);
@@ -172,7 +167,7 @@ describe("say on protocol 4", () => {
     }
   });
 
-  posixIt("a panic before a signal death keeps the crash explanation after the coded line", async () => {
+  it("a panic before a signal death keeps the crash explanation after the coded line", async () => {
     const engine = sayEngine(`  echo "thread 'main' panicked at src/tts/kokoro.rs:88" >&2
   exit 134`);
     const restore = saveEngineEnv();
@@ -191,7 +186,7 @@ describe("say on protocol 4", () => {
     }
   });
 
-  posixIt("a signal death with no event renders one coded line and the crash explanation", async () => {
+  it("a signal death with no event renders one coded line and the crash explanation", async () => {
     const engine = sayEngine(`  printf '%s\\n' '{"kind":"warn","code":"W_GENERIC","message":"warning: slow"}' >&2
   exit 134`);
     const restore = saveEngineEnv();
@@ -214,7 +209,7 @@ describe("say on protocol 4", () => {
     }
   });
 
-  posixIt("an error event fails the run even though the engine exits 0 with audio bytes", async () => {
+  it("an error event fails the run even though the engine exits 0 with audio bytes", async () => {
     const engine = sayEngine(`  printf '%s\\n' '{"kind":"error","code":"E_VOICE_UNKNOWN","message":"no such voice: xx"}' >&2\n  printf 'RIFF'\n  exit 0`);
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = engine;
@@ -233,7 +228,7 @@ describe("say on protocol 4", () => {
     }
   });
 
-  posixIt("returns the audio", async () => {
+  it("returns the audio", async () => {
     const engine = sayEngine(`  printf 'RIFF'\n  exit 0`);
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = engine;
@@ -247,9 +242,7 @@ describe("say on protocol 4", () => {
 });
 
 describe("say() picks the voice as kesha say does (#1868)", () => {
-  const posixIt = process.platform === "win32" ? it.skip : it;
-
-  posixIt.each([
+  it.each([
     ["no voice: the Engine routes by the text", { text: "Привет" }, "say --voice auto\n"],
     ["lang without voice: the Engine routes by the language", { text: "Bonjour", lang: "fr" }, "say --voice auto --lang fr\n"],
     ["voice: passed as given", { text: "Привет", voice: "ru-giga-f01" }, "say --voice ru-giga-f01\n"],
@@ -257,11 +250,10 @@ describe("say() picks the voice as kesha say does (#1868)", () => {
     const dir = tempDir("kesha-say-lib-routing-");
     const path = join(dir, "kesha-engine");
     const argvPath = join(dir, "say-argv");
-    writeFileSync(
+    writeExecutable(
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts", "tts.voice_routing"] })}'\n  exit 0\nfi\nprintf '%s\\n' "$*" > '${argvPath}'\ncat > /dev/null\nprintf '%s\\n' '{"kind":"voice","voice":"fr-ff_siwis"}' >&2\nprintf RIFF\n`,
     );
-    chmodSync(path, 0o755);
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = path;
     try {
@@ -275,78 +267,56 @@ describe("say() picks the voice as kesha say does (#1868)", () => {
 });
 
 describe("an abort mid-run", () => {
-  const posixIt = process.platform === "win32" ? it.skip : it;
-
-  function hangingEngine(pidFile: string): string {
-    const path = join(tempDir("kesha-synth-abort-"), "kesha-engine");
-    writeFileSync(
-      path,
-      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\necho $$ > "${pidFile}"\nexec sleep 30\n`,
-    );
-    chmodSync(path, 0o755);
-    return path;
-  }
-
   const runs: Array<[string, (signal: AbortSignal) => Promise<unknown>]> = [
     ["say", (signal) => say({ text: "hi", signal })],
     ["listVoiceIds", (signal) => listVoiceIds({}, signal)],
   ];
   for (const [name, run] of runs) {
-    posixIt(
-      `${name} rejects with E_INTERRUPTED and leaves no engine running`,
-      async () => {
-        const pidFile = join(tempDir("kesha-synth-abort-pid-"), "engine.pid");
-        const restore = saveEngineEnv();
-        process.env.KESHA_ENGINE_BIN = hangingEngine(pidFile);
-        try {
-          const controller = new AbortController();
-          const pending = run(controller.signal).then(
-            () => null,
-            (e: unknown) => e as KeshaError,
-          );
-          const pid = await waitForPidFile(pidFile);
-          controller.abort();
-          const err = await pending;
-          expect(err).toBeInstanceOf(KeshaError);
-          expect(err!.code).toBe("E_INTERRUPTED");
-          expect(await waitForPidExit(pid)).toBe(true);
-        } finally {
-          restore();
-        }
-      },
-      15_000,
-    );
-  }
-
-  // listVoiceIds hands its signal to the describe run; say did not, so a cold describe outlived the abort.
-  posixIt(
-    "say aborted while the engine is still describing itself rejects and leaves no engine running",
-    async () => {
-      const dir = tempDir("kesha-say-abort-describe-");
-      const pidFile = join(dir, "describe.pid");
-      const path = join(dir, "kesha-engine");
-      writeFileSync(path, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`);
-      chmodSync(path, 0o755);
+    it(`${name} rejects with E_INTERRUPTED and leaves no engine running`, async () => {
+      const dir = tempDir("kesha-synth-abort-");
+      const pidFile = join(dir, "engine.pid");
       const restore = saveEngineEnv();
-      process.env.KESHA_ENGINE_BIN = path;
+      process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile, ["tts"]);
       try {
         const controller = new AbortController();
-        const pending = say({ text: "hi", signal: controller.signal }).then(
+        const pending = run(controller.signal).then(
           () => null,
           (e: unknown) => e as KeshaError,
         );
         const pid = await waitForPidFile(pidFile);
         controller.abort();
-        const err = await Promise.race([pending, Bun.sleep(5_000).then(() => "still running" as const)]);
-        expect(err).not.toBe("still running");
-        expect((err as KeshaError).code).toBe("E_INTERRUPTED");
+        const err = await pending;
+        expect(err).toBeInstanceOf(KeshaError);
+        expect(err!.code).toBe("E_INTERRUPTED");
         expect(await waitForPidExit(pid)).toBe(true);
       } finally {
         restore();
       }
-    },
-    15_000,
-  );
+    }, 15_000);
+  }
+
+  // listVoiceIds hands its signal to the describe run; say did not, so a cold describe outlived the abort.
+  it("say aborted while the engine is still describing itself rejects and leaves no engine running", async () => {
+    const dir = tempDir("kesha-say-abort-describe-");
+    const pidFile = join(dir, "describe.pid");
+    const restore = saveEngineEnv();
+    process.env.KESHA_ENGINE_BIN = writeHangingEngine(join(dir, "kesha-engine"), pidFile);
+    try {
+      const controller = new AbortController();
+      const pending = say({ text: "hi", signal: controller.signal }).then(
+        () => null,
+        (e: unknown) => e as KeshaError,
+      );
+      const pid = await waitForPidFile(pidFile);
+      controller.abort();
+      const err = await Promise.race([pending, Bun.sleep(5_000).then(() => "still running" as const)]);
+      expect(err).not.toBe("still running");
+      expect((err as KeshaError).code).toBe("E_INTERRUPTED");
+      expect(await waitForPidExit(pid)).toBe(true);
+    } finally {
+      restore();
+    }
+  }, 15_000);
 });
 
 describe("say input preflight", () => {

@@ -11,6 +11,7 @@ const INTERRUPTED_FIXTURE = "./tests/helpers/interrupted-temp-dir.fixture.ts";
 
 /** A read-only directory is how POSIX reaches the branch Windows reaches with EPERM on an open handle; root ignores the mode. */
 const wedgeable = process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test;
+/** Windows has no signals, so the interrupted run gets no turn to reap. */
 const posix = process.platform === "win32" ? test.skip : test;
 
 const POLL_INTERVAL_MS = 25;

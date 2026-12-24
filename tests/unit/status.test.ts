@@ -11,6 +11,7 @@ import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
+import { executableBytes, writeExecutable } from "../helpers/executable";
 import { removeTempDir } from "../helpers/temp-dir";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
@@ -81,8 +82,6 @@ function writeRussianVoice(cache: string): void {
     writeFileSync(file, relPath);
   }
 }
-
-const posixEngineTest = process.platform === "win32" ? test.skip : test;
 
 describe("formatStatusLine", () => {
   test("formats installed component", () => {
@@ -215,13 +214,13 @@ describe("collectStatus + renderStatus", () => {
     }
   });
 
-  posixEngineTest("prints engine capabilities, mirror, and installed voices", async () => {
+  test("prints engine capabilities, mirror, and installed voices", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-installed-test-"));
     const cache = join(dir, ".cache", "kesha");
     const binDir = join(cache, "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -231,7 +230,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(binPath, 0o755);
     mkdirSync(join(cache, "models", "kokoro-82m", "voices"), { recursive: true });
     writeFileSync(join(cache, "models", "kokoro-82m", "voices", "am_michael.bin"), "voice");
     writeFileSync(join(cache, "models", "kokoro-82m", "voices", "README.txt"), "ignored");
@@ -274,7 +272,7 @@ describe("GigaAM in status", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  posixEngineTest("is listed as installed only when the engine says so, and --disk gives its size", async () => {
+  test("is listed as installed only when the engine says so, and --disk gives its size", async () => {
     const { cache, binDir } = stageEngineHome("kesha-status-gigaam-");
     const enginePath = join(binDir, "kesha-engine");
     mkdirSync(join(cache, "models", "gigaam-multilingual-v2"), { recursive: true });
@@ -282,11 +280,10 @@ describe("GigaAM in status", () => {
     const originalLog = console.log;
     const shown = async (state: "installed" | "missing") => {
       const asr = { models: [{ name: "gigaam", languages: ["ru"], state }] };
-      writeFileSync(
+      writeExecutable(
         enginePath,
         `#!/bin/sh\n[ "$1" = "describe" ] || exit 2\nprintf '%s\\n' '${describeJson({ backend: "onnx", features: ["transcribe.gigaam"], asr })}'\n`,
       );
-      chmodSync(enginePath, 0o755);
       const lines: string[] = [];
       console.log = (msg: string) => lines.push(msg);
       try {
@@ -316,7 +313,7 @@ describe("collectStatus --json payload (#647)", () => {
     return staged;
   }
 
-  posixEngineTest("engine installed: presence, path, capabilities, voices", async () => {
+  test("engine installed: presence, path, capabilities, voices", async () => {
     const { dir, cache, binPath } = healthyEngine();
     mkdirSync(join(cache, "models", "kokoro-82m", "voices"), { recursive: true });
     writeFileSync(join(cache, "models", "kokoro-82m", "voices", "am_michael.bin"), "voice");
@@ -356,7 +353,7 @@ describe("collectStatus --json payload (#647)", () => {
 
   // #801: `installed: true` with `capabilities: null` used to carry no hint at all, so
   // status read clean for an engine that could not answer a single question.
-  posixEngineTest("binary present but capabilities unreadable: installed, caps null, hint", async () => {
+  test("binary present but capabilities unreadable: installed, caps null, hint", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-json-broken-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(cache, "engine", "bin"), null);
@@ -374,14 +371,13 @@ describe("collectStatus --json payload (#647)", () => {
     }
   });
 
-  posixEngineTest("an engine that exits 0 and says nothing is not a clean bill", async () => {
+  test("an engine that exits 0 and says nothing is not a clean bill", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-json-mute-"));
     const cache = join(dir, ".cache", "kesha");
     const binDir = join(cache, "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(binPath, "#!/bin/sh\nexit 0\n");
-    chmodSync(binPath, 0o755);
+    writeExecutable(binPath, "#!/bin/sh\nexit 0\n");
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
@@ -395,14 +391,14 @@ describe("collectStatus --json payload (#647)", () => {
     }
   });
 
-  posixEngineTest("capabilities of the wrong shape are rejected, not forwarded", async () => {
+  test("capabilities of the wrong shape are rejected, not forwarded", async () => {
     // Non-null capabilities must mean it described itself: `renderStatus` calls `features.join` (#647).
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-json-shape-"));
     const cache = join(dir, ".cache", "kesha");
     const binDir = join(cache, "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -412,7 +408,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(binPath, 0o755);
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
@@ -426,13 +421,13 @@ exit 2
     }
   });
 
-  posixEngineTest("a stale engine is reported as a protocol mismatch, not a mute one", async () => {
+  test("a stale engine is reported as a protocol mismatch, not a mute one", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-protocol-"));
     const cache = join(dir, ".cache", "kesha");
     const binDir = join(cache, "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -442,7 +437,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(binPath, 0o755);
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
@@ -474,7 +468,7 @@ exit 2
     }
   });
 
-  posixEngineTest("--disk toggles the disk section", async () => {
+  test("--disk toggles the disk section", async () => {
     const { dir, cache } = healthyEngine();
     const model = "model";
     mkdirSync(join(cache, "models", "parakeet-tdt-v3"), { recursive: true });
@@ -738,7 +732,7 @@ describe("collectStatus disk accounting (#647)", () => {
   beforeEach(restoreEnv);
   afterEach(restoreEnv);
 
-  posixEngineTest("the Russian voice has its own row", async () => {
+  test("the Russian voice has its own row", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-ru-"));
     const cache = join(dir, ".cache", "kesha");
     process.env.KESHA_ENGINE_BIN = writeFakeEngine(join(cache, "engine", "bin"));
@@ -754,7 +748,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("a left-over Vosk model is called unused only for an engine known not to read it", async () => {
+  test("a left-over Vosk model is called unused only for an engine known not to read it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-vosk-"));
     const cache = join(dir, ".cache", "kesha");
     const engine = writeFakeEngine(join(cache, "engine", "bin"));
@@ -779,7 +773,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("empty component directories are dropped and the rest are summed", async () => {
+  test("empty component directories are dropped and the rest are summed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-sum-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(cache, "engine", "bin"));
@@ -795,7 +789,7 @@ describe("collectStatus disk accounting (#647)", () => {
     try {
       const disk = (await collectStatus({ disk: true })).disk!;
       // The Engine row covers the whole engine root, not just the bin/ dir the binary sits in.
-      const engineBytes = statSync(binPath).size + 32;
+      const engineBytes = executableBytes(binPath) + 32;
 
       expect(disk.components.map((c) => c.label)).toEqual(["Engine", "TTS (Kokoro)"]);
       expect(disk.components[0]?.sizeBytes).toBe(engineBytes);
@@ -807,7 +801,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an engine installed outside the cache is added to the total", async () => {
+  test("an engine installed outside the cache is added to the total", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-outside-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(dir, "opt", "engine", "bin"));
@@ -825,7 +819,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an overridden engine counts itself and its sidecar, never its prefix (#1313)", async () => {
+  test("an overridden engine counts itself and its sidecar, never its prefix (#1313)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-prefix-"));
     const cache = join(dir, ".cache", "kesha");
     const prefix = join(dir, "usr", "local");
@@ -851,7 +845,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an overridden engine never walks a directory behind a sidecar name (#1313)", async () => {
+  test("an overridden engine never walks a directory behind a sidecar name (#1313)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-sidecar-dir-"));
     const cache = join(dir, ".cache", "kesha");
     const prefix = join(dir, "usr", "local");
@@ -872,7 +866,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an outside engine symlink into the cache is counted once (#1313)", async () => {
+  test("an outside engine symlink into the cache is counted once (#1313)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-engine-link-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = join(dir, "override", "kesha-engine");
@@ -885,15 +879,14 @@ describe("collectStatus disk accounting (#647)", () => {
     process.env.HOME = dir;
     try {
       const disk = (await collectStatus({ disk: true })).disk!;
-      const engineBytes = statSync(cachedEngine).size;
-      expect(disk.components.find((c) => c.label === "Engine")?.sizeBytes).toBe(engineBytes);
-      expect(disk.totalBytes).toBe(engineBytes);
+      expect(disk.components.find((c) => c.label === "Engine")?.sizeBytes).toBe(statSync(cachedEngine).size);
+      expect(disk.totalBytes).toBe(executableBytes(cachedEngine));
     } finally {
       removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a sibling directory sharing the cache path prefix is counted (#790)", async () => {
+  test("a sibling directory sharing the cache path prefix is counted (#790)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-sibling-"));
     const cache = join(dir, ".cache", "kesha");
     // `<cache>-alt` is a string prefix match for the cache but is not inside it.
@@ -912,7 +905,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  posixEngineTest("an engine rooted at the cache itself is counted once", async () => {
+  test("an engine rooted at the cache itself is counted once", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-atroot-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(cache, "bin"));
@@ -924,13 +917,13 @@ describe("collectStatus disk accounting (#647)", () => {
     process.env.HOME = dir;
     try {
       const disk = (await collectStatus({ disk: true })).disk!;
-      expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
+      expect(disk.totalBytes).toBe(64 + executableBytes(binPath));
     } finally {
       removeTempDir(dir);
     }
   });
 
-  posixEngineTest("a trailing separator on KESHA_CACHE_DIR does not double-count", async () => {
+  test("a trailing separator on KESHA_CACHE_DIR does not double-count", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-trailing-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(cache, "engine", "bin"));
@@ -942,7 +935,7 @@ describe("collectStatus disk accounting (#647)", () => {
     process.env.HOME = dir;
     try {
       const disk = (await collectStatus({ disk: true })).disk!;
-      expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
+      expect(disk.totalBytes).toBe(64 + executableBytes(binPath));
     } finally {
       removeTempDir(dir);
     }
@@ -972,7 +965,7 @@ describe("collectStatus FluidAudio accounting (#688)", () => {
     const binDir = join(cache, "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -982,7 +975,6 @@ fi
 exit 2
 `,
     );
-    chmodSync(binPath, 0o755);
     write(join(cache, "models", "kokoro-82m", "voice.bin"), 64);
 
     process.env.KESHA_ENGINE_BIN = binPath;
@@ -991,7 +983,7 @@ exit 2
     return { dir, fluidHome, cache, binPath };
   }
 
-  posixEngineTest("a machine split across both layouts counts each subsystem once", async () => {
+  test("a machine split across both layouts counts each subsystem once", async () => {
     const { dir, fluidHome, cache, binPath } = stage("kesha-status-fluid-mixed-");
     const fluidRoot = join(fluidHome, "Library", "Application Support", "FluidAudio");
     for (const file of ASR_FILES) write(join(fluidRoot, "Models", "parakeet-tdt-0.6b-v3", file), 10);
@@ -1001,7 +993,7 @@ exit 2
     try {
       const disk = (await collectStatus({ disk: true, homeDir: fluidHome })).disk!;
 
-      expect(disk.totalBytes).toBe(statSync(binPath).size + 64 + 128);
+      expect(disk.totalBytes).toBe(executableBytes(binPath) + 64 + 128);
       expect(disk.externalRoots).toEqual([
         {
           path: fluidRoot,
@@ -1029,7 +1021,7 @@ exit 2
     }
   });
 
-  posixEngineTest("an install predating #688 puts all three legacy roots in the total", async () => {
+  test("an install predating #688 puts all three legacy roots in the total", async () => {
     const { dir, fluidHome, binPath } = stage("kesha-status-fluid-legacy-");
     const support = join(fluidHome, "Library", "Application Support");
     for (const file of ASR_FILES) {
@@ -1049,7 +1041,7 @@ exit 2
         "TTS (Kokoro G2P)",
         "Speaker labels, compiled model (not read)",
       ]);
-      expect(disk.grandTotalBytes).toBe(statSync(binPath).size + 64 + 380);
+      expect(disk.grandTotalBytes).toBe(executableBytes(binPath) + 64 + 380);
     } finally {
       removeTempDir(dir);
       removeTempDir(fluidHome);
@@ -1057,7 +1049,7 @@ exit 2
   });
 
   // Otherwise a relocated ~800 MB of ANE bundles shows up only as "other cache files" (#688).
-  posixEngineTest("a CoreML engine itemises the FluidAudio bytes inside the cache", async () => {
+  test("a CoreML engine itemises the FluidAudio bytes inside the cache", async () => {
     const { dir, fluidHome, cache } = stage("kesha-status-fluid-incache-", "coreml");
     write(join(cache, "fluidaudio", "kokoro-82m-coreml", "bundle.bin"), 128);
 
@@ -1081,7 +1073,7 @@ exit 2
   }
 
   // #1749 moved CoreML ASR to Encoder_v2; an upgraded bundle keeps the 6-bit encoder beside it (#1750).
-  posixEngineTest("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
+  test("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
     const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-", "coreml");
     const { bundle, encoder } = seedOlderAsrBundle(cache);
     writeInstalledEngineVersion(binPath, "2.10.0");
@@ -1116,7 +1108,7 @@ exit 2
     }
   });
 
-  posixEngineTest("an ONNX engine reports no unused ASR encoder, whatever FluidAudio left on disk", async () => {
+  test("an ONNX engine reports no unused ASR encoder, whatever FluidAudio left on disk", async () => {
     const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-onnx-", "onnx");
     const { bundle } = seedOlderAsrBundle(cache);
     writeInstalledEngineVersion(binPath, "2.10.0");
@@ -1129,7 +1121,7 @@ exit 2
     }
   });
 
-  posixEngineTest("a fresh install reports no external root and no inflated total", async () => {
+  test("a fresh install reports no external root and no inflated total", async () => {
     const { dir, fluidHome } = stage("kesha-status-fluid-fresh-");
     try {
       const disk = (await collectStatus({ disk: true, homeDir: fluidHome })).disk!;
@@ -1190,16 +1182,16 @@ describe("collectStatus voice inventory", () => {
     }
   });
 
-  posixEngineTest("advertises no Russian voices for the files of an older engine", async () => {
+  test("advertises no Russian voices for the files of an older engine", async () => {
     const vosk = ["model.onnx", "dictionary", "config.json", "bert/model.onnx", "bert/vocab.txt"];
     expect(await voicesWithRussianFiles(vosk.map((file) => `models/vosk-ru/${file}`))).toEqual([]);
   });
 
-  posixEngineTest("advertises both Russian voices once every file is present", async () => {
+  test("advertises both Russian voices once every file is present", async () => {
     expect(await voicesWithRussianFiles(GIGAEDGE_RU_RELPATHS)).toEqual(["ru-giga-f01", "ru-giga-m01"]);
   });
 
-  posixEngineTest("voices are listed in sorted order across engines", async () => {
+  test("voices are listed in sorted order across engines", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-voice-order-"));
     const cache = join(dir, ".cache", "kesha");
     const binPath = writeFakeEngine(join(cache, "engine", "bin"));
@@ -1235,7 +1227,7 @@ describe("collectStatus voice inventory", () => {
     }
   });
 
-  posixEngineTest("an engine the OS refuses to run reports capabilities as null", async () => {
+  test("an engine the OS refuses to run reports capabilities as null", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-unrunnable-"));
     const binDir = join(dir, ".cache", "kesha", "engine", "bin");
     mkdirSync(binDir, { recursive: true });
@@ -1315,38 +1307,33 @@ describe("human status output is a load-bearing contract (#647)", () => {
 
   // #801: the human path is where the false clean bill was read — the mute engine printed
   // a green Binary line and nothing on stderr at all.
-  posixEngineTest(
-    "a mute engine reaches stderr with the repair command",
-    async () => {
-      const dir = mkdtempSync(join(tmpdir(), "kesha-status-mute-"));
-      const binDir = join(dir, ".cache", "kesha", "engine", "bin");
-      mkdirSync(binDir, { recursive: true });
-      const binPath = join(binDir, "kesha-engine");
-      writeFileSync(binPath, "#!/bin/sh\nexit 0\n");
-      chmodSync(binPath, 0o755);
-      const proc = Bun.spawn([process.execPath, "bin/kesha.js", "status"], {
-        stdout: "pipe",
-        stderr: "pipe",
-        cwd: `${import.meta.dir}/../..`,
-        env: {
-          ...process.env,
-          KESHA_ENGINE_BIN: binPath,
-          KESHA_CACHE_DIR: join(dir, ".cache", "kesha"),
-          HOME: dir,
-          NO_COLOR: "1",
-        },
-      });
-      try {
-        const [, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-        await proc.exited;
-        expect(stderr).toContain("not functional (reports no capabilities)");
-        expect(stderr).toContain("kesha install");
-      } finally {
-        removeTempDir(dir);
-      }
-    },
-    15_000,
-  );
+  test("a mute engine reaches stderr with the repair command", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-status-mute-"));
+    const binDir = join(dir, ".cache", "kesha", "engine", "bin");
+    mkdirSync(binDir, { recursive: true });
+    const binPath = join(binDir, "kesha-engine");
+    writeExecutable(binPath, "#!/bin/sh\nexit 0\n");
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "status"], {
+      stdout: "pipe",
+      stderr: "pipe",
+      cwd: `${import.meta.dir}/../..`,
+      env: {
+        ...process.env,
+        KESHA_ENGINE_BIN: binPath,
+        KESHA_CACHE_DIR: join(dir, ".cache", "kesha"),
+        HOME: dir,
+        NO_COLOR: "1",
+      },
+    });
+    try {
+      const [, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+      await proc.exited;
+      expect(stderr).toContain("not functional (reports no capabilities)");
+      expect(stderr).toContain("kesha install");
+    } finally {
+      removeTempDir(dir);
+    }
+  }, 15_000);
 });
 
 // T2-6: the cache scan does not see the ANE packs.
@@ -1358,7 +1345,7 @@ describe("collectStatus reports what the engine can speak with", () => {
 
   const ENGINE_VOICES = ["en-am_michael", "es-em_alex", "ru-giga-m01"];
 
-  posixEngineTest("an installed engine's --list-voices union is the inventory", async () => {
+  test("an installed engine's --list-voices union is the inventory", async () => {
     const home = stageEngineHome("kesha-status-engine-voices-");
     writeVoiceListingEngine(home.binDir, ENGINE_VOICES);
     mkdirSync(join(home.cache, "models", "kokoro-82m", "voices"), { recursive: true });
@@ -1367,7 +1354,7 @@ describe("collectStatus reports what the engine can speak with", () => {
     expect((await collectStatus()).voices).toEqual(ENGINE_VOICES);
   });
 
-  posixEngineTest("an engine that cannot answer falls back to the cache scan", async () => {
+  test("an engine that cannot answer falls back to the cache scan", async () => {
     const home = stageEngineHome("kesha-status-voices-fallback-");
     writeFakeEngine(home.binDir);
     mkdirSync(join(home.cache, "models", "kokoro-82m", "voices"), { recursive: true });
@@ -1397,11 +1384,10 @@ describe("kesha status --check", () => {
     const binDir = join(home, "cache", "engine", "bin");
     mkdirSync(binDir, { recursive: true });
     const binPath = join(binDir, "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "onnx", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
     );
-    chmodSync(binPath, 0o755);
   }
 
   // What an engine without the `models` feature loads: the fp32 encoder of v2.10 and earlier.
@@ -1436,13 +1422,12 @@ describe("kesha status --check", () => {
     }
   });
 
-  posixEngineTest("an engine that never answers describe fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt (#1580)", async () => {
+  test("an engine that never answers describe fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt (#1580)", async () => {
     const restoreEnv = saveEngineEnv();
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-hang-"));
     try {
       const binPath = join(dir, "kesha-engine");
-      writeFileSync(binPath, "#!/bin/sh\nexec sleep 30\n");
-      chmodSync(binPath, 0o755);
+      writeExecutable(binPath, "#!/bin/sh\nexec sleep 30\n");
       process.env.KESHA_ENGINE_BIN = binPath;
       const err = await assertReady(300).then(
         () => null,
@@ -1458,13 +1443,12 @@ describe("kesha status --check", () => {
     }
   });
 
-  posixEngineTest("an engine KESHA_ENGINE_BIN points at that answers describe with garbage names the variable in its hint (#1581)", async () => {
+  test("an engine KESHA_ENGINE_BIN points at that answers describe with garbage names the variable in its hint (#1581)", async () => {
     const restoreEnv = saveEngineEnv();
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-garbage-"));
     try {
       const binPath = join(dir, "kesha-engine");
-      writeFileSync(binPath, "#!/bin/sh\necho garbage\n");
-      chmodSync(binPath, 0o755);
+      writeExecutable(binPath, "#!/bin/sh\necho garbage\n");
       process.env.KESHA_ENGINE_BIN = binPath;
       const err = await assertReady().then(
         () => null,
@@ -1482,60 +1466,54 @@ describe("kesha status --check", () => {
     }
   });
 
-  posixEngineTest(
-    "an engine without the ASR model exits 1 naming the model directory",
-    async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noasr-"));
-      try {
-        writeOnnxEngine(home);
-        const { stdout, stderr, exitCode } = await runCheck(home);
-        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-        expect(stderr).toContain("error [E_MODEL_MISSING]");
-        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3"));
-      } finally {
-        removeTempDir(home);
-      }
-    },
-    15_000,
-  );
+  test("an engine without the ASR model exits 1 naming the model directory", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noasr-"));
+    try {
+      writeOnnxEngine(home);
+      const { stdout, stderr, exitCode } = await runCheck(home);
+      expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+      expect(stderr).toContain("error [E_MODEL_MISSING]");
+      expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3"));
+    } finally {
+      removeTempDir(home);
+    }
+  }, 15_000);
 
-  posixEngineTest(
-    "an ASR file of the wrong size exits 1 naming that file",
-    async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-badasr-"));
-      try {
-        writeOnnxEngine(home);
-        writeAsrFiles(home, { ...ASR_SIZES, "vocab.txt": 0 });
-        const { stdout, stderr, exitCode } = await runCheck(home);
-        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-        expect(stderr).toContain("error [E_MODEL_MISSING]");
-        expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3", "vocab.txt"));
-      } finally {
-        removeTempDir(home);
-      }
-    },
-    15_000,
-  );
+  test("an ASR file of the wrong size exits 1 naming that file", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-badasr-"));
+    try {
+      writeOnnxEngine(home);
+      writeAsrFiles(home, { ...ASR_SIZES, "vocab.txt": 0 });
+      const { stdout, stderr, exitCode } = await runCheck(home);
+      expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+      expect(stderr).toContain("error [E_MODEL_MISSING]");
+      expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3", "vocab.txt"));
+    } finally {
+      removeTempDir(home);
+    }
+  }, 15_000);
 
-  posixEngineTest(
-    "an engine that cannot be launched fails with E_ENGINE_SPAWN even when the ASR files are there",
-    async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noexec-"));
-      try {
-        writeOnnxEngine(home);
-        const binPath = join(home, "cache", "engine", "bin", "kesha-engine");
+  test("an engine that cannot be launched fails with E_ENGINE_SPAWN even when the ASR files are there", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noexec-"));
+    try {
+      const binPath = join(home, "cache", "engine", "bin", process.platform === "win32" ? "kesha-engine.exe" : "kesha-engine");
+      writeOnnxEngine(home);
+      if (process.platform === "win32") {
+        // Removed first: it is a hard link to the launcher every other fake shares.
+        rmSync(binPath);
+        writeFileSync(binPath, "not an executable");
+      } else {
         chmodSync(binPath, 0o644);
-        writeAsrFiles(home, ASR_SIZES);
-        const { stdout, stderr, exitCode } = await runCheck(home);
-        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-        expect(stderr).toContain("error [E_ENGINE_SPAWN]");
-        expect(stderr).toContain(binPath);
-      } finally {
-        removeTempDir(home);
       }
-    },
-    15_000,
-  );
+      writeAsrFiles(home, ASR_SIZES);
+      const { stdout, stderr, exitCode } = await runCheck(home);
+      expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+      expect(stderr).toContain("error [E_ENGINE_SPAWN]");
+      expect(stderr).toContain(binPath);
+    } finally {
+      removeTempDir(home);
+    }
+  }, 15_000);
 
   // #1677: the Engine decides, so a file list the CLI keeps cannot say ready while the Engine would download.
   describe("Engine model state", () => {
@@ -1547,72 +1525,58 @@ describe("kesha status --check", () => {
       for (const name of FLUID_ASR_FILES) writeFileSync(join(dir, name), "");
     }
 
-    posixEngineTest(
-      "an Engine that reports ASR missing fails the check though every file the CLI list names exists",
-      async () => {
-        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-missing-"));
-        try {
-          writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: false, langId: true }, "coreml");
-          writeFluidAsrBundle(home);
-          const { stdout, stderr, exitCode } = await runCheck(home);
-          expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-          expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
-          expect(stderr).toContain("kesha install");
-        } finally {
-          removeTempDir(home);
-        }
-      },
-      15_000,
-    );
+    test("an Engine that reports ASR missing fails the check though every file the CLI list names exists", async () => {
+      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-missing-"));
+      try {
+        writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: false, langId: true }, "coreml");
+        writeFluidAsrBundle(home);
+        const { stdout, stderr, exitCode } = await runCheck(home);
+        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+        expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
+        expect(stderr).toContain("kesha install");
+      } finally {
+        removeTempDir(home);
+      }
+    }, 15_000);
 
-    posixEngineTest(
-      "a CoreML engine without the models feature (before v2.9) passes the check on the 6-bit Encoder.mlmodelc it loads",
-      async () => {
-        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-"));
-        try {
-          const binDir = join(home, "cache", "engine", "bin");
-          mkdirSync(binDir, { recursive: true });
-          writeFileSync(
-            join(binDir, "kesha-engine"),
-            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
-          );
-          chmodSync(join(binDir, "kesha-engine"), 0o755);
-          const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
-          mkdirSync(dir, { recursive: true });
-          for (const name of FLUID_ASR_FILES.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f))) writeFileSync(join(dir, name), "");
-          const { stdout, stderr, exitCode } = await runCheck(home);
-          expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        } finally {
-          removeTempDir(home);
-        }
-      },
-      15_000,
-    );
+    test("a CoreML engine without the models feature (before v2.9) passes the check on the 6-bit Encoder.mlmodelc it loads", async () => {
+      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-"));
+      try {
+        const binDir = join(home, "cache", "engine", "bin");
+        mkdirSync(binDir, { recursive: true });
+        writeExecutable(
+          join(binDir, "kesha-engine"),
+          `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+        );
+        const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
+        mkdirSync(dir, { recursive: true });
+        for (const name of FLUID_ASR_FILES.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f))) writeFileSync(join(dir, name), "");
+        const { stdout, stderr, exitCode } = await runCheck(home);
+        expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      } finally {
+        removeTempDir(home);
+      }
+    }, 15_000);
 
-    posixEngineTest(
-      "a CoreML engine without the models feature fails the check on a bundle holding only Encoder_v2.mlmodelc",
-      async () => {
-        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-v2-"));
-        try {
-          const binDir = join(home, "cache", "engine", "bin");
-          mkdirSync(binDir, { recursive: true });
-          writeFileSync(
-            join(binDir, "kesha-engine"),
-            `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
-          );
-          chmodSync(join(binDir, "kesha-engine"), 0o755);
-          writeFluidAsrBundle(home);
-          const { stdout, stderr, exitCode } = await runCheck(home);
-          expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-          expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
-        } finally {
-          removeTempDir(home);
-        }
-      },
-      15_000,
-    );
+    test("a CoreML engine without the models feature fails the check on a bundle holding only Encoder_v2.mlmodelc", async () => {
+      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-v2-"));
+      try {
+        const binDir = join(home, "cache", "engine", "bin");
+        mkdirSync(binDir, { recursive: true });
+        writeExecutable(
+          join(binDir, "kesha-engine"),
+          `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
+        );
+        writeFluidAsrBundle(home);
+        const { stdout, stderr, exitCode } = await runCheck(home);
+        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
+        expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
+      } finally {
+        removeTempDir(home);
+      }
+    }, 15_000);
 
-    posixEngineTest("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
+    test("an Engine that never answers models --json fails as E_ENGINE_PROTOCOL with exit 1, not an interrupt", async () => {
       const restoreEnv = saveEngineEnv();
       const dir = mkdtempSync(join(tmpdir(), "kesha-status-check-models-hang-"));
       try {
@@ -1632,35 +1596,27 @@ describe("kesha status --check", () => {
       }
     });
 
-    posixEngineTest(
-      "an Engine that reports ASR installed passes the check though no ASR file is on disk",
-      async () => {
-        const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-ready-"));
-        try {
-          writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: true, langId: false }, "coreml");
-          const { stdout, stderr, exitCode } = await runCheck(home);
-          expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        } finally {
-          removeTempDir(home);
-        }
-      },
-      15_000,
-    );
-  });
-
-  posixEngineTest(
-    "an installed engine and ASR model exit 0 with nothing on stdout",
-    async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-ready-"));
+    test("an Engine that reports ASR installed passes the check though no ASR file is on disk", async () => {
+      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-engine-ready-"));
       try {
-        writeOnnxEngine(home);
-        writeAsrFiles(home, ASR_SIZES);
+        writeModelStateEngine(join(home, "cache", "engine", "bin"), { asr: true, langId: false }, "coreml");
         const { stdout, stderr, exitCode } = await runCheck(home);
         expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       } finally {
         removeTempDir(home);
       }
-    },
-    15_000,
-  );
+    }, 15_000);
+  });
+
+  test("an installed engine and ASR model exit 0 with nothing on stdout", async () => {
+    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-ready-"));
+    try {
+      writeOnnxEngine(home);
+      writeAsrFiles(home, ASR_SIZES);
+      const { stdout, stderr, exitCode } = await runCheck(home);
+      expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    } finally {
+      removeTempDir(home);
+    }
+  }, 15_000);
 });

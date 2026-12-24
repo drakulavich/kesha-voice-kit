@@ -23,6 +23,7 @@ import { exitCodeFor, KeshaError } from "../../src/engine/events";
 import { errorMessage } from "../../src/error-utils";
 import { describeJson, isolateEngineCache } from "../helpers/fake-engine";
 import { removeTempDir, tempDir } from "../helpers/temp-dir";
+import { writeExecutable } from "../helpers/executable";
 
 /** Strips ANSI SGR sequences so captured `process.stderr.write` output can be asserted on plainly. */
 function stripAnsi(text: string): string {
@@ -274,16 +275,11 @@ describe("waitUntilSpawnable (#216)", () => {
     expect(isTransientSpawnLock("EPERM: operation not permitted")).toBe(false);
   });
 
-  // The fixture is a shell script, which Windows cannot spawn — the lock-clearing
-  // behaviour itself is what `windows-engine-smoke` exercises against a real PE.
-  const spawnFixtureTest = process.platform === "win32" ? test.skip : test;
-
-  spawnFixtureTest("returns once the binary spawns", async () => {
+  test("returns once the binary spawns", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-spawnable-"));
     try {
       const binPath = join(dir, "engine");
-      writeFileSync(binPath, "#!/bin/sh\nexit 0\n");
-      chmodSync(binPath, 0o755);
+      writeExecutable(binPath, "#!/bin/sh\nexit 0\n");
       await waitUntilSpawnable(binPath);
     } finally {
       removeTempDir(dir);
@@ -292,12 +288,12 @@ describe("waitUntilSpawnable (#216)", () => {
 
   // Gatekeeper SIGKILLs an untrusted ad-hoc binary after the spawn succeeds, so "it spawned"
   // was never proof it ran — and the `.version` marker written next vouched for it (#770).
-  spawnFixtureTest("a binary killed by a signal is not accepted as spawnable", async () => {
+  // Windows has no signals, so the exit reads as a plain status.
+  test.skipIf(process.platform === "win32")("a binary killed by a signal is not accepted as spawnable", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-spawnable-killed-"));
     try {
       const binPath = join(dir, "engine");
-      writeFileSync(binPath, "#!/bin/sh\nkill -9 $$\n");
-      chmodSync(binPath, 0o755);
+      writeExecutable(binPath, "#!/bin/sh\nkill -9 $$\n");
       await expect(waitUntilSpawnable(binPath, 1_000)).rejects.toThrow(/could not be started/);
     } finally {
       removeTempDir(dir);
@@ -337,7 +333,7 @@ describe("waitUntilSpawnable (#216)", () => {
     }
   });
 
-  spawnFixtureTest("an unspawnable KESHA_ENGINE_BIN keeps its override advice, once, in one coded line", async () => {
+  test("an unspawnable KESHA_ENGINE_BIN keeps its override advice, once, in one coded line", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-spawnable-override-"));
     const saved = process.env.KESHA_ENGINE_BIN;
     try {
@@ -364,7 +360,7 @@ describe("waitUntilSpawnable (#216)", () => {
 
   // A lock cannot be taken on demand, so the path carries the lock's errno: a non-executable file
   // fails to spawn with a message quoting that path, which the classifier reads as transient.
-  spawnFixtureTest("an engine still locked at the deadline is E_ENGINE_SPAWN, exit 1, with the fix as its hint", async () => {
+  test("an engine still locked at the deadline is E_ENGINE_SPAWN, exit 1, with the fix as its hint", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-spawnable-locked-"));
     try {
       mkdirSync(join(dir, "EBUSY"));
@@ -393,8 +389,6 @@ describe("waitUntilSpawnable (#216)", () => {
 describe("the install spawns speak protocol 4 (#1163, #1181)", () => {
   // The warmup only ever spawns on darwin-arm64 — same gate `engine-install-decisions.test.ts` uses.
   const darwinArmTest = isDarwinArm64() ? test : test.skip;
-  // The stubs below are `#!/bin/sh`; Windows cannot execute one, and these assert no Windows behaviour.
-  const posixTest = process.platform === "win32" ? test.skip : test;
   let releaseCacheIsolation: () => void = () => {};
   const tempDirs: string[] = [];
 
@@ -412,8 +406,7 @@ describe("the install spawns speak protocol 4 (#1163, #1181)", () => {
     mkdirSync(join(dir, "bin"), { recursive: true });
     for (const spec of SIDECARS) {
       const path = join(dir, "bin", spec.fileBasename);
-      writeFileSync(path, "#!/bin/sh\nexit 0\n");
-      chmodSync(path, 0o755);
+      writeExecutable(path, "#!/bin/sh\nexit 0\n");
     }
     return dir;
   }
@@ -421,7 +414,7 @@ describe("the install spawns speak protocol 4 (#1163, #1181)", () => {
   /** Answers `describe`, `--version` and `install` for the cache-validity/model-install phases, and `say` (the warmup) with `sayBody`. */
   function writeEngineWithSayBody(dir: string, sayBody: string): string {
     const binPath = join(dir, "bin", "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 case "$1" in
@@ -435,7 +428,6 @@ fi
 exit 0
 `,
     );
-    chmodSync(binPath, 0o755);
     writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
     process.env.KESHA_ENGINE_BIN = binPath;
     return binPath;
@@ -463,7 +455,7 @@ exit 0
   /** Answers `describe`, `--version` and `install`, with `installBody` driving the model-install spawn. */
   function writeEngineWithInstallBody(dir: string, installBody: string, installExit = 0): string {
     const binPath = join(dir, "bin", "kesha-engine");
-    writeFileSync(
+    writeExecutable(
       binPath,
       `#!/bin/sh
 case "$1" in
@@ -477,7 +469,6 @@ fi
 exit 0
 `,
     );
-    chmodSync(binPath, 0o755);
     writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
     process.env.KESHA_ENGINE_BIN = binPath;
     return binPath;
@@ -488,7 +479,7 @@ exit 0
    * stderr was redirected. A line per whole percent would add hundreds of rows to every CI
    * install log, so the percentage belongs on the repainting row and nowhere else.
    */
-  posixTest("a redirected install keeps its discrete steps and gains no line per percent", async () => {
+  test("a redirected install keeps its discrete steps and gains no line per percent", async () => {
     const dir = stageInstallableEngine("kesha-install-progress-");
     writeEngineWithInstallBody(
       dir,
@@ -508,7 +499,7 @@ exit 0
     expect(stderr).not.toContain("2.0/2.0MB");
   });
 
-  posixTest("on a terminal the byte counter repaints one row and the discrete steps keep their lines", async () => {
+  test("on a terminal the byte counter repaints one row and the discrete steps keep their lines", async () => {
     const dir = stageInstallableEngine("kesha-install-progress-tty-");
     writeEngineWithInstallBody(
       dir,
@@ -527,7 +518,7 @@ exit 0
     expect(stderr).toContain("GET models/encoder.onnx\n");
   });
 
-  posixTest("a failing model install raises the engine's code, not a bare exit status", async () => {
+  test("a failing model install raises the engine's code, not a bare exit status", async () => {
     const dir = stageInstallableEngine("kesha-install-coded-");
     writeEngineWithInstallBody(
       dir,
@@ -551,7 +542,7 @@ exit 0
    * knows. Its record counterpart is pinned at `src/engine.ts`; this one lost its pin when the
    * prose-writing stub in `cli-contracts` became a protocol violation instead (review of #1185).
    */
-  posixTest("a model install that exits non-zero saying nothing is E_INTERNAL with the exit status, a next step and exit 1 (#1512)", async () => {
+  test("a model install that exits non-zero saying nothing is E_INTERNAL with the exit status, a next step and exit 1 (#1512)", async () => {
     const dir = stageInstallableEngine("kesha-install-silent-");
     writeEngineWithInstallBody(dir, "  :", 3);
 
@@ -568,7 +559,8 @@ exit 0
     expect(exitCodeFor(caught)).toBe(1);
   });
 
-  posixTest("a model install killed by a signal names it (#1512)", async () => {
+  // Windows has no signals, so the exit carries no name.
+  test.skipIf(process.platform === "win32")("a model install killed by a signal names it (#1512)", async () => {
     const dir = stageInstallableEngine("kesha-install-signal-");
     writeEngineWithInstallBody(dir, "  kill -SEGV $$");
 

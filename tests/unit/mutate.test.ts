@@ -250,8 +250,6 @@ describe("bun scripts/mutate.ts — the green baseline (#1155)", () => {
   });
 });
 
-const posixTest = process.platform === "win32" ? test.skip : test;
-
 /** Passes on the untouched file and, once mutated, hangs in a grandchild the way a cleanup-path match did on #956. */
 const HANG_WHEN_MUTATED = `${RECORD}if (text.includes("locked")) process.exit(0);
 if (process.argv[6]) writeFileSync(process.argv[6], String(process.pid));
@@ -279,7 +277,7 @@ await child.exited;
 `;
 
 describe("bun scripts/mutate.ts — the timeout (#1211)", () => {
-  posixTest("a mutated run that hangs is killed with its whole tree, restored, and NOT A VALID RUN, exit 3", async () => {
+  test("a mutated run that hangs is killed with its whole tree, restored, and NOT A VALID RUN, exit 3", async () => {
     const s = scenario();
     const hang = s.script("hang.ts", HANG_WHEN_MUTATED);
     const sleep = s.script("sleep.ts", SLEEP);
@@ -297,7 +295,7 @@ describe("bun scripts/mutate.ts — the timeout (#1211)", () => {
     expect(await waitForPidExit(grandchild)).toBe(true);
   });
 
-  posixTest("a grandchild that keeps forking cannot outrun the kill: every process it recorded is gone", async () => {
+  test("a grandchild that keeps forking cannot outrun the kill: every process it recorded is gone", async () => {
     const s = scenario();
     const tester = s.script("fork-tester.ts", FORK_WHEN_MUTATED);
     const loop = s.script("fork-loop.ts", FORK_LOOP);
@@ -329,7 +327,7 @@ describe("bun scripts/mutate.ts — the timeout (#1211)", () => {
     expect((await mutate.result).exitCode).toBe(3);
   });
 
-  posixTest("MUTATE_TIMEOUT_SECONDS sets the default budget", async () => {
+  test("MUTATE_TIMEOUT_SECONDS sets the default budget", async () => {
     const s = scenario();
     const hang = s.script("hang.ts", HANG_WHEN_MUTATED);
     const sleep = s.script("sleep.ts", SLEEP);
@@ -398,7 +396,8 @@ describe("bun scripts/mutate.ts — the sidecar (#1211)", () => {
     };
   }
 
-  posixTest("SIGTERM mid-run restores the file, removes the sidecar, kills the test tree and exits 3", async () => {
+  // Windows has no SIGTERM to catch: the kill ends mutate at once.
+  test.skipIf(process.platform === "win32")("SIGTERM mid-run restores the file, removes the sidecar, kills the test tree and exits 3", async () => {
     const s = scenario();
     const sidecar = `${s.target}.mutate-orig`;
     const { args, childPid, grandchildPid } = hanging(s);
@@ -417,7 +416,7 @@ describe("bun scripts/mutate.ts — the sidecar (#1211)", () => {
     expect(await waitForPidExit(grandchild)).toBe(true);
   });
 
-  posixTest("SIGKILL leaves the sidecar as evidence, and the next run refuses until it is restored", async () => {
+  test("SIGKILL leaves the sidecar as evidence, and the next run refuses until it is restored", async () => {
     const s = scenario();
     const sidecar = `${s.target}.mutate-orig`;
     const { args, childPid, grandchildPid } = hanging(s);
@@ -429,7 +428,8 @@ describe("bun scripts/mutate.ts — the sidecar (#1211)", () => {
     expect(readFileSync(s.target, "utf8")).toBe("\nrun();\n");
     expect(readFileSync(sidecar, "utf8")).toBe(ORIGINAL);
     // The orphans hold mutate's inherited stdio, so its streams only close once they are gone.
-    for (const orphan of [child, grandchild]) process.kill(orphan, "SIGKILL");
+    // On Windows they die with mutate, so a kill here races their exit.
+    if (process.platform !== "win32") for (const orphan of [child, grandchild]) process.kill(orphan, "SIGKILL");
     expect(await waitForPidExit(child)).toBe(true);
     expect(await waitForPidExit(grandchild)).toBe(true);
     await mutate.result;

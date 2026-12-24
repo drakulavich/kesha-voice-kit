@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AsrModelCapability, DescribeDocument, FlagSchema, TtsLanguageCapability } from "../../src/engine/describe";
 import { engineChecksums } from "../../src/engine-install";
+import { writeExecutable } from "./executable";
 import { removeTempDir, tempDir } from "./temp-dir";
 
 const ENGINE_ENV = ["KESHA_ENGINE_BIN", "KESHA_CACHE_DIR", "KESHA_HOME", "HOME", "KESHA_MODEL_MIRROR", "KESHA_STATS_DB"] as const;
@@ -183,8 +184,7 @@ export function writeFakeEngine(binDir: string, features: string[] | null = ["tt
     features === null
       ? ""
       : `if [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "fake-coreml", profile: "darwin", features })}'\n  exit 0\nfi\n`;
-  writeFileSync(binPath, `#!/bin/sh\n${body}exit 2\n`);
-  chmodSync(binPath, 0o755);
+  writeExecutable(binPath, `#!/bin/sh\n${body}exit 2\n`);
   return binPath;
 }
 
@@ -203,7 +203,7 @@ export function writeModelStateEngine(binDir: string, components: Record<string,
         : components === null
           ? `printf "%s\\n" '{"kind":"error","code":"E_CACHE_CORRUPT","message":"models dir unreadable"}' >&2\n  exit 1`
           : `printf "%s\\n" '${JSON.stringify({ components })}'\n  exit 0`;
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -216,14 +216,13 @@ fi
 exit 2
 `,
   );
-  chmodSync(binPath, 0o755);
   return binPath;
 }
 
 export function writeTranscribingEngine(prefix: string, features: string[], transcribeBody: string, detectedLang?: string): string {
   const dir = tempDir(prefix);
   const path = join(dir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -246,7 +245,19 @@ fi
 }exit 2
 `,
   );
-  chmodSync(path, 0o755);
+  return path;
+}
+
+/**
+ * An engine that writes its pid to `pidFile` and never exits. With `features` it answers `describe` first; without, `describe` hangs
+ * as well. It runs on Bun because `$$` in an MSYS shell is not a Windows pid.
+ */
+export function writeHangingEngine(path: string, pidFile: string, features?: string[]): string {
+  const describe = features && `if (Bun.argv[2] === "describe") {\n  console.log(${JSON.stringify(describeJson({ features }))});\n  process.exit(0);\n}\n`;
+  writeExecutable(
+    path,
+    `#!${process.execPath}\n${describe ?? ""}await Bun.write(${JSON.stringify(pidFile)}, String(process.pid));\nawait Bun.sleep(30_000);\n`,
+  );
   return path;
 }
 
@@ -254,10 +265,8 @@ fi
  * A stub engine that echoes the environment it was handed, for asserting what a spawned
  * child actually inherits (#874).
  *
- * Runs under `bun` instead of a shell script so it executes on Windows too: an
- * extensionless `#!/bin/sh` file is not executable there, which is why the other
- * stub-driven tests in this suite are win32-skipped. Returns the argv pair rather than a
- * path, because the interpreter is the binary and the script is its argument.
+ * Returns the argv pair rather than a path, because the interpreter is the binary and the
+ * script is its argument.
  */
 export function envEchoEngine(vars: string[]): { binPath: string; args: string[] } {
   const dir = tempDir("kesha-env-echo-");
@@ -270,7 +279,7 @@ export function envEchoEngine(vars: string[]): { binPath: string; args: string[]
 export function writeVoiceListingEngine(binDir: string, voices: string[], features: string[] = ["tts"]): string {
   mkdirSync(binDir, { recursive: true });
   const binPath = join(binDir, "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     binPath,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -284,14 +293,13 @@ fi
 exit 2
 `,
   );
-  chmodSync(binPath, 0o755);
   return binPath;
 }
 
 /** A stub whose `command` reads `--out` the way clap does: a separate value starting with `-` is refused as a flag, `--out=<v>` takes any value. It writes `RIFF` to the out path. */
 export function writeOutParsingEngine(prefix: string, command: string, features: string[]): string {
   const path = join(tempDir(prefix), "kesha-engine");
-  writeFileSync(
+  writeExecutable(
     path,
     `#!/bin/sh
 if [ "$1" = "describe" ]; then
@@ -316,6 +324,5 @@ ${command === "record" ? "" : "cat > /dev/null"}
 printf 'RIFF' > "$out"
 `,
   );
-  chmodSync(path, 0o755);
   return path;
 }

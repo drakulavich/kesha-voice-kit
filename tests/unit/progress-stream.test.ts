@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { applyBackpressure, streamResponseToFile } from "../../src/progress";
 
+// The sweep of stale staging files never runs on Windows (src/progress.ts).
 const posixTest = process.platform === "win32" ? test.skip : test;
 
 // #216: `writer.end()` went unawaited, so the write handle outlived the call. Whether an

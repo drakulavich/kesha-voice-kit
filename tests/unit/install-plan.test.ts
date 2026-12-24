@@ -524,7 +524,6 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
 
 // #1677: with an Engine that advertises `models`, the plan takes cached-or-needed from it, not from file sizes.
 describe("Engine model state", () => {
-  const posixTest = process.platform === "win32" ? test.skip : test;
   const status = (plan: string, component: string) => new RegExp(`${component}: [^(]+\\([^,]+, (\\w+),`).exec(plan)?.[1];
 
   function stage(prefix: string, langId: boolean, installedVersion = engineVersion): { dir: string; cache: string } {
@@ -548,7 +547,7 @@ describe("Engine model state", () => {
     }
   }
 
-  posixTest("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
+  test("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-installed-", true);
     try {
       seedLangId(cache, (pinned) => pinned + 1);
@@ -558,7 +557,7 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
+  test("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-replaced-", true, "1.99.0");
     try {
       seedLangId(cache, (pinned) => pinned + 1);
@@ -570,7 +569,7 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("an Engine the install replaces does not choose the planned backend (#1777)", async () => {
+  test("an Engine the install replaces does not choose the planned backend (#1777)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-replaced-backend-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -593,25 +592,28 @@ describe("Engine model state", () => {
     }
   });
 
-  // Root can write to a 0555 directory, so under it the Engine is not read-only.
-  (process.getuid?.() === 0 ? test.skip : posixTest)("--no-cache keeps a read-only Engine, so it still chooses the planned backend", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-read-only-backend-"));
-    process.env.HOME = dir;
-    process.env.KESHA_CACHE_DIR = join(dir, "cache");
-    const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
-    const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, releaseIsCoreml ? "onnx" : "coreml");
-    writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
-    process.env.KESHA_ENGINE_BIN = binPath;
-    try {
-      chmodSync(dirname(binPath), 0o555);
-      expect(/ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache: true }))?.[1]).toBe(releaseIsCoreml ? "Ultra" : "v3 (CoreML)");
-    } finally {
-      chmodSync(dirname(binPath), 0o755);
-      removeTempDir(dir);
-    }
-  });
+  // Root can write to a 0555 directory, and Windows ignores the mode, so there the Engine is not read-only.
+  (process.platform === "win32" || process.getuid?.() === 0 ? test.skip : test)(
+    "--no-cache keeps a read-only Engine, so it still chooses the planned backend",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-read-only-backend-"));
+      process.env.HOME = dir;
+      process.env.KESHA_CACHE_DIR = join(dir, "cache");
+      const releaseIsCoreml = process.platform === "darwin" && process.arch === "arm64";
+      const binPath = writeModelStateEngine(join(dir, "engine", "bin"), { asr: true, langId: true, vad: true }, releaseIsCoreml ? "onnx" : "coreml");
+      writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+      process.env.KESHA_ENGINE_BIN = binPath;
+      try {
+        chmodSync(dirname(binPath), 0o555);
+        expect(/ASR Parakeet TDT ([^:]+):/.exec(await renderInstallPlan({ noCache: true }))?.[1]).toBe(releaseIsCoreml ? "Ultra" : "v3 (CoreML)");
+      } finally {
+        chmodSync(dirname(binPath), 0o755);
+        removeTempDir(dir);
+      }
+    },
+  );
 
-  posixTest("an Engine that --no-cache replaces does not vouch for the FluidAudio bundle", async () => {
+  test("an Engine that --no-cache replaces does not vouch for the FluidAudio bundle", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-refetched-state-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -628,7 +630,7 @@ describe("Engine model state", () => {
   });
 
   // Review finding #1756: the ONNX Engine's `asr` says nothing about FluidAudio, so its own check decides.
-  posixTest("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
+  test("a CoreML plan under an ONNX Engine reads a complete FluidAudio cache as cached", async () => {
     const { dir } = stage("kesha-install-plan-engine-other-backend-", true);
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
@@ -643,7 +645,7 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
+  test("an ONNX plan under a CoreML Engine that reports GigaAM installed judges the ONNX list by its files", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-gigaam-other-backend-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -660,7 +662,7 @@ describe("Engine model state", () => {
   });
 
   // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
-  posixTest("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
+  test("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
     const { dir } = stage("kesha-install-plan-older-engine-", true);
     try {
       const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
@@ -713,7 +715,7 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("the Engine's own answer decides whether the Russian voice is installed", async () => {
+  test("the Engine's own answer decides whether the Russian voice is installed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-ru-state-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -727,7 +729,7 @@ describe("Engine model state", () => {
     }
   });
 
-  posixTest("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
+  test("a component the Engine calls missing is a download though every file is there at its pinned size", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-missing-", false);
     try {
       seedLangId(cache, (pinned) => pinned);
