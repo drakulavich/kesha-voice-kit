@@ -175,7 +175,7 @@ describe("transcribe() abort", () => {
     const pidFile = join(dir, "engine.pid");
     const audio = join(dir, "audio.wav");
     writeFileSync(audio, "");
-    const enginePath = writeHangingEngine(join(dir, "kesha-engine"), pidFile, []);
+    const enginePath = writeHangingEngine(join(dir, "kesha-engine"), pidFile, "transcribe", []);
     await withEngine(enginePath, async () => {
       const controller = new AbortController();
       const run = transcribe(audio, { signal: controller.signal });

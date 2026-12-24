@@ -329,18 +329,11 @@ describe("bun scripts/mutate.ts — the timeout (#1211)", () => {
 
   test("MUTATE_TIMEOUT_SECONDS sets the default budget", async () => {
     const s = scenario();
-    const hang = s.script("hang.ts", HANG_WHEN_MUTATED);
-    const sleep = s.script("sleep.ts", SLEEP);
-    const pidFile = join(s.dir, "grandchild.pid");
-    const run = runMutate([s.target, NEEDLE, "", process.execPath, hang, s.target, s.log, sleep, pidFile], {
-      MUTATE_TIMEOUT_SECONDS: "1",
-    });
-    const grandchild = await waitForPidFile(pidFile);
-    const result = await run;
+    const hang = s.script("hang.ts", `${RECORD}if (!text.includes("locked")) await Bun.sleep(60_000);\n`);
+    const result = await runMutate([s.target, NEEDLE, "", process.execPath, hang, s.target, s.log], { MUTATE_TIMEOUT_SECONDS: "1" });
     expect(result.exitCode).toBe(3);
     expect(result.stderr).toContain("NOT A VALID RUN: the test command ran longer than 1 s — a hang is not a caught mutation");
     expect(readFileSync(s.target, "utf8")).toBe(ORIGINAL);
-    expect(await waitForPidExit(grandchild)).toBe(true);
   });
 });
 

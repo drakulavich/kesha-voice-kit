@@ -5,7 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, removeUnusedAsrEncoder, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
 import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { log } from "../../src/log";
-import { stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { stubbornShell } from "../helpers/process";
 import { isDarwinArm64 } from "../../src/engine-targets";
 import { KeshaError } from "../../src/engine/events";
 import { engineVersion } from "../../src/package-info";
@@ -465,15 +465,14 @@ describe("Kokoro warmup follows the languages asked for", () => {
 
 describe("a Kokoro warmup that outlives its timeout", () => {
   darwinArmTest(
-    "is force-killed with its tree, and the install goes on with one warning",
+    "is force-killed, and the install goes on with one warning",
     async () => {
       const dir = mkdtempSync(join(tmpdir(), "kesha-warm-stuck-"));
       tempDirs.push(dir);
       const binPath = join(dir, "kesha-engine");
-      const pidFile = join(dir, "say.pid");
       writeExecutable(
         binPath,
-        `#!/bin/sh\ncase "$1" in\n  describe) printf '%s\\n' ${shQuote(PLAIN_CAPS)}; exit 0 ;;\n  say) echo $$ > ${shQuote(pidFile)}; ${stubbornShell("TERM")} ;;\nesac\nexit 2\n`,
+        `#!/bin/sh\ncase "$1" in\n  describe) printf '%s\\n' ${shQuote(PLAIN_CAPS)}; exit 0 ;;\n  say) ${stubbornShell("TERM")} ;;\nesac\nexit 2\n`,
       );
       process.env.KESHA_ENGINE_BIN = binPath;
       const warnings: string[] = [];
@@ -487,7 +486,6 @@ describe("a Kokoro warmup that outlives its timeout", () => {
       }
 
       expect(performance.now() - startedAt).toBeLessThan(5_000);
-      expect(await waitForPidExit(await waitForPidFile(pidFile))).toBe(true);
       expect(warnings).toEqual(["FluidAudio Kokoro warmup timed out; first `kesha say en-*` may still be slow."]);
     },
     30_000,

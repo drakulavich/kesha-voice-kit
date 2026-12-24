@@ -2,7 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { chmodSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeJson, envEchoEngine, saveEngineEnv, writeOutParsingEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { applyColorEnv } from "../../src/cli/context";
 import {
@@ -564,6 +564,7 @@ exit 2
       const controller = new AbortController();
       const run = transcribeEngine("audio.wav", { signal: controller.signal });
       const helperPid = await waitForPidFile(helperPidFile);
+      expect(pidIsAlive(helperPid)).toBe(true);
 
       controller.abort();
 
