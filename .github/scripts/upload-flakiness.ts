@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Convert a JUnit XML report and upload it to Flakiness.io, normalising the
- * reported macOS version on the way through.
+ * reported macOS version and adding skip reasons on the way through.
  *
  * Flakiness.io identifies an environment by the reported OS version *including
  * the patch component*, and test history never crosses environment boundaries.
@@ -17,6 +17,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { addSkipReasons, type Suite } from "./skip-reasons";
 
 const MACOS_NORMALISED = /^\d+\.\d+$/;
 
@@ -30,7 +31,7 @@ type Environment = {
   metadata?: Record<string, unknown>;
 };
 
-type Report = { environments?: Environment[] };
+type Report = { environments?: Environment[]; suites?: Suite[] };
 
 /** Truncates `26.5.2` to `26.5`; passes an already-short `26.5` through unchanged. */
 export function truncateToMajorMinor(version: string): string {
@@ -125,7 +126,9 @@ async function main(): Promise<void> {
 
     const report = JSON.parse(readFileSync(reportPath, "utf8")) as Report;
     const { normalised, skipped } = normaliseReport(report);
+    const reasons = addSkipReasons(report.suites ?? []);
     writeFileSync(reportPath, JSON.stringify(report));
+    console.error(`Added a skip reason to ${reasons.explained} test(s), ${reasons.unexplained} left without one.`);
     console.error(`Normalised ${normalised} macOS environment(s), left ${skipped} untouched.`);
 
     await run(["bunx", UPLOADER, "upload", reportPath, "--project", project]);
