@@ -2,7 +2,7 @@
  * Bun writes no reason for a skipped test (https://github.com/oven-sh/bun/issues/51741), so this reads it
  * from the source: the condition of the gate, and the comment above it.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 type Annotation = { type: string; description?: string };
@@ -10,14 +10,12 @@ type Location = { file: string; line: number };
 type Test = { location?: Location; attempts?: { annotations?: Annotation[] }[] };
 export type Suite = { location?: Location; suites?: Suite[]; tests?: Test[] };
 
-const GATE = /\.(skipIf|todoIf|if|skip|todo)\b/;
+const GATE = /\b(?:test|it|describe)\.(skipIf|todoIf|if|skip|todo)\b/;
+const CHOICE = /\?\s*(?:test|it|describe)(?:\.skip)?\s*:/;
 
-function condition(lines: string[], at: number): string {
-  const text = lines.slice(at, at + 5).join(" ");
-  const gate = GATE.exec(text)!;
-  const choice = text.search(/\S/);
-  const whole = text[choice] === "(";
-  let end = whole ? choice : gate.index + gate[0].length;
+/** The parenthesised group that starts at `at`, or nothing when `at` opens none. */
+function group(text: string, at: number): string {
+  let end = at;
   let depth = 0;
   while (text[end] === "(" || (depth > 0 && end < text.length)) {
     if (text[end] === "(") depth++;
@@ -25,7 +23,18 @@ function condition(lines: string[], at: number): string {
     end++;
     if (depth === 0) break;
   }
-  return text.slice(whole ? choice : gate.index + 1, end);
+  return text.slice(at, end);
+}
+
+function condition(lines: string[], at: number): string {
+  const text = lines
+    .slice(at, at + 5)
+    .join(" ")
+    .trim();
+  if (CHOICE.test(lines[at]!)) return text.startsWith("(") ? group(text, 0) : /=\s*([^;]+)/.exec(text)![1]!.trim();
+  const gate = GATE.exec(text)!;
+  const after = gate.index + gate[0].length;
+  return gate[1] + group(text, after);
 }
 
 function commentAbove(lines: string[], at: number): string {
@@ -54,20 +63,30 @@ export function addSkipReasons(suites: Suite[], root: string = process.cwd()): {
   const sources = new Map<string, string[]>();
   const read = (file: string): string[] => {
     const path = join(root, file);
-    if (!sources.has(file)) sources.set(file, existsSync(path) ? readFileSync(path, "utf8").split(/\r?\n/) : []);
+    if (!sources.has(file)) {
+      let lines: string[] = [];
+      try {
+        lines = readFileSync(path, "utf8").split(/\r?\n/);
+      } catch (err) {
+        console.error(`No skip reasons from ${file}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      sources.set(file, lines);
+    }
     return sources.get(file)!;
   };
   const counts = { explained: 0, unexplained: 0 };
 
+  // With two gates in the chain the source cannot tell which one fired.
   const reason = (chain: Location[]): string | undefined => {
-    for (const { file, line } of chain) {
+    const gates = chain.flatMap(({ file, line }) => {
       const lines = read(file);
       const at = gateLine(lines, line);
-      if (at === undefined) continue;
-      const comment = commentAbove(lines, at);
-      return comment ? `${condition(lines, at)}: ${comment}` : condition(lines, at);
-    }
-    return undefined;
+      return at === undefined ? [] : [{ lines, at }];
+    });
+    if (gates.length !== 1) return undefined;
+    const { lines, at } = gates[0]!;
+    const comment = commentAbove(lines, at);
+    return comment ? `${condition(lines, at)}: ${comment}` : condition(lines, at);
   };
 
   const walk = (suite: Suite, outer: Location[]): void => {

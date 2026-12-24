@@ -18,6 +18,11 @@ test.skipIf(process.platform !== "win32")(
   () => {},
 );
 (isArm ? it.skip : it)("choice", () => {});
+const readOnlyTest = canChmod ? test : test.skip;
+readOnlyTest("chosen alias", () => {});
+describe.skipIf(true)("skipped group", () => {
+  test.skipIf(false)("gated again", () => {});
+});
 `;
 
 function described(line: number, suiteLine?: number): string | undefined {
@@ -49,6 +54,21 @@ describe("addSkipReasons", () => {
 
   test("gives the whole expression when it picks between it and it.skip", () => {
     expect(described(14)).toBe("(isArm ? it.skip : it)");
+  });
+
+  test("gives the choice an alias was declared with", () => {
+    expect(described(16)).toBe("canChmod ? test : test.skip");
+  });
+
+  test("gives no reason when the test and its describe are both gated", () => {
+    expect(described(18, 17)).toBeUndefined();
+  });
+
+  test("still explains the other tests when a source cannot be read", () => {
+    const dir = tempDir("kesha-skip-reasons-");
+    writeFileSync(join(dir, "a.test.ts"), SOURCE);
+    const skipped = (file: string) => ({ location: { file, line: 4 }, attempts: [{ annotations: [{ type: "skipped" }] }] });
+    expect(addSkipReasons([{ tests: [skipped("."), skipped("a.test.ts")] }], dir)).toEqual({ explained: 1, unexplained: 1 });
   });
 
   test("leaves the reason empty when the source shows no gate", () => {
