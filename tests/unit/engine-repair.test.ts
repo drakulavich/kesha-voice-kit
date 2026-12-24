@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { getEngineBinaryName, installEngine, SIDECARS } from "../../src/engine-install";
@@ -9,6 +9,7 @@ import { getEngineCapabilities } from "../../src/engine";
 import { isDarwinArm64 } from "../../src/engine-targets";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 
 // #770: an interrupted `kesha install` left a truncated binary that the kernel refuses to
 // load, while the `.version` marker still vouched for it. Every repair path then failed.
@@ -88,7 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = savedFetch;
   releaseCacheIsolation();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeTempDir(dir);
 });
 
 /** Installs a binary at the pinned version, so only its health can decide the cache check. */

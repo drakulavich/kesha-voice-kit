@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { installEngine, readInstalledEngineVersion } from "../../src/engine-install";
 import { log } from "../../src/log";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 
 const VERSION_A = "9.9.9-alpha.1";
 const VERSION_B = "9.9.8";
@@ -56,7 +57,7 @@ afterEach(() => {
   globalThis.fetch = savedFetch;
   log.success = savedSuccess;
   releaseCacheIsolation();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeTempDir(dir);
 });
 
 function stageEngineDir(prefix: string): string {

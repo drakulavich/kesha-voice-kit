@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { getEngineBinaryName, installEngine, readInstalledEngineVersion } from "../../src/engine-install";
@@ -8,6 +8,7 @@ import { resolveEngineVersionFlag } from "../../src/cli/install";
 import { engineVersion } from "../../src/package-info";
 import { errorMessage } from "../../src/error-utils";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 
 const OVERRIDE = "9.9.9-alpha.1";
 // It has to answer `describe`: an engine that describes nothing is re-downloaded
@@ -39,7 +40,7 @@ afterEach(() => {
     } catch {
       // only the read-only case created that directory
     }
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 

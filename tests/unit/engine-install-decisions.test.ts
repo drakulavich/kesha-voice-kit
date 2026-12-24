@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, removeUnusedAsrEncoder, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
@@ -10,6 +10,7 @@ import { isDarwinArm64 } from "../../src/engine-targets";
 import { KeshaError } from "../../src/engine/events";
 import { engineVersion } from "../../src/package-info";
 import { describeJson, expectServedBody, isolateEngineCache } from "../helpers/fake-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 
 /** The thrown KeshaError, so a test can assert on code and hint rather than on prose. */
 async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
@@ -88,7 +89,7 @@ afterEach(() => {
     } catch {
       // only the read-only case created that directory
     }
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 

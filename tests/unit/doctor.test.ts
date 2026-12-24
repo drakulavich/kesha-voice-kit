@@ -13,7 +13,7 @@ import { engineVersion, packageName, packageVersion } from "../../src/package-in
 import { enableStats } from "../../src/stats";
 import { isDarwinArm64 } from "../../src/engine-targets";
 import { KOKORO_ANE_EN_REQUIRED, KOKORO_G2P_REQUIRED } from "../../src/kokoro-ane";
-import { tempDir } from "../helpers/temp-dir";
+import { removeTempDir, tempDir } from "../helpers/temp-dir";
 
 const fakeCapabilities = describeDocument({
   backend: "fake-coreml",
@@ -163,7 +163,7 @@ describe("collectDoctorReport", () => {
         expect(optional["TTS (Kokoro ANE)"]).toBeUndefined();
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -185,7 +185,7 @@ describe("collectDoctorReport", () => {
       expect(root?.subsystems.map((s) => s.path)).toEqual([join(dir, ".cache", "fluidaudio", "Models", "kokoro")]);
       expect(report.cache.grandTotalBytes).toBe(report.cache.totalBytes + root!.sizeBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -206,7 +206,7 @@ describe("collectDoctorReport", () => {
       const report = formatDoctorReport(await collectDoctorReport({ redact: false }));
       expect(report).toContain("ASR (Cohere Transcribe): incomplete - missing vocab.json; re-run `kesha install --cohere`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -241,7 +241,7 @@ describe("collectDoctorReport", () => {
       expect(partial).toContain(`TTS (Kokoro ANE): incomplete - missing ${KOKORO_ANE_EN_REQUIRED[0]}; re-run \`kesha install --tts\``);
       expect(partial).toContain("TTS (Kokoro G2P): installed");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -272,7 +272,7 @@ describe("collectDoctorReport", () => {
       expect(output).toContain("Environment:");
       expect(output).toMatch(/Cache:.*KB/);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -308,7 +308,7 @@ describe("collectDoctorReport", () => {
       expect(output).toContain("Error:");
     } finally {
       chmodSync(logDir, 0o700);
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -342,7 +342,7 @@ exit 2
       expect(output).toContain("fake-coreml, protocol v4");
       expect(output).toContain("transcribe.cohere");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -358,7 +358,7 @@ exit 2
       expect(output).toContain("Stats:");
       expect(output).toContain("Error:");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -615,7 +615,7 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(report.engine.probeError).toBeNull();
       expect(report.engine.capabilities).toBeNull();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -634,7 +634,7 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(binaryLine).toContain("installed but not functional (reports no capabilities)");
       expect(binaryLine).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -647,7 +647,7 @@ describe("collectDoctorReport probe and cache accounting", () => {
       expect(report.engine.capabilities).toBeNull();
       expect(report.engine.probeError).toContain("reports no capabilities");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -672,7 +672,7 @@ exit 2
       expect(rendered).toContain("E_ENGINE_PROTOCOL");
       expect(rendered).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -695,7 +695,7 @@ exit 2
       expect(labels).toContain("FluidAudio (in cache)");
       expect(labels).not.toContain("ASR (Parakeet)");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -716,7 +716,7 @@ exit 2
       expect(labels).toContain("ASR (Parakeet)");
       expect(labels).not.toContain("FluidAudio (in cache)");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -742,7 +742,7 @@ exit 2
       expect(rendered).toContain("  ASR (Parakeet), unused by this engine, safe to delete: 2.0 KB");
       expect(rendered).toContain("  G2P (CharsiuG2P), unused by this engine, safe to delete: 2.0 KB");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -761,7 +761,7 @@ exit 2
       process.env.KESHA_ENGINE_BIN = join(outside, "kesha-engine");
       expect((await collectDoctorReport()).cache.totalBytes).toBe(engineBytes + 128 + engineBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -784,7 +784,7 @@ exit 2
       expect(byName("TTS (GigaEdge)")).toMatchObject({ exists: false, sizeBytes: 0 });
       expect(byName("TTS (GigaEdge)").note).toBe("enabled with `kesha install --tts ru`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -802,7 +802,7 @@ exit 2
           : ["  TTS (Kokoro): missing", "  TTS (Kokoro): missing - enabled with `kesha install --tts`"],
       );
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -817,7 +817,7 @@ exit 2
         arch: process.arch,
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -829,7 +829,7 @@ exit 2
       expect(output).toContain("Enabled: yes");
       expect(output).toContain("Runs: 0");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -893,7 +893,7 @@ describe("createSupportBundle", () => {
       expect(archive).not.toContain("user:pass");
       expect(archive).not.toContain("token=abc");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -929,7 +929,7 @@ describe("createSupportBundle", () => {
       expect(archive).toContain('"event":"command.finish"');
       expect(archive).not.toContain(process.env.KESHA_LOG_DIR);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -999,7 +999,7 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("differs from the pinned");
       expect(output).not.toContain(`Binary: ${report.engine.path} (missing)`);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1013,7 +1013,7 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("Version state: installed v1.25.0 is older than v1.26.0, the oldest engine this CLI supports; run `kesha install`");
       expect(output).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1025,7 +1025,7 @@ describe("engine version drift (#738)", () => {
       expect(formatDoctorReport(report)).toContain("Version state: matches the pin");
       expect(formatDoctorReport(report)).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1040,7 +1040,7 @@ describe("engine version drift (#738)", () => {
       expect(output).toContain("no recorded version beside the binary");
       expect(output).not.toContain("differs from the pinned");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1097,7 +1097,7 @@ describe("doctor separates corrupt components from missing ones", () => {
       expect(output).toContain("Text language sidecar: installed but not executable (corrupt)");
       expect(output).toContain("re-run `kesha install`");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1109,7 +1109,7 @@ describe("doctor separates corrupt components from missing ones", () => {
       expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: true, runnable: true }]);
       expect(formatDoctorReport(report)).not.toContain("corrupt");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1120,7 +1120,7 @@ describe("doctor separates corrupt components from missing ones", () => {
       expect(sidecarStates(report)).toEqual([{ name: "Text language sidecar", exists: false, runnable: undefined }]);
       expect(formatDoctorReport(report)).toContain("Text language sidecar: missing");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1135,7 +1135,7 @@ describe("doctor separates corrupt components from missing ones", () => {
       const output = formatDoctorReport(report);
       expect(output).toContain(`Binary: ${report.engine.path} (installed but not executable (corrupt) - re-run \`kesha install\`)`);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1164,7 +1164,7 @@ describe("doctor on an unspawnable KESHA_ENGINE_BIN", () => {
       expect(probeError.split("KESHA_ENGINE_BIN points at it; fix the path or unset it and run `kesha install`")).toHaveLength(2);
       expect(probeError).not.toContain("error [");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1217,7 +1217,7 @@ exit 2
       expect(doctorTotal).toBe(64 + statSync(binPath).size);
       expect(statusTotal).toBe(doctorTotal);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1249,7 +1249,7 @@ exit 2
       expect(doctor.totalBytes).toBe(64 + engineBytes);
       expect((await collectStatus({ disk: true })).disk!.totalBytes).toBe(doctor.totalBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1292,8 +1292,8 @@ exit 2
       expect(doctor.grandTotalBytes).toBe(disk.grandTotalBytes);
       expect(doctor.grandTotalBytes).toBe(doctor.totalBytes + 50);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 });

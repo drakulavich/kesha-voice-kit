@@ -11,6 +11,7 @@ import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
+import { removeTempDir } from "../helpers/temp-dir";
 
 // Literals, not derived from model-plan.json: a dropped plan entry must go red here, since the Rust binding test skips plan-only PRs (#1132).
 const GIGAEDGE_RU_RELPATHS = [
@@ -176,7 +177,7 @@ describe("collectStatus + renderStatus", () => {
     } finally {
       console.log = originalLog;
       console.error = originalError;
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -210,7 +211,7 @@ describe("collectStatus + renderStatus", () => {
     } finally {
       console.log = originalLog;
       console.error = originalError;
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -262,7 +263,7 @@ exit 2
     } finally {
       console.log = originalLog;
       console.error = originalError;
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -333,7 +334,7 @@ describe("collectStatus --json payload (#647)", () => {
       expect(report.disk).toBeNull();
       expect(report.cliVersion).toBeString();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -349,7 +350,7 @@ describe("collectStatus --json payload (#647)", () => {
       expect(report.hint).toContain("kesha ins");
       expect(report.voices).toEqual([]);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -369,7 +370,7 @@ describe("collectStatus --json payload (#647)", () => {
       expect(report.hint).toContain("not functional (reports no capabilities)");
       expect(report.hint).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -390,7 +391,7 @@ describe("collectStatus --json payload (#647)", () => {
       expect(report.engine.capabilities).toBeNull();
       expect(report.hint).toContain("not functional (reports no capabilities)");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -421,7 +422,7 @@ exit 2
       expect(report.engine.capabilities).toBeNull();
       expect(() => renderStatus(report)).not.toThrow();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -452,7 +453,7 @@ exit 2
       expect(report.hint).toContain("E_ENGINE_PROTOCOL");
       expect(report.hint).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -469,7 +470,7 @@ exit 2
       expect(report.engine.installed).toBe(false);
       expect(report.disk).toBeNull();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -487,7 +488,7 @@ exit 2
       // The stub engine's own byte count is incidental; that the total sums them is not.
       expect(disk.totalBytes).toBe(disk.components.reduce((n, c) => n + c.sizeBytes, 0));
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -504,7 +505,7 @@ exit 2
       expect(Object.keys(roundTripped.paths).sort()).toEqual(["cache", "logs", "mcpAudio", "stats"]);
       expect(roundTripped.paths.cache).toEqual({ path: join(dir, ".cache", "kesha"), source: "KESHA_CACHE_DIR" });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -527,7 +528,7 @@ exit 2
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -749,7 +750,7 @@ describe("collectStatus disk accounting (#647)", () => {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.components.find((c) => c.label === "TTS (GigaEdge)")?.sizeBytes).toBe(48);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -774,7 +775,7 @@ describe("collectStatus disk accounting (#647)", () => {
         unknown: [],
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -802,7 +803,7 @@ describe("collectStatus disk accounting (#647)", () => {
       // The engine lives under the cache, so its bytes are counted once, not twice.
       expect(disk.totalBytes).toBe(engineBytes + 64);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -820,7 +821,7 @@ describe("collectStatus disk accounting (#647)", () => {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -846,7 +847,7 @@ describe("collectStatus disk accounting (#647)", () => {
       expect(disk.components.find((c) => c.label === "Engine")?.sizeBytes).toBe(engineBytes);
       expect(disk.totalBytes).toBe(64 + engineBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -867,7 +868,7 @@ describe("collectStatus disk accounting (#647)", () => {
       expect(disk.components.find((c) => c.label === "Engine")?.sizeBytes).toBe(statSync(binPath).size);
       expect(disk.totalBytes).toBe(statSync(binPath).size);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -888,7 +889,7 @@ describe("collectStatus disk accounting (#647)", () => {
       expect(disk.components.find((c) => c.label === "Engine")?.sizeBytes).toBe(engineBytes);
       expect(disk.totalBytes).toBe(engineBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -907,7 +908,7 @@ describe("collectStatus disk accounting (#647)", () => {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -925,7 +926,7 @@ describe("collectStatus disk accounting (#647)", () => {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -943,7 +944,7 @@ describe("collectStatus disk accounting (#647)", () => {
       const disk = (await collectStatus({ disk: true })).disk!;
       expect(disk.totalBytes).toBe(64 + statSync(binPath).size);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1023,8 +1024,8 @@ exit 2
       expect(disk.externalTotalBytes).toBe(70);
       expect(disk.grandTotalBytes).toBe(disk.totalBytes + 70);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 
@@ -1050,8 +1051,8 @@ exit 2
       ]);
       expect(disk.grandTotalBytes).toBe(statSync(binPath).size + 64 + 380);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 
@@ -1065,8 +1066,8 @@ exit 2
       expect(disk.components.find((c) => c.label === "FluidAudio (in cache)")?.sizeBytes).toBe(128);
       expect(disk.externalRoots).toEqual([]);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 
@@ -1110,8 +1111,8 @@ exit 2
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
     } finally {
       console.log = originalLog;
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 
@@ -1123,8 +1124,8 @@ exit 2
     try {
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 
@@ -1136,8 +1137,8 @@ exit 2
       expect(disk.externalTotalBytes).toBe(0);
       expect(disk.grandTotalBytes).toBe(disk.totalBytes);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
-      rmSync(fluidHome, { recursive: true, force: true });
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
     }
   });
 });
@@ -1162,7 +1163,7 @@ describe("collectStatus voice inventory", () => {
       }
       return (await collectStatus()).voices;
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   }
 
@@ -1214,7 +1215,7 @@ describe("collectStatus voice inventory", () => {
     try {
       expect((await collectStatus()).voices).toEqual(["en-am_michael", "en-bf_emma", "en-zf_xiaobei", "ru-giga-f01", "ru-giga-m01"]);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1230,7 +1231,7 @@ describe("collectStatus voice inventory", () => {
         arch: process.arch,
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1250,7 +1251,7 @@ describe("collectStatus voice inventory", () => {
       expect(report.engine.installed).toBe(true);
       expect(JSON.parse(JSON.stringify(report)).engine).toHaveProperty("capabilities", null);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1279,7 +1280,7 @@ describe("kesha status --json stdout discipline (#647)", () => {
       // The hint ships in the payload, so stderr must not repeat it.
       expect(stderr).not.toContain("kesha ins");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -1308,7 +1309,7 @@ describe("human status output is a load-bearing contract (#647)", () => {
       // The human path has no payload to carry the hint, so it has to reach stderr.
       expect(stderr).toContain("kesha install");
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1341,7 +1342,7 @@ describe("human status output is a load-bearing contract (#647)", () => {
         expect(stderr).toContain("not functional (reports no capabilities)");
         expect(stderr).toContain("kesha install");
       } finally {
-        rmSync(dir, { recursive: true, force: true });
+        removeTempDir(dir);
       }
     },
     15_000,
@@ -1431,7 +1432,7 @@ describe("kesha status --check", () => {
       expect(stderr).toContain(join(home, "cache", "engine", "bin", "kesha-engine"));
       expect(stderr).toContain("kesha install");
     } finally {
-      rmSync(home, { recursive: true, force: true });
+      removeTempDir(home);
     }
   });
 
@@ -1453,7 +1454,7 @@ describe("kesha status --check", () => {
       expect(message).toContain(`${binPath} did not answer \`describe\` within 0.3s`);
     } finally {
       restoreEnv();
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1477,7 +1478,7 @@ describe("kesha status --check", () => {
       });
     } finally {
       restoreEnv();
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -1492,7 +1493,7 @@ describe("kesha status --check", () => {
         expect(stderr).toContain("error [E_MODEL_MISSING]");
         expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3"));
       } finally {
-        rmSync(home, { recursive: true, force: true });
+        removeTempDir(home);
       }
     },
     15_000,
@@ -1510,7 +1511,7 @@ describe("kesha status --check", () => {
         expect(stderr).toContain("error [E_MODEL_MISSING]");
         expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3", "vocab.txt"));
       } finally {
-        rmSync(home, { recursive: true, force: true });
+        removeTempDir(home);
       }
     },
     15_000,
@@ -1530,7 +1531,7 @@ describe("kesha status --check", () => {
         expect(stderr).toContain("error [E_ENGINE_SPAWN]");
         expect(stderr).toContain(binPath);
       } finally {
-        rmSync(home, { recursive: true, force: true });
+        removeTempDir(home);
       }
     },
     15_000,
@@ -1558,7 +1559,7 @@ describe("kesha status --check", () => {
           expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
           expect(stderr).toContain("kesha install");
         } finally {
-          rmSync(home, { recursive: true, force: true });
+          removeTempDir(home);
         }
       },
       15_000,
@@ -1582,7 +1583,7 @@ describe("kesha status --check", () => {
           const { stdout, stderr, exitCode } = await runCheck(home);
           expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         } finally {
-          rmSync(home, { recursive: true, force: true });
+          removeTempDir(home);
         }
       },
       15_000,
@@ -1605,7 +1606,7 @@ describe("kesha status --check", () => {
           expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
           expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
         } finally {
-          rmSync(home, { recursive: true, force: true });
+          removeTempDir(home);
         }
       },
       15_000,
@@ -1627,7 +1628,7 @@ describe("kesha status --check", () => {
         expect(message).toContain(`${binPath} did not answer \`models --json\` within 2s`);
       } finally {
         restoreEnv();
-        rmSync(dir, { recursive: true, force: true });
+        removeTempDir(dir);
       }
     });
 
@@ -1640,7 +1641,7 @@ describe("kesha status --check", () => {
           const { stdout, stderr, exitCode } = await runCheck(home);
           expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         } finally {
-          rmSync(home, { recursive: true, force: true });
+          removeTempDir(home);
         }
       },
       15_000,
@@ -1657,7 +1658,7 @@ describe("kesha status --check", () => {
         const { stdout, stderr, exitCode } = await runCheck(home);
         expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       } finally {
-        rmSync(home, { recursive: true, force: true });
+        removeTempDir(home);
       }
     },
     15_000,

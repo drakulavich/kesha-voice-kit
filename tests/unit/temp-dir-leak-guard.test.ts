@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_ROOT } from "../helpers/repo";
-import { createTempDirRegistry, sweepStaleTempDirs } from "../helpers/temp-dir";
+import { createTempDirRegistry, isHeldFile, sweepStaleTempDirs } from "../helpers/temp-dir";
 
 const FIXTURE = "./tests/helpers/leaked-temp-dir.fixture.ts";
 const WEDGED_FIXTURE = "./tests/helpers/wedged-temp-dir.fixture.ts";
@@ -126,6 +126,29 @@ describe("temp directory leak guard", () => {
       expect(existsSync(wedged)).toBe(false);
     } finally {
       if (existsSync(wedged)) chmodSync(wedged, 0o700);
+      rmSync(wedged, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    ["win32", "EBUSY", true],
+    ["win32", "EPERM", true],
+    ["win32", "EIO", false],
+    ["darwin", "EBUSY", false],
+    ["darwin", "EPERM", false],
+  ] as const)("on %s a removal that fails with %s is left to the reap: %p", (platform, code, held) => {
+    expect(isHeldFile(platform, code)).toBe(held);
+  });
+
+  wedgeable("a directory that can never be removed fails the test that removes it", () => {
+    const registry = createTempDirRegistry();
+    const wedged = registry.tempDir("kesha-temp-dir-guard-");
+    writeFileSync(join(wedged, "held"), "x");
+    chmodSync(wedged, 0o500);
+    try {
+      expect(() => registry.removeTempDir(wedged)).toThrow(wedged);
+    } finally {
+      chmodSync(wedged, 0o700);
       rmSync(wedged, { recursive: true, force: true });
     }
   });

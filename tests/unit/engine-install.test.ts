@@ -22,7 +22,7 @@ import { isDarwinArm64 } from "../../src/engine-targets";
 import { exitCodeFor, KeshaError } from "../../src/engine/events";
 import { errorMessage } from "../../src/error-utils";
 import { describeJson, isolateEngineCache } from "../helpers/fake-engine";
-import { tempDir } from "../helpers/temp-dir";
+import { removeTempDir, tempDir } from "../helpers/temp-dir";
 
 /** Strips ANSI SGR sequences so captured `process.stderr.write` output can be asserted on plainly. */
 function stripAnsi(text: string): string {
@@ -141,7 +141,7 @@ describe("engine-install retired sidecar cleanup (#438)", () => {
         expect(existsSync(join(engineDir, filename))).toBe(true);
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -151,7 +151,7 @@ describe("engine-install retired sidecar cleanup (#438)", () => {
     try {
       expect(cleanupRetiredSidecars(dir)).toEqual([]);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -286,7 +286,7 @@ describe("waitUntilSpawnable (#216)", () => {
       chmodSync(binPath, 0o755);
       await waitUntilSpawnable(binPath);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -300,7 +300,7 @@ describe("waitUntilSpawnable (#216)", () => {
       chmodSync(binPath, 0o755);
       await expect(waitUntilSpawnable(binPath, 1_000)).rejects.toThrow(/could not be started/);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -313,7 +313,7 @@ describe("waitUntilSpawnable (#216)", () => {
       await expect(waitUntilSpawnable(join(dir, "does-not-exist"), 60_000)).rejects.toThrow(/could not be started/);
       expect(Date.now() - startedAt).toBeLessThan(5_000);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -333,7 +333,7 @@ describe("waitUntilSpawnable (#216)", () => {
       );
       expect(exitCodeFor(caught)).toBe(1);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -358,7 +358,7 @@ describe("waitUntilSpawnable (#216)", () => {
     } finally {
       if (saved === undefined) delete process.env.KESHA_ENGINE_BIN;
       else process.env.KESHA_ENGINE_BIN = saved;
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 
@@ -385,7 +385,7 @@ describe("waitUntilSpawnable (#216)", () => {
       expect(rendered.split("\n")).toHaveLength(2);
       expect(exitCodeFor(caught)).toBe(1);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     }
   });
 });
@@ -401,7 +401,7 @@ describe("the install spawns speak protocol 4 (#1163, #1181)", () => {
   afterEach(() => {
     releaseCacheIsolation();
     releaseCacheIsolation = () => {};
-    for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of tempDirs.splice(0)) removeTempDir(dir);
   });
 
   /** A cache-valid engine dir, staged the same way as the model-install suite above. */

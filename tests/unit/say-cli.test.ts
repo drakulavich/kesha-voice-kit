@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deviceOutRefusal, sayCommand, shouldRejectMissingSayText } from "../../src/cli/say";
 import { parseArgs } from "citty";
 import { setColorEnabled } from "../../src/log";
 import { describeJson, saveEngineEnv, writeOutParsingEngine } from "../helpers/fake-engine";
+import { removeTempDir } from "../helpers/temp-dir";
 
 // picocolors turns colour on under CI, and this harness captures the raw stderr bytes.
 setColorEnabled(false);
@@ -36,7 +37,7 @@ describe("say --out destinations (T1-15)", () => {
   test("a regular file and a FIFO are accepted", () => {
     if (process.platform === "win32") return;
     const dir = mkdtempSync(join(tmpdir(), "kesha-say-out-dest-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => removeTempDir(dir));
     const file = join(dir, "note.wav");
     writeFileSync(file, "");
     const fifo = join(dir, "note.fifo");
@@ -72,7 +73,7 @@ afterEach(() => {
 
 function tempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => removeTempDir(dir));
   return dir;
 }
 
