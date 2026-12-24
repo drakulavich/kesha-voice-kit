@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 424" role="img" aria-label="Seconds per minute of audio, model already loaded (lower is faster)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" fill="#191919">
+<rect width="720" height="424" rx="8" fill="#ffffff"/>
+<text x="16" y="26" font-size="15" font-weight="600">Seconds per minute of audio, model already loaded (lower is faster)</text>
+<rect x="16" y="40" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="34" y="50" font-size="12">kesha: Parakeet</text>
+<rect x="170" y="40" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="188" y="50" font-size="12">kesha: Parakeet + GigaAM</text>
+<rect x="395" y="40" width="12" height="12" rx="3" fill="#00b894"/>
+<text x="413" y="50" font-size="12">mlx-whisper</text>
+<rect x="540" y="40" width="12" height="12" rx="3" fill="#f2a600"/>
+<text x="558" y="50" font-size="12">openai-whisper</text>
+<text x="148" y="106" font-size="13" text-anchor="end">Russian, spontaneous</text>
+<rect x="160" y="66" width="10.4" height="16" rx="3" fill="#257de0"/>
+<text x="178.4" y="78" font-size="12" fill="#666666">0.4 s</text>
+<rect x="160" y="84" width="27.4" height="16" rx="3" fill="#f47230"/>
+<text x="195.4" y="96" font-size="12" fill="#666666">1.2 s</text>
+<rect x="160" y="102" width="26.9" height="16" rx="3" fill="#00b894"/>
+<text x="194.9" y="114" font-size="12" fill="#666666">1.2 s</text>
+<rect x="160" y="120" width="318.1" height="16" rx="3" fill="#f2a600"/>
+<text x="486.1" y="132" font-size="12" fill="#666666">13.8 s</text>
+<text x="148" y="196" font-size="13" text-anchor="end">English, spontaneous</text>
+<rect x="160" y="156" width="11.6" height="16" rx="3" fill="#257de0"/>
+<text x="179.6" y="168" font-size="12" fill="#666666">0.5 s</text>
+<rect x="160" y="174" width="17.4" height="16" rx="3" fill="#f47230"/>
+<text x="185.4" y="186" font-size="12" fill="#666666">0.8 s</text>
+<rect x="160" y="192" width="20.7" height="16" rx="3" fill="#00b894"/>
+<text x="188.7" y="204" font-size="12" fill="#666666">0.9 s</text>
+<rect x="160" y="210" width="277.5" height="16" rx="3" fill="#f2a600"/>
+<text x="445.5" y="222" font-size="12" fill="#666666">12.0 s</text>
+<text x="148" y="286" font-size="13" text-anchor="end">Russian, read aloud</text>
+<rect x="160" y="246" width="6.9" height="16" rx="3" fill="#257de0"/>
+<text x="174.9" y="258" font-size="12" fill="#666666">0.3 s</text>
+<rect x="160" y="264" width="34.2" height="16" rx="3" fill="#f47230"/>
+<text x="202.2" y="276" font-size="12" fill="#666666">1.5 s</text>
+<rect x="160" y="282" width="30.7" height="16" rx="3" fill="#00b894"/>
+<text x="198.7" y="294" font-size="12" fill="#666666">1.3 s</text>
+<rect x="160" y="300" width="428.2" height="16" rx="3" fill="#f2a600"/>
+<text x="596.2" y="312" font-size="12" fill="#666666">18.6 s</text>
+<text x="148" y="376" font-size="13" text-anchor="end">English, read aloud</text>
+<rect x="160" y="336" width="7.1" height="16" rx="3" fill="#257de0"/>
+<text x="175.1" y="348" font-size="12" fill="#666666">0.3 s</text>
+<rect x="160" y="354" width="15.2" height="16" rx="3" fill="#f47230"/>
+<text x="183.2" y="366" font-size="12" fill="#666666">0.7 s</text>
+<rect x="160" y="372" width="33" height="16" rx="3" fill="#00b894"/>
+<text x="201" y="384" font-size="12" fill="#666666">1.4 s</text>
+<rect x="160" y="390" width="490" height="16" rx="3" fill="#f2a600"/>
+<text x="658" y="402" font-size="12" fill="#666666">21.2 s</text>
+</svg>
