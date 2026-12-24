@@ -246,7 +246,7 @@ Audio Language detection SHALL be answered from a bounded leading prefix of the 
 
 ### Requirement: Duration is read from the container and never measured
 
-The Engine SHALL answer duration from container metadata without decoding, and SHALL report the duration as unknown when the container declares no frame count. It SHALL NOT decode the file to count frames.
+The Engine SHALL answer duration from container metadata without decoding, and SHALL report the duration as unknown when the container declares neither a frame count nor its own length. It SHALL NOT decode the file to count frames.
 
 #### Scenario: Long audio auto-engages VAD
 
@@ -254,6 +254,12 @@ The Engine SHALL answer duration from container metadata without decoding, and S
 - WHEN Ira transcribes it
 - THEN the duration is known without decoding, and VAD engages per
   [transcription](../transcription/spec.md)
+
+#### Scenario: A WebM names its length for the whole file
+
+- GIVEN an hour-long `.webm` whose length is in the container, not on its audio track
+- WHEN Ira runs `kesha --no-vad talk.webm`
+- THEN the length is known, and the single pass is refused as for any other format
 
 #### Scenario: A streaming OGG that declares no frame count
 
@@ -263,8 +269,8 @@ The Engine SHALL answer duration from container metadata without decoding, and S
   to find out
 
 > *Technical Note — `rust/src/audio.rs::probe_duration_seconds` divides
-> `codec_params.n_frames` by the sample rate and returns `Ok(None)` when either
-> is absent.*
+> `num_frames` by the sample rate, else takes the container's own duration, and
+> returns `Ok(None)` when both are absent.*
 
 ## Open Issues
 
