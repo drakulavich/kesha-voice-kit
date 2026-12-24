@@ -628,7 +628,7 @@ export function sanitizeStatsError(err: unknown, file?: string): { errorClass: s
   const cwd = process.cwd();
   for (const path of [home, cwd]) {
     if (path) {
-      message = message.replace(new RegExp(`${escapeRegExp(path)}[^\\s)"']*`, "g"), "<path>");
+      message = message.replace(new RegExp(`${escapeRegExp(path)}(?:[^)"']*[\\\\/])?[^\\s)"']*`, "g"), "<path>");
     }
   }
 
