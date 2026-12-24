@@ -47,7 +47,7 @@ use anyhow::Result;
 use download::cleanup_orphan_staging;
 #[cfg(not(feature = "coreml"))]
 use download::remove_fp32_weights;
-use download::{parallel_download, remove_speaker_model};
+use download::{parallel_download, refresh_present, remove_speaker_model};
 use manifest::*;
 
 pub fn install(no_cache: bool) -> Result<()> {
@@ -92,16 +92,6 @@ fn opt_in_files() -> Vec<ModelFile> {
     #[cfg(all(feature = "tts", not(all(system_kokoro, target_arch = "aarch64"))))]
     files.extend(kokoro_manifest_for(&["en", "es", "fr", "it", "pt"]));
     files
-}
-
-/// Brings the files already under `root` to this Engine's pins and fetches no others:
-/// a release can pin new bytes at an old path, and the existence checks cannot tell.
-fn refresh_present(root: &Path, files: &[ModelFile]) -> Result<()> {
-    let present: Vec<&ModelFile> = files
-        .iter()
-        .filter(|f| join_rel(root, f.rel_path).exists())
-        .collect();
-    parallel_download(root, &present, false)
 }
 
 fn install_required(cache: &Path, manifest: &[&ModelFile], no_cache: bool) -> Result<()> {
