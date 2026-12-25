@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { engineGate } from "../helpers/model-gate";
 import { getEngineBinPath } from "../../src/engine";
 import { parseDescribe } from "../../src/engine/describe";
-import { describeDocument, withoutRemovedFlags } from "../helpers/fake-engine";
+import { describeDocument } from "../helpers/fake-engine";
 
 const CWD = `${import.meta.dir}/../..`;
 const FIXTURE_RU = "tests/fixtures/benchmark/09-ptitsy-kak-dinozavry.ogg";
@@ -93,9 +93,7 @@ describe.skipIf(!engineInstalled)("e2e-engine", () => {
     expect(exitCode).toBe(0);
     const live = parseDescribe(JSON.parse(stdout));
     expect(live).not.toBeNull();
-    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(
-      withoutRemovedFlags(live!),
-    );
+    expect(describeDocument({ backend: live!.backend, profile: live!.profile, features: live!.features, tts: live!.tts, asr: live!.asr })).toEqual(live!);
   });
 
   test("engine transcribes Russian audio", async () => {
