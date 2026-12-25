@@ -64,12 +64,7 @@ FLAC, AAC, OGG/Vorbis, Opus, AIFF, …); audio is mixed to mono and resampled to
 
 The CLI SHALL accept multiple audio files in one invocation, transcribe them
 sequentially, label each transcript with a `=== <file> ===` header in text mode,
-and continue after a failing file rather than aborting the batch. With two or
-more files, one Engine SHALL transcribe them all, so each speech model loads
-once, and SHALL exit with the batch. A file that Engine gives anything but a
-success for SHALL run in an Engine of its own once the shared one has exited,
-and the next file SHALL start a new shared one. Debug output, and an Engine
-without `transcribe.stdin_loop`, SHALL get an Engine per file.
+and continue after a failing file rather than aborting the batch.
 
 #### Scenario: One of three files is missing
 
@@ -84,8 +79,20 @@ without `transcribe.stdin_loop`, SHALL get an Engine per file.
 
 - WHEN Maks runs `kesha note1.ogg note2.ogg`
 - THEN both transcripts appear in input order with headers
-- AND one Engine process transcribed both
 - AND the process exits 0
+
+### Requirement: A batch shares one Engine
+
+With two or more files, one Engine SHALL transcribe them all and exit with the
+batch, so each speech model loads once. A file it gives no success for SHALL run
+in an Engine of its own once the shared one has exited, and the next file SHALL
+start a new shared one. Debug output, and an Engine without
+`transcribe.stdin_loop`, SHALL get an Engine per file.
+
+#### Scenario: Maks transcribes two notes
+
+- WHEN Maks runs `kesha note1.ogg note2.ogg`
+- THEN one Engine process transcribes both, and it is gone when `kesha` exits
 
 #### Scenario: The Engine dies on one file
 

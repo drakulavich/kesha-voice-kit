@@ -58,6 +58,7 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     const tags = ["one", "text", "three"];
     const shared = await batch(tags);
     const own = await batch(tags, ["transcribe.gigaam"]);
+    writeFileSync(join(shared.dir, "linger"), "");
     const run = await runKesha(shared.files, shared.env);
     const oracle = await runKesha(own.files, own.env);
     expect(run.code).toBe(1);
