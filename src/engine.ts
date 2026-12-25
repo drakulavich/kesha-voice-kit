@@ -10,7 +10,7 @@ import { createLiveStatus } from "./progress";
 import { defaultEngineBinPath, keshaCacheDir } from "./paths";
 import { packageVersion } from "./package-info";
 import { engineAbortError, interruptedRun } from "./process-tree";
-import type { Answered } from "./serve/resident";
+import type { Answered, ResidentEngine } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
@@ -264,6 +264,8 @@ export interface TranscribeEngineOptions {
   onAsr?: (event: AsrEvent) => void;
   /** Let a running `kesha serve` transcribe the file; anything but a success, an Engine of its own does. */
   server?: boolean;
+  /** The Engine a batch shares; anything but a success, an Engine of its own does. */
+  resident?: ResidentEngine;
 }
 
 function vadArg(vad: VadMode | undefined): string[] {
@@ -343,10 +345,23 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   return answer && answeredRun(answer, opts);
 }
 
+/** The run the batch's shared Engine made of the file; null for anything but a success. */
+async function runOnResident(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
+  if (!opts.resident || log.isDebugEnabled()) return null;
+  if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
+  try {
+    const signal = opts.signal ?? new AbortController().signal;
+    return answeredRun(await opts.resident.transcribe(audioPath, signal, requestFlags(args), opts.onProgressLine), opts);
+  } catch {
+    return null;
+  }
+}
+
 export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
   const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
   const run =
     (await runOnServer(args, audioPath, opts)) ??
+    (await runOnResident(args, audioPath, opts)) ??
     (await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr }));
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;

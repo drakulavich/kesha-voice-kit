@@ -32,6 +32,7 @@ import { exitCodeFor, KeshaError } from "../engine/events";
 import { detectTextLanguageFallback, routeLanguage, TINYLD_FALLBACK, unsupportedAudioLanguageWarning } from "../language-routing";
 import { type AsrModel, type CohereState, resolveAsr, transcribableLanguages, withInstallHint } from "../asr-routing";
 import type { AsrModelCapability } from "../engine/describe";
+import { ResidentEngine } from "../serve/resident";
 import { langFlagError, renderInvalidArg } from "./options";
 
 // Hand-curated ordering and per-command argument hints; every key in SUBCOMMANDS (dispatch.ts)
@@ -247,6 +248,7 @@ type ProcessFileOptions = {
   asr?: AsrModel;
   reportProgress: boolean;
   server: boolean;
+  resident?: ResidentEngine;
 };
 
 type ProcessFileSuccess = { ok: true; result: TranscribeResult; transcribable: ReadonlySet<string> | undefined };
@@ -268,7 +270,7 @@ function failureExitCode(err: unknown): number {
 }
 
 async function processFile(file: string, options: ProcessFileOptions, recorders: CommandSession): Promise<ProcessFileSuccess | ProcessFileFailure> {
-  const { vadMode, itn, wantsLangId, wantsAudioLangId, expectedLang, asr, reportProgress, server } = options;
+  const { vadMode, itn, wantsLangId, wantsAudioLangId, expectedLang, asr, reportProgress, server, resident } = options;
   const { stats, diagnosticLog } = recorders;
 
   if (file === "-") {
@@ -366,6 +368,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         expectedLang,
         langId: wantsAudioLangId,
         server,
+        resident,
         onProgressLine: showProgressLine,
         onWarning: warn,
       }),
@@ -642,6 +645,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         quiet: context.quiet,
       });
 
+      const resident = files.length > 1 ? new ResidentEngine(Infinity) : undefined;
       const { status, exitCode } = await runCommandSession(
         "transcribe",
         {
@@ -676,6 +680,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
                 asr,
                 reportProgress,
                 server: !rawArgs.includes("--no-server") && args["no-server"] !== true,
+                resident,
               },
               session,
             );
@@ -705,7 +710,7 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
             },
           };
         },
-      );
+      ).finally(() => resident?.shutdown());
 
       if (status === "failed") {
         const signalExitCode = getPendingSignalExitCode();

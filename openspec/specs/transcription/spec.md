@@ -64,7 +64,11 @@ FLAC, AAC, OGG/Vorbis, Opus, AIFF, …); audio is mixed to mono and resampled to
 
 The CLI SHALL accept multiple audio files in one invocation, transcribe them
 sequentially, label each transcript with a `=== <file> ===` header in text mode,
-and continue after a failing file rather than aborting the batch.
+and continue after a failing file rather than aborting the batch. With two or
+more files, one Engine SHALL transcribe them all, so each speech model loads
+once, and SHALL exit with the batch. A file that Engine gives anything but a
+success for SHALL run in an Engine of its own. Debug output, and an Engine
+without `transcribe.stdin_loop`, SHALL get an Engine per file.
 
 #### Scenario: One of three files is missing
 
@@ -79,7 +83,19 @@ and continue after a failing file rather than aborting the batch.
 
 - WHEN Maks runs `kesha note1.ogg note2.ogg`
 - THEN both transcripts appear in input order with headers
+- AND one Engine process transcribed both
 - AND the process exits 0
+
+#### Scenario: The Engine dies on one file
+
+- GIVEN `kesha a.ogg b.ogg` is transcribing `a.ogg`
+- WHEN that Engine is killed by SIGKILL
+- THEN an Engine of its own transcribes `a.ogg`, a new shared one `b.ogg`, and
+  the process exits 0
+
+> *Technical Note — `src/engine.ts::runOnResident` on the
+> `src/serve/resident.ts::ResidentEngine` that `src/cli/main.ts` opens for the
+> batch; a running `kesha serve` is still tried first (local-server).*
 
 ### Requirement: Machine-readable output formats
 
