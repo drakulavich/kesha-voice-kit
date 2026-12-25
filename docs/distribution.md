@@ -96,7 +96,8 @@ release scheme attached them to `vX.Y.Z-cli` marker releases instead
 
 The packages install a standalone Bun-compiled `kesha` built for glibc
 (`bun-linux-x64`); it does not run on musl distributions such as Alpine — use
-the [Docker image](docker.md) there.
+the [Docker image](docker.md) there. The engine `kesha install` downloads needs
+glibc 2.39 or newer: Ubuntu 24.04, Debian 13, Fedora 40.
 
 ```bash
 gh release download -R drakulavich/kesha-voice-kit \

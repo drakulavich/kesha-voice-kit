@@ -32,6 +32,7 @@ on:
       - .github/scripts/check-release-assets.ts
       - .github/scripts/release-install-smoke.sh
       - .github/scripts/smoke-engine-binary.sh
+      - .github/scripts/check-glibc-floor.sh
       - .github/scripts/smoke-synthesis.ts
       - .github/scripts/stage-darwin-sidecar.sh
       - .github/scripts/kokoro-to-legacy-layout.sh
@@ -185,7 +186,8 @@ jobs:
             target: aarch64-apple-darwin
             features: darwin
             binary: kesha-engine-darwin-arm64
-          - os: ubuntu-latest
+          # The engine needs the glibc of the machine that links it: a newer image drops Ubuntu 24.04 and Debian 13 (#1902).
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             features: portable
             binary: kesha-engine-linux-x64
@@ -243,6 +245,11 @@ jobs:
           ENGINE_BINARY: ${{ matrix.binary }}
           RUNNER_IMAGE: ${{ matrix.os }}
         run: bash .github/scripts/smoke-engine-binary.sh
+      - name: Check the glibc the Linux engine needs
+        if: runner.os == 'Linux'
+        env:
+          ENGINE_BINARY: ${{ matrix.binary }}
+        run: .github/scripts/check-glibc-floor.sh "$ENGINE_BINARY"
 
       # darwin synthesises in `darwin-synthesis-smoke` instead (#678).
       - name: 🍞 Setup Bun workspace
