@@ -17,9 +17,6 @@
         "cohere": {
           "gate": null
         },
-        "diarize": {
-          "gate": "transcribe.diarize"
-        },
         "gigaam": {
           "gate": null
         },
@@ -146,9 +143,6 @@
         "itn": {
           "gate": "transcribe.itn"
         },
-        "json": {
-          "gate": null
-        },
         "lang": {
           "gate": [
             "transcribe.cohere",
@@ -164,14 +158,8 @@
             "vad"
           ]
         },
-        "speakers": {
-          "gate": "transcribe.diarize",
-          "requires": [
-            "json"
-          ],
-          "conflicts": [
-            "no-vad"
-          ]
+        "stdin-loop": {
+          "gate": "transcribe.stdin_loop"
         },
         "vad": {
           "gate": null,
@@ -184,9 +172,9 @@
   },
   "features": [
     "transcribe",
-    "transcribe.segments",
     "transcribe.itn",
     "transcribe.lang_id",
+    "transcribe.stdin_loop",
     "detect-lang",
     "vad",
     "models",
@@ -198,10 +186,8 @@
     "tts.ru_emphasis_marker",
     "tts.prosody_rate",
     "tts.voice_routing",
-    "transcribe.diarize",
     "transcribe.cohere",
-    "transcribe.gigaam",
-    "transcribe.words"
+    "transcribe.gigaam"
   ],
   "errors": [
     {
@@ -254,13 +240,6 @@
       "origin": "both"
     },
     {
-      "code": "E_SIDECAR_MISSING",
-      "title": "Helper sidecar missing or failed",
-      "category": "platform",
-      "retryable": false,
-      "origin": "engine"
-    },
-    {
       "code": "E_NO_BACKEND",
       "title": "No ASR backend compiled in",
       "category": "platform",
@@ -303,13 +282,6 @@
       "origin": "engine"
     },
     {
-      "code": "E_SSML_UNSUPPORTED",
-      "title": "SSML not supported for this engine",
-      "category": "tts",
-      "retryable": false,
-      "origin": "engine"
-    },
-    {
       "code": "E_SCRIPT_UNSUPPORTED",
       "title": "Text script not supported for this voice",
       "category": "tts",
@@ -321,13 +293,6 @@
       "title": "Transcription failed",
       "category": "transcribe",
       "retryable": false,
-      "origin": "engine"
-    },
-    {
-      "code": "E_DIARIZE_TIMEOUT",
-      "title": "Speaker diarization timed out",
-      "category": "transcribe",
-      "retryable": true,
       "origin": "engine"
     },
     {
