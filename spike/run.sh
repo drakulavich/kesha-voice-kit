@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 H=https://huggingface.co/drakulavich
+U=$H/parakeet-tdt-0.6b-ultra-onnx/resolve/main
+P=$H/parakeet-tdt-0.6b-v3-onnx/resolve/main
 get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "$2"; }
-get nemo128.onnx $H/parakeet-tdt-0.6b-v3-onnx/resolve/f877faf64cc7b798be01c0fe07d1db7117d9bbdf/nemo128.onnx
-get parakeet.onnx $H/parakeet-tdt-0.6b-ultra-onnx/resolve/2358d15a9854003c81547067b9f619c64c2696cd/encoder-model.int8.onnx
-echo "8124da5362adb8d340a02c0a7a4d5f02946592401651a3f3e75beb6f245181f1  parakeet.onnx" | sha256sum -c
 command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
-python3 -m venv v; v/bin/pip -q install onnx==1.23.2 onnxruntime==1.31.1
-v/bin/python spike/vnni.py nemo128.onnx parakeet.onnx 'tests/fixtures/benchmark*/0[1-5]*.ogg' | tee out.txt
+mkdir -p m/u8 m/s8 m/sym fp wav
+get m/u8/encoder-model.onnx "$U/encoder-model.int8.onnx"
+get m/u8/decoder_joint-model.onnx "$U/decoder_joint-model.onnx"
+get m/u8/nemo128.onnx "$P/nemo128.onnx"
+get m/u8/vocab.txt "$P/vocab.txt"
+get m/u8/config.json "$P/config.json"
+get fp/encoder-model.onnx "$U/encoder-model.onnx"
+get fp/encoder-model.onnx.data "$U/encoder-model.onnx.data"
+for k in s8 sym; do for f in decoder_joint-model.onnx nemo128.onnx vocab.txt config.json; do ln "m/u8/$f" "m/$k/$f"; done; done
+for f in tests/fixtures/benchmark*/*.ogg; do ffmpeg -v error -i "$f" -ar 16000 -ac 1 "wav/$(basename "$f" .ogg).wav"; done
+python3 -m venv v; v/bin/pip -q install onnx==1.23.2 onnxruntime==1.31.1 onnx-asr
+v/bin/python spike/models.py
+v/bin/python spike/vnni2.py
 v/bin/pip -q install onnxruntime==1.24.4
-v/bin/python spike/vnni.py nemo128.onnx parakeet.onnx 'tests/fixtures/benchmark/01*.ogg' | tee -a out.txt
-{ echo '```'; cat out.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+v/bin/python spike/vnni2.py
