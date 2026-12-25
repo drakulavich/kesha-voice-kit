@@ -10,7 +10,7 @@ a = np.frombuffer(raw, np.float32)[None]
 pre = ort.InferenceSession("m/u8/nemo128.onnx", providers=["CPUExecutionProvider"])
 x = pre.run(None, dict(zip([i.name for i in pre.get_inputs()], [a, np.array([a.shape[1]], np.int64)])))
 texts = {}
-for k in ("u8", "s8", "sym"):
+for k in ("u8", "mix"):
     o = ort.SessionOptions(); o.enable_profiling = True; o.profile_file_prefix = f"prof-{k}"
     s = ort.InferenceSession(f"m/{k}/encoder-model.onnx", o, providers=["CPUExecutionProvider"])
     feed = dict(zip([i.name for i in s.get_inputs()], x))
@@ -28,7 +28,7 @@ for k in ("u8", "s8", "sym"):
 json.dump(texts, open(f"texts-{V}.json", "w"), ensure_ascii=False)
 if os.path.exists("texts-1.31.1.json"):
     base = json.load(open("texts-1.31.1.json"))["u8"]
-    for v in ("1.31.1", "1.24.4"):
+    for v in ("1.31.1",):
         if not os.path.exists(f"texts-{v}.json"): continue
         for k, d in json.load(open(f"texts-{v}.json")).items():
             diff = [w for w in base if d[w] != base[w]]
