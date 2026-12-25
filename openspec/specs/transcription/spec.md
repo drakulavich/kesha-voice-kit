@@ -67,7 +67,8 @@ sequentially, label each transcript with a `=== <file> ===` header in text mode,
 and continue after a failing file rather than aborting the batch. With two or
 more files, one Engine SHALL transcribe them all, so each speech model loads
 once, and SHALL exit with the batch. A file that Engine gives anything but a
-success for SHALL run in an Engine of its own. Debug output, and an Engine
+success for SHALL run in an Engine of its own once the shared one has exited,
+and the next file SHALL start a new shared one. Debug output, and an Engine
 without `transcribe.stdin_loop`, SHALL get an Engine per file.
 
 #### Scenario: One of three files is missing

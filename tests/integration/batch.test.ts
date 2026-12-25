@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
 import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
-import { answeredBy, calls, cliEnv, REPO, runKesha, spawned } from "../helpers/serve";
+import { calls, cliEnv, REPO, runKesha, spawned } from "../helpers/serve";
 import { tempDir } from "../helpers/temp-dir";
 
 interface Batch {
@@ -54,7 +54,7 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     expect(cold(dir)).toEqual([]);
   });
 
-  test("a file that fails is reported as an Engine of its own reports it, and the rest stay on the shared one", async () => {
+  test("a file that fails is reported as an Engine of its own reports it, once the shared one has freed its models", async () => {
     const tags = ["one", "text", "three"];
     const shared = await batch(tags);
     const own = await batch(tags, ["transcribe.gigaam"]);
@@ -67,9 +67,16 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
       out: oracle.out.replaceAll(own.dir, ""),
       err: oracle.err.replaceAll(own.dir, ""),
     });
-    expect(cold(shared.dir)).toHaveLength(1);
-    expect(spawned(shared.dir)).toHaveLength(1);
-    expect(answeredBy(shared.dir)).toHaveLength(2);
+    const [first, second] = spawned(shared.dir);
+    expect(calls(shared.dir)).toEqual([
+      `spawn ${first}`,
+      `req ${first} one`,
+      `exit ${first}`,
+      "cold none",
+      `spawn ${second}`,
+      `req ${second} three`,
+      `exit ${second}`,
+    ]);
   });
 
   test("an Engine that dies on one file fails neither that file nor the next", async () => {

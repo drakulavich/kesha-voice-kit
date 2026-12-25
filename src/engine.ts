@@ -353,6 +353,8 @@ async function runOnResident(args: string[], audioPath: string, opts: Transcribe
     const signal = opts.signal ?? new AbortController().signal;
     return answeredRun(await opts.resident.transcribe(audioPath, signal, requestFlags(args), opts.onProgressLine), opts);
   } catch {
+    // Two Engines at once would hold every model twice.
+    await opts.resident.shutdown();
     return null;
   }
 }
