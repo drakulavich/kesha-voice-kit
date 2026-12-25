@@ -10,7 +10,7 @@ import { createLiveStatus } from "./progress";
 import { defaultEngineBinPath, keshaCacheDir } from "./paths";
 import { packageVersion } from "./package-info";
 import { engineAbortError, interruptedRun } from "./process-tree";
-import type { Answered } from "./serve/resident";
+import type { Answered, ResidentEngine } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
@@ -264,6 +264,8 @@ export interface TranscribeEngineOptions {
   onAsr?: (event: AsrEvent) => void;
   /** Let a running `kesha serve` transcribe the file; anything but a success, an Engine of its own does. */
   server?: boolean;
+  /** The Engine a batch shares; anything but a success, an Engine of its own does. */
+  resident?: ResidentEngine;
 }
 
 function vadArg(vad: VadMode | undefined): string[] {
@@ -320,6 +322,15 @@ export function installationIdentity(): string {
   return JSON.stringify([packageVersion, binaryIdentity(getEngineBinPath()), keshaCacheDir(), homedir()]);
 }
 
+/** The request's flags without the command and the file, as a loop request carries them. */
+const requestFlags = (args: string[]) => args.slice(1, args.indexOf("--"));
+
+function answeredRun(answer: Answered, opts: TranscribeEngineOptions): EngineRun {
+  for (const warning of answer.warnings) opts.onWarning?.(warning.message);
+  if (answer.asr) opts.onAsr?.(answer.asr);
+  return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
+}
+
 /** The run a `kesha serve` on this machine made of the file; null for anything but a success. */
 async function runOnServer(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
   const socket = serveSocketPath();
@@ -328,19 +339,31 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
   const form = new FormData();
   form.append("file", audio, basename(audioPath));
-  form.append("args", JSON.stringify(args.slice(1, args.indexOf("--"))));
+  form.append("args", JSON.stringify(requestFlags(args)));
   form.append("identity", installationIdentity());
   const answer = (await askServer(socket, SERVER_FILE_ROUTE, "POST", form)) as Answered | null;
-  if (!answer) return null;
-  for (const warning of answer.warnings) opts.onWarning?.(warning.message);
-  if (answer.asr) opts.onAsr?.(answer.asr);
-  return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
+  return answer && answeredRun(answer, opts);
+}
+
+/** The run the batch's shared Engine made of the file; null for anything but a success. */
+async function runOnResident(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
+  if (!opts.resident || log.isDebugEnabled()) return null;
+  if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
+  try {
+    const signal = opts.signal ?? new AbortController().signal;
+    return answeredRun(await opts.resident.transcribe(audioPath, signal, requestFlags(args), opts.onProgressLine), opts);
+  } catch {
+    // Two Engines at once would hold every model twice.
+    await opts.resident.shutdown();
+    return null;
+  }
 }
 
 export async function transcribeEngine(audioPath: string, opts: TranscribeEngineOptions = {}): Promise<string> {
   const args = await validatedArgs(buildTranscribeArgs(audioPath, opts), { signal: opts.signal, onWarning: opts.onWarning });
   const run =
     (await runOnServer(args, audioPath, opts)) ??
+    (await runOnResident(args, audioPath, opts)) ??
     (await runEngine(args, { signal: opts.signal, onProgressLine: opts.onProgressLine, onWarning: opts.onWarning, onAsr: opts.onAsr }));
   if (failed(run)) throw withVirtualMacHint(transcribeFailure(args[0] ?? "", run));
   return run.stdout;

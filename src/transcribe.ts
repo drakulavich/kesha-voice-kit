@@ -2,6 +2,7 @@ import type { AsrModel, CohereState, RanAsr } from "./asr-routing";
 import { buildTranscribeArgs, engineMissingError, getDescribe, isEngineInstalled, transcribeEngine, type LangDetectResult, type VadMode } from "./engine";
 import { type AsrModelCapability, validateArgv } from "./engine/describe";
 import { type AsrEvent, KeshaError } from "./engine/events";
+import type { ResidentEngine } from "./serve/resident";
 import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
@@ -140,8 +141,11 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
   validateArgv(buildTranscribeArgs("<input>", { vad: opts.vad, itn: opts.itn }), await getDescribe());
 }
 
-/** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. `server` lets a running `kesha serve` transcribe the file. */
-export async function transcribeRouted(audioPath: string, opts: TranscribeOptions & { langId?: boolean; server?: boolean } = {}): Promise<RoutedTranscription> {
+/** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. `server` lets a running `kesha serve` transcribe the file, `resident` the Engine a batch shares. */
+export async function transcribeRouted(
+  audioPath: string,
+  opts: TranscribeOptions & { langId?: boolean; server?: boolean; resident?: ResidentEngine } = {},
+): Promise<RoutedTranscription> {
   const doc = await getDescribe({ signal: opts.signal });
   const hasCohere = doc.features.includes("transcribe.cohere");
   const routes = hasCohere || doc.features.includes("transcribe.gigaam");
@@ -157,6 +161,7 @@ export async function transcribeRouted(audioPath: string, opts: TranscribeOption
     signal: opts.signal,
     itn: opts.itn,
     server: opts.server,
+    resident: opts.resident,
     onProgressLine: opts.onProgressLine,
     onWarning: opts.onWarning,
     onAsr: (event: AsrEvent) => {

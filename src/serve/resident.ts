@@ -59,6 +59,7 @@ class LoopProcess {
   readonly exited: Promise<number>;
   private waiting: { id: number; resolve: (a: LoopAnswer) => void; reject: (e: Error) => void } | null = null;
   private nextId = 1;
+  private onProgress: (line: string) => void = () => {};
 
   constructor(
     binPath: string,
@@ -67,7 +68,7 @@ class LoopProcess {
     this.proc = spawnEngineProcess(binPath, ["transcribe", "--stdin-loop"], ["pipe", "pipe", "pipe"]);
     this.tree = registerProcessTree(this.proc);
     // Without both sinks readEvents would buffer those lines for the life of the Engine.
-    void readEvents(this.proc.stderr as ReadableStream<Uint8Array>, { onProgress: () => {}, onWarn: (line) => log.debug(line) });
+    void readEvents(this.proc.stderr as ReadableStream<Uint8Array>, { onProgress: (line) => this.onProgress(line), onWarn: (line) => log.debug(line) });
     this.exited = this.proc.exited.finally(() => this.tree.dispose());
     void this.readAnswers();
     void this.exited.then((code) => {
@@ -107,8 +108,9 @@ class LoopProcess {
   }
 
   /** Sends one request; `signal` kills the Engine while the request runs, and is released once it is answered. */
-  async ask(args: string[], signal: AbortSignal): Promise<LoopAnswer> {
+  async ask(args: string[], signal: AbortSignal, onProgress: (line: string) => void): Promise<LoopAnswer> {
     if (signal.aborted) throw engineAbortError();
+    this.onProgress = onProgress;
     const id = this.nextId++;
     const answer = new Promise<LoopAnswer>((resolve, reject) => (this.waiting = { id, resolve, reject }));
     const cancel = abortOnSignal(this.tree, signal);
@@ -124,6 +126,7 @@ class LoopProcess {
       if (cancel.aborted) throw engineAbortError();
       throw err;
     } finally {
+      this.onProgress = () => {};
       cancel.dispose();
     }
   }
@@ -179,7 +182,7 @@ export class ResidentEngine {
   }
 
   /** Runs one request; the caller runs one at a time. */
-  async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = uploadFlags()): Promise<Answered> {
+  async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = uploadFlags(), onProgress: (line: string) => void = () => {}): Promise<Answered> {
     this.cancelTimer?.();
     this.cancelTimer = null;
     const expired = this.deadline !== null && this.clock.now() >= this.deadline;
@@ -190,7 +193,7 @@ export class ResidentEngine {
     const engine = this.engine;
     this.busy = true;
     try {
-      const answer = await engine.ask([...flags, "--", audioPath], signal);
+      const answer = await engine.ask([...flags, "--", audioPath], signal, onProgress);
       if (answer.loaded) engine.models = new Set(answer.loaded);
       else if (answer.asr) {
         engine.models.add(answer.asr.model);

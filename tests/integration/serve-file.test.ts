@@ -59,6 +59,16 @@ const rows: Row[] = [
       expect(serve.stderr()).toMatch(/serve: file model=gigaam reason=audio lang=ru audio=1\.0s/);
     },
   ],
+  [
+    "kesha <file> <file>",
+    async () => {
+      const serve = await startServe();
+      const files = [await audioFile(serve, "one"), await audioFile(serve, "two")];
+      expect((await runKesha(files, serve.env)).code).toBe(0);
+      const [pid] = spawned(serve.dir);
+      expect(calls(serve.dir)).toEqual([`spawn ${pid}`, `req ${pid} one`, `req ${pid} two`]);
+    },
+  ],
   ...[
     { flags: ["--json"], sent: "--asr auto" },
     { flags: ["--json", "--itn", "--vad", "--asr", "parakeet", "--lang", "ru"], sent: "--vad --itn --asr parakeet --lang ru" },

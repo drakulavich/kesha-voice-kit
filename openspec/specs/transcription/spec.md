@@ -81,6 +81,30 @@ and continue after a failing file rather than aborting the batch.
 - THEN both transcripts appear in input order with headers
 - AND the process exits 0
 
+### Requirement: A batch shares one Engine
+
+With two or more files, one Engine SHALL transcribe them all and exit with the
+batch, so each speech model loads once. A file it gives no success for SHALL run
+in an Engine of its own once the shared one has exited, and the next file SHALL
+start a new shared one. Debug output, and an Engine without
+`transcribe.stdin_loop`, SHALL get an Engine per file.
+
+#### Scenario: Maks transcribes two notes
+
+- WHEN Maks runs `kesha note1.ogg note2.ogg`
+- THEN one Engine process transcribes both, and it is gone when `kesha` exits
+
+#### Scenario: The Engine dies on one file
+
+- GIVEN `kesha a.ogg b.ogg` is transcribing `a.ogg`
+- WHEN that Engine is killed by SIGKILL
+- THEN an Engine of its own transcribes `a.ogg`, a new shared one `b.ogg`, and
+  the process exits 0
+
+> *Technical Note — `src/engine.ts::runOnResident` on the
+> `src/serve/resident.ts::ResidentEngine` that `src/cli/main.ts` opens for the
+> batch; a running `kesha serve` is still tried first (local-server).*
+
 ### Requirement: Machine-readable output formats
 
 The CLI SHALL provide JSON (`--json` / `--format json`) and TOON (`--toon` /

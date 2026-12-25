@@ -5,7 +5,7 @@ import { describeJson } from "./fake-engine";
 /**
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
  * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
- * answers, `slow` writes `<pid>.slow` and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
+ * answers, `slow` writes `<pid>.slow` and a progress event `loading the speech model`, and answers after 400 ms, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
  * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; other answers have no `loaded`. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text and `warns` a warning.
@@ -61,7 +61,10 @@ for await (const chunk of Bun.stdin.stream()) {
     console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
     if (["hang", "slow", "parting"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
     if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
-    if (tag === "slow") await Bun.sleep(400);
+    if (tag === "slow") {
+      console.error(JSON.stringify({ kind: "progress", phase: "transcribe", message: "loading the speech model" }));
+      await Bun.sleep(400);
+    }
     if (tag === "parting") {
       await new Promise((resolve) => process.on("SIGTERM", resolve));
       setTimeout(() => process.exit(0), 300);
