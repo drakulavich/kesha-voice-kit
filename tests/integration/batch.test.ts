@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
-import { pidIsAlive, trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { answeredBy, calls, cliEnv, REPO, runKesha, spawned } from "../helpers/serve";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -91,7 +91,6 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     proc.kill("SIGINT");
     expect(await proc.exited).toBe(130);
     expect(await waitForPidExit(pid)).toBe(true);
-    expect(pidIsAlive(pid)).toBe(false);
     expect(await err).toContain(`${files[1]}: error [E_INTERRUPTED]: interrupted (SIGINT)`);
     expect(calls(dir)).toEqual([`spawn ${pid}`, `req ${pid} hang`]);
   });
