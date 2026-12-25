@@ -177,7 +177,7 @@ homebrew:
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
   - ".github/scripts/stage-homebrew-worktree-formula.mjs"
-# What the image packs: a main push that touches it publishes `main`, `sha-*` and `latest`.
+# What the image packs: a main push that touches it publishes `main` and `sha-*`.
 docker:
   - Dockerfile
   - .dockerignore
