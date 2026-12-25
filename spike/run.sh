@@ -10,7 +10,7 @@ get m/u8/encoder-model.onnx "$U/encoder-model.int8.onnx"
 get m/u8/decoder_joint-model.onnx "$U/decoder_joint-model.onnx"
 get m/u8/nemo128.onnx "$P/nemo128.onnx"
 get m/u8/vocab.txt "$P/vocab.txt"
-get m/u8/config.json "$P/config.json"
+echo '{"model_type": "nemo-conformer-tdt", "features_size": 128, "subsampling_factor": 8, "max_tokens_per_step": 10}' > m/u8/config.json
 get fp/encoder-model.onnx "$U/encoder-model.onnx"
 get fp/encoder-model.onnx.data "$U/encoder-model.onnx.data"
 for k in s8 sym; do for f in decoder_joint-model.onnx nemo128.onnx vocab.txt config.json; do ln "m/u8/$f" "m/$k/$f"; done; done
