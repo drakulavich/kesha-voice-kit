@@ -93,6 +93,7 @@ const DESCRIBE_ROWS: Row[] = [
   ["transcribe", "asr", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
   ["transcribe", "lang", { gate: ["transcribe.cohere", "transcribe.gigaam"] }],
   ["transcribe", "lang-id", { gate: "transcribe.lang_id" }],
+  ["transcribe", "stdin-loop", { gate: "transcribe.stdin_loop" }],
   ["record", "out", { gate: null, conflicts: ["live"] }],
   ["record", "live", { gate: "record.live" }],
   ["record", "max-seconds", { gate: null }],
@@ -141,8 +142,6 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
     if (command === "install" && flag === "gigaam" && !features.includes("transcribe.gigaam")) continue;
-    // The recorded pacts predate --lang-id; every Engine that has the flag advertises the feature.
-    if (command === "transcribe" && flag === "lang-id" && !features.includes("transcribe.lang_id")) continue;
     if (command === "models" && !features.includes("models")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
@@ -161,14 +160,6 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   };
   if (opts.tts) doc.tts = opts.tts;
   if (opts.asr) doc.asr = opts.asr;
-  return doc;
-}
-
-/** Engines up to v2.12 list the flags of the removed speaker labels and segments; the CLI reads none of them. */
-export function withoutRemovedFlags(doc: DescribeDocument): DescribeDocument {
-  delete doc.commands.transcribe?.flags.speakers;
-  delete doc.commands.transcribe?.flags.json;
-  delete doc.commands.install?.flags.diarize;
   return doc;
 }
 
