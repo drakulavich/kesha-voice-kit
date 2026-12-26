@@ -47,7 +47,7 @@ function makeReadOnly(dir: string): void {
   readOnlyDirs.push(dir);
 }
 
-function sha256(text: string): string {
+function sha256(text: string | Uint8Array): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
@@ -341,9 +341,9 @@ describe("a cached install of the pinned engine is held to the pin", () => {
     let fakeBin = "";
 
     beforeEach(() => {
-      // Stands in for `codesign --force --sign -`: rewrites the file once, then leaves it as is.
+      // Stands in for `codesign --force --sign - <identity> <path>`: rewrites the file once, then leaves it as is.
       fakeBin = tempDir("kesha-fake-codesign-");
-      writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nf="$4"\ngrep -q '^# re-signed$' "$f" || printf '# re-signed\\n' >> "$f"\n`);
+      writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\ngrep -q '^# re-signed$' "$f" || printf '# re-signed\\n' >> "$f"\n`);
     });
 
     /** One `kesha install` in its own process, so the stub codesign on PATH is the one it spawns. */
@@ -449,6 +449,56 @@ describe("a cached install of the pinned engine is held to the pin", () => {
         makeReadOnly(dirname(binPath));
 
         expect(await keshaInstall(1)).toContain("error [E_CACHE_CORRUPT]: ");
+      },
+      30_000,
+    );
+  });
+
+  describe("the code signature's identifier, which keys Core ML's compiled-model cache", () => {
+    function identifier(path: string): string {
+      const stderr = Bun.spawnSync(["codesign", "-dv", path], { stderr: "pipe" }).stderr.toString();
+      return /^Identifier=(.*)$/m.exec(stderr)?.[1] ?? `unsigned: ${stderr}`;
+    }
+
+    sidecarTest(
+      "a downloaded engine and its sidecar each carry their own fixed identifier",
+      async () => {
+        const binPath = getEngineBinPath();
+        stubRelease(null);
+        expectServedBody(() => ENGINE);
+
+        await installEngine({ version: PINNED });
+
+        expect(identifier(binPath)).toBe("kesha-engine");
+        expect(identifier(join(dirname(binPath), "kesha-textlang"))).toBe("kesha-textlang");
+      },
+      30_000,
+    );
+
+    sidecarTest(
+      "a sidecar an older CLI signed keeps its identifier, so its signing record still matches",
+      async () => {
+        const binPath = getEngineBinPath();
+        const sidecar = join(dirname(binPath), "kesha-textlang");
+        const published = readFileSync("/usr/bin/true");
+        engineChecksums.pins = {
+          ...PINS,
+          sha256: { ...PINS.sha256, [getEngineBinaryName()]: sha256(ENGINE), "kesha-textlang-darwin-arm64": sha256(published) },
+        };
+        mkdirSync(dirname(binPath), { recursive: true });
+        writeExecutable(binPath, ENGINE);
+        writeFileSync(getVersionMarkerPath(binPath), `${PINNED}\n`);
+        writeFileSync(sidecar, published, { mode: 0o755 });
+        expect(Bun.spawnSync(["codesign", "--force", "--sign", "-", sidecar]).exitCode).toBe(0);
+        const signed = sha256(readFileSync(sidecar));
+        writeFileSync(`${sidecar}.signed-sha256`, `${sha256(published)} ${signed}\n`);
+        const urls = stubRelease(null);
+
+        await installEngine({ version: PINNED });
+        await installEngine({ version: PINNED });
+
+        expect(sha256(readFileSync(sidecar))).toBe(signed);
+        expect(urls).toEqual([]);
       },
       30_000,
     );
