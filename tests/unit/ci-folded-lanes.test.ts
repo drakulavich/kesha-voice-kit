@@ -56,11 +56,16 @@ describe("lanes folded into ci.yml", () => {
     }
   });
 
-  test("the nightly has its own concurrency group, so a main push cannot cancel it", () => {
-    expect((ci as { concurrency?: unknown }).concurrency).toEqual({
-      group: "${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}",
-      "cancel-in-progress": true,
-    });
+  test("each nightly has its own concurrency group, so a main push cannot cancel it", () => {
+    for (const [file, workflow] of [
+      ["ci.yml", ci],
+      ["main.yml", main],
+    ] as const) {
+      expect([file, (workflow as { concurrency?: unknown }).concurrency]).toEqual([
+        file,
+        { group: "${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}", "cancel-in-progress": true },
+      ]);
+    }
   });
 
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
