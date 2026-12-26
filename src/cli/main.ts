@@ -19,7 +19,7 @@ import { performInstall } from "./install";
 import type { LangDetectResult } from "../engine";
 import { log } from "../log";
 import type { TextLangDetectResult, TranscribeErrorRecord, TranscribeResult } from "../types";
-import { formatJsonOutput, formatTextOutput, formatTranscriptOutput, formatVerboseDiagnostics } from "../format";
+import { batchHeader, formatJsonOutput, formatTextOutput, formatTranscriptOutput, formatVerboseDiagnostics } from "../format";
 import { packageVersion } from "../package-info";
 import { formatToonOutput } from "../toon";
 import { artifactFromFile, type StatsRecorder } from "../stats";
@@ -428,26 +428,29 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
 }
 
 /** `--verbose` diagnostics are stderr's whatever the format; stdout carries results only. */
-function writeOutput(
+function writeDocument(
   results: TranscribeResult[],
   errors: TranscribeErrorRecord[],
-  format: ValidatedTranscribeArgs["outputFormat"],
-  opts: { includeErrors: boolean; verbose: boolean; transcribable: ReadonlyMap<TranscribeResult, ReadonlySet<string> | undefined> },
+  format: "json" | "toon",
+  opts: { includeErrors: boolean; verbose: boolean },
 ): void {
   if (opts.verbose) process.stderr.write(formatVerboseDiagnostics(results));
-  const errorEnvelope = (format === "json" || format === "toon") && opts.includeErrors;
   // #773: `[]` reads as "ran fine, nothing found" to a consumer ignoring the exit code.
-  if (results.length === 0 && errors.length > 0 && !errorEnvelope) return;
+  if (results.length === 0 && errors.length > 0 && !opts.includeErrors) return;
 
-  if (format === "json") {
-    process.stdout.write(formatJsonOutput(results, opts.includeErrors ? errors : undefined));
-  } else if (format === "toon") {
-    process.stdout.write(formatToonOutput(results, opts.includeErrors ? errors : undefined));
-  } else if (format === "transcript") {
-    process.stdout.write(formatTranscriptOutput(results, (r) => opts.transcribable.get(r)));
-  } else {
-    process.stdout.write(formatTextOutput(results));
-  }
+  const formatOutput = format === "json" ? formatJsonOutput : formatToonOutput;
+  process.stdout.write(formatOutput(results, opts.includeErrors ? errors : undefined));
+}
+
+/** `batchIndex` counts the results before this one; undefined for a run of one file, which has no header. */
+function writeTranscript(
+  { result, transcribable }: ProcessFileSuccess,
+  format: "transcript" | "text",
+  opts: { batchIndex: number | undefined; verbose: boolean },
+): void {
+  const header = opts.batchIndex === undefined ? "" : `${batchHeader(result.file, opts.batchIndex)}\n`;
+  if (opts.verbose) process.stderr.write(header + formatVerboseDiagnostics([result]));
+  process.stdout.write(header + (format === "transcript" ? formatTranscriptOutput([result], () => transcribable) : formatTextOutput([result])));
 }
 
 /** The transcribe command, bound to the global flags dispatch resolved before citty. */
@@ -655,7 +658,6 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
         },
         async (session) => {
           const results: TranscribeResult[] = [];
-          const transcribable = new Map<TranscribeResult, ReadonlySet<string> | undefined>();
           const errors: TranscribeErrorRecord[] = [];
           let exitCode = 0;
 
@@ -682,19 +684,19 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
               session,
             );
             if (outcome.ok) {
+              if (outputFormat === "text" || outputFormat === "transcript") {
+                writeTranscript(outcome, outputFormat, { batchIndex: files.length > 1 ? results.length : undefined, verbose: args.verbose });
+              }
               results.push(outcome.result);
-              transcribable.set(outcome.result, outcome.transcribable);
             } else {
               errors.push(outcome.error);
               exitCode = Math.max(exitCode, outcome.exitCode);
             }
           }
 
-          writeOutput(results, errors, outputFormat, {
-            includeErrors: args["include-errors"],
-            verbose: args.verbose,
-            transcribable,
-          });
+          if (outputFormat === "json" || outputFormat === "toon") {
+            writeDocument(results, errors, outputFormat, { includeErrors: args["include-errors"], verbose: args.verbose });
+          }
 
           return {
             status: errors.length > 0 ? "failed" : "success",

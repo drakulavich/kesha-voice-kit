@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
 import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { runInPty } from "../helpers/pty";
 import { calls, cliEnv, REPO, runKesha, spawned } from "../helpers/serve";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -23,11 +24,11 @@ async function batch(tags: string[], features?: string[]): Promise<Batch> {
 
 const cold = (dir: string) => calls(dir).filter((line) => line.startsWith("cold "));
 
-async function pidOfHang(dir: string): Promise<number> {
+async function pidWaitingOn(tag: "hang" | "held", dir: string): Promise<number> {
   for (const end = Date.now() + 5_000; Date.now() < end; await Bun.sleep(25)) {
     const [pid] = spawned(dir);
     if (!pid) continue;
-    await waitForPidFile(join(dir, `${pid}.hang`));
+    await waitForPidFile(join(dir, `${pid}.${tag}`));
     return pid;
   }
   throw new Error(`no Engine loop spawned: ${calls(dir).join(", ")}`);
@@ -83,7 +84,7 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
   test("an Engine that dies on one file fails neither that file nor the next", async () => {
     const { dir, env, files } = await batch(["hang", "two"]);
     const running = runKesha(files, env);
-    process.kill(await pidOfHang(dir), "SIGKILL");
+    process.kill(await pidWaitingOn("hang", dir), "SIGKILL");
     const { code, out } = await running;
     expect({ code, out }).toEqual({ code: 0, out: `=== ${files[0]} ===\nтекст hang\n\n=== ${files[1]} ===\nтекст two` });
     expect(cold(dir)).toEqual(["cold hang"]);
@@ -95,12 +96,60 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), ...files], { cwd: REPO, env, stdout: "ignore", stderr: "pipe" });
     trackPid(proc.pid);
     const err = new Response(proc.stderr).text();
-    const pid = await pidOfHang(dir);
+    const pid = await pidWaitingOn("hang", dir);
     proc.kill("SIGINT");
     expect(await proc.exited).toBe(130);
     expect(await waitForPidExit(pid)).toBe(true);
     expect(await err).toContain(`${files[1]}: error [E_INTERRUPTED]: interrupted (SIGINT)`);
     expect(calls(dir)).toEqual([`spawn ${pid}`, `req ${pid} hang`]);
+  });
+
+  test.each([
+    ["plain text", [], ["", ""], ""],
+    ["--format transcript", ["--format", "transcript"], ["[lang: ru, confidence: 0.13]\n", "[lang: ru, confidence: 0.11]\n"], ""],
+    ["--verbose", ["--verbose"], ["", ""], "Audio language: ru (confidence: 0.97)\n"],
+  ])("%s: a transcript is written before the next file is done", async (_name, flags, trailers, diagnostics) => {
+    const { dir, env, files } = await batch(["one", "held"]);
+    const [one, held] = files;
+    const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), ...flags, ...files], { cwd: REPO, env, stdout: "pipe", stderr: "pipe" });
+    trackPid(proc.pid);
+    let out = "";
+    let err = "";
+    const collected = Promise.all([
+      proc.stdout.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: (text) => void (out += text) })),
+      proc.stderr.pipeThrough(new TextDecoderStream()).pipeTo(new WritableStream({ write: (text) => void (err += text) })),
+    ]);
+    await pidWaitingOn("held", dir);
+    const first = `=== ${one} ===\nтекст one\n${trailers[0]}`;
+    for (const end = Date.now() + 2_000; Date.now() < end && out !== first;) await Bun.sleep(10);
+    expect(out).toBe(first);
+    if (diagnostics) expect(err).toContain(`=== ${one} ===\n${diagnostics}`);
+    writeFileSync(join(dir, "release"), "");
+    expect(await proc.exited).toBe(0);
+    await collected;
+    expect(out).toBe(`${first}\n=== ${held} ===\nтекст held\n${trailers[1]}`);
+    if (diagnostics) expect(err).toContain(`\n\n=== ${held} ===\n${diagnostics}`);
+  });
+
+  test("missing files first, in the middle and last leave the blocks and their blank lines alone", async () => {
+    const { dir, env, files } = await batch(["one", "two"]);
+    const missing = join(dir, "missing.wav");
+    const { code, out } = await runKesha([missing, files[0]!, missing, files[1]!, missing], env);
+    expect({ code, out }).toEqual({ code: 1, out: `=== ${files[0]} ===\nтекст one\n\n=== ${files[1]} ===\nтекст two` });
+  });
+
+  test("the only file of a batch to succeed keeps its header", async () => {
+    const { dir, env, files } = await batch(["one"]);
+    const { code, out } = await runKesha([...files, join(dir, "missing.wav")], env);
+    expect({ code, out }).toEqual({ code: 1, out: `=== ${files[0]} ===\nтекст one` });
+  });
+
+  test("on a terminal a transcript starts on a row of its own and the next bar below it", async () => {
+    const { env, files } = await batch(["one", "two"]);
+    const run = runInPty([process.execPath, "run", join(REPO, "src/cli-entry.ts"), ...files], env);
+    expect(await run.exited()).toBe(0);
+    expect(run.output()).toContain(`] 100%\r\n=== ${files[0]} ===\r\nтекст one\r\n\rTranscribing `);
+    expect(run.output()).toContain(`] 100%\r\n\r\n=== ${files[1]} ===\r\nтекст two\r\n`);
   });
 
   test("the shared Engine's progress reaches stderr", async () => {
