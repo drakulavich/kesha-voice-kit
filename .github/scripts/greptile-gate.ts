@@ -108,25 +108,24 @@ async function openPrs(gh: GhApi, repo: string, sha: string): Promise<string[]> 
     .map((p) => String(p.number));
 }
 
-export async function runGate(gh: GhApi, repo: string, sha: string): Promise<number> {
+export async function runGate(gh: GhApi, repo: string, sha: string): Promise<void> {
   const setStatus = (state: string, description: string) =>
     gh([`repos/${repo}/statuses/${sha}`, "-f", `state=${state}`, "-f", "context=unanswered-findings", "-f", `description=${description}`]);
   await setStatus("pending", "Checking Greptile findings");
   const prs = await openPrs(gh, repo, sha);
   if (prs.length === 0) {
     console.error(`No open PR has ${sha} as its head; the status stays pending.`);
-    return 0;
+    return;
   }
   const states = await Promise.all(prs.map((pr) => fetchReviewState(gh, repo, pr)));
   const findings = states.flatMap(({ comments, resolved }) => blockingFindings(comments, resolved));
   if (findings.length > 0) {
     await setStatus("failure", `${findings.length} Greptile P1/P2 finding(s) have no reply`);
     console.error(failureReport(findings));
-    return 1;
+    return;
   }
   await setStatus("success", "Every Greptile P1/P2 finding has a reply or a resolved thread");
   console.error(`No unanswered Greptile P1/P2 findings on #${prs.join(", #")}.`);
-  return 0;
 }
 
 if (import.meta.main) {
@@ -136,5 +135,5 @@ if (import.meta.main) {
     console.error("usage: REPO=<owner/name> HEAD_SHA=<sha> bun .github/scripts/greptile-gate.ts");
     process.exit(2);
   }
-  process.exit(await runGate(ghApi, repo, sha));
+  await runGate(ghApi, repo, sha);
 }

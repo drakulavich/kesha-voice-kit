@@ -140,18 +140,18 @@ describe("runGate (#1361)", () => {
     return { gh, statuses };
   }
 
-  test("an unanswered finding sets the unanswered-findings status on the head commit to failure", async () => {
+  test("an unanswered finding fails the unanswered-findings status on the head commit, not the job", async () => {
     const { gh, statuses } = fakeGh([{ number: 1, sha: SHA, comments: COMMENTS }]);
-    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    expect(await runGate(gh, REPO, SHA)).toBeUndefined();
     expect(statuses.at(-1)).toBe("unanswered-findings failure");
   });
 
   test("once every finding is answered, the next run turns the same status from failure to success", async () => {
     const pr = { number: 1, sha: SHA, comments: COMMENTS };
     const { gh, statuses } = fakeGh([pr]);
-    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    await runGate(gh, REPO, SHA);
     pr.comments = [...COMMENTS, replyTo(UNANSWERED_P1, "drakulavich", 1), replyTo(UNANSWERED_P2, "drakulavich", 2)];
-    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    await runGate(gh, REPO, SHA);
     expect(statuses).toEqual(["unanswered-findings pending", "unanswered-findings failure", "unanswered-findings pending", "unanswered-findings success"]);
   });
 
@@ -160,7 +160,7 @@ describe("runGate (#1361)", () => {
       { number: 1, sha: SHA, comments: [] },
       { number: 2, sha: SHA, comments: COMMENTS },
     ]);
-    expect(await runGate(gh, REPO, SHA)).toBe(1);
+    await runGate(gh, REPO, SHA);
     expect(statuses.at(-1)).toBe("unanswered-findings failure");
   });
 
@@ -169,13 +169,13 @@ describe("runGate (#1361)", () => {
       { number: 1, sha: "f".repeat(40), comments: COMMENTS },
       { number: 2, sha: SHA, comments: [] },
     ]);
-    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    await runGate(gh, REPO, SHA);
     expect(statuses.at(-1)).toBe("unanswered-findings success");
   });
 
   test("a commit no open PR has as its head never passes", async () => {
     const { gh, statuses } = fakeGh([{ number: 1, sha: "f".repeat(40), comments: [] }]);
-    expect(await runGate(gh, REPO, SHA)).toBe(0);
+    await runGate(gh, REPO, SHA);
     expect(statuses).toEqual(["unanswered-findings pending"]);
   });
 
