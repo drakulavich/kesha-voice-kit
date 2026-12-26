@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { parseRepoYaml } from "../helpers/repo";
 
 type Job = { name?: string; if?: string; needs?: string[] };
+const DRAFT_SKIP = "${{ !github.event.pull_request.draft }}";
+const TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
 const security = parseRepoYaml(".github/workflows/security.yml") as {
-  on: Record<string, { branches?: string[] } | null>;
+  on: Record<string, { branches?: string[]; types?: string[] } | null>;
   jobs: Record<string, Job>;
 };
 
 // The plugin scan moved in from its own workflow (openspec unified-release D4); the audits kept their triggers.
 describe("security.yml", () => {
-  test("the plugin scan runs on every pull request and every push to main, under its old check name", () => {
+  test("the plugin scan runs on every ready pull request and every push to main, under its old check name", () => {
     const scan = security.jobs["plugin-scan"]!;
     expect(security.on.push?.branches).toEqual(["main"]);
     expect(scan.name).toBe("🛡️ Plugin Security Scan");
-    expect(scan.if).toBe("github.event_name == 'pull_request' || github.event_name == 'push'");
+    expect(scan.if).toBe("(github.event_name == 'pull_request' || github.event_name == 'push') && !github.event.pull_request.draft");
   });
 
   test("a push to main runs no audit, and the scan never gates the required check", () => {
@@ -32,7 +34,20 @@ describe("security.yml", () => {
     // One job now: a failed install or the other report must not hide a scheduled report.
     expect(stepIf("Report cargo-deny findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'");
     expect(stepIf("Report bun audit findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'");
-    expect(security.jobs.audits!.if).toBeUndefined();
     expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
+  });
+
+  test("a draft runs no audit, and the required check still reports on it", () => {
+    expect(security.on.pull_request?.types).toEqual(TYPES);
+    expect(security.jobs.audits!.if).toBe(DRAFT_SKIP);
+    expect(security.jobs["security-audit"]!.if).toBe("always()");
+  });
+});
+
+describe("nix-build.yml", () => {
+  test("a draft builds nothing, and marking it ready starts the build", () => {
+    const nix = parseRepoYaml(".github/workflows/nix-build.yml") as typeof security;
+    expect(nix.on.pull_request?.types).toEqual(TYPES);
+    expect(nix.jobs["nix-build"]!.if).toBe(DRAFT_SKIP);
   });
 });

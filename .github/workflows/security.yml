@@ -3,9 +3,10 @@ name: "🛡️ Security Audit"
 on:
   # Run on EVERY PR (no top-level path filter). A path-filtered workflow is
   # skipped on unrelated PRs, so its required status checks never report and
-  # permanently block the PR. The `audits` job always runs; its audit steps
+  # permanently block the PR. The `audits` job runs once a PR is ready; its audit steps
   # gate on the `deps` filter so docs-only PRs aren't blocked.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Only the plugin scan runs on a push to main, as it did in its own workflow.
   push:
     branches: [main]
@@ -32,8 +33,9 @@ defaults:
     shell: bash
 
 jobs:
-  # Always runs, so a PR that touches no dependency shows no skipped audit check (#1754); its steps gate on `deps`.
+  # Runs on every ready PR, so one that touches no dependency shows no skipped audit check (#1754); its steps gate on `deps`.
   audits:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -106,7 +108,7 @@ jobs:
   # Not in the aggregator: it never gated a merge in its own workflow either.
   plugin-scan:
     name: 🛡️ Plugin Security Scan
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
