@@ -196,7 +196,7 @@ kesha-voice-kit/
 
 | Path | Command | What it is for |
 |------|---------|----------------|
-| **Fast (sacred)** | `bun run check:fast` / `bun run test:cli-fast` | Design feedback while coding. No engine download, no models, no network. Keep it that way; do not confuse it with `just check`, which runs all integration tests. |
+| **Fast (sacred)** | `bun run check:fast` / `bun run test:cli-fast` | Design feedback while coding. No engine download, no models, no network. Keep it that way; do not confuse it with `just check`, which adds the rest of `tests/integration/`, real-engine suites skipped. |
 | **Full local** | `just test` | Unit + `tests/integration/`. Fake-engine suites always run; real-engine e2e runs only where its own gate is satisfied — `kesha install` covers `e2e-engine`/`mcp-e2e`, not the synthesis suites. This recipe never downloads the 2.4 GB bundle. |
 | **Smoke / release** | `just smoke-test` | Real install + fixtures. Explicit and slower. |
 | **CI** | `ci.yml` | Authoritative gates; model-heavy jobs are path-filtered or self-skipping. |
