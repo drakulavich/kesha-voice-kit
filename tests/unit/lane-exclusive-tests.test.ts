@@ -94,8 +94,13 @@ describe("the darwin-only unit tests have a lane", () => {
     expect(steps[0].env.SUITE).toBe("${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}");
   });
 
-  test("the integration suite runs on the macOS row when its paths change", () => {
+  test("the integration suite runs on the macOS row unless integration-tests-full takes the pull request", () => {
     const steps = unitTests().steps.filter((s: { run?: string }) => typeof s.run === "string" && s.run.includes("test:integration"));
-    expect(steps.map((s: { if?: string }) => s.if)).toEqual(["matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'"]);
+    expect(steps.map((s: { if?: string }) => s.if)).toEqual([
+      "matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.real_engine_e2e != 'true')",
+    ]);
+    const full = parseRepoYaml(".github/workflows/ci.yml").jobs["integration-tests-full"];
+    expect(full.if).toMatch(/== 'schedule' \|\| (\(github\.event_name == 'pull_request' && )?needs\.changes\.outputs\.real_engine_e2e == 'true'/);
+    expect(full.steps.some((s: { run?: string }) => s.run?.includes("bun run test:integration"))).toBe(true);
   });
 });
