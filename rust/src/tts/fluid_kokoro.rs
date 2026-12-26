@@ -6,9 +6,11 @@
 
 #![cfg(all(system_kokoro, target_arch = "aarch64"))]
 
+use std::cell::Cell;
+
 use anyhow::{Context, Result};
 
-use fluidaudio_rs::{FluidAudio, KokoroComputeUnits};
+use fluidaudio_rs::KokoroComputeUnits;
 
 use crate::coded_bail;
 use crate::errors::ErrorCode;
@@ -245,14 +247,33 @@ fn incomplete_bundle_hint() -> String {
     )
 }
 
-/// Initialize a FluidAudio Kokoro bridge for `voice_id` and run `f` against it
+/// An open bridge: the samples and their rate for `(text, speed)`.
+pub(crate) type Bridge = Box<dyn Fn(&str, f32) -> Result<(Vec<f32>, u32)>>;
+
+/// One utterance on `voice_id`: the first text that reaches the model opens the bridge, the rest share it.
+pub(crate) struct Kokoro<'a> {
+    voice_id: &'a str,
+    open: &'a dyn Fn() -> Result<Bridge>,
+    bridge: Cell<Option<Bridge>>,
+}
+
+/// Run `f` on a [`Kokoro`] for `voice_id`
 /// with the process's stdout silenced for the whole bridge lifetime (create →
 /// call → drop). FluidAudio's CoreML pipeline writes diagnostics to stdout that
 /// would corrupt `kesha say`'s WAV byte stream; the oneshot guard restores fd 1
 /// on return (#259, mirrors the ASR guard). The non-ANE presets widen
 /// that leak — CPU+GPU adds E5RT "Data-dependent shapes were disabled" lines —
 /// so the guard matters more, not less, when the override is set.
-fn with_kokoro<R>(voice_id: &str, f: impl FnOnce(&FluidAudio) -> Result<R>) -> Result<R> {
+pub(crate) fn with_kokoro<R>(voice_id: &str, f: impl FnOnce(&Kokoro) -> R) -> R {
+    crate::fluid_stdout::with_silenced_stdout_oneshot(|| {
+        let _stderr = crate::fluid_stderr::StderrRelay::start();
+        let open = || open_bridge(voice_id);
+        let kokoro = Kokoro::new(voice_id, &open);
+        f(&kokoro)
+    })
+}
+
+fn open_bridge(voice_id: &str) -> Result<Bridge> {
     // The voice's language selects the KokoroAne variant in the bridge
     // (`zh` → Mandarin, else English). Unknown voices default to English.
     let lang = lang_for_fluid_id(voice_id).unwrap_or("en-us");
@@ -268,67 +289,105 @@ fn with_kokoro<R>(voice_id: &str, f: impl FnOnce(&FluidAudio) -> Result<R>) -> R
     if !missing.is_empty() {
         return Err(missing_assets_error(lang, &missing));
     }
-    crate::fluid_stdout::with_silenced_stdout_oneshot(|| {
-        let audio = crate::models::fluidaudio_bridge(&crate::models::fluidaudio_kokoro_location()?)
-            .context("init FluidAudio bridge")?;
+    let audio = crate::models::fluidaudio_bridge(&crate::models::fluidaudio_kokoro_location()?)
+        .context("init FluidAudio bridge")?;
+    audio
+        .init_kokoro_with_compute_units(voice_id, lang, compute_units)
+        .map_err(|e| match e {
+            // Reachable despite the preflight: a file can be present but
+            // truncated or unreadable, which only the loader finds out.
+            fluidaudio_rs::FluidAudioError::AssetsUnavailable(_) => missing_assets_error(lang, &[]),
+            other => anyhow::Error::new(other).context(format!(
+                "init FluidAudio Kokoro on {} compute units{}",
+                preset_name(compute_units),
+                incomplete_bundle_hint()
+            )),
+        })?;
+    // FluidAudio phonemizes raw text itself, so `en::normalize_segments`
+    // never runs here and substituting IPA into the text is not an option.
+    // Handing it the table instead makes our pronunciations authoritative
+    // ahead of its bundled Misaki lexicon and its G2P fallback (#818).
+    if crate::tts::en::is_en(lang) {
         audio
-            .init_kokoro_with_compute_units(voice_id, lang, compute_units)
-            .map_err(|e| match e {
-                // Reachable despite the preflight: a file can be present but
-                // truncated or unreadable, which only the loader finds out.
-                fluidaudio_rs::FluidAudioError::AssetsUnavailable(_) => {
-                    missing_assets_error(lang, &[])
-                }
-                other => anyhow::Error::new(other).context(format!(
-                    "init FluidAudio Kokoro on {} compute units{}",
-                    preset_name(compute_units),
-                    incomplete_bundle_hint()
-                )),
+            .set_kokoro_english_lexicon(&crate::tts::en::ane_ipa_overrides())
+            .map_err(|e| {
+                anyhow::Error::new(e).context("install the English pronunciation overrides")
             })?;
-        // FluidAudio phonemizes raw text itself, so `en::normalize_segments`
-        // never runs here and substituting IPA into the text is not an option.
-        // Handing it the table instead makes our pronunciations authoritative
-        // ahead of its bundled Misaki lexicon and its G2P fallback (#818).
-        if crate::tts::en::is_en(lang) {
-            audio
-                .set_kokoro_english_lexicon(&crate::tts::en::ane_ipa_overrides())
-                .map_err(|e| {
-                    anyhow::Error::new(e).context("install the English pronunciation overrides")
-                })?;
-        }
-        f(&audio)
-    })
+    }
+    let voice_id = voice_id.to_string();
+    Ok(Box::new(move |text, speed| {
+        audio
+            .synthesize_kokoro_samples(text, &voice_id, speed)
+            .context("FluidAudio Kokoro synthesis")
+    }))
 }
 
-/// Synthesize `text` with FluidAudio Kokoro (CoreML/ANE) via the native
-/// `fluidaudio-rs` binding. `voice_id` is the bare FluidAudio voice (e.g.
-/// `am_michael`). Returns the chain's raw mono f32 samples and their rate, at
-/// the model's native level.
-///
-/// The samples come from `synthesizeDetailed` rather than FluidAudio's WAV
-/// wrapper, which keeps the audio in f32 end to end instead of round-tripping
-/// through the wrapper's 16-bit PCM. Until 0.15.7 the wrapper also peak-normalized
-/// English and Mandarin to 0 dBFS irreversibly (#718); both paths now sit at the
-/// model's native level, and the f32 path is what keeps it that way here.
-pub fn synthesize(text: &str, voice_id: &str, speed: f32) -> Result<(Vec<f32>, u32)> {
-    if text.is_empty() {
-        anyhow::bail!("fluid-kokoro: text is empty");
-    }
-    let text = prepare_text(voice_id, text);
-    ensure_pronounceable(voice_id, &text)?;
-    let (result, captured) = crate::fluid_stderr::with_captured_stderr(|| {
-        with_kokoro(voice_id, |audio| {
-            audio
-                .synthesize_kokoro_samples(&text, voice_id, speed)
-                .context("FluidAudio Kokoro synthesis")
-        })
-    });
-    match result {
-        Ok(samples) => {
-            crate::fluid_stderr::relay_captured(&captured);
-            Ok(samples)
+impl<'a> Kokoro<'a> {
+    /// `voice_id` is the bare FluidAudio voice (e.g. `am_michael`).
+    pub(crate) fn new(voice_id: &'a str, open: &'a dyn Fn() -> Result<Bridge>) -> Self {
+        Self {
+            voice_id,
+            open,
+            bridge: Cell::new(None),
         }
-        Err(err) => Err(classify_bridge_failure(err, &captured, &text, voice_id)),
+    }
+
+    /// Synthesize `text` with FluidAudio Kokoro (CoreML/ANE) via the native
+    /// `fluidaudio-rs` binding. Returns the chain's raw mono f32 samples and their rate, at
+    /// the model's native level.
+    ///
+    /// The samples come from `synthesizeDetailed` rather than FluidAudio's WAV
+    /// wrapper, which keeps the audio in f32 end to end instead of round-tripping
+    /// through the wrapper's 16-bit PCM. Until 0.15.7 the wrapper also peak-normalized
+    /// English and Mandarin to 0 dBFS irreversibly (#718); both paths now sit at the
+    /// model's native level, and the f32 path is what keeps it that way here.
+    pub(crate) fn synthesize(&self, text: &str, speed: f32) -> Result<(Vec<f32>, u32)> {
+        if text.is_empty() {
+            anyhow::bail!("fluid-kokoro: text is empty");
+        }
+        let text = prepare_text(self.voice_id, text);
+        ensure_pronounceable(self.voice_id, &text)?;
+        let (result, captured) = crate::fluid_stderr::with_captured_stderr(|| {
+            let bridge = self.bridge.take().map_or_else(self.open, Ok)?;
+            let samples = bridge(&text, speed)?;
+            self.bridge.set(Some(bridge));
+            Ok(samples)
+        });
+        match result {
+            Ok(samples) => {
+                crate::fluid_stderr::relay_captured(&captured);
+                Ok(samples)
+            }
+            Err(err) => Err(classify_bridge_failure(
+                err,
+                &captured,
+                &text,
+                self.voice_id,
+            )),
+        }
+    }
+
+    /// Synthesize one text chunk and return raw PCM f32 samples at [`SAMPLE_RATE`].
+    ///
+    /// Used by the SSML segment walker (`tts::say::synth_segments_fluid_kokoro`),
+    /// which decodes/concatenates per-segment audio and interleaves `<break>`
+    /// silence before encoding once. Text with no alphanumeric content
+    /// (whitespace- or punctuation-only) returns an empty buffer (the walker skips
+    /// it) rather than erroring the whole utterance.
+    pub(crate) fn synthesize_pcm(&self, text: &str, speed: f32) -> Result<Vec<f32>> {
+        // A segment with no alphanumeric content (whitespace, or bare punctuation
+        // like the trailing "." in `<speak>Loop <emphasis>ssml</emphasis>.</speak>`)
+        // has nothing to phonemize. FluidAudio's internal G2P *errors* on such input
+        // ("G2P produced no phonemes for input '.'", #543), which would fail the whole
+        // SSML utterance; the ONNX path instead yields empty audio (misaki returns an
+        // empty IPA string → `sessions::infer_ipa` early-returns on empty token ids).
+        // Mirror that tolerance so a punctuation-only segment contributes silence and
+        // the walker's final "no audio produced" guard still catches a fully-empty
+        // utterance.
+        if !text.chars().any(char::is_alphanumeric) {
+            return Ok(Vec::new());
+        }
+        Ok(self.synthesize(text, speed)?.0)
     }
 }
 
@@ -422,34 +481,6 @@ pub(crate) fn prepare_text<'a>(voice_id: &str, text: &'a str) -> std::borrow::Co
         }
         _ => text,
     }
-}
-
-/// Synthesize one text chunk and return raw PCM f32 samples at [`SAMPLE_RATE`].
-///
-/// Used by the SSML segment walker (`tts::say::synth_segments_fluid_kokoro`),
-/// which decodes/concatenates per-segment audio and interleaves `<break>`
-/// silence before encoding once. Text with no alphanumeric content
-/// (whitespace- or punctuation-only) returns an empty buffer (the walker skips
-/// it) rather than erroring the whole utterance.
-///
-/// Each call re-inits the FluidAudio bridge: the dominant SSML case is a single
-/// `<prosody>`-wrapped utterance (one call), and the `.mlmodelc` is disk-cached
-/// after the first compile so multi-segment re-inits load the compiled model
-/// rather than recompiling.
-pub fn synthesize_pcm(text: &str, voice_id: &str, speed: f32) -> Result<Vec<f32>> {
-    // A segment with no alphanumeric content (whitespace, or bare punctuation
-    // like the trailing "." in `<speak>Loop <emphasis>ssml</emphasis>.</speak>`)
-    // has nothing to phonemize. FluidAudio's internal G2P *errors* on such input
-    // ("G2P produced no phonemes for input '.'", #543), which would fail the whole
-    // SSML utterance; the ONNX path instead yields empty audio (misaki returns an
-    // empty IPA string → `sessions::infer_ipa` early-returns on empty token ids).
-    // Mirror that tolerance so a punctuation-only segment contributes silence and
-    // the walker's final "no audio produced" guard still catches a fully-empty
-    // utterance.
-    if !text.chars().any(char::is_alphanumeric) {
-        return Ok(Vec::new());
-    }
-    Ok(synthesize(text, voice_id, speed)?.0)
 }
 
 #[cfg(test)]
@@ -596,7 +627,7 @@ mod tests {
     #[test]
     fn text_with_nothing_to_pronounce_is_refused_before_the_model() {
         for text in ["😀", "😀😀😀", "!!!", "…"] {
-            let err = synthesize(text, "am_michael", 1.0)
+            let err = with_kokoro("am_michael", |kokoro| kokoro.synthesize(text, 1.0))
                 .expect_err("unpronounceable text must be refused");
             assert_eq!(
                 crate::errors::code_of(&err),
@@ -736,7 +767,7 @@ mod tests {
         // input '.'") and fails the whole SSML utterance, whereas the ONNX path yields
         // empty audio. No model download needed — the guard returns first.
         for text in [".", "   ", "...", "—", "?!", "“”", ", ."] {
-            let pcm = synthesize_pcm(text, "am_michael", 1.0)
+            let pcm = with_kokoro("am_michael", |kokoro| kokoro.synthesize_pcm(text, 1.0))
                 .unwrap_or_else(|e| panic!("no-phoneme synth must not error for {text:?}: {e}"));
             assert!(
                 pcm.is_empty(),
@@ -880,7 +911,9 @@ mod tests {
     #[test]
     #[ignore = "needs `kesha install --tts en` + an Apple Neural Engine, which no CI runner has; run with `just ane-tests`"]
     fn synthesize_returns_samples_at_the_native_level() {
-        let (samples, sample_rate) = synthesize("Hello world", "am_michael", 1.0).expect("synth");
+        let (samples, sample_rate) =
+            with_kokoro("am_michael", |kokoro| kokoro.synthesize("Hello world", 1.0))
+                .expect("synth");
         assert_eq!(sample_rate, SAMPLE_RATE);
         assert!(
             samples.len() > 1000,

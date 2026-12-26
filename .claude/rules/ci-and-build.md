@@ -17,7 +17,7 @@ Every `build` row names exactly one Cargo profile, `portable` or `darwin`, and `
 
 ## RELEASES
 
-`release.yml` is the only workflow that publishes. A pull request that touches it runs a rehearsal: every build and smoke, no publish. Only jobs gated on `plan.publish` hold `contents: write` or `id-token: write` (`requireReleaseJobOrder`), and the run is never cancelled mid-flight (`requireReleaseQueue`). Never dispatch it to "try something": a dispatch publishes. How to cut a release: the `release` skill.
+`release.yml` is the only workflow that publishes. A ready pull request that touches it runs a rehearsal: every build and smoke, no publish. Only jobs gated on `plan.publish` hold `contents: write` or `id-token: write` (`requireReleaseJobOrder`), and the run is never cancelled mid-flight (`requireReleaseQueue`). Never dispatch it to "try something": a dispatch publishes. How to cut a release: the `release` skill.
 
 ## WORKFLOW `run:` SHELL INJECTION — USE ENV PASSTHROUGH
 

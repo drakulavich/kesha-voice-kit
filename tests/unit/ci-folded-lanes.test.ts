@@ -43,6 +43,31 @@ describe("lanes folded into ci.yml", () => {
     expect(main.jobs["windows-engine-smoke"]!.if).toBe("github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true'");
   });
 
+  test("the heavy e2e lanes run nightly and on a matching pull request, never on a main push", () => {
+    for (const [lane, output] of [
+      ["integration-tests-full", "real_engine_e2e"],
+      ["published-engine-smoke", "real_engine_e2e"],
+      ["tts-e2e", "tts_e2e"],
+    ] as const) {
+      expect([lane, ci.jobs[lane]!.if!.trim().split("\n").at(-1)!.trim()]).toEqual([
+        lane,
+        `(github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.${output} == 'true'))`,
+      ]);
+    }
+  });
+
+  test("each nightly has its own concurrency group, so a main push cannot cancel it", () => {
+    for (const [file, workflow] of [
+      ["ci.yml", ci],
+      ["main.yml", main],
+    ] as const) {
+      expect([file, (workflow as { concurrency?: unknown }).concurrency]).toEqual([
+        file,
+        { group: "${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}", "cancel-in-progress": true },
+      ]);
+    }
+  });
+
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
   test("each lane's filter keeps its old workflow's paths", () => {
     const pr = [
