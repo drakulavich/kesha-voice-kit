@@ -276,7 +276,8 @@ jobs:
         run: bun run coverage:check:ts
 
       - name: 🧪 Integration tests
-        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'
+        # integration-tests-full runs this suite on a real_engine_e2e pull request.
+        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.real_engine_e2e != 'true')
         run: bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml
         timeout-minutes: 10
 
