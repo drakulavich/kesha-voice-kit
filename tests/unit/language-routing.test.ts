@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { transcribableLanguages } from "../../src/asr-routing";
 import { LANG_CONFIDENCE_FLOOR, routeLanguage, UNSUPPORTED_AUDIO_LANGUAGE_CONFIDENCE, unsupportedAudioLanguageWarning } from "../../src/language-routing";
 import { describeDocument } from "../helpers/fake-engine";
+import { REPO_ROOT } from "../helpers/repo";
 
 const parakeet: ReadonlySet<string> = new Set(["en", "pl", "ru"]);
 
@@ -142,4 +143,17 @@ describe("languages from describe", () => {
     const doc = describeDocument({ features: ["transcribe"] });
     expect(unsupportedAudioLanguageWarning({ code: "ja", confidence: 0.99 }, undefined, transcribableLanguages(doc.asr?.models, "parakeet"))).toBeNull();
   });
+});
+
+test("the CLI loads tinyld on the first fallback guess, not at start", () => {
+  const script = `
+    const loaded = () => Object.keys(require.cache).filter((path) => /[\\\\/]node_modules[\\\\/]tinyld[\\\\/]/.test(path)).length;
+    const { detectTextLanguageFallback } = await import("./src/cli/main.ts");
+    const atStart = loaded();
+    const guess = detectTextLanguageFallback("Guten Tag, wie geht es Ihnen?")?.code;
+    console.log(JSON.stringify({ atStart, guess, afterGuess: loaded() }));
+  `;
+  const run = Bun.spawnSync([process.execPath, "--eval", script], { cwd: REPO_ROOT });
+  expect(run.stderr.toString()).toBe("");
+  expect(JSON.parse(run.stdout.toString())).toEqual({ atStart: 0, guess: "de", afterGuess: 1 });
 });
