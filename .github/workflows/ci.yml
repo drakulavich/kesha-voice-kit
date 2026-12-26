@@ -8,7 +8,8 @@ on:
   # force-merges, post-merge hotfixes, or any other code path that lands on
   # main without exercising the PR gate. The `changes` path-filter still
   # applies — on push events, dorny/paths-filter diffs against the previous
-  # commit on `main`, so an unrelated touch doesn't run the full matrix.
+  # commit on `main`, so an unrelated touch doesn't run the full matrix. The
+  # real-engine and TTS e2e jobs skip a push: they run on the PR and nightly.
   push:
     branches: [main]
   # Nightly heavy real-engine e2e on main: model-format/engine drift gate, and
@@ -27,7 +28,8 @@ permissions:
   # "where did the tests land" surface.
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A main push no longer reruns the heavy e2e lanes, so it must not cancel the nightly that does.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -329,8 +331,8 @@ jobs:
   integration-tests-full:
     # Real-engine integration: installs the ~2.4GB model bundle and runs the
     # model-dependent e2e suites (which self-skip in the fast lane). Gated to
-    # engine/model changes, narrow TS engine adapters, push-to-main of those
-    # paths, and the nightly cron. Nightly run on main also seeds the
+    # engine/model changes, narrow TS engine adapters on a pull request, and
+    # the nightly cron. Nightly run on main also seeds the
     # default-branch-scoped model cache. It installs the newest published stable
     # engine, so no branch can ask it for an unpublished one (#1309).
     needs: [changes, unit-tests]
@@ -344,7 +346,7 @@ jobs:
       needs.changes.result == 'success' &&
       needs.unit-tests.result != 'failure' &&
       needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:
@@ -420,7 +422,7 @@ jobs:
       needs.changes.result == 'success' &&
       needs.unit-tests.result != 'failure' &&
       needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -461,8 +463,8 @@ jobs:
         run: bun .github/scripts/smoke-synthesis.ts /tmp/kesha-linux-synth
 
   tts-e2e:
-    # Runs whenever rust engine code, the TS CLI that drives `kesha say`,
-    # or the say-e2e test itself changes. Wait for `unit-tests` so a red
+    # Runs on a pull request that changes rust engine code, the TS CLI that drives
+    # `kesha say` or the say-e2e test itself, and nightly. Wait for `unit-tests` so a red
     # typecheck/unit lane fail-fasts this expensive macOS TTS lane. Keep
     # `always()` because rust-only PRs have `code == 'false'`, so `unit-tests`
     # is legitimately skipped; those still need the TTS engine coverage that
@@ -473,7 +475,7 @@ jobs:
       needs.changes.result == 'success' &&
       needs.unit-tests.result != 'failure' &&
       needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.tts_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.tts_e2e == 'true'))
     # Pinned (matches release.yml): this is the only CI lane that
     # builds the engine from source on macOS, and macos-latest's floating
     # Xcode 16.4 fails to link (`clang_rt.osx not found`).
