@@ -625,12 +625,12 @@ jobs:
   # LRU evicts the main-scoped model bundles instead. That is the mechanism
   # behind the parakeet evictions this ticket opened with (#741).
   #
-  # So PR runs restore and never save. `rust-push-gate` (main.yml) is the only rust job that
-  # runs on main, so it writes the one Linux entry `coverage`'s clippy reads through a
-  # matching `shared-key` — that lane gets *warmer* than before, since its first
-  # run per PR used to be cold. Lanes with no main-side writer (Windows,
-  # coverage) trade their second-and-later pushes going cold for the headroom;
-  # their first push was already cold either way.
+  # So PR runs restore and never save. `rust-push-gate` (main.yml) writes the one Linux
+  # entry `coverage`'s clippy reads through a matching `shared-key` — that lane gets
+  # *warmer* than before, since its first run per PR used to be cold — and
+  # cache-seed.yml writes the Windows row's. A lane with no main-side writer
+  # (coverage's llvm-cov build) trades its second-and-later pushes going cold for the
+  # headroom; its first push was already cold either way.
   test:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.rust_matrix == 'true'

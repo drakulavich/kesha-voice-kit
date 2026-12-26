@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { namedFilterOf } from "../../.github/scripts/check-workflows";
-import { parseRepoYaml } from "../helpers/repo";
+import { parseRepoYaml, readRepoFile } from "../helpers/repo";
 
 type Job = { name?: string; if?: string; needs?: string[] };
 const CI = ".github/workflows/ci.yml";
@@ -61,6 +61,31 @@ describe("the Rust lanes in ci.yml", () => {
     const setupRust = (job: Job) => (job as Job & Steps).steps.find((s) => s.uses === "./.github/actions/setup-rust")!;
     expect(setupRust(ci.jobs.test!).with).toEqual({ "shared-key": "${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}" });
     expect(setupRust(main.jobs["coreml-regression"]!).with).toBeUndefined();
+  });
+
+  // rust-cache finds an entry by shared-key and a hash of these env prefixes; only a run on main saves one.
+  test("the Windows test row has a writer on main under the key it restores", () => {
+    type Step = { id?: string; uses?: string; if?: string; run?: string; with?: Record<string, string> };
+    type Cached = Job & { "runs-on"?: string; env?: Record<string, string>; steps: Step[] };
+    const seed = parseRepoYaml(".github/workflows/cache-seed.yml") as { on: Record<string, unknown>; env?: unknown; jobs: Record<string, Cached> };
+    const writer = seed.jobs["windows-rust"]!;
+    const reader = ci.jobs.test as Cached;
+    const setupRust = (job: Cached) => job.steps.find((s) => s.uses === "./.github/actions/setup-rust")!;
+
+    expect(writer["runs-on"]).toBe("windows-latest");
+    expect(setupRust(writer).with).toEqual({ "shared-key": "test" });
+    expect(setupRust(reader).with!["shared-key"]).toEndWith("|| 'test' }}");
+    const hashed = [writer, reader].flatMap((job) => Object.keys(job.env ?? {})).filter((name) => /^(CARGO|CC|CFLAGS|CXX|CMAKE|RUST)/.test(name));
+    expect([seed.env, hashed]).toEqual([undefined, []]);
+
+    expect(Object.keys(seed.on)).toEqual(expect.arrayContaining(["push", "schedule"]));
+    const build = writer.steps.find((s) => s.run?.startsWith("cargo "))!;
+    expect(build.run).toBe("cargo nextest run --profile ci --no-run");
+    expect(build.if).toBe("steps.rust.outputs.cache-hit != 'true'");
+    expect(setupRust(writer).id).toBe("rust");
+    expect(readRepoFile("rust/ci/run-cargo-test.sh")).toContain("\ncargo nextest run --profile ci\n");
+    const action = parseRepoYaml(".github/actions/setup-rust/action.yml") as { outputs: Record<string, { value: string }> };
+    expect(action.outputs["cache-hit"]!.value).toBe("${{ steps.cache.outputs.cache-hit }}");
   });
 
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {
