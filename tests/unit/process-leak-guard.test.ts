@@ -163,6 +163,7 @@ describe.concurrent("the per-test pass while other tests run", () => {
     trackPid(proc.pid);
     stubRunning.resolve(true);
     await quietTestEnding.promise;
+    // The guard's hook runs last, so nothing can signal its end: too short a wait misses a broken guard, never fails a working one.
     await Bun.sleep(1_000);
     const survived = pidIsAlive(proc.pid);
     proc.kill("SIGKILL");
