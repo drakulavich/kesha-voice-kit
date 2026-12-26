@@ -474,6 +474,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      # Job level, so rust-cache hashes it into the key it restores; on the build step it would not.
+      CARGO_PROFILE_RELEASE_LTO: "off"
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

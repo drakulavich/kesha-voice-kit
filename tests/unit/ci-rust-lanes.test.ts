@@ -65,6 +65,11 @@ describe("the Rust lanes in ci.yml", () => {
     );
   });
 
+  // macOS does not ship this lane's build; release.yml builds and smokes the one it does.
+  test("tts-e2e builds without LTO, set where rust-cache sees it", () => {
+    expect((ci.jobs["tts-e2e"] as Job & { env?: Record<string, string> }).env).toEqual({ CARGO_PROFILE_RELEASE_LTO: "off" });
+  });
+
   // rust-cache puts the job id in the key unless shared-key replaces it; only a matching key finds main's macOS entry.
   test("the macOS test row restores the entry coreml-regression saves on main", () => {
     type Steps = { steps: { uses?: string; with?: Record<string, string> }[] };
