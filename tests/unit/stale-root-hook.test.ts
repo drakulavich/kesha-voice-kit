@@ -146,13 +146,12 @@ describe("stale-root hook", () => {
     expect(systemMessage).toContain("could not be compared with origin/main");
   });
 
-  // `sleep` is a child of the shim and keeps its stdout open after the shim is killed, for 20 s.
-  const bounded = ["-e", `const { main } = await import(${JSON.stringify(HOOK)}); await main(1000); process.exit(0);`];
-
   test.skipIf(process.platform === "win32")("exits silently, without waiting for a git that hangs on every call", async () => {
     const { worktree } = await rootWithWorktree();
+    const oneSecondBudget = ["-e", `const { main } = await import(${JSON.stringify(HOOK)}); await main(1000); process.exit(0);`];
     const started = Date.now();
-    expect(await run(worktree, { pathFirst: gitShim("sleep 20"), args: bounded })).toBe("");
+    // `sleep` is a child of the shim and keeps its stdout open for 20 s after the shim is killed.
+    expect(await run(worktree, { pathFirst: gitShim("sleep 20"), args: oneSecondBudget })).toBe("");
     expect(Date.now() - started).toBeLessThan(15_000);
   });
 
