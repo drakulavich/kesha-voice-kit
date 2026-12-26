@@ -22,9 +22,25 @@ describe("the Rust lanes in ci.yml", () => {
   });
 
   test("the PR lanes run on a pull request that touches Rust, never on the schedule", () => {
-    for (const lane of ["test", "coverage"]) {
-      expect([lane, ci.jobs[lane]!.if]).toEqual([lane, "github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'"]);
+    for (const [lane, output] of [
+      ["test", "rust_matrix"],
+      ["coverage", "rust"],
+    ] as const) {
+      expect([lane, ci.jobs[lane]!.if]).toEqual([lane, `github.event_name == 'pull_request' && needs.changes.outputs.${output} == 'true'`]);
     }
+  });
+
+  test("the macOS and Windows rows skip the paths only coverage needs", () => {
+    const matrix = filter("rust_matrix");
+    expect(filter("rust").filter((path) => !matrix.includes(path))).toEqual([
+      "docs/languages.md",
+      ".github/scripts/check-coverage.ts",
+      "package.json",
+      "bun.lock",
+    ]);
+    expect(filter("rust")).toEqual(expect.arrayContaining(matrix));
+    const outputs = (ci.jobs.changes as Job & { outputs: Record<string, string> }).outputs;
+    expect(outputs.rust_matrix).toBe("${{ steps.filter.outputs.rust_matrix }}");
   });
 
   test("the coverage lane runs fmt and Linux clippy, so 🧪 Rust Tests still gates both", () => {

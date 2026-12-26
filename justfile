@@ -64,7 +64,8 @@ check:
     bun run lint
     bun run check:versions
     bun run check:recipes
-    {{ just_executable() }} test
+    @echo "==> no engine, as in the cheap CI lane: the real-engine suites skip; just test runs them" >&2
+    KESHA_ENGINE_BIN= KESHA_CACHE_DIR=/nonexistent {{ just_executable() }} test
 
 # "$@" rather than {{ ARGS }}: interpolation is textual, so a filterset's parens would reach sh
 # unquoted and be a syntax error — the one nextest argument worth forwarding.
