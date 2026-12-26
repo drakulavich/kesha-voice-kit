@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use std::ffi::OsString;
 use std::fs;
-use std::io;
+use std::io::{self, Seek};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -97,13 +97,13 @@ pub(super) fn parallel_download(
 /// Brings the files already under `root` to this Engine's pins and fetches no others:
 /// a release can pin new bytes at an old path, and the existence checks cannot tell.
 /// A stale file stays until its replacement lands, or the next install would not retry it.
-pub(super) fn refresh_present(root: &Path, files: &[ModelFile]) -> Result<()> {
+pub(super) fn refresh_present(root: &Path, files: &[ModelFile], no_cache: bool) -> Result<()> {
     in_parallel(&files.iter().collect::<Vec<_>>(), |f| {
         let target = join_rel(root, f.rel_path);
         if !target.exists() || verify_sha256(&target, f.sha256)? {
             return Ok(());
         }
-        download_with_retries(&apply_mirror(f.url), f, &target)?;
+        download_with_retries(&apply_mirror(f.url), f, &target, no_cache)?;
         events::progress(None, format!("OK  {}", f.rel_path));
         Ok(())
     })
@@ -304,7 +304,7 @@ fn download_verified(cache: &Path, f: &ModelFile, no_cache: bool) -> Result<()> 
             )
         })?;
     }
-    download_with_retries(&apply_mirror(f.url), f, &target)?;
+    download_with_retries(&apply_mirror(f.url), f, &target, no_cache)?;
     events::progress(None, format!("OK  {}", f.rel_path));
     Ok(())
 }
@@ -312,10 +312,24 @@ fn download_verified(cache: &Path, f: &ModelFile, no_cache: bool) -> Result<()> 
 /// Re-issues the request while the failure looks like it might clear, backing
 /// off between attempts. The verified write inside each attempt is unchanged:
 /// retry covers the request, never the hash check (#174).
-fn download_with_retries(url: &str, f: &ModelFile, target: &Path) -> Result<()> {
+///
+/// The budget counts attempts in a row that staged less than `MIN_PROGRESS` new
+/// bytes, so a link that keeps dropping but keeps delivering gets to the end.
+fn download_with_retries(url: &str, f: &ModelFile, target: &Path, no_cache: bool) -> Result<()> {
+    let mut staging = Staging::resumable(target, f.sha256);
+    if let (true, Some(staging)) = (no_cache, &staging) {
+        staging.discard();
+    }
+    let staged = |staging: &Option<Staging>| staging.as_ref().map_or(0, Staging::len);
+    let mut best = staged(&staging);
     let mut attempt: u32 = 1;
     loop {
-        match download_attempt(url, f, target) {
+        let outcome = download_attempt(url, f, target, &mut staging);
+        if staged(&staging) >= best + MIN_PROGRESS {
+            best = staged(&staging);
+            attempt = 1;
+        }
+        match outcome {
             Ok(()) => return Ok(()),
             Err(fail) if attempt < fail.max_attempts => {
                 let delay = backoff_delay(attempt, fail.retry_after, jitter_fraction());
@@ -334,9 +348,9 @@ fn download_with_retries(url: &str, f: &ModelFile, target: &Path) -> Result<()> 
                 attempt += 1;
             }
             Err(fail) => {
-                // The budget is spent, and the pid suffix means no later
-                // process could claim this prefix anyway (#889).
-                let _ = fs::remove_file(staging_path(target));
+                if let Some(staging) = &staging {
+                    staging.remove_unless_resumable();
+                }
                 return Err(fail
                     .err
                     .context(format!("{} failed after {attempt} attempt(s)", f.rel_path)));
@@ -350,6 +364,9 @@ fn download_with_retries(url: &str, f: &ModelFile, target: &Path) -> Result<()> 
 /// per-IP 429 window without leaving a dead download hanging for minutes (#724).
 const MAX_DOWNLOAD_ATTEMPTS: u32 = 5;
 const DNS_MAX_ATTEMPTS: u32 = 3;
+/// New bytes that buy a fresh set of attempts. A link that delivers less per
+/// attempt still ends after `MAX_DOWNLOAD_ATTEMPTS`.
+const MIN_PROGRESS: u64 = 1024 * 1024;
 const RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 const RETRY_MAX_DELAY: Duration = Duration::from_secs(30);
 /// A server asking for more than this is asking for longer than a user will
@@ -426,16 +443,16 @@ fn download_attempt(
     url: &str,
     f: &ModelFile,
     target: &Path,
+    staging: &mut Option<Staging>,
 ) -> std::result::Result<(), AttemptFailure> {
     // Claim in-flight before announcing: the request below blocks on headers, and a
     // sibling must not report progress over this one (Greptile P1 on #681).
     let _in_flight = InFlight::new();
     events::progress(None, format!("GET {}", f.rel_path));
 
-    // Whatever an earlier attempt managed to stage is the prefix this one
-    // resumes from (#889).
-    let part = staging_path(target);
-    let staged = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    // Whatever an earlier attempt or install managed to stage is the prefix this
+    // one resumes from (#889).
+    let staged = staging.as_ref().map_or(0, Staging::len);
 
     let mut request = download_request(url, HEADER_BUDGET, BODY_STALL_BUDGET);
     if staged > 0 {
@@ -456,8 +473,8 @@ fn download_attempt(
     let status = response.status().as_u16();
     // The partial outgrew the artifact — an upstream rehost, or a download that
     // finished but never got renamed. Neither is a resume point.
-    if staged > 0 && status == 416 {
-        let _ = fs::remove_file(&part);
+    if let (416, 1.., Some(staging)) = (status, staged, &staging) {
+        staging.discard();
         return Err(AttemptFailure {
             err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
             reason: "stale partial discarded".to_string(),
@@ -486,6 +503,10 @@ fn download_attempt(
     // A server is free to ignore `Range` and answer 200 with the whole body;
     // appending that onto a partial would corrupt the assembly.
     let resume = if status == 206 { staged } else { 0 };
+    let staging = match staging {
+        Some(staging) => staging,
+        None => staging.insert(Staging::private(target).map_err(|err| stream_failure(err, false))?),
+    };
 
     // Not the raw header — that one reports the compressed size when decompression is active.
     let total = whole_file_total(resume, response.body().content_length());
@@ -495,15 +516,15 @@ fn download_attempt(
     };
     let streamed = if reader_wanted(total) {
         let mut reader = ProgressReader::new(&mut reader, resume..total, f.rel_path);
-        write_verified(&mut reader, target, f.rel_path, f.sha256, Some(resume))
+        write_verified(&mut reader, staging, target, f.rel_path, f.sha256, resume)
     } else {
-        write_verified(&mut reader, target, f.rel_path, f.sha256, Some(resume))
+        write_verified(&mut reader, staging, target, f.rel_path, f.sha256, resume)
     };
     streamed.map_err(|err| {
         // Only a stalled body leaves a prefix the next attempt can resume from;
         // a hash mismatch above all must not survive to be appended to (#174).
         if !reader.read_failed {
-            let _ = fs::remove_file(&part);
+            staging.discard();
         }
         stream_failure(err, reader.read_failed)
     })
@@ -593,100 +614,173 @@ fn jitter_fraction() -> f64 {
     (bits >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// Stream `reader` into `target` atomically: bytes land in a per-process
-/// `.part.<pid>` sibling, the hash is checked over that whole assembled file,
-/// and only a verified file is renamed into place. An interrupted or corrupt
-/// download therefore never leaves bytes at `target` for the existence-only
-/// cache probes to resurrect later (#174), and a failure never disturbs an
-/// existing `target` (a concurrent installer's verified rename, or the
-/// pre-refresh copy under `--no-cache`). The pid suffix keeps two concurrent
-/// installers off each other's staging file; whichever verified rename lands
-/// last wins.
+/// Stream `reader` into `target` atomically: bytes land in `staging`, the hash is
+/// checked over that whole assembled file, and only a verified file is renamed into
+/// place. An interrupted or corrupt download therefore never leaves bytes at `target`
+/// for the existence-only cache probes to resurrect later (#174), and a failure never
+/// disturbs an existing `target` (a concurrent installer's verified rename, or the
+/// pre-refresh copy under `--no-cache`). Whichever verified rename lands last wins.
 ///
-/// `resume` says who owns the staging file on failure: `Some(n)` appends after
-/// `n` bytes already staged (`Some(0)` truncates) and leaves whatever landed
-/// for the caller to resume from with `Range`; `None` writes fresh and clears
-/// the staging file itself (#889).
+/// The stream goes after the first `resume` staged bytes; whatever landed before a
+/// failure stays staged, and the caller decides what becomes of it (#889).
 pub(super) fn write_verified<R: io::Read>(
     reader: &mut R,
+    staging: &Staging,
     target: &Path,
     rel_path: &str,
     expected_sha: &str,
-    resume: Option<u64>,
+    resume: u64,
 ) -> Result<()> {
-    let part = staging_path(target);
     let dir = target.parent().unwrap_or(target);
-
-    let result = (|| -> Result<()> {
-        let mut out = match resume {
-            Some(n) if n > 0 => fs::OpenOptions::new()
-                .append(true)
-                .open(&part)
-                .map_err(|e| {
-                    cache_write_error(
-                        e,
-                        format!("append {}", part.display()),
-                        dir,
-                        ErrorCode::Internal,
-                    )
-                })?,
-            _ => fs::File::create(&part).map_err(|e| {
-                cache_write_error(
-                    e,
-                    format!("create {}", part.display()),
-                    dir,
-                    ErrorCode::Internal,
-                )
-            })?,
-        };
-        io::copy(reader, &mut out).map_err(|e| {
+    let mut file = &staging.file;
+    file.set_len(resume)
+        .and_then(|()| file.seek(io::SeekFrom::Start(resume)))
+        .map_err(|e| {
             cache_write_error(
                 e,
-                format!("download {rel_path}"),
-                dir,
-                ErrorCode::ModelDownload,
-            )
-        })?;
-        drop(out);
-        if !verify_sha256(&part, expected_sha)? {
-            // Recompute to embed the actual hash in the bail (#275 D5). One
-            // extra hash pass on a freshly-downloaded file is cheap relative
-            // to the failure-mode value: the user can now tell stale-mirror
-            // vs corrupt-download vs upstream-rehost from one line of stderr.
-            let actual = compute_sha256(&part).unwrap_or_else(|_| "<unreadable>".to_string());
-            return Err(anyhow::Error::new(HintedError {
-                code: ErrorCode::CacheCorrupt,
-                message: format!(
-                    "sha256 mismatch for {}: expected {} got {}",
-                    rel_path,
-                    expected_sha.get(..12).unwrap_or(expected_sha),
-                    actual.get(..12).unwrap_or(&actual)
-                ),
-                hint: format!(
-                    "re-run `kesha install --no-cache`; if KESHA_MODEL_MIRROR is set, check that \
-                     the mirror serves the pinned file; if it persists, {FILE_A_BUG_HINT}"
-                ),
-            }));
-        }
-        // `fs::rename` replaces an existing destination on every supported
-        // platform (POSIX rename; MoveFileExW + MOVEFILE_REPLACE_EXISTING on
-        // Windows), so the pre-refresh copy survives until this single call.
-        fs::rename(&part, target).map_err(|e| {
-            cache_write_error(
-                e,
-                format!("rename {}", target.display()),
+                format!("resume {}", staging.path.display()),
                 dir,
                 ErrorCode::Internal,
             )
-        })
-    })();
-
-    if result.is_err() && resume.is_none() {
-        // Best-effort: drop this process's staging file only — `target` is
-        // either absent or a file another writer legitimately owns.
-        let _ = fs::remove_file(&part);
+        })?;
+    io::copy(reader, &mut file).map_err(|e| {
+        cache_write_error(
+            e,
+            format!("download {rel_path}"),
+            dir,
+            ErrorCode::ModelDownload,
+        )
+    })?;
+    // Through the handle that holds the claim: Windows refuses a second one.
+    file.rewind()?;
+    let actual = sha256_of(file)?;
+    if !actual.eq_ignore_ascii_case(expected_sha) {
+        return Err(anyhow::Error::new(HintedError {
+            code: ErrorCode::CacheCorrupt,
+            message: format!(
+                "sha256 mismatch for {}: expected {} got {}",
+                rel_path,
+                expected_sha.get(..12).unwrap_or(expected_sha),
+                actual.get(..12).unwrap_or(&actual)
+            ),
+            hint: format!(
+                "re-run `kesha install --no-cache`; if KESHA_MODEL_MIRROR is set, check that \
+                 the mirror serves the pinned file; if it persists, {FILE_A_BUG_HINT}"
+            ),
+        }));
     }
-    result
+    // `fs::rename` replaces an existing destination on every supported
+    // platform (POSIX rename; MoveFileExW + MOVEFILE_REPLACE_EXISTING on
+    // Windows), so the pre-refresh copy survives until this single call.
+    fs::rename(&staging.path, target).map_err(|e| {
+        cache_write_error(
+            e,
+            format!("rename {}", target.display()),
+            dir,
+            ErrorCode::Internal,
+        )
+    })
+}
+
+/// The file a download fills before it is verified. Only the process that has it
+/// open may write, rename or remove it.
+pub(super) struct Staging {
+    path: PathBuf,
+    file: fs::File,
+    resumable: bool,
+}
+
+impl Staging {
+    /// The partial every install of these pinned bytes shares, with whatever an
+    /// earlier one left in it. `None` while another process holds it, or where the
+    /// file system cannot say.
+    fn resumable(target: &Path, sha256: &str) -> Option<Self> {
+        let path = resumable_path(target, sha256);
+        Some(Self {
+            file: claim(&path)?,
+            path,
+            resumable: true,
+        })
+    }
+
+    /// An empty partial under this process's own name, which no other install looks for.
+    pub(super) fn private(target: &Path) -> Result<Self> {
+        let path = staging_path(target);
+        let file = fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .map_err(|e| {
+                cache_write_error(
+                    e,
+                    format!("create {}", path.display()),
+                    target.parent().unwrap_or(target),
+                    ErrorCode::Internal,
+                )
+            })?;
+        Ok(Self {
+            path,
+            file,
+            resumable: false,
+        })
+    }
+
+    fn len(&self) -> u64 {
+        self.file.metadata().map_or(0, |m| m.len())
+    }
+
+    fn discard(&self) {
+        let _ = self.file.set_len(0);
+    }
+
+    fn remove_unless_resumable(&self) {
+        if !self.resumable || self.len() == 0 {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// Opens `path` for this process alone; the system lets go of it when the process
+/// dies, however it dies.
+#[cfg(unix)]
+fn claim(path: &Path) -> Option<fs::File> {
+    let file = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .ok()?;
+    hold(file, path)
+}
+
+/// Between the open and the lock the last holder may have renamed the file into place, so
+/// the lock counts only while `path` still names what was locked.
+#[cfg(unix)]
+fn hold(file: fs::File, path: &Path) -> Option<fs::File> {
+    use std::os::unix::fs::MetadataExt;
+    file.try_lock().ok()?;
+    let (held, named) = (file.metadata().ok()?, fs::metadata(path).ok()?);
+    ((held.dev(), held.ino()) == (named.dev(), named.ino())).then_some(file)
+}
+
+/// Not `File::try_lock`: std cannot tell on Windows whether `path` still names the
+/// locked file, and an exclusive open leaves no gap in which it could change.
+#[cfg(windows)]
+fn claim(path: &Path) -> Option<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // The holder's own rename opens the file for DELETE.
+    const FILE_SHARE_DELETE: u32 = 4;
+    fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(FILE_SHARE_DELETE)
+        .open(path)
+        .ok()
 }
 
 /// A disk that refuses a model file is the user's to fix, not a download to retry: a full disk is
@@ -734,9 +828,18 @@ fn cache_write_error(
     })
 }
 
-pub(super) fn staging_path(target: &Path) -> PathBuf {
+fn staging_path(target: &Path) -> PathBuf {
+    part_path(target, &std::process::id().to_string())
+}
+
+/// Named after the pinned hash, so a partial of other bytes is never resumed.
+fn resumable_path(target: &Path, sha256: &str) -> PathBuf {
+    part_path(target, sha256.get(..16).unwrap_or(sha256))
+}
+
+fn part_path(target: &Path, suffix: &str) -> PathBuf {
     let mut name = target.file_name().map(OsString::from).unwrap_or_default();
-    name.push(format!(".part.{}", std::process::id()));
+    name.push(format!(".part.{suffix}"));
     target.with_file_name(name)
 }
 
@@ -744,11 +847,14 @@ pub(super) fn verify_sha256(path: &Path, expected: &str) -> Result<bool> {
     Ok(compute_sha256(path)?.eq_ignore_ascii_case(expected))
 }
 
-/// SHA-256 of `path`'s contents, lowercase hex (#275 D5).
-/// 64 KiB BufReader avoids syscall-bound hashing on large model files.
 fn compute_sha256(path: &Path) -> Result<String> {
+    sha256_of(&fs::File::open(path).with_context(|| format!("open {}", path.display()))?)
+}
+
+/// SHA-256 of what `file` holds from its cursor on, lowercase hex (#275 D5).
+/// 64 KiB BufReader avoids syscall-bound hashing on large model files.
+fn sha256_of(file: &fs::File) -> Result<String> {
     use sha2::{Digest, Sha256};
-    let file = fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
     let mut reader = std::io::BufReader::with_capacity(65_536, file);
     // sha2 0.11 dropped its io::Write impl.
     struct HashWriter(Sha256);
@@ -771,8 +877,9 @@ fn lower_hex(bytes: &[u8]) -> String {
 }
 
 /// Age threshold for orphaned download staging. A SIGKILLed download leaves
-/// its `<name>.part.<pid>` behind forever (#619); a live concurrent
-/// installer's staging keeps a fresh mtime while `io::copy` streams into it.
+/// its `<name>.part.*` behind (#619); a live concurrent installer's staging
+/// keeps a fresh mtime while `io::copy` streams into it, and a claimed one is
+/// skipped at any age: an install that resumes an old partial has yet to touch it.
 /// The 24 h threshold makes a stalled-but-alive download (no bytes for a full
 /// day, process still up) practically impossible to misclassify while still
 /// clearing true orphans on the next install. Unix-only: Windows
@@ -798,13 +905,19 @@ pub(super) fn cleanup_orphan_staging(dir: &Path) {
         if !name.contains(".part.") {
             continue;
         }
+        // Held until the removal below. The age is read after it, so a file that took
+        // this name in between is seen as the fresh one it is.
+        let file = fs::File::open(&path);
+        let claimed = file
+            .as_ref()
+            .is_ok_and(|f| matches!(f.try_lock(), Err(fs::TryLockError::WouldBlock)));
         let stale = entry
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age.as_secs() > STALE_STAGING_SECS);
-        if stale {
+        if stale && !claimed {
             events::progress(
                 None,
                 format!("Cleaning up orphaned download staging: {name}"),
@@ -1152,12 +1265,24 @@ mod characterization_tests {
         let at_threshold = dir.join("models/joint.onnx.part.4242");
         let fresh = dir.join("models/decoder.onnx.part.999");
         let finished = dir.join("models/encoder.onnx");
-        for p in [&stale, &at_threshold, &fresh, &finished] {
+        let resumable = dir.join("models/encoder.onnx.part.0123456789abcdef");
+        let resumed = dir.join("models/joint.onnx.part.fedcba9876543210");
+        for p in [
+            &stale,
+            &at_threshold,
+            &fresh,
+            &finished,
+            &resumable,
+            &resumed,
+        ] {
             fs::write(p, b"bytes")?;
         }
+        let _in_use = claim(&resumed).expect("nobody else holds it");
         let now = std::time::SystemTime::now();
         for (path, age) in [
             (&stale, STALE_STAGING_SECS + 60),
+            (&resumable, STALE_STAGING_SECS + 60),
+            (&resumed, STALE_STAGING_SECS + 60),
             (&at_threshold, STALE_STAGING_SECS),
         ] {
             fs::File::options().write(true).open(path)?.set_times(
@@ -1168,6 +1293,8 @@ mod characterization_tests {
         cleanup_orphan_staging(&dir);
 
         assert!(!stale.exists(), "stale staging must be swept");
+        assert!(!resumable.exists(), "a partial nobody resumed is swept too");
+        assert!(resumed.exists(), "an install has just picked this one up");
         assert!(
             at_threshold.exists(),
             "24h is the boundary a download must pass, not reach"
@@ -2004,7 +2131,9 @@ mod retry_tests {
         );
         let target = cache.0.join(file.rel_path);
         fs::create_dir_all(target.parent().expect("target parent")).expect("create model dir");
-        fs::create_dir(staging_path(&target)).expect("occupy the staging path");
+        for path in [resumable_path(&target, file.sha256), staging_path(&target)] {
+            fs::create_dir(path).expect("occupy the staging path");
+        }
 
         let err = download_verified(&cache.0, &file, false).expect_err("staging is blocked");
 
@@ -2347,7 +2476,7 @@ mod retry_tests {
     fn stage_partial(cache: &Path, file: &ModelFile, bytes: &[u8]) -> PathBuf {
         let target = cache.join(file.rel_path);
         fs::create_dir_all(target.parent().expect("target parent")).expect("create model dir");
-        fs::write(staging_path(&target), bytes).expect("plant partial");
+        fs::write(resumable_path(&target, file.sha256), bytes).expect("plant partial");
         target
     }
 
@@ -2516,7 +2645,7 @@ mod retry_tests {
     fn a_resume_onto_corrupt_bytes_still_fails_the_pinned_hash() {
         let body = b"kesha model bytes".to_vec();
         let cut = 6;
-        let (base, server) = stub_server(vec![partial_response(&body, cut)]);
+        let (base, server) = stub_server(vec![partial_response(&body, cut), ok_response(&body)]);
         let cache = TempCache::new("bad-resume");
         let file = model_file(
             "models/retry/payload.bin",
@@ -2530,14 +2659,186 @@ mod retry_tests {
 
         assert_eq!(code_of(&err), ErrorCode::CacheCorrupt);
         assert!(!target.exists(), "unverified bytes never reach the target");
-        assert!(
-            !staging_path(&target).exists(),
+        assert_eq!(
+            files_in(&target),
+            Vec::<String>::new(),
             "a mismatched assembly is not a resume point"
         );
-        assert_eq!(
-            server.join().expect("stub server").len(),
-            1,
-            "a hash mismatch is never retried"
+
+        download_verified(&cache.0, &file, false).expect("the next install starts clean");
+
+        assert_eq!(fs::read(&target).expect("payload written"), body);
+        let requests = server.join().expect("stub server");
+        assert_eq!(requests.len(), 2, "a hash mismatch is never retried");
+        assert!(!requests[1].contains("range:"), "{}", requests[1]);
+    }
+
+    fn files_in(target: &Path) -> Vec<String> {
+        let dir = fs::read_dir(target.parent().expect("target parent")).expect("model dir");
+        dir.map(|e| e.expect("entry").file_name().into_string().expect("utf-8"))
+            .collect()
+    }
+
+    #[test]
+    fn a_link_that_trickles_ends_the_install_and_the_next_one_goes_on() {
+        let body = b"kesha model bytes over a link that hardly works".to_vec();
+        let cut_at = |from: usize| {
+            let mut out = partial_response(&body, from);
+            out.truncate(out.len() - (body.len() - from) + 3);
+            out
+        };
+        let (base, server) = stub_server(vec![
+            truncated_response(&body, 3),
+            cut_at(3),
+            cut_at(6),
+            cut_at(9),
+            cut_at(12),
+            partial_response(&body, 15),
+        ]);
+        let cache = TempCache::new("trickle");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
         );
+
+        let err = download_verified(&cache.0, &file, false).expect_err("3 bytes are no progress");
+        assert!(format!("{err:#}").contains("after 5 attempt"), "{err:#}");
+
+        download_verified(&cache.0, &file, false).expect("the next install must go on");
+
+        let target = cache.0.join(file.rel_path);
+        assert_eq!(fs::read(&target).expect("payload written"), body);
+        assert_eq!(files_in(&target), ["payload.bin"]);
+        let requests = server.join().expect("stub server");
+        assert!(requests[5].contains("range: bytes=15-"), "{}", requests[5]);
+    }
+
+    #[test]
+    fn a_link_that_drops_after_every_mebibyte_still_finishes() {
+        const MIB: usize = 1024 * 1024;
+        let body: Vec<u8> = (0..6 * MIB + 5).map(|i| (i / 251) as u8).collect();
+        let mut responses = vec![truncated_response(&body, MIB)];
+        for from in (MIB..6 * MIB).step_by(MIB) {
+            let mut out = partial_response(&body, from);
+            out.truncate(out.len() - (body.len() - from) + MIB);
+            responses.push(out);
+        }
+        responses.push(partial_response(&body, 6 * MIB));
+        let (base, server) = stub_server(responses);
+        let cache = TempCache::new("drops");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+
+        download_verified(&cache.0, &file, false).expect("progress must renew the budget");
+
+        assert!(fs::read(cache.0.join(file.rel_path)).expect("payload written") == body);
+        assert_eq!(server.join().expect("stub server").len(), 7);
+    }
+
+    #[test]
+    fn two_installs_at_once_keep_off_each_others_partial() {
+        let body = b"kesha model bytes two installs want".to_vec();
+        let cut = 10;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub server");
+        let base = format!("http://{}", listener.local_addr().expect("stub addr"));
+        let cache = TempCache::new("two-installs");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+        let target = cache.0.join(file.rel_path);
+        let partial = resumable_path(&target, file.sha256);
+        let install = || download_verified(&cache.0, &file, false);
+
+        std::thread::scope(|scope| {
+            let first = scope.spawn(install);
+            let (mut to_first, _) = listener.accept().expect("first install");
+            assert!(read_request(&mut to_first));
+            to_first
+                .write_all(&truncated_response(&body, cut))
+                .expect("first half");
+            while fs::metadata(&partial).map_or(0, |m| m.len()) < cut as u64 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+
+            let second = scope.spawn(install);
+            let (mut to_second, _) = listener.accept().expect("second install");
+            let mut request = [0u8; 1024];
+            let n = to_second.read(&mut request).expect("second request");
+            let request = String::from_utf8_lossy(&request[..n]).to_lowercase();
+            to_second
+                .write_all(&ok_response(&body))
+                .expect("whole body");
+            drop(to_second);
+            second.join().expect("no panic").expect("second install");
+            assert!(!request.contains("range:"), "{request}");
+            assert_eq!(fs::read(&target).expect("second's file"), body);
+            assert_eq!(
+                fs::metadata(&partial).expect("the first's partial").len(),
+                cut as u64
+            );
+
+            to_first.write_all(&body[cut..]).expect("second half");
+            drop(to_first);
+            first.join().expect("no panic").expect("first install");
+        });
+
+        assert_eq!(fs::read(&target).expect("payload written"), body);
+        assert_eq!(files_in(&target), ["payload.bin"]);
+    }
+
+    #[test]
+    fn a_partial_of_other_pinned_bytes_is_not_resumed() {
+        let body = b"kesha model bytes, second edition".to_vec();
+        let (base, server) = stub_server(vec![ok_response(&body)]);
+        let cache = TempCache::new("changed-pin");
+        let url = format!("{base}/payload.bin");
+        let old = model_file("models/retry/payload.bin", url.clone(), b"first edition");
+        let new = model_file("models/retry/payload.bin", url, &body);
+        let target = stage_partial(&cache.0, &old, b"first");
+
+        download_verified(&cache.0, &new, false).expect("the new pin installs");
+
+        assert_eq!(fs::read(&target).expect("payload written"), body);
+        let requests = server.join().expect("stub server");
+        assert!(!requests[0].contains("range:"), "{}", requests[0]);
+    }
+
+    #[test]
+    fn no_cache_does_not_resume_an_earlier_install() {
+        let body = b"kesha model bytes".to_vec();
+        let (base, server) = stub_server(vec![ok_response(&body)]);
+        let cache = TempCache::new("no-cache");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+        stage_partial(&cache.0, &file, &body[..6]);
+
+        download_verified(&cache.0, &file, true).expect("a refresh installs");
+
+        let requests = server.join().expect("stub server");
+        assert!(!requests[0].contains("range:"), "{}", requests[0]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_renamed_into_place_is_no_longer_the_partial() {
+        let cache = TempCache::new("renamed");
+        let (partial, target) = (cache.0.join("a.part.1"), cache.0.join("a"));
+        fs::write(&partial, b"verified").expect("partial");
+        let open = || fs::File::open(&target).expect("opened before the rename");
+        assert!(hold(fs::File::open(&partial).expect("partial"), &partial).is_some());
+
+        fs::rename(&partial, &target).expect("install");
+        assert!(hold(open(), &partial).is_none());
+        fs::write(&partial, b"another install's").expect("partial");
+        assert!(hold(open(), &partial).is_none());
     }
 }

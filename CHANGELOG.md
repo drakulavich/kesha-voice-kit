@@ -21,6 +21,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **`kesha install` goes on with a model download that broke off.** An install that was killed or lost its connection used to fetch the whole file again (655 MB for the speech model on Linux and Windows); the next one now asks for the missing part only. A connection that drops every 100 MB no longer fails the install. `--no-cache` starts from zero.
 - **Stats keep no file names or folders.** An error row could hold the name of the file you passed, or the folders under your home directory. Rows already stored go with `kesha stats reset`, or once they pass the retention limit.
 - **Stats record every run when several start at once.** A run that found the database locked was dropped.
 - **On Linux and Windows `kesha` no longer starts the Engine for a text language detection it does not have.**
