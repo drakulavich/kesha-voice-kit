@@ -158,6 +158,8 @@ describe("the per-test pass while other tests run", () => {
   posix("leaves a running test's stub alone and names the one leaked", () => {
     const run = Bun.spawnSync(["bun", "test", "--max-concurrency=2", "./tests/helpers/concurrent-leak.fixture.ts"], {
       cwd: repoPath("."),
+      // Under GitHub Actions bun prints each error a second time, as an annotation.
+      env: { ...process.env, GITHUB_ACTIONS: undefined },
       stdout: "pipe",
       stderr: "pipe",
     });
