@@ -458,6 +458,38 @@ cannot be spawned SHALL NOT abort the install.
 > `cleanup_orphan_staging`): Windows keeps last-write time stale while a handle is open,
 > so an in-flight download there cannot be told apart from an orphan.*
 
+### Requirement: The next install resumes a model download the last one did not finish
+
+The Engine SHALL keep the partial of a model file when the download runs out of attempts or
+the process dies, and the next install SHALL request only the bytes that are missing. A
+partial SHALL be resumed only for the same Pinned hash, and only by one process at a time: an
+install that finds it in use SHALL download into a partial of its own. A file that fails its
+Pinned hash SHALL leave no partial. `--no-cache` SHALL start from zero. The Engine SHALL give
+up after 5 attempts in a row that added less than 1 MiB.
+
+#### Scenario: Maks re-runs an install that was killed near the end
+
+- GIVEN `kesha install` was killed with 95% of the encoder on disk
+- WHEN Maks runs `kesha install` again
+- THEN the Engine downloads the remaining 5% and verifies the whole file
+
+#### Scenario: Ira installs over a link that drops every 100 MB
+
+- GIVEN each connection breaks after 100 MB
+- WHEN Ira runs `kesha install`
+- THEN every file is completed in that one run
+
+#### Scenario: Two Engines download the same file
+
+- GIVEN one Engine is filling the partial of a model file
+- WHEN a second one needs the same file
+- THEN the second downloads into its own partial, and both end with a verified file
+
+> *Technical Note — source: `rust/src/models/download.rs` (`Staging`, `claim`,
+> `download_with_retries`). The partial is `<file>.part.<first 16 digits of the hash>`, held
+> with `flock` on Unix and an exclusive open on Windows, both of which the system releases
+> when the process dies; the fallback is `<file>.part.<pid>`.*
+
 ### Requirement: Orphaned staging files are swept only once they are older than 24 hours
 
 Staging files left behind by a killed process SHALL be swept only once they are older

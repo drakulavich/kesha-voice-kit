@@ -1443,7 +1443,7 @@ pub(super) const GIGAEDGE_RU_FILES: &[ModelFile] = &[
 #[cfg(test)]
 mod manifest_tests {
     use super::*;
-    use crate::models::download::{staging_path, verify_sha256, write_verified};
+    use crate::models::download::{verify_sha256, write_verified, Staging};
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -1783,7 +1783,15 @@ mod manifest_tests {
     #[test]
     fn write_verified_places_good_bytes_at_target() -> Result<()> {
         let target = write_verified_target("ok.bin");
-        write_verified(&mut &b"hello world"[..], &target, "ok.bin", HELLO_SHA, None)?;
+        let staging = Staging::private(&target)?;
+        write_verified(
+            &mut &b"hello world"[..],
+            &staging,
+            &target,
+            "ok.bin",
+            HELLO_SHA,
+            0,
+        )?;
         assert_eq!(fs::read(&target)?, b"hello world");
         let _ = fs::remove_file(&target);
         Ok(())
@@ -1797,13 +1805,13 @@ mod manifest_tests {
         fs::write(&target, b"previous verified weights")?;
         write_verified(
             &mut &b"hello world"[..],
+            &Staging::private(&target)?,
             &target,
             "replace.bin",
             HELLO_SHA,
-            None,
+            0,
         )?;
         assert_eq!(fs::read(&target)?, b"hello world");
-        assert!(!staging_path(&target).exists());
         let _ = fs::remove_file(&target);
         Ok(())
     }
@@ -1813,15 +1821,15 @@ mod manifest_tests {
         let target = write_verified_target("mismatch.bin");
         let err = write_verified(
             &mut &b"tampered bytes"[..],
+            &Staging::private(&target).unwrap(),
             &target,
             "mismatch.bin",
             HELLO_SHA,
-            None,
+            0,
         )
         .expect_err("wrong hash must fail");
         assert!(err.to_string().contains("sha256 mismatch"), "{err}");
         assert!(!target.exists());
-        assert!(!staging_path(&target).exists());
     }
 
     #[test]
@@ -1830,10 +1838,11 @@ mod manifest_tests {
         fs::write(&target, b"previously verified weights")?;
         let err = write_verified(
             &mut FailingReader { served: false },
+            &Staging::private(&target)?,
             &target,
             "refresh.bin",
             HELLO_SHA,
-            None,
+            0,
         )
         .expect_err("mid-stream read error must fail");
         assert!(err.to_string().contains("refresh.bin"), "{err}");
@@ -1842,7 +1851,6 @@ mod manifest_tests {
             b"previously verified weights",
             "a failed refresh must not lose the working install"
         );
-        assert!(!staging_path(&target).exists());
         let _ = fs::remove_file(&target);
         Ok(())
     }

@@ -68,13 +68,14 @@ pub fn install(no_cache: bool) -> Result<()> {
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
         let ane = fluidaudio_ane_kokoro_dir()?;
-        refresh_present(&ane, ANE_EN_FILES)?;
-        refresh_present(&ane, ANE_KOKORO_VOICES)?;
-        refresh_present(&fluidaudio_kokoro_g2p_dir()?, KOKORO_G2P_FILES)?;
+        refresh_present(&ane, ANE_EN_FILES, no_cache)?;
+        refresh_present(&ane, ANE_KOKORO_VOICES, no_cache)?;
+        refresh_present(&fluidaudio_kokoro_g2p_dir()?, KOKORO_G2P_FILES, no_cache)?;
         let zh = fluidaudio_ane_zh_kokoro_dir()?;
         refresh_present(
             &zh,
             &[ANE_ZH_FILES, ANE_ZH_G2P_ASSETS, ANE_ZH_HMM_ASSETS].concat(),
+            no_cache,
         )?;
     }
     Ok(())
@@ -96,7 +97,7 @@ fn opt_in_files() -> Vec<ModelFile> {
 
 fn install_required(cache: &Path, manifest: &[&ModelFile], no_cache: bool) -> Result<()> {
     parallel_download(cache, manifest, no_cache)?;
-    refresh_present(cache, &opt_in_files())?;
+    refresh_present(cache, &opt_in_files(), no_cache)?;
     for event in remove_speaker_model(cache) {
         event.emit();
     }
