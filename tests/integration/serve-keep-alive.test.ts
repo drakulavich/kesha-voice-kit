@@ -14,9 +14,11 @@ import {
   launch,
   post,
   ps,
+  release,
   spawned,
   startServe,
   stderrHas,
+  uploadsHeld,
 } from "../helpers/serve";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -84,11 +86,13 @@ const rows: Row[] = [
     "kesha serve --keep-alive 0, a second upload while the first runs",
     async () => {
       const serve = await startServe(["--keep-alive", "0"]);
-      const first = post(serve, wav(1, "slow"));
-      await waitForPidFile(join(serve.dir, `${await firstSpawn(serve)}.slow`));
+      const first = post(serve, wav(1, "held"));
+      await waitForPidFile(join(serve.dir, `${await firstSpawn(serve)}.held`));
       const second = post(serve, wav(1, "fast"));
+      await uploadsHeld(serve, 2);
+      release(serve);
       expect(await Promise.all([first, second])).toEqual([
-        { status: 200, json: { text: "текст slow" } },
+        { status: 200, json: { text: "текст held" } },
         { status: 200, json: { text: "текст fast" } },
       ]);
       const pids = answeredBy(serve.dir);
@@ -140,13 +144,14 @@ const rows: Row[] = [
     "kesha stop while a request runs",
     async () => {
       const serve = await startServe();
-      const running = post(serve, wav(1, "slow"));
+      const running = post(serve, wav(1, "held"));
       const pid = await firstSpawn(serve);
-      await waitForPidFile(join(serve.dir, `${pid}.slow`));
+      await waitForPidFile(join(serve.dir, `${pid}.held`));
       expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
       expect(await ps(serve)).toMatch(/stopping$/);
       expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
-      expect(await running).toEqual({ status: 200, json: { text: "текст slow" } });
+      release(serve);
+      expect(await running).toEqual({ status: 200, json: { text: "текст held" } });
       expect(await waitForPidExit(pid)).toBe(true);
     },
   ],

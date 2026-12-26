@@ -6,9 +6,7 @@ on:
   # permanently block the PR. The `audits` job always runs; its audit steps
   # gate on the `deps` filter so docs-only PRs aren't blocked.
   pull_request:
-  # Only the plugin scan runs on a push to main, as it did in its own workflow.
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     # Weekly advisory-DB re-check against unchanged deps (RUSTSEC/npm
     # advisories update independently of our code). Offset from the
@@ -54,7 +52,7 @@ jobs:
               - 'package.json'
               - 'bun.lock'
               - '.github/workflows/security.yml'
-      # Scheduled and manual audits, or a PR that touches dependencies; a push to main runs none.
+      # Scheduled and manual audits, or a PR that touches dependencies.
       - id: due
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.deps == 'true'
         run: echo "run=true" >> "$GITHUB_OUTPUT"
@@ -106,7 +104,7 @@ jobs:
   # Not in the aggregator: it never gated a merge in its own workflow either.
   plugin-scan:
     name: 🛡️ Plugin Security Scan
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

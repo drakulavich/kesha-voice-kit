@@ -26,6 +26,10 @@ on:
       - "rust/ci/download-kokoro.sh"
       - "rust/src/models/**"
       - "rust/Cargo.lock"
+      # The rust-cache key of the Windows test build also hashes these.
+      - "rust/Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".github/actions/setup-rust/**"
       - ".github/scripts/fluidaudio-pin.sh"
       - ".github/workflows/cache-seed.yml"
   # Eviction does not wait for pushes. Without this, a bundle evicted under budget
@@ -51,6 +55,31 @@ defaults:
     shell: bash
 
 jobs:
+  windows-rust:
+    name: Rust test build (Windows)
+    # `test (windows-latest)` in ci.yml runs on pull requests only, so nothing else on main saves its entry.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-rust
+        id: rust
+        with:
+          shared-key: test
+
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          tool: nextest
+
+      # The build rust/ci/run-cargo-test.sh does, without running it.
+      - name: Build the tests
+        if: steps.rust.outputs.cache-hit != 'true'
+        working-directory: rust
+        run: cargo nextest run --profile ci --no-run
+
   kokoro:
     name: Kokoro models (${{ matrix.os }})
     # Linux only: the macOS and Windows lanes run against the committed Kokoro

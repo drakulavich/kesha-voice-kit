@@ -8,7 +8,8 @@ on:
   # force-merges, post-merge hotfixes, or any other code path that lands on
   # main without exercising the PR gate. The `changes` path-filter still
   # applies — on push events, dorny/paths-filter diffs against the previous
-  # commit on `main`, so an unrelated touch doesn't run the full matrix.
+  # commit on `main`, so an unrelated touch doesn't run the full matrix. The
+  # real-engine and TTS e2e jobs skip a push: they run on the PR and nightly.
   push:
     branches: [main]
   # Nightly heavy real-engine e2e on main: model-format/engine drift gate, and
@@ -27,7 +28,8 @@ permissions:
   # "where did the tests land" surface.
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A main push no longer reruns the heavy e2e lanes, so it must not cancel the nightly that does.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 defaults:
@@ -66,6 +68,7 @@ jobs:
       docker: ${{ steps.filter.outputs.docker }}
       dockerfile: ${{ steps.filter.outputs.dockerfile }}
       rust: ${{ steps.filter.outputs.rust }}
+      rust_matrix: ${{ steps.filter.outputs.rust_matrix }}
       linux_packages: ${{ steps.filter.outputs.linux_packages }}
       linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
     steps:
@@ -276,7 +279,8 @@ jobs:
         run: bun run coverage:check:ts
 
       - name: 🧪 Integration tests
-        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'
+        # integration-tests-full runs this suite on a real_engine_e2e pull request.
+        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.real_engine_e2e != 'true')
         run: bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml
         timeout-minutes: 10
 
@@ -329,22 +333,16 @@ jobs:
   integration-tests-full:
     # Real-engine integration: installs the ~2.4GB model bundle and runs the
     # model-dependent e2e suites (which self-skip in the fast lane). Gated to
-    # engine/model changes, narrow TS engine adapters, push-to-main of those
-    # paths, and the nightly cron. Nightly run on main also seeds the
+    # engine/model changes, narrow TS engine adapters on a pull request, and
+    # the nightly cron. Nightly run on main also seeds the
     # default-branch-scoped model cache. It installs the newest published stable
     # engine, so no branch can ask it for an unpublished one (#1309).
-    needs: [changes, unit-tests]
-    # `always()` so a SKIPPED `unit-tests` (rust-only PRs have `code == 'false'`)
-    # doesn't skip-propagate and drop the heavy lane — `real_engine_e2e` includes
-    # `rust/**` but `code` does not, so unit-tests is legitimately skipped on a
-    # rust-only PR yet the real-engine e2e must still run (#274 regression class).
-    # Still fail-fast if unit-tests actively FAILED/cancelled.
+    # Not behind `unit-tests`: it rarely fails, and waiting for its three rows cost every PR minutes.
+    needs: changes
     if: |
       always() &&
       needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:
@@ -420,7 +418,7 @@ jobs:
       needs.changes.result == 'success' &&
       needs.unit-tests.result != 'failure' &&
       needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -461,19 +459,13 @@ jobs:
         run: bun .github/scripts/smoke-synthesis.ts /tmp/kesha-linux-synth
 
   tts-e2e:
-    # Runs whenever rust engine code, the TS CLI that drives `kesha say`,
-    # or the say-e2e test itself changes. Wait for `unit-tests` so a red
-    # typecheck/unit lane fail-fasts this expensive macOS TTS lane. Keep
-    # `always()` because rust-only PRs have `code == 'false'`, so `unit-tests`
-    # is legitimately skipped; those still need the TTS engine coverage that
-    # #274 accidentally dropped when relying on normal skip propagation.
-    needs: [changes, unit-tests]
+    # Runs on a pull request that changes rust engine code, the TS CLI that drives
+    # `kesha say` or the say-e2e test itself, and nightly.
+    needs: changes
     if: |
       always() &&
       needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
-      (github.event_name == 'schedule' || needs.changes.outputs.tts_e2e == 'true')
+      (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.tts_e2e == 'true'))
     # Pinned (matches release.yml): this is the only CI lane that
     # builds the engine from source on macOS, and macos-latest's floating
     # Xcode 16.4 fails to link (`clang_rt.osx not found`).
@@ -482,6 +474,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      # Job level, so rust-cache hashes it into the key it restores; on the build step it would not.
+      CARGO_PROFILE_RELEASE_LTO: "off"
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -621,15 +616,15 @@ jobs:
   # LRU evicts the main-scoped model bundles instead. That is the mechanism
   # behind the parakeet evictions this ticket opened with (#741).
   #
-  # So PR runs restore and never save. `rust-push-gate` (main.yml) is the only rust job that
-  # runs on main, so it writes the one Linux entry `coverage`'s clippy reads through a
-  # matching `shared-key` — that lane gets *warmer* than before, since its first
-  # run per PR used to be cold. Lanes with no main-side writer (macOS, Windows,
-  # coverage) trade their second-and-later pushes going cold for the headroom;
-  # their first push was already cold either way.
+  # So PR runs restore and never save. `rust-push-gate` (main.yml) writes the one Linux
+  # entry `coverage`'s clippy reads through a matching `shared-key` — that lane gets
+  # *warmer* than before, since its first run per PR used to be cold — and
+  # cache-seed.yml writes the Windows row's. A lane with no main-side writer
+  # (coverage's llvm-cov build) trades its second-and-later pushes going cold for the
+  # headroom; its first push was already cold either way.
   test:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust_matrix == 'true'
     permissions:
       contents: read
       # Flakiness.io CLI authenticates via GitHub OIDC; scope the
@@ -665,7 +660,10 @@ jobs:
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "16.2"
+      # main.yml saves no macOS entry under `test`; coreml-regression's job id is the key it does save.
       - uses: ./.github/actions/setup-rust
+        with:
+          shared-key: ${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}
 
       # `cargo nextest` replaces `cargo test` for the actual run — it
       # parallelizes per-binary, surfaces flakiness explicitly, and emits

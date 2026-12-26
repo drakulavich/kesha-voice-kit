@@ -2208,6 +2208,29 @@ process.exit(99);
     });
   });
 
+  test.each([
+    ["an Engine that names the text's language", {}, "engine", false],
+    ["an Engine without detect-text-lang", { KESHA_FAKE_TEXT_LANG_UNSUPPORTED: "1" }, "tinyld", true],
+  ])("with %s, --json loads tinyld only when it needs the guess", async (_, engineEnv, source, loaded) => {
+    const dir = makeTempDir("kesha-cli-contract-lazy-tinyld-");
+    const mediaPath = join(dir, "workshop.mp4");
+    writeFileSync(mediaPath, "fake media");
+    const marker = join(dir, "tinyld-loaded");
+    const preload = join(dir, "preload.ts");
+    writeFileSync(
+      preload,
+      `process.on("exit", () => {
+        if (Object.keys(require.cache).some((path) => /node_modules.tinyld/.test(path))) require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");
+      });`,
+    );
+
+    const run = await runCli(["--json", mediaPath], {
+      env: { ...isolatedEnv(dir), ...engineEnv, KESHA_ENGINE_BIN: createFakeEngine(dir), BUN_OPTIONS: `--preload=${preload}` },
+    });
+    expectContract(run, { exitCode: 0 });
+    expect({ source: JSON.parse(run.stdout)[0].textLanguage.source, loaded: existsSync(marker) }).toEqual({ source, loaded });
+  });
+
   test("Ctrl+C terminates helper processes below the engine", async () => {
     if (process.platform === "win32") return;
     const dir = makeTempDir("kesha-cli-contract-sigint-");
