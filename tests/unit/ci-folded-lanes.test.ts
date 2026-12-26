@@ -68,6 +68,23 @@ describe("lanes folded into ci.yml", () => {
     }
   });
 
+  test("the macOS e2e lanes start with the unit tests, not after them", () => {
+    for (const [lane, output] of [
+      ["integration-tests-full", "real_engine_e2e"],
+      ["tts-e2e", "tts_e2e"],
+    ] as const) {
+      expect([lane, ci.jobs[lane]!.needs]).toEqual([lane, "changes"]);
+      expect([lane, ci.jobs[lane]!.if!.trim().split("\n")]).toEqual([
+        lane,
+        [
+          "always() &&",
+          "needs.changes.result == 'success' &&",
+          `(github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.${output} == 'true'))`,
+        ],
+      ]);
+    }
+  });
+
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
   test("each lane's filter keeps its old workflow's paths", () => {
     const pr = [

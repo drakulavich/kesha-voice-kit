@@ -335,17 +335,11 @@ jobs:
     # the nightly cron. Nightly run on main also seeds the
     # default-branch-scoped model cache. It installs the newest published stable
     # engine, so no branch can ask it for an unpublished one (#1309).
-    needs: [changes, unit-tests]
-    # `always()` so a SKIPPED `unit-tests` (rust-only PRs have `code == 'false'`)
-    # doesn't skip-propagate and drop the heavy lane — `real_engine_e2e` includes
-    # `rust/**` but `code` does not, so unit-tests is legitimately skipped on a
-    # rust-only PR yet the real-engine e2e must still run (#274 regression class).
-    # Still fail-fast if unit-tests actively FAILED/cancelled.
+    # Not behind `unit-tests`: it rarely fails, and waiting for its three rows cost every PR minutes.
+    needs: changes
     if: |
       always() &&
       needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
       (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: macos-latest
     timeout-minutes: 15
@@ -464,17 +458,11 @@ jobs:
 
   tts-e2e:
     # Runs on a pull request that changes rust engine code, the TS CLI that drives
-    # `kesha say` or the say-e2e test itself, and nightly. Wait for `unit-tests` so a red
-    # typecheck/unit lane fail-fasts this expensive macOS TTS lane. Keep
-    # `always()` because rust-only PRs have `code == 'false'`, so `unit-tests`
-    # is legitimately skipped; those still need the TTS engine coverage that
-    # #274 accidentally dropped when relying on normal skip propagation.
-    needs: [changes, unit-tests]
+    # `kesha say` or the say-e2e test itself, and nightly.
+    needs: changes
     if: |
       always() &&
       needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
       (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.tts_e2e == 'true'))
     # Pinned (matches release.yml): this is the only CI lane that
     # builds the engine from source on macOS, and macos-latest's floating
