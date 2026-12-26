@@ -212,27 +212,24 @@ async function detectLanguages(
     audioLanguage = audioResult;
   }
 
-  const tinyldResult = wantsLangId ? detectTextLanguageFallback(text) : undefined;
   let textLanguage: TextLangDetectResult | undefined;
 
   if (wantsLangId) {
     const engineTextResult = await stats.timeStage("lang_id_text", () => detectTextLanguageEngine(text, { onWarning: warn }, TINYLD_FALLBACK));
-    if (engineTextResult?.code) {
-      textLanguage = { ...engineTextResult, source: "engine" };
-    }
+    textLanguage = engineTextResult?.code ? { ...engineTextResult, source: "engine" } : detectTextLanguageFallback(text);
   }
 
-  const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage ?? tinyldResult, transcribable);
+  const unsupportedWarning = unsupportedAudioLanguageWarning(audioLanguage, textLanguage, transcribable);
   const languageWarning = unsupportedWarning && withInstallHint(unsupportedWarning, audioLanguage?.code, asrModels, cohere);
   if (languageWarning) {
     warn(`${file}: ${languageWarning}`);
   }
 
-  const { lang } = routeLanguage({ audioLanguage, textLanguage: textLanguage ?? tinyldResult, transcribable });
+  const { lang } = routeLanguage({ audioLanguage, textLanguage, transcribable });
 
   return {
     audioLanguage,
-    textLanguage: textLanguage ?? tinyldResult,
+    textLanguage,
     lang,
     ranAudioLangId: audioResult !== null,
     transcribable,
