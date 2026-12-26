@@ -39,6 +39,11 @@ describe("the Rust lanes in ci.yml", () => {
     );
   });
 
+  // macOS does not ship this lane's build; release.yml builds and smokes the one it does.
+  test("tts-e2e builds without LTO, set where rust-cache sees it", () => {
+    expect((ci.jobs["tts-e2e"] as Job & { env?: Record<string, string> }).env).toEqual({ CARGO_PROFILE_RELEASE_LTO: "off" });
+  });
+
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {
     expect(main.jobs["rust-push-gate"]!.if).toBe("github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'");
   });
