@@ -124,3 +124,9 @@ multiple_unsafe_ops_per_block = "deny"
 [profile.release]
 lto = true
 strip = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.gigaedge_text]
+opt-level = 3
