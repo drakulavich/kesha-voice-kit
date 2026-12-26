@@ -143,13 +143,13 @@ fn open_format(path: &Path) -> Result<OpenedTrack> {
 }
 
 /// Stream `path` through the decoder, handing every decoded buffer's
-/// interleaved samples and the channel count to `on_samples`. Returns the
-/// track's sample rate. Consumers that don't need the audio itself must not
+/// interleaved samples, the channel count and the track's sample rate to
+/// `on_samples`. Consumers that don't need the audio itself must not
 /// retain the slice, so they stay O(1) in memory.
-fn decode_packets<F: FnMut(&[f32], usize) -> ControlFlow<()>>(
+fn decode_packets<F: FnMut(&[f32], usize, u32) -> Result<ControlFlow<()>>>(
     path: &Path,
     mut on_samples: F,
-) -> Result<u32> {
+) -> Result<()> {
     let OpenedTrack {
         mut format,
         track_id,
@@ -204,12 +204,12 @@ fn decode_packets<F: FnMut(&[f32], usize) -> ControlFlow<()>>(
         };
 
         decoded.copy_to_vec_interleaved(&mut samples);
-        if on_samples(&samples, channels).is_break() {
+        if on_samples(&samples, channels, sample_rate)?.is_break() {
             break;
         }
     }
 
-    Ok(sample_rate)
+    Ok(())
 }
 
 fn mix_to_mono(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
@@ -352,16 +352,36 @@ pub(crate) fn resample_mono<'a>(
     Ok(out)
 }
 
+/// Hands over 16 kHz mono in pieces while the file decodes, so the source-rate audio is never held whole.
+fn decode_resampled(path: &Path, mut on_piece: impl FnMut(Vec<f32>) -> Result<()>) -> Result<()> {
+    let mut resampler = None;
+    let mut mono: Vec<f32> = Vec::new();
+    decode_packets(path, |samples, channels, rate| {
+        mono.clear();
+        mix_to_mono(samples, channels, &mut mono);
+        let resampler = match &mut resampler {
+            Some(open) => open,
+            None => resampler.insert(StreamResampler::new(rate, TARGET_SAMPLE_RATE)?),
+        };
+        on_piece(resampler.push(&mono)?)?;
+        Ok(ControlFlow::Continue(()))
+    })?;
+    match resampler {
+        Some(mut resampler) => on_piece(resampler.drain()?),
+        None => Ok(()),
+    }
+}
+
 /// Takes `&Path` rather than `&str`: the sole call site that needed to
 /// express an arbitrary OS path without a lossy round-trip (#958).
 pub fn load_audio(path: &Path) -> Result<Vec<f32>> {
     stage("audio", || {
-        let mut mono: Vec<f32> = Vec::new();
-        let sample_rate = decode_packets(path, |samples, channels| {
-            mix_to_mono(samples, channels, &mut mono);
-            ControlFlow::Continue(())
+        let mut resampled = Vec::new();
+        decode_resampled(path, |piece| {
+            resampled.extend(piece);
+            Ok(())
         })?;
-        resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)
+        Ok(resampled)
     })
 }
 
@@ -374,15 +394,15 @@ pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
         // A second past the window keeps the resampler's zero-padded flush out of it.
         let keep = ((max_seconds + 1.0) * rate as f32) as usize;
         let mut mono: Vec<f32> = Vec::new();
-        let sample_rate = decode_packets(path, |samples, channels| {
+        decode_packets(path, |samples, channels, _| {
             mix_to_mono(samples, channels, &mut mono);
-            if mono.len() >= keep {
+            Ok(if mono.len() >= keep {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
-            }
+            })
         })?;
-        let samples = resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)?;
+        let samples = resample_mono(mono, rate, TARGET_SAMPLE_RATE)?;
         let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
         Ok(samples.into_iter().take(max_samples).collect())
     })
@@ -418,14 +438,14 @@ pub fn samples_are_digital_silence(samples: &[f32]) -> bool {
 pub fn is_digital_silence(path: &Path) -> Result<bool> {
     let mut decoded = 0usize;
     let mut silent = true;
-    decode_packets(path, |samples, _| {
+    decode_packets(path, |samples, _, _| {
         decoded += samples.len();
-        if !samples_are_digital_silence(samples) {
+        Ok(if !samples_are_digital_silence(samples) {
             silent = false;
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
-        }
+        })
     })?;
     // A file that decodes to nothing is damaged, not silent: the backend reports it.
     Ok(silent && decoded > 0)
@@ -511,6 +531,41 @@ mod tests {
         let truncated = load_audio_truncated(path.to_str().unwrap(), 10.0).unwrap();
         assert_eq!(truncated.len(), 160_000);
         assert_eq!(truncated, full[..160_000]);
+    }
+
+    #[test]
+    fn a_file_resampled_packet_by_packet_equals_one_resampled_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        for (rate, frames) in [
+            (8_000, 30_001),
+            (16_000, 5_000),
+            (44_100, 100_000),
+            (48_000, 1),
+        ] {
+            let whole: Vec<f32> = (0..frames)
+                .map(|i| f32::from((i * 7_919 % 30_011) as i16) / 32_768.0)
+                .collect();
+            let path = dir.path().join(format!("{rate}.wav"));
+            let spec = hound::WavSpec {
+                channels: 2,
+                sample_rate: rate,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut w = hound::WavWriter::create(&path, spec).unwrap();
+            for s in &whole {
+                w.write_sample((s * 32_768.0) as i16).unwrap();
+                w.write_sample((s * 32_768.0) as i16).unwrap();
+            }
+            w.finalize().unwrap();
+
+            let loaded = load_audio(&path).unwrap();
+            assert_eq!(
+                loaded,
+                resample_mono(whole, rate, 16_000).unwrap(),
+                "{rate}"
+            );
+        }
     }
 
     fn mixed(samples: &[f32], channels: usize) -> Vec<f32> {
