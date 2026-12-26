@@ -240,8 +240,11 @@ pub fn transcribe_with_options(
     if *asr == AsrChoice::Parakeet && opened.is_none() {
         ensure_asr_installed(models::cache_dir())?;
     }
-    let backend = || opened.map_or_else(|| load(asr), Ok);
     let decision = for_asr(decide(mode, duration, vad_installed), asr);
+    // These decode the whole file before they need the model, so holding it would raise peak memory.
+    let decodes_first = matches!(decision, VadDecision::Vad | VadDecision::ChunkedWithHint);
+    let opened = opened.filter(|_| !decodes_first);
+    let backend = || opened.map_or_else(|| load(asr), Ok);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
         duration

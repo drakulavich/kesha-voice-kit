@@ -704,6 +704,7 @@ mod tests {
         model: &'static str,
         opening: &'static str,
         log: Log,
+        removes: Option<std::path::PathBuf>,
     }
 
     impl TranscribeBackend for Logged {
@@ -719,27 +720,45 @@ mod tests {
     impl Drop for Logged {
         fn drop(&mut self) {
             self.log.borrow_mut().push(format!("close {}", self.model));
+            if let Some(file) = &self.removes {
+                let _ = std::fs::remove_file(file);
+            }
         }
     }
 
     /// The transcript of an unsure recording whose opening reads `opening`, and the models' log.
-    fn unsure_run(opening: &'static str) -> (String, Vec<String>) {
-        let wav = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+    /// With `file_goes`, a closing model removes the recording, so a later decode fails.
+    fn unsure_run(
+        opening: &'static str,
+        seconds: u32,
+        mode: VadMode,
+        file_goes: bool,
+    ) -> (Result<String>, Vec<String>) {
+        use crate::util::test_env::{lock, EnvGuard};
+        let dir = tempfile::tempdir().unwrap();
+        let env = lock();
+        let _cache = EnvGuard::set(&env, "KESHA_CACHE_DIR", dir.path().to_str().unwrap());
+        if mode == VadMode::On {
+            let vad = dir.path().join("models/silero-vad");
+            std::fs::create_dir_all(&vad).unwrap();
+            std::fs::write(vad.join("silero_vad.onnx"), b"").unwrap();
+        }
+        let wav = dir.path().join("unsure.wav");
         let spec = hound::WavSpec {
             channels: 1,
             sample_rate: 16_000,
-            bits_per_sample: 16,
+            bits_per_sample: 8,
             sample_format: hound::SampleFormat::Int,
         };
-        let mut writer = hound::WavWriter::create(wav.path(), spec).unwrap();
-        for _ in 0..16_000 {
-            writer.write_sample(0i16).unwrap();
+        let mut writer = hound::WavWriter::create(&wav, spec).unwrap();
+        for _ in 0..seconds * 16_000 {
+            writer.write_sample(0i8).unwrap();
         }
         writer.finalize().unwrap();
         let request = Request {
-            audio_path: wav.path().to_str().unwrap().into(),
-            vad: false,
-            no_vad: true,
+            audio_path: wav.to_str().unwrap().into(),
+            vad: mode == VadMode::On,
+            no_vad: mode == VadMode::Off,
             itn: false,
             asr: Some(AsrArg::Auto),
             lang: None,
@@ -753,34 +772,60 @@ mod tests {
                 AsrChoice::GigaAm { .. } => "gigaam",
             };
             log.borrow_mut().push(format!("open {model}"));
-            let log = log.clone();
             Ok(Box::new(Logged {
                 model,
                 opening,
-                log,
+                log: log.clone(),
+                removes: file_goes.then(|| wav.clone()),
             }))
         };
         let unsure = |_: &str| Ok(split("lt", 0.40, 0.30).unwrap());
         let done = execute_on(request, CohereState::Missing, true, unsure, &load);
         let stdout = match done {
-            Ok(done) => done.stdout,
-            Err(Failed::Route(err) | Failed::Run(err)) => panic!("{err:#}"),
+            Ok(done) => Ok(done.stdout),
+            Err(Failed::Route(err) | Failed::Run(err)) => Err(err),
         };
         let log = log.borrow().clone();
         (stdout, log)
     }
 
+    /// Past the single-pass ceiling of either build, so `auto` without VAD goes in fixed windows.
+    const LONG_SECONDS: u32 = if cfg!(portable) { 5 } else { 24 } * 60 + 1;
+
     #[test]
     fn parakeet_opened_for_the_second_look_transcribes_the_file_too() {
-        let (stdout, log) = unsure_run("Please check my calendar");
-        assert_eq!(stdout, "the file\n");
+        let (stdout, log) = unsure_run("Please check my calendar", 1, VadMode::Off, false);
+        assert_eq!(stdout.unwrap(), "the file\n");
         assert_eq!(log, ["open parakeet", "close parakeet"]);
     }
 
     #[test]
+    fn a_long_recording_in_windows_opens_parakeet_again() {
+        let (stdout, log) = unsure_run("One two", LONG_SECONDS, VadMode::Auto, false);
+        assert!(stdout.unwrap().starts_with("One two"));
+        let twice = [
+            "open parakeet",
+            "close parakeet",
+            "open parakeet",
+            "close parakeet",
+        ];
+        assert_eq!(log, twice);
+    }
+
+    #[test]
+    fn parakeet_is_closed_before_the_whole_file_is_decoded() {
+        for (seconds, mode) in [(LONG_SECONDS, VadMode::Auto), (1, VadMode::On)] {
+            let (stdout, log) = unsure_run("One two", seconds, mode, true);
+            let err = format!("{:#}", stdout.expect_err("the file went with Parakeet"));
+            assert!(!err.contains("Silero"), "{mode:?} decoded the file: {err}");
+            assert_eq!(log, ["open parakeet", "close parakeet"], "{mode:?}");
+        }
+    }
+
+    #[test]
     fn parakeet_is_closed_before_gigaam_opens() {
-        let (stdout, log) = unsure_run("Привет, как дела");
-        assert_eq!(stdout, "Привет, как дела\n");
+        let (stdout, log) = unsure_run("Привет, как дела", 1, VadMode::Off, false);
+        assert_eq!(stdout.unwrap(), "Привет, как дела\n");
         let expected = [
             "open parakeet",
             "close parakeet",
