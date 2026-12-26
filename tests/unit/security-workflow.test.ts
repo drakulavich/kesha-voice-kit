@@ -14,6 +14,7 @@ describe("security.yml", () => {
   test("the plugin scan runs on every ready pull request and every push to main, under its old check name", () => {
     const scan = security.jobs["plugin-scan"]!;
     expect(security.on.push?.branches).toEqual(["main"]);
+    expect(security.on.pull_request?.types).toEqual(TYPES);
     expect(scan.name).toBe("🛡️ Plugin Security Scan");
     expect(scan.if).toBe("(github.event_name == 'pull_request' || github.event_name == 'push') && !github.event.pull_request.draft");
   });
@@ -34,13 +35,8 @@ describe("security.yml", () => {
     // One job now: a failed install or the other report must not hide a scheduled report.
     expect(stepIf("Report cargo-deny findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'");
     expect(stepIf("Report bun audit findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'");
+    expect(security.jobs.audits!.if).toBeUndefined();
     expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
-  });
-
-  test("a draft runs no audit, and the required check still reports on it", () => {
-    expect(security.on.pull_request?.types).toEqual(TYPES);
-    expect(security.jobs.audits!.if).toBe(DRAFT_SKIP);
-    expect(security.jobs["security-audit"]!.if).toBe("always()");
   });
 });
 
