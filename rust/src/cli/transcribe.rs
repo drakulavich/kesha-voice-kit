@@ -1,10 +1,11 @@
 use anyhow::Result;
 
+use crate::backend::TranscribeBackend;
 use crate::cli::args::AsrArg;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::lang_id::{Detection, LangDetectResult};
 use crate::models::CohereState;
-use crate::transcribe::{self, AsrChoice, TranscribeOptions, VadMode};
+use crate::transcribe::{self, AsrChoice, Load, TranscribeOptions, VadMode};
 use crate::util::mostly_cyrillic_words;
 
 /// Cohere Transcribe 2.0 Nano's languages that Parakeet TDT v3 lacks: `auto` sends these to Cohere.
@@ -263,26 +264,39 @@ pub enum Failed {
 
 /// Routes the request and transcribes it; the caller prints what it gets back.
 pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
-    let cohere = crate::models::cohere_state();
+    execute_on(
+        req,
+        crate::models::cohere_state(),
+        crate::models::gigaam_installed(),
+        |path| crate::lang_id::detect_for_routing(path).map_err(|err| format!("{err:#}")),
+        &transcribe::load_backend,
+    )
+}
+
+fn execute_on(
+    req: Request,
+    cohere: CohereState,
+    gigaam_installed: bool,
+    detect_lang: impl Fn(&str) -> std::result::Result<Detection, String>,
+    load: &Load,
+) -> std::result::Result<Transcribed, Failed> {
     // Only a CLI that sends --asr or --lang-id knows the asr event; protocol 4 CLIs reject unknown kinds.
     let announce = req.asr.is_some() || req.lang_id;
     let audio_path = req.audio_path;
     let detected = std::cell::OnceCell::new();
-    let detect = || {
-        detected
-            .get_or_init(|| {
-                crate::lang_id::detect_for_routing(&audio_path).map_err(|err| format!("{err:#}"))
-            })
-            .clone()
-    };
+    let detect = || detected.get_or_init(|| detect_lang(&audio_path)).clone();
+    let mut parakeet = None;
     let routed = route(
         req.asr,
         req.lang.as_deref(),
         cohere,
-        crate::models::gigaam_installed(),
+        gigaam_installed,
         || detect().ok(),
-        || match transcribe::opening_text(&audio_path) {
-            Ok(text) => Some(text),
+        || match transcribe::opening_text(&audio_path, load) {
+            Ok((text, opened)) => {
+                parakeet = Some(opened);
+                Some(text)
+            }
             Err(err) => {
                 crate::dtrace!("asr::opening_text failed: {err:#}");
                 None
@@ -290,6 +304,10 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
         },
     )
     .map_err(Failed::Route)?;
+    // Freed before the other model loads, or peak memory holds both.
+    if routed.choice != AsrChoice::Parakeet {
+        parakeet = None;
+    }
     let model = match routed.choice {
         AsrChoice::Parakeet => "parakeet",
         AsrChoice::Cohere { .. } => "cohere",
@@ -301,6 +319,8 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
         req.no_vad,
         req.itn,
         routed.choice,
+        parakeet,
+        load,
     )
     .map_err(Failed::Run)?;
     // After success only: a failed run's stderr is its one error event.
@@ -331,13 +351,15 @@ pub fn run(
     no_vad: bool,
     itn: bool,
     asr: AsrChoice,
+    opened: Option<Box<dyn TranscribeBackend>>,
+    load: &Load,
 ) -> Result<String> {
     let opts = TranscribeOptions {
         mode: VadMode::from_flags(vad, no_vad),
         itn,
         asr,
     };
-    let text = transcribe::transcribe_with_options(&audio_path, &opts)?;
+    let text = transcribe::transcribe_with_options(&audio_path, &opts, opened, load)?;
     Ok(format!("{text}\n"))
 }
 
@@ -673,6 +695,99 @@ mod tests {
             assert_eq!((&got.choice, got.reason.as_str()), (want, reason), "{name}");
             assert_eq!(got.language, top(&heard), "{name}");
         }
+    }
+
+    type Log = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
+    /// Logs when it opens and closes; reads `opening` in samples and "the file" in a file.
+    struct Logged {
+        model: &'static str,
+        opening: &'static str,
+        log: Log,
+    }
+
+    impl TranscribeBackend for Logged {
+        fn transcribe(&mut self, _: &std::path::Path) -> Result<String> {
+            Ok("the file".into())
+        }
+
+        fn transcribe_samples(&mut self, _: &[f32]) -> Result<String> {
+            Ok(self.opening.into())
+        }
+    }
+
+    impl Drop for Logged {
+        fn drop(&mut self) {
+            self.log.borrow_mut().push(format!("close {}", self.model));
+        }
+    }
+
+    /// The transcript of an unsure recording whose opening reads `opening`, and the models' log.
+    fn unsure_run(opening: &'static str) -> (String, Vec<String>) {
+        let wav = tempfile::Builder::new().suffix(".wav").tempfile().unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(wav.path(), spec).unwrap();
+        for _ in 0..16_000 {
+            writer.write_sample(0i16).unwrap();
+        }
+        writer.finalize().unwrap();
+        let request = Request {
+            audio_path: wav.path().to_str().unwrap().into(),
+            vad: false,
+            no_vad: true,
+            itn: false,
+            asr: Some(AsrArg::Auto),
+            lang: None,
+            lang_id: false,
+        };
+        let log = Log::default();
+        let load = |asr: &AsrChoice| -> Result<Box<dyn TranscribeBackend>> {
+            let model = match asr {
+                AsrChoice::Parakeet => "parakeet",
+                AsrChoice::Cohere { .. } => "cohere",
+                AsrChoice::GigaAm { .. } => "gigaam",
+            };
+            log.borrow_mut().push(format!("open {model}"));
+            let log = log.clone();
+            Ok(Box::new(Logged {
+                model,
+                opening,
+                log,
+            }))
+        };
+        let unsure = |_: &str| Ok(split("lt", 0.40, 0.30).unwrap());
+        let done = execute_on(request, CohereState::Missing, true, unsure, &load);
+        let stdout = match done {
+            Ok(done) => done.stdout,
+            Err(Failed::Route(err) | Failed::Run(err)) => panic!("{err:#}"),
+        };
+        let log = log.borrow().clone();
+        (stdout, log)
+    }
+
+    #[test]
+    fn parakeet_opened_for_the_second_look_transcribes_the_file_too() {
+        let (stdout, log) = unsure_run("Please check my calendar");
+        assert_eq!(stdout, "the file\n");
+        assert_eq!(log, ["open parakeet", "close parakeet"]);
+    }
+
+    #[test]
+    fn parakeet_is_closed_before_gigaam_opens() {
+        let (stdout, log) = unsure_run("Привет, как дела");
+        assert_eq!(stdout, "Привет, как дела\n");
+        let expected = [
+            "open parakeet",
+            "close parakeet",
+            "open gigaam",
+            "close gigaam",
+        ];
+        assert_eq!(log, expected);
     }
 
     #[test]

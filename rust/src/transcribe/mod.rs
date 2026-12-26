@@ -188,9 +188,17 @@ fn decide_after_empty_plain(mode: VadMode, text: &str, vad_installed: bool) -> O
     })
 }
 
+/// Opens the model of a choice.
+pub type Load<'a> = dyn Fn(&AsrChoice) -> Result<Box<dyn backend::TranscribeBackend>> + 'a;
+
 /// Canonical transcribe entry. New flags should land in [`TranscribeOptions`]
-/// instead of growing a new top-level wrapper.
-pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Result<String> {
+/// instead of growing a new top-level wrapper. `opened` is the backend of `opts.asr`, if the caller has it.
+pub fn transcribe_with_options(
+    audio_path: &str,
+    opts: &TranscribeOptions,
+    opened: Option<Box<dyn backend::TranscribeBackend>>,
+    load: &Load,
+) -> Result<String> {
     let TranscribeOptions { mode, itn, ref asr } = *opts;
     // Bail cleanly on unsupported containers / video-only files BEFORE
     // paying the 25 s+ ANE cold-load tax in `ensure_asr_installed` +
@@ -215,7 +223,7 @@ pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Re
                 ensure_vad_installed(Path::new(&vad_dir))?;
                 detect_speech(samples, &vad_dir, VadConfig::default())
             },
-            || create_timed_backend(Path::new(""), asr),
+            || load(asr),
         )?;
         return Ok(finalize_output(text, itn));
     }
@@ -229,12 +237,10 @@ pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Re
     };
     validate_plain_transcribe_safety(mode, duration, vad_installed)?;
 
-    // Cohere finds its own model (`models::cohere_model_dir`), so it must not need Parakeet installed.
-    let model_dir = match asr {
-        AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
-        AsrChoice::Cohere { .. } => std::path::PathBuf::new(),
-        AsrChoice::GigaAm { .. } => unreachable!("transcribe_gigaam returned above"),
-    };
+    if *asr == AsrChoice::Parakeet && opened.is_none() {
+        ensure_asr_installed(models::cache_dir())?;
+    }
+    let backend = || opened.map_or_else(|| load(asr), Ok);
     let decision = for_asr(decide(mode, duration, vad_installed), asr);
     dtrace!(
         "asr::mode={mode:?} duration={:?} vad_installed={vad_installed} decision={decision:?}",
@@ -242,15 +248,11 @@ pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Re
     );
 
     let text = match decision {
-        VadDecision::Vad => transcribe_via_vad(
-            audio_path,
-            || create_timed_backend(&model_dir, asr),
-            &vad_dir,
-            VadConfig::default(),
-            false,
-        ),
+        VadDecision::Vad => {
+            transcribe_via_vad(audio_path, backend, &vad_dir, VadConfig::default(), false)
+        }
         VadDecision::Plain => {
-            let mut be = create_timed_backend(&model_dir, asr)?;
+            let mut be = backend()?;
             let plain = transcribe_plain(be.as_mut(), audio_path)?;
             match decide_after_empty_plain(mode, &plain, vad_installed) {
                 Some(VadDecision::Vad) => {
@@ -281,7 +283,7 @@ pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Re
                     "hint: audio is {secs:.0}s; `kesha install --vad` would improve long-audio accuracy"
                 ),
             );
-            transcribe_plain(create_timed_backend(&model_dir, asr)?.as_mut(), audio_path)
+            transcribe_plain(backend()?.as_mut(), audio_path)
         }
         VadDecision::ChunkedWithHint => {
             let secs = duration.unwrap_or(0.0);
@@ -292,7 +294,7 @@ pub fn transcribe_with_options(audio_path: &str, opts: &TranscribeOptions) -> Re
                      Run `kesha install --vad` for better long-audio boundaries."
                 ),
             );
-            transcribe_chunked(audio_path, &model_dir, asr)
+            transcribe_chunked(audio_path, backend)
         }
     }?;
 
@@ -308,7 +310,15 @@ fn finalize_output(text: String, itn: bool) -> String {
     }
 }
 
-/// Shared by plain and chunked paths to avoid duplicate timing+logging+create_backend blocks.
+pub fn load_backend(asr: &AsrChoice) -> Result<Box<dyn backend::TranscribeBackend>> {
+    let model_dir = match asr {
+        AsrChoice::Parakeet => ensure_asr_installed(models::cache_dir())?,
+        // They find their own models, so they must not need Parakeet installed.
+        AsrChoice::Cohere { .. } | AsrChoice::GigaAm { .. } => std::path::PathBuf::new(),
+    };
+    create_timed_backend(&model_dir, asr)
+}
+
 fn create_timed_backend(
     model_dir: &Path,
     asr: &AsrChoice,
@@ -327,18 +337,18 @@ fn create_timed_backend(
     Ok(be)
 }
 
-/// Parakeet's transcript of the opening, read when detection is unsure.
-pub fn opening_text(audio_path: &str) -> Result<String> {
+/// Parakeet's transcript of the opening, read when detection is unsure, and Parakeet itself.
+pub fn opening_text(
+    audio_path: &str,
+    load: &Load,
+) -> Result<(String, Box<dyn backend::TranscribeBackend>)> {
     opening_text_on(
         audio_path,
         |samples| {
             let vad_dir = models::model_dir(models::ModelKind::Vad)?;
             detect_speech(samples, &vad_dir.to_string_lossy(), VadConfig::default())
         },
-        || {
-            let model_dir = ensure_asr_installed(models::cache_dir())?;
-            create_timed_backend(&model_dir, &AsrChoice::Parakeet)
-        },
+        || load(&AsrChoice::Parakeet),
     )
 }
 
@@ -346,12 +356,14 @@ fn opening_text_on(
     audio_path: &str,
     detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
     load: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
-) -> Result<String> {
+) -> Result<(String, Box<dyn backend::TranscribeBackend>)> {
     let samples = audio::load_audio_truncated(
         audio_path,
         OPENING_MAX_SECONDS + crate::lang_id::MAX_SECONDS,
     )?;
-    load()?.transcribe_samples(opening(&samples, detect))
+    let mut be = load()?;
+    let text = be.transcribe_samples(opening(&samples, detect))?;
+    Ok((text, be))
 }
 
 /// Ten seconds from the first speech, or from the start when speech starts early or none is found.
@@ -429,7 +441,10 @@ fn transcribe_gigaam(
     ))
 }
 
-fn transcribe_chunked(audio_path: &str, model_dir: &Path, asr: &AsrChoice) -> Result<String> {
+fn transcribe_chunked(
+    audio_path: &str,
+    backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
+) -> Result<String> {
     let t_audio = Instant::now();
     let samples = audio::load_audio(Path::new(audio_path))?;
     dtrace!(
@@ -438,7 +453,7 @@ fn transcribe_chunked(audio_path: &str, model_dir: &Path, asr: &AsrChoice) -> Re
         samples.len()
     );
 
-    let mut be = create_timed_backend(model_dir, asr)?;
+    let mut be = backend()?;
 
     transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice))
 }
@@ -1491,7 +1506,7 @@ mod tests {
         let path = dir.path().join("long.wav");
         write_silent_pcm16_wav(&path, 80, 16_000).unwrap();
         let (passes, searched) = (std::rc::Rc::default(), std::cell::Cell::new(0));
-        let text = opening_text_on(
+        let opening = opening_text_on(
             path.to_str().unwrap(),
             |samples| {
                 searched.set(samples.len());
@@ -1499,7 +1514,7 @@ mod tests {
             },
             || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
         );
-        assert_eq!(text.unwrap(), "from 0");
+        assert_eq!(opening.unwrap().0, "from 0");
         assert_eq!(searched.get(), 60 * 16_000);
         assert_eq!(*passes.borrow(), [10 * 16_000]);
     }
@@ -1659,7 +1674,7 @@ mod tests {
                 }
                 assert_eq!(audio::probe_duration_seconds(&path).unwrap(), None);
             }
-            let err = transcribe_with_options(&path, &opts).unwrap_err();
+            let err = transcribe_with_options(&path, &opts, None, &load_backend).unwrap_err();
             let refused = err.downcast_ref::<crate::errors::HintedError>();
             let refused = refused.unwrap_or_else(|| panic!("streamed: {streamed}: {err:#}"));
             assert_eq!(refused.code, ErrorCode::InvalidArg);
