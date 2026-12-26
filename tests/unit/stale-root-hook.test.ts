@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { GIT_BUDGET_MS, staleRootNotice } from "../../.claude/hooks/stale-root";
 import { cleanupGitRepos, cloneFrom, commit, git, gitRepoWithRemote } from "../helpers/git-repo";
@@ -7,6 +7,7 @@ import { readRepoFile, repoPath } from "../helpers/repo";
 import { tempDir } from "../helpers/temp-dir";
 
 const HOOK = repoPath(".claude/hooks/stale-root.ts");
+const WITH_BUDGET = repoPath("tests/helpers/stale-root-budget.fixture.ts");
 
 const ROOT = "/repos/kesha-voice-kit";
 const onMain = { branch: "main", behind: 0, ahead: 0 };
@@ -148,11 +149,18 @@ describe("stale-root hook", () => {
 
   test.skipIf(process.platform === "win32")("exits silently, without waiting for a git that hangs on every call", async () => {
     const { worktree } = await rootWithWorktree();
-    const oneSecondBudget = ["-e", `const { main } = await import(${JSON.stringify(HOOK)}); await main(1000); process.exit(0);`];
     const started = Date.now();
     // `sleep` is a child of the shim and keeps its stdout open for 20 s after the shim is killed.
-    expect(await run(worktree, { pathFirst: gitShim("sleep 20"), args: oneSecondBudget })).toBe("");
+    expect(await run(worktree, { pathFirst: gitShim("sleep 20"), args: [WITH_BUDGET, "1000"] })).toBe("");
     expect(Date.now() - started).toBeLessThan(15_000);
+  });
+
+  test.skipIf(process.platform === "win32")("gives later calls only what is left of the budget, then starts none", async () => {
+    const root = tempDir("kesha-fake-root-");
+    const log = join(root, "calls");
+    const shim = gitShim(`echo "$1" >> '${log}'\n[ "$1" = rev-parse ] && { echo '${root}/.git'; exit 0; }\nsleep 20`);
+    await run(root, { pathFirst: shim, args: [WITH_BUDGET, "3000"] });
+    expect(readFileSync(log, "utf8")).toBe("rev-parse\nsymbolic-ref\n");
   });
 
   test("keeps its git budget inside the timeout settings.json gives the hook", () => {
