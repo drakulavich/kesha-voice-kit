@@ -262,7 +262,7 @@ Handy loops:
   `just verify-darwin-full` feature set.
 - `release.yml` — the only workflow that publishes. A stable `vX.Y.Z` tag,
   a dispatched beta or alpha, or a merge to `main` labelled `alpha` builds,
-  smokes and publishes; a PR that touches it runs the same jobs as a
+  smokes and publishes; a ready PR that touches it runs the same jobs as a
   rehearsal and publishes nothing.
 - No inline scripts > 3 lines — extract to `.github/scripts/`.
 
@@ -277,8 +277,8 @@ GitHub release, npm (with provenance), the Homebrew tap and the Docker image.
 **Do not publish from a laptop**: that loses the provenance attestation.
 
 Tag names are one-shot, because GitHub's immutable releases reserve them after
-publish. A broken release is fixed by the next patch. Never tag to test; a PR
-that touches `release.yml` runs a rehearsal.
+publish. A broken release is fixed by the next patch. Never tag to test; a ready
+PR that touches `release.yml` runs a rehearsal.
 
 ## License
 
