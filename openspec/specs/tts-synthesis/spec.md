@@ -222,7 +222,7 @@ requirement).
 > `rust/src/tts/voices.rs::build_kokoro_voice` (ONNX Kokoro) and
 > its Russian counterpart.
 > The darwin-arm64 pre-check is `rust/src/models/staging.rs::missing_kokoro_assets`,
-> called from `rust/src/tts/fluid_kokoro.rs::with_kokoro` alongside
+> called from `rust/src/tts/fluid_kokoro.rs::open_bridge` alongside
 > `fluidaudio_rs::set_offline_mode(true)` — two defences because neither covers
 > the other: the flag stops upstream's repo downloads but not its
 > `AssetDownloader` (#823). Its required set is derived from the same staging
