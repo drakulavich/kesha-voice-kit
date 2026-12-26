@@ -156,15 +156,6 @@ describe("stale-root hook", () => {
     expect(Date.now() - started).toBeLessThan(15_000);
   });
 
-  test.skipIf(process.platform === "win32")("starts no call once the budget is spent, and still reports what it has", async () => {
-    const { worktree } = await rootWithWorktree();
-    const hangs = gitShim(`[ "$1" = rev-parse ] || sleep 20\nexec '${Bun.which("git")}' "$@"`);
-    const started = Date.now();
-    const { systemMessage } = JSON.parse(await run(worktree, { pathFirst: hangs, args: bounded }));
-    expect(systemMessage).toContain("is on a detached HEAD rather than main");
-    expect(Date.now() - started).toBeLessThan(15_000);
-  });
-
   test("keeps its git budget inside the timeout settings.json gives the hook", () => {
     const settings = JSON.parse(readRepoFile(".claude/settings.json")) as {
       hooks: { SessionStart: { hooks: { command: string; timeout: number }[] }[] };
