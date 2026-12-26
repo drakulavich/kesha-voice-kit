@@ -607,7 +607,7 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: bash .github/scripts/push-homebrew-tap.sh
 
-  # Tag images only; the main-push image lives in ci.yml, and `latest` still comes from main as it did in docker.yml.
+  # The only source of `latest` (metadata-action adds it to a tag): main's version has no released Engine to install; the main-push image lives in ci.yml.
   docker:
     name: Docker image
     needs: [classify, plan, github-release]

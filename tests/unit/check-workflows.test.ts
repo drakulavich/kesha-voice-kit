@@ -1990,3 +1990,22 @@ describe("requireReleaseJobOrder", () => {
     expect(flags(withJob("packages", { steps: [] }), "linux-packages")).toBe(true);
   });
 });
+
+describe("the Docker image's latest tag", () => {
+  const imageTags = (path: string, name: string): string[] => {
+    const { steps } = parseRepoYaml(path).jobs[name] as { steps: { id?: string; with?: { tags?: string } }[] };
+    return steps
+      .find((step) => step.id === "meta")!
+      .with!.tags!.trim()
+      .split("\n");
+  };
+
+  test("a main push leaves it alone: main's version has no released Engine to install", () => {
+    expect(imageTags(CI, "docker-image")).toEqual(["type=ref,event=branch", "type=sha,prefix=sha-"]);
+  });
+
+  // Source: https://github.com/docker/metadata-action#latest-tag
+  test("a release moves it: the action adds latest to a tag ref", () => {
+    expect(imageTags(PATH, "docker")).toEqual(["type=ref,event=tag", "type=sha,prefix=sha-"]);
+  });
+});
