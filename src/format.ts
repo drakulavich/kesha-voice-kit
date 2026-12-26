@@ -3,12 +3,17 @@ import type { TranscribeErrorRecord, TranscribeJsonOutput, TranscribeResult } fr
 
 const BELOW_FLOOR_NOTE = `below the ${LANG_CONFIDENCE_FLOOR} floor, ignored for lang`;
 
+/** The line above the block at `index` in a batch, with the blank line that parts it from the block before. */
+export function batchHeader(file: string, index: number): string {
+  return `${index > 0 ? "\n" : ""}=== ${file} ===`;
+}
+
 export function formatTextOutput(results: TranscribeResult[]): string {
   const [first] = results;
   if (first && results.length === 1) {
     return `${first.text}\n`;
   }
-  return results.map((r, i) => `${i > 0 ? "\n" : ""}=== ${r.file} ===\n${r.text}\n`).join("");
+  return results.map((r, i) => `${batchHeader(r.file, i)}\n${r.text}\n`).join("");
 }
 
 /** The `--verbose` block for stderr: detection details and timing, never the transcript (that is stdout's). */
@@ -17,10 +22,7 @@ export function formatVerboseDiagnostics(results: TranscribeResult[]): string {
   return `${results
     .map((r, i) => {
       const lines: string[] = [];
-      if (results.length > 1) {
-        if (i > 0) lines.push("");
-        lines.push(`=== ${r.file} ===`);
-      }
+      if (results.length > 1) lines.push(batchHeader(r.file, i));
       const route = routeLanguage({ audioLanguage: r.audioLanguage, textLanguage: r.textLanguage });
       if (r.audioLanguage) {
         const note = route.belowFloor.audio ? `, ${BELOW_FLOOR_NOTE}` : "";
@@ -49,10 +51,7 @@ export function formatTranscriptOutput(
   return `${results
     .map((r, i) => {
       const lines: string[] = [];
-      if (results.length > 1) {
-        if (i > 0) lines.push("");
-        lines.push(`=== ${r.file} ===`);
-      }
+      if (results.length > 1) lines.push(batchHeader(r.file, i));
       lines.push(r.text);
       const detected = unsupportedAudioLanguageWarning(r.audioLanguage, r.textLanguage, transcribableFor(r))
         ? r.audioLanguage
