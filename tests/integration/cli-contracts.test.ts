@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { MAX_TEXT_CHARS } from "../../src/synth";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { engineVersion } from "../../src/package-info";
 import { engineTarget } from "../../src/engine-targets";
@@ -10,25 +10,18 @@ import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
 import { wav } from "../helpers/loop-engine";
-import { removeTempDir } from "../helpers/temp-dir";
+import { tempDir as makeTempDir } from "../helpers/temp-dir";
 import { DEFAULT_TIMEOUT_MS, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
 // bun's 5 s per-test default sits below the harness budget, so a scenario dies by
 // opaque SIGTERM before it can report what the CLI had managed to do (#805).
 setDefaultTimeout(DEFAULT_TIMEOUT_MS * 2);
 
-const tempDirs: string[] = [];
 const DEFAULT_CWD = `${import.meta.dir}/../..`;
 const NO_SERVER = process.platform === "win32" ? "kesha serve has no socket on Windows: stop kesha serve to free its models" : "kesha serve is not running";
 
 async function runCli(args: string[], opts: CliScenarioOptions = {}): Promise<CliScenarioResult> {
   return runCliScenario(args, opts);
-}
-
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
 }
 
 function isolatedEnv(dir = makeTempDir("kesha-cli-contract-")): {
@@ -542,13 +535,7 @@ function expectContract(
   }
 }
 
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    removeTempDir(dir);
-  }
-});
-
-describe("CLI contracts", () => {
+describe.concurrent("CLI contracts", () => {
   test("entrypoint help, version, and empty invocation keep stable stream contracts", async () => {
     const help = await runCli(["--help"]);
     expectContract(help, {
@@ -3678,7 +3665,7 @@ async function runSweepCase(entry: SweepCase): Promise<void> {
   else expect(run.stdout, label).toBe(stdout.exact);
 }
 
-describe("stdout purity sweep (#1282)", () => {
+describe.concurrent("stdout purity sweep (#1282)", () => {
   test("the registry names subcommands to sweep, and every one of them has an entry", () => {
     expect(SUBCOMMAND_NAMES.length).toBeGreaterThan(0);
     expect(Object.keys(STDOUT_PURITY_SWEEP).sort()).toEqual([...SUBCOMMAND_NAMES].sort());
@@ -3703,7 +3690,7 @@ describe("stdout purity sweep (#1282)", () => {
   }
 });
 
-describe("FORCE_COLOR=0 (#1815)", () => {
+describe.concurrent("FORCE_COLOR=0 (#1815)", () => {
   test.each(["0", "false"])("FORCE_COLOR=%s leaves stderr and status without escape codes", async (value) => {
     const env = { ...isolatedEnv(), KESHA_ENGINE_BIN: "", FORCE_COLOR: value, CI: "", NO_COLOR: "" };
     const failed = await runCli(["no-such-file.wav"], { env, stripAnsi: false });
