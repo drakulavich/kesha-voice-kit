@@ -154,26 +154,20 @@ describe("process leak guard", () => {
   });
 });
 
-describe.concurrent("the per-test pass while other tests run", () => {
-  const stubRunning = Promise.withResolvers<true>();
-  const quietTestEnding = Promise.withResolvers<true>();
+describe("the per-test pass while other tests run", () => {
+  posix("leaves a running test's stub alone and names the one leaked", () => {
+    const run = Bun.spawnSync(["bun", "test", "--max-concurrency=2", "./tests/helpers/concurrent-leak.fixture.ts"], {
+      cwd: repoPath("."),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = run.stderr.toString();
 
-  posix("leaves a neighbour's stub alone", async () => {
-    const proc = spawnStubborn("kesha-engine-leak-guard-fixture");
-    trackPid(proc.pid);
-    stubRunning.resolve(true);
-    await quietTestEnding.promise;
-    // The guard's hook runs last, so nothing can signal its end: too short a wait misses a broken guard, never fails a working one.
-    await Bun.sleep(1_000);
-    const survived = pidIsAlive(proc.pid);
-    proc.kill("SIGKILL");
-    await proc.exited;
-    expect(survived).toBe(true);
-  });
-
-  posix("ends while the neighbour's stub is still running", async () => {
-    await stubRunning.promise;
-    quietTestEnding.resolve(true);
+    expect(
+      output.match(/pid \d+: .*kesha-\w+-stub/g)?.map((line) => line.split(" ").at(-1)),
+      output,
+    ).toEqual(["kesha-leaked-stub"]);
+    expect(output).toContain(" 2 pass\n 1 fail\n");
   });
 });
 
