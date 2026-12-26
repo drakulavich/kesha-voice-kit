@@ -7,11 +7,34 @@ import { z } from "zod";
 import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { assertAudioFileArgument, transcribeRouted, truncatedWavWarning } from "../transcribe";
+import type { ResidentEngine } from "../serve/resident";
 import { listVoices, aggregateLanguages } from "./voices";
 import { sayRouted, type SayFormat } from "../synth";
 import { allocAudioPath, audioDir } from "./audio-output";
 
-export function registerTools(server: McpServer): void {
+/** An idle Engine over this has grown with a long file; it is stopped, not kept for the keep-alive. */
+const MAX_IDLE_ENGINE_BYTES = 3 * 1024 ** 3;
+
+export function registerTools(server: McpServer, resident: ResidentEngine): void {
+  let busy = false;
+
+  /** A call that finds the Resident Engine busy gets an Engine of its own. */
+  async function transcribe(path: string, signal: AbortSignal) {
+    if (busy) return transcribeRouted(path, { signal });
+    busy = true;
+    try {
+      return await transcribeRouted(path, { signal, resident });
+    } finally {
+      busy = false;
+      // Reading the memory runs `ps`, so the answer goes out first.
+      setImmediate(() => {
+        if (busy) return;
+        if ((resident.ps()?.memoryBytes ?? 0) > MAX_IDLE_ENGINE_BYTES) void resident.shutdown();
+        else resident.idle();
+      });
+    }
+  }
+
   function mimeForExt(file: string): string {
     if (file.endsWith(".flac")) return "audio/flac";
     if (file.endsWith(".ogg")) return "audio/ogg";
@@ -146,7 +169,7 @@ export function registerTools(server: McpServer): void {
       try {
         assertAudioFileArgument(path);
         const truncated = truncatedWavWarning(path);
-        const out = await transcribeRouted(path, { signal: extra.signal });
+        const out = await transcribe(path, extra.signal);
         return {
           content: [{ type: "text" as const, text: out.text }, ...(truncated ? [{ type: "text" as const, text: truncated }] : [])],
           structuredContent: { text: out.text },

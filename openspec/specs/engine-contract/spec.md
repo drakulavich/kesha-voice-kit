@@ -471,7 +471,7 @@ Both the CLI and the Engine SHALL honour the `KESHA_*` environment variables in 
 > | `KESHA_DEBUG` | CLI + Engine | Enable debug trace output. Falsey values: `""`, `"0"`, `"false"`, `"no"`, `"off"` (case-insensitive). Truthy: any other non-empty value. CLI: `src/log.ts::envDebug`. Engine: `rust/src/debug.rs::enabled`; events emitted through `rust/src/protocol/events.rs`. |
 > | `KESHA_STATS_DB` | CLI | Override the Stats DB path (`src/stats.ts::resolveStatsDbPath`); outranks `KESHA_HOME`. |
 > | `KESHA_LOG_DIR` | CLI | Override the Diagnostic log directory (`src/diagnostic-log.ts::resolveDiagnosticLogDir`); outranks `KESHA_HOME`. |
-> | `KESHA_KEEP_ALIVE` | CLI | How long `kesha serve` keeps its Resident Engine after the queue empties: unset or empty means `5m`; otherwise Ollama durations (`30s`, `5m`, `1h30m`, bare seconds), `0` to stop it at once, negative to keep it; outranked by `--keep-alive`; anything else fails with `E_INVALID_ARG`. CLI: `src/serve/`. |
+> | `KESHA_KEEP_ALIVE` | CLI | How long `kesha serve` and `kesha mcp` keep their Resident Engine after its last request: unset or empty means `5m`; otherwise Ollama durations (`30s`, `5m`, `1h30m`, bare seconds), `0` to stop it at once, negative to keep it; outranked by `kesha serve --keep-alive`; anything else fails with `E_INVALID_ARG`. CLI: `src/serve/`. |
 > | `KESHA_ASR` | CLI | The speech model of `kesha <file>` and `kesha serve`: `parakeet`, `cohere` or `gigaam`; unset or empty means picked by language; outranked by `--asr`; anything else fails with `E_INVALID_ARG`. CLI: `src/asr-routing.ts`. |
 >
 > *The `KESHA_CACHE_DIR` forwarding lets the Engine land models and recordings under the same root without reading `KESHA_HOME` itself (`state-directories`).*

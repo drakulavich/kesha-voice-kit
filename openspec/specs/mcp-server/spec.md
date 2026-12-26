@@ -140,6 +140,45 @@ throwing when the file does not exist. On success it returns
 > spawning the engine, declares `text` in that tool's `outputSchema`,
 > and sets `annotations: { readOnlyHint: true }`.*
 
+### Requirement: `transcribe_audio` keeps one Resident Engine
+
+The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. The Resident Engine SHALL exit when the Keep-alive after its last call ends: `KESHA_KEEP_ALIVE`, else `5m`; `0` SHALL stop it after each call. It SHALL exit at once when it is idle and holds over 3 GB, and when the client disconnects. Each transcript SHALL equal the one a cold Engine gives. An Engine without `transcribe.stdin_loop` SHALL get one process per call.
+
+#### Scenario: Sona's agent transcribes one voice message after another
+
+- WHEN Sona's agent calls `transcribe_audio` for a second file within five minutes of the first
+- THEN both calls ran in the same Engine process
+- AND the second did not load the speech model
+
+#### Scenario: Two calls at the same time
+
+- GIVEN a call is running in the Resident Engine
+- WHEN Sona's agent calls `transcribe_audio` for another file
+- THEN that file is transcribed in an Engine of its own, without waiting for the first call
+- AND cancelling either call stops only the Engine it runs in
+
+#### Scenario: A 10-minute recording
+
+- GIVEN the Resident Engine holds over 3 GB after a 10-minute file
+- WHEN the answer has been sent and no other call has come
+- THEN the Resident Engine exits, and the next call starts a new one
+
+#### Scenario: The Engine is killed during a call
+
+- WHEN the Resident Engine dies while it transcribes a file
+- THEN the file is transcribed again in an Engine of its own, and the call returns its text
+
+#### Scenario: The client disconnects while the Resident Engine is idle
+
+- WHEN the client closes the connection
+- THEN the Resident Engine and the server exit at once
+
+> *Technical Note — `src/mcp/server.ts::createKeshaMcpServer` owns the
+> `src/serve/resident.ts::ResidentEngine` and shuts it down when the transport closes;
+> `src/mcp/tools.ts::registerTools` passes it to `src/transcribe.ts::transcribeRouted`
+> and reads its resident set size with `ps` after the answer. Windows has no `ps`, so
+> there the Engine stays for the whole Keep-alive whatever it holds.*
+
 ### Requirement: `synthesize_speech` produces an audio file and returns a resource link
 
 The `synthesize_speech` tool SHALL accept `text` (string, min length 1),

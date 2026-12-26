@@ -8,7 +8,7 @@ import { describeJson } from "./fake-engine";
  * answers, `slow` writes `<pid>.slow` and a progress event `loading the speech model`, and answers after 400 ms, `held` writes `<pid>.held` and answers once `release` is in `dir`, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
  * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; other answers have no `loaded`. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
- * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text and `warns` a warning.
+ * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does, `hang` and `held` included. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text and `warns` a warning.
  */
 export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.itn", "transcribe.stdin_loop"]): string {
   const path = join(dir, "kesha-engine");
@@ -33,6 +33,9 @@ if (args[1] !== "--stdin-loop") {
   const audio = readFileSync(args[args.length - 1]);
   const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
   appendFileSync(${JSON.stringify(calls)}, "cold " + tag + "\\n");
+  if (["hang", "held"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
+  if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
+  if (tag === "held") while (!existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
   if (audio.toString("latin1", 0, 4) !== "RIFF") {
     console.error(JSON.stringify({ kind: "error", code: "E_BAD_AUDIO", message: "unsupported audio format" }));
     process.exit(1);
