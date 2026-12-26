@@ -251,7 +251,8 @@ Handy loops:
 ## CI workflows
 
 - `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
-  also checks TS coverage, macOS also runs the integration suite without an engine) +
+  also checks TS coverage, macOS also runs the integration suite without an engine, except on a PR where
+  `integration-tests-full` runs it) +
   path-filtered `integration-tests-full` and `tts-e2e`, and `repo-checks`, which always runs
   and gates its workflow, spec, Raycast and Linux-package steps on paths. Path filters live in
   `.github/filters.yml`.
