@@ -353,7 +353,10 @@ pub(crate) fn resample_mono<'a>(
 }
 
 /// Hands over 16 kHz mono in pieces while the file decodes, so the source-rate audio is never held whole.
-fn decode_resampled(path: &Path, mut on_piece: impl FnMut(Vec<f32>) -> Result<()>) -> Result<()> {
+pub(crate) fn decode_resampled(
+    path: &Path,
+    mut on_piece: impl FnMut(Vec<f32>) -> Result<()>,
+) -> Result<()> {
     let mut resampler = None;
     let mut mono: Vec<f32> = Vec::new();
     decode_packets(path, |samples, channels, rate| {

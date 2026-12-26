@@ -19,6 +19,7 @@ use ort::value::Value;
 use std::path::Path;
 
 use crate::errors::{CodedContext, ErrorCode};
+use crate::recording::Samples;
 
 pub const SAMPLE_RATE: u32 = 16_000;
 /// 32 ms @ 16 kHz — Silero v5's mandated hop for 16 kHz audio.
@@ -30,6 +31,8 @@ const FRAME_SAMPLES: usize = 512;
 const CONTEXT_SAMPLES: usize = 64;
 const INPUT_SAMPLES: usize = CONTEXT_SAMPLES + FRAME_SAMPLES;
 const STATE_LEN: usize = 2 * 128;
+/// Whole frames, so only the last one of the audio is zero-padded.
+const READ_SAMPLES: usize = 256 * FRAME_SAMPLES;
 
 #[derive(Debug, Clone, Copy)]
 pub struct VadConfig {
@@ -144,7 +147,11 @@ impl VadDetector {
     /// Detect speech segments in a 16 kHz mono f32 waveform.
     /// Returns `Vec<(start_s, end_s)>` in ascending order. Empty audio
     /// yields an empty vec without erroring.
-    pub fn detect_segments(&mut self, audio: &[f32], cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
+    pub fn detect_segments(
+        &mut self,
+        audio: &(impl Samples + ?Sized),
+        cfg: VadConfig,
+    ) -> Result<Vec<(f32, f32)>> {
         if audio.is_empty() {
             return Ok(vec![]);
         }
@@ -152,7 +159,7 @@ impl VadDetector {
         Ok(post_process(&probs, audio.len(), cfg, SAMPLE_RATE))
     }
 
-    fn frame_probs(&mut self, audio: &[f32]) -> Result<Vec<f32>> {
+    fn frame_probs(&mut self, audio: &(impl Samples + ?Sized)) -> Result<Vec<f32>> {
         // Rolling 64-sample context starts as zeros and is updated to the
         // last 64 samples of each processed chunk (matches upstream's
         // `OnnxWrapper.__call__` in silero_vad/utils_vad.py).
@@ -160,16 +167,19 @@ impl VadDetector {
         let mut input_buf = vec![0.0_f32; INPUT_SAMPLES];
         let mut probs: Vec<f32> = Vec::with_capacity(audio.len().div_ceil(FRAME_SAMPLES));
 
-        for chunk in audio.chunks(FRAME_SAMPLES) {
-            let tail_start = INPUT_SAMPLES - CONTEXT_SAMPLES;
-            input_buf.copy_within(tail_start..INPUT_SAMPLES, 0);
-            let dst = &mut input_buf[CONTEXT_SAMPLES..];
-            dst[..chunk.len()].copy_from_slice(chunk);
-            if chunk.len() < FRAME_SAMPLES {
-                dst[chunk.len()..].fill(0.0);
-            }
+        for start in (0..audio.len()).step_by(READ_SAMPLES) {
+            let block = audio.read(start..(start + READ_SAMPLES).min(audio.len()))?;
+            for chunk in block.chunks(FRAME_SAMPLES) {
+                let tail_start = INPUT_SAMPLES - CONTEXT_SAMPLES;
+                input_buf.copy_within(tail_start..INPUT_SAMPLES, 0);
+                let dst = &mut input_buf[CONTEXT_SAMPLES..];
+                dst[..chunk.len()].copy_from_slice(chunk);
+                if chunk.len() < FRAME_SAMPLES {
+                    dst[chunk.len()..].fill(0.0);
+                }
 
-            probs.push(self.frame_probability(&input_buf, &mut state)?);
+                probs.push(self.frame_probability(&input_buf, &mut state)?);
+            }
         }
 
         Ok(probs)

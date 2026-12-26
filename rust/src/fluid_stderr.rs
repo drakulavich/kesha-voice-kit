@@ -42,26 +42,6 @@ fn dup_owned(fd: std::os::fd::RawFd) -> Option<OwnedFd> {
     Some(unsafe { OwnedFd::from_raw_fd(raw) })
 }
 
-/// Unlinked immediately: the descriptor keeps it alive, so a crash mid-call leaves nothing behind.
-fn capture_file() -> Option<std::fs::File> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    let path = std::env::temp_dir().join(format!(
-        "kesha-fluid-stderr-{}-{nanos:x}",
-        std::process::id()
-    ));
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .ok()?;
-    let _ = std::fs::remove_file(&path);
-    Some(file)
-}
-
 /// Run `f` with fd 2 pointed at a scratch file, returning its result and whatever the call wrote there.
 pub(crate) fn with_captured_stderr<R>(f: impl FnOnce() -> R) -> (R, String) {
     let _owner = stderr_ownership();
@@ -81,7 +61,7 @@ pub(crate) fn with_captured_stderr<R>(f: impl FnOnce() -> R) -> (R, String) {
     }
 
     // Losing the library's lines beats letting them reach the CLI raw, so an unwritable temp dir falls back to /dev/null.
-    let capture = capture_file();
+    let capture = crate::util::unlinked_temp_file("kesha-fluid-stderr").ok();
     let dropped = capture.is_none();
     let fallback = || {
         std::fs::OpenOptions::new()
