@@ -23,6 +23,7 @@ on:
         required: false
         default: ""
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/release.yml
       - .github/actions/setup-rust/**
@@ -74,6 +75,7 @@ defaults:
 jobs:
   classify:
     name: Classify the trigger
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

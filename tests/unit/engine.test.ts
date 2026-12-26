@@ -1104,7 +1104,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
         `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "onnx", features: ["tts"] })}'\n  exit 0\nfi\nexit 2\n`,
       );
       utimesSync(path, stamp, stamp);
-      expect(await getEngineCapabilities(300)).toMatchObject({ backend: "onnx" });
+      expect(await getEngineCapabilities()).toMatchObject({ backend: "onnx" });
     });
   });
 

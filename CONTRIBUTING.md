@@ -186,8 +186,9 @@ kesha-voice-kit/
   plus the committed Kokoro stand-in, so installing an engine does not run them.
   `tests/integration/README.md` states the convention and
   `tests/unit/model-suite-guards.test.ts` enforces it. CI runs
-  them on the macOS row of `unit-tests`, which does not install an engine. Prefer
-  these the moment behaviour crosses the CLI or engine boundary.
+  them on the macOS row of `unit-tests`, which does not install an engine, except
+  on a PR where `integration-tests-full` runs them. Prefer these the moment
+  behaviour crosses the CLI or engine boundary.
 - Rust integration tests in `rust/tests/` — `cargo nextest run` / `just rust-test`
   (matches CI). Do not rely on plain `cargo test` for the suite.
 
@@ -195,7 +196,7 @@ kesha-voice-kit/
 
 | Path | Command | What it is for |
 |------|---------|----------------|
-| **Fast (sacred)** | `bun run check:fast` / `bun run test:cli-fast` | Design feedback while coding. No engine download, no models, no network. Keep it that way; do not confuse it with `just check`, which runs all integration tests. |
+| **Fast (sacred)** | `bun run check:fast` / `bun run test:cli-fast` | Design feedback while coding. No engine download, no models, no network. Keep it that way; do not confuse it with `just check`, which adds the rest of `tests/integration/`, real-engine suites skipped. |
 | **Full local** | `just test` | Unit + `tests/integration/`. Fake-engine suites always run; real-engine e2e runs only where its own gate is satisfied — `kesha install` covers `e2e-engine`/`mcp-e2e`, not the synthesis suites. This recipe never downloads the 2.4 GB bundle. |
 | **Smoke / release** | `just smoke-test` | Real install + fixtures. Explicit and slower. |
 | **CI** | `ci.yml` | Authoritative gates; model-heavy jobs are path-filtered or self-skipping. |
@@ -251,7 +252,8 @@ Handy loops:
 ## CI workflows
 
 - `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
-  also checks TS coverage, macOS also runs the integration suite without an engine) +
+  also checks TS coverage, macOS also runs the integration suite without an engine, except on a PR where
+  `integration-tests-full` runs it) +
   path-filtered `integration-tests-full` and `tts-e2e`, and `repo-checks`, which always runs
   and gates its workflow, spec, Raycast and Linux-package steps on paths. Path filters live in
   `.github/filters.yml`.
@@ -262,7 +264,7 @@ Handy loops:
   `just verify-darwin-full` feature set.
 - `release.yml` — the only workflow that publishes. A stable `vX.Y.Z` tag,
   a dispatched beta or alpha, or a merge to `main` labelled `alpha` builds,
-  smokes and publishes; a PR that touches it runs the same jobs as a
+  smokes and publishes; a ready PR that touches it runs the same jobs as a
   rehearsal and publishes nothing.
 - No inline scripts > 3 lines — extract to `.github/scripts/`.
 
@@ -277,8 +279,8 @@ GitHub release, npm (with provenance), the Homebrew tap and the Docker image.
 **Do not publish from a laptop**: that loses the provenance attestation.
 
 Tag names are one-shot, because GitHub's immutable releases reserve them after
-publish. A broken release is fixed by the next patch. Never tag to test; a PR
-that touches `release.yml` runs a rehearsal.
+publish. A broken release is fixed by the next patch. Never tag to test; a ready
+PR that touches `release.yml` runs a rehearsal.
 
 ## License
 
