@@ -1,44 +1,635 @@
-name: "🧪 CI"
+name: 🧪 CI
 
-# TEMPORARY: measures the Windows rust-cache restore; reverted in the next commit.
 on:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Also run on push to main to catch regressions that slip through admin
+  # force-merges, post-merge hotfixes, or any other code path that lands on
+  # main without exercising the PR gate. The `changes` path-filter still
+  # applies — on push events, dorny/paths-filter diffs against the previous
+  # commit on `main`, so an unrelated touch doesn't run the full matrix.
+  push:
+    branches: [main]
+  # Nightly heavy real-engine e2e on main: model-format/engine drift gate, and
+  # it warms the default-branch-scoped model cache so PR heavy runs restore it.
+  schedule:
+    - cron: "0 4 * * *"
 
 permissions:
   contents: read
+  # `id-token: write` is NOT granted at workflow scope — it's elevated
+  # only on the three test jobs that actually upload to Flakiness.io
+  # (Greptile #301 P1 security finding). `changes` and `repo-checks` run
+  # third-party actions and don't need OIDC capability.
+  # `pull-requests: write` was previously needed for a sticky test-results
+  # comment; removed alongside #303 when Flakiness.io took over the
+  # "where did the tests land" surface.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  windows-rust:
-    name: Rust test build (Windows)
-    # `test (windows-latest)` in ci.yml runs on pull requests only, so nothing else on main saves its entry.
-    runs-on: windows-latest
-    timeout-minutes: 30
+  size:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: drakulavich/bite-the-diff@a6872075c2cdafddc5fe43a8e6b232ba6eea13e8 # v1.2.1
+        if: github.event_name == 'pull_request'
+        with:
+          exclude: rust/vendor/**
+
+  changes:
+    needs: size
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      integration: ${{ steps.filter.outputs.integration }}
+      real_engine_e2e: ${{ steps.filter.outputs.real_engine_e2e }}
+      tts_e2e: ${{ steps.filter.outputs.tts_e2e }}
+      raycast: ${{ steps.filter.outputs.raycast }}
+      openspec: ${{ steps.filter.outputs.openspec }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+      recipes: ${{ steps.filter.outputs.recipes }}
+      homebrew: ${{ steps.filter.outputs.homebrew }}
+      docker: ${{ steps.filter.outputs.docker }}
+      dockerfile: ${{ steps.filter.outputs.dockerfile }}
+      rust: ${{ steps.filter.outputs.rust }}
+      linux_packages: ${{ steps.filter.outputs.linux_packages }}
+      linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: ./.github/actions/setup-rust
-        id: rust
+      - name: 🔍 Detect changes
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
         with:
-          shared-key: test
-          save-if: "false"
+          filters: .github/filters.yml
 
+  # One job that always runs, so a PR shows no skipped check for the lanes its paths do not touch (#1754).
+  # The file-size check has no path filter: a multi-megabyte binary can land in any directory, and this is the only gate between it and main now that Git LFS is gone.
+  repo-checks:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # `schedule` so a release published after the last workflow change still gets its assets
+      # verified within a day, rather than waiting for someone to touch a workflow file.
+      WORKFLOWS: ${{ needs.changes.outputs.workflows == 'true' || needs.changes.outputs.recipes == 'true' || github.event_name == 'schedule' }}
+      OPENSPEC: ${{ needs.changes.outputs.openspec == 'true' }}
+      RAYCAST: ${{ needs.changes.outputs.raycast == 'true' }}
+      LINUX_PACKAGES: ${{ (github.event_name == 'pull_request' && needs.changes.outputs.linux_packages == 'true') || (github.event_name == 'push' && needs.changes.outputs.linux_packages_main == 'true') }}
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: ⚖️ Check tracked file sizes
+        run: bun run check:file-sizes
+
+      # check:recipes parses `just --dump`; without a `just` here it fails loudly rather than
+      # skipping, which is the point — a silently-skipped gate is the drift it exists to catch.
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
-        if: steps.rust.outputs.cache-hit != 'true'
+        if: env.WORKFLOWS == 'true'
         with:
-          tool: nextest
+          tool: just@1.58.0
 
-      # The build rust/ci/run-cargo-test.sh does, without running it.
-      - name: Build the tests
-        if: steps.rust.outputs.cache-hit != 'true'
-        working-directory: rust
-        run: cargo nextest run --profile ci --no-run
+      # Syntax, expression typing and shellcheck of every `run:` (openspec unified-release D5).
+      # .github/actionlint.yaml scopes the release.yml queue exception to that workflow only.
+      - name: 🧹 Install pinned actionlint
+        if: env.WORKFLOWS == 'true'
+        run: bash .github/scripts/install-actionlint.sh
 
+      - name: 🧹 actionlint
+        if: env.WORKFLOWS == 'true'
+        run: actionlint
+
+      - name: 🔍 Check workflow YAML
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:workflows
+
+      - name: 📖 Check just recipe references
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:recipes
+
+      - name: 🧾 Check release manifest metadata
+        if: env.WORKFLOWS == 'true'
+        run: bun run check:release-manifest
+
+      - name: 🎯 Check engine targets match the published release
+        if: env.WORKFLOWS == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run check:engine-targets
+
+      - name: 📐 Validate spec corpus
+        if: env.OPENSPEC == 'true'
+        env:
+          # OpenSpec already disables its PostHog telemetry when CI=true; the
+          # explicit opt-out keeps the lane offline if that heuristic changes.
+          OPENSPEC_TELEMETRY: "0"
+        run: bun run check:specs
+
+      - name: 📦 Setup Node
+        if: env.RAYCAST == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # 26 is what the extension is developed and verified against.
+          # Not 20: `@raycast/api` >= 1.104 declares `node >=22.22.2`, so
+          # the old pin sat below the supported floor. (26 is Current, not
+          # LTS until Oct 2026 — 24 / Krypton is the conservative fallback.)
+          node-version: 26
+          cache: npm
+          cache-dependency-path: raycast/package-lock.json
+
+      - name: 📦 Install Raycast dependencies
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm ci
+
+      - name: 🔍 Lint Raycast (ray lint, then tsc --noEmit)
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint.sh
+
+      - name: 🔍 Lint still rejects a schema-invalid manifest
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-bad-manifest.sh
+
+      - name: 🔍 Lint still rejects a type error
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: ../.github/scripts/raycast-lint-rejects-type-error.sh
+
+      - name: 🧪 Test Raycast
+        if: env.RAYCAST == 'true'
+        working-directory: raycast
+        run: npm test
+
+      # CI only. The packages users install are cut from a stable tag by release.yml (#728).
+      - name: 📦 Build and verify Linux packages
+        if: env.LINUX_PACKAGES == 'true'
+        uses: ./.github/actions/linux-packages
+
+  homebrew-formula:
+    needs: changes
+    if: needs.changes.outputs.homebrew == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🧪 Create local test tap
+        run: |
+          brew tap-new local/kesha
+          brew trust local/kesha
+
+      - name: 🔍 Audit formula (as published)
+        run: |
+          cp packaging/homebrew/Formula/kesha-voice-kit.rb "$(brew --repository local/kesha)/Formula/kesha-voice-kit.rb"
+          brew audit --strict --formula local/kesha/kesha-voice-kit
+
+      - name: 🌳 Stage the HEAD archive as the tap formula
+        # #924: build a git-archive of HEAD instead of the pinned release tarball, so the
+        # install block is exercised against the checkout under review, not a released tree.
+        run: node .github/scripts/stage-homebrew-worktree-formula.mjs --tap-dir "$(brew --repository local/kesha)" --archive "$RUNNER_TEMP/kesha-worktree.tar.gz"
+
+      - name: 🔒 Assert brew loads the staged HEAD copy, not the release tag
+        # brew test can't tell HEAD from the pinned tag once their versions coincide; assert the
+        # rewrite landed so a silently-skipped stage can't false-green the lane (#924).
+        run: |
+          formula="$(brew --repository local/kesha)/Formula/kesha-voice-kit.rb"
+          grep -qE '^  url "file://' "$formula" || { echo "staged formula missing file:// url"; exit 1; }
+          ! grep -qE '^  url ".*archive/refs/tags' "$formula" || { echo "staged formula still names the release tag"; exit 1; }
+
+      - name: 📦 Install formula
+        run: brew install --build-from-source local/kesha/kesha-voice-kit
+
+      - name: 🚬 Test formula
+        run: brew test local/kesha/kesha-voice-kit
+
+      - name: 🧹 Uninstall formula
+        if: always()
+        run: brew uninstall local/kesha/kesha-voice-kit || true
+
+  unit-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        # 15 unit cases assert only on darwin (#1105) — see docs/decision-log.md before trimming this.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: 🔍 Type check and lint
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: bun run lint
+
+      - name: 🔢 Check version drift (package.json + Cargo.toml)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: bun run check:versions
+
+      - name: 🧪 Unit tests
+        shell: bash
+        env:
+          MATRIX_OS: ${{ matrix.os }}
+          SUITE: ${{ matrix.os == 'ubuntu-latest' && 'coverage:ts' || 'test:unit' }}
+        run: mkdir -p test-results && bun run "$SUITE" --randomize --reporter=junit --reporter-outfile="test-results/unit-$MATRIX_OS.xml"
+
+      - name: 📊 Test summary
+        if: always()
+        shell: bash
+        env:
+          MATRIX_OS: ${{ matrix.os }}
+        run: bun .github/scripts/junit-to-markdown.ts "Unit Tests ($MATRIX_OS)" "test-results/unit-$MATRIX_OS.xml" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 🧯 Enforce TS coverage gates
+        if: matrix.os == 'ubuntu-latest'
+        run: bun run coverage:check:ts
+
+      - name: 🧪 Integration tests
+        if: matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true'
+        run: bun run test:integration --reporter=junit --reporter-outfile=test-results/integration.xml
+        timeout-minutes: 10
+
+      - name: 📊 Coverage summary
+        if: always() && matrix.os == 'ubuntu-latest' && hashFiles('coverage/ts/summary.md') != ''
+        run: cat coverage/ts/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📤 Upload TS coverage
+        if: always() && matrix.os == 'ubuntu-latest'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-ts
+          path: coverage/ts
+          retention-days: 30
+
+      - name: 📊 Integration test summary
+        if: always() && hashFiles('test-results/integration.xml') != ''
+        run: bun .github/scripts/junit-to-markdown.ts "Integration Tests (macos)" test-results/integration.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📤 Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.os }}
+          path: test-results/
+          retention-days: 7
+
+      - name: 🪼 Upload to Flakiness.io
+        # `if: always()` only guarantees the step runs; it does NOT
+        # suppress this step's own exit code. `continue-on-error: true`
+        # is what keeps a Flakiness outage / OIDC handshake failure from
+        # marking the whole test job red (Greptile #301 P1). Telemetry
+        # upload is best-effort, not a release gate.
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          MATRIX_OS: ${{ matrix.os }}
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            "test-results/unit-$MATRIX_OS.xml" bun Laputa/kesha-voice-kit
+
+      - name: 🪼 Upload integration results to Flakiness.io
+        if: always() && hashFiles('test-results/integration.xml') != ''
+        continue-on-error: true
+        run: bun .github/scripts/upload-flakiness.ts test-results/integration.xml bun Laputa/kesha-voice-kit
+
+  integration-tests-full:
+    # Real-engine integration: installs the ~2.4GB model bundle and runs the
+    # model-dependent e2e suites (which self-skip in the fast lane). Gated to
+    # engine/model changes, narrow TS engine adapters, push-to-main of those
+    # paths, and the nightly cron. Nightly run on main also seeds the
+    # default-branch-scoped model cache. It installs the newest published stable
+    # engine, so no branch can ask it for an unpublished one (#1309).
+    needs: [changes, unit-tests]
+    # `always()` so a SKIPPED `unit-tests` (rust-only PRs have `code == 'false'`)
+    # doesn't skip-propagate and drop the heavy lane — `real_engine_e2e` includes
+    # `rust/**` but `code` does not, so unit-tests is legitimately skipped on a
+    # rust-only PR yet the real-engine e2e must still run (#274 regression class).
+    # Still fail-fast if unit-tests actively FAILED/cancelled.
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.unit-tests.result != 'failure' &&
+      needs.unit-tests.result != 'cancelled' &&
+      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # This lane installs the engine, so self-skipping here is a green run of nothing (#741).
+      KESHA_REQUIRE_MODEL_TESTS: "1"
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+      - name: 🔊 Setup integration backend
+        uses: ./.github/actions/install-kesha-backend
+        with:
+          # Just the engine tree, not the whole cache root. #820 rooted the ~450 MB
+          # FluidAudio bundle under `~/.cache/kesha`, so archiving that root would
+          # re-mint this entry at ~550 MB on the first main-side miss — no key bump
+          # needed, and the budget would move without anyone deciding to. Narrowing
+          # the path bounds the entry by construction instead of by discipline.
+          #
+          # `engine/` is what is worth keeping: the binary, its sidecars and the
+          # `.version` marker that gates re-download. The model bundles under
+          # `models/` and `fluidaudio/` are not in this entry today and are fetched
+          # per run regardless (#741).
+          cache-path: |
+            ~/.cache/kesha/engine
+          cache-key: ${{ runner.os }}-kesha-engine-v1
+          # The last cache a pull request could still write. It never does in
+          # practice — the restore hits main's entry, so the save is skipped — but
+          # on a miss a PR would mint its own ~550 MB copy under its merge ref,
+          # which is the eviction pressure #843 removed everywhere else. This lane
+          # also runs nightly on main, so it seeds itself and needs no seed job.
+          cache-write: ${{ github.event_name != 'pull_request' }}
+          cache-restore-keys: ${{ runner.os }}-kesha-engine-
+      - name: 📵 Transcribe offline
+        run: |
+          bash .github/scripts/offline.sh kesha --json tests/fixtures/benchmark-en/01-check-email.ogg > offline-transcript.json
+          bun .github/scripts/assert-transcript.ts offline-transcript.json email
+      - name: 🧪 Integration tests (real engine)
+        run: mkdir -p test-results && bun run test:integration --reporter=junit --reporter-outfile=test-results/integration-full.xml
+        timeout-minutes: 12
+      - name: 📊 Test summary
+        if: always()
+        run: bun .github/scripts/junit-to-markdown.ts "Integration Tests — full (macos)" test-results/integration-full.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: 📤 Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-integration-full
+          path: test-results/integration-full.xml
+          retention-days: 7
+      - name: 🪼 Upload to Flakiness.io
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            test-results/integration-full.xml bun Laputa/kesha-voice-kit
+
+  published-engine-smoke:
+    # P1.10: one non-Darwin lane on the published engine; `windows-engine-smoke` is the win32 half (#216).
+    needs: [changes, unit-tests]
+    # `always()` so a SKIPPED `unit-tests` (rust-only PRs have `code == 'false'`)
+    # doesn't skip-propagate and drop the heavy lane — `real_engine_e2e` includes
+    # `rust/**` but `code` does not, so unit-tests is legitimately skipped on a
+    # rust-only PR yet the real-engine e2e must still run (#274 regression class).
+    # Still fail-fast if unit-tests actively FAILED/cancelled.
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.unit-tests.result != 'failure' &&
+      needs.unit-tests.result != 'cancelled' &&
+      (github.event_name == 'schedule' || needs.changes.outputs.real_engine_e2e == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: 🔊 Install published Linux backend
+        uses: ./.github/actions/install-kesha-backend
+        with:
+          cache-path: .kesha-ci-cache
+          cache-key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
+          cache-restore-keys: kesha-models-tts-v4-
+          cache-cross-os: "true"
+          install-args: --tts en
+          engine-dir: .kesha-ci-cache/engine
+          install-log: kesha-install.log
+          cache-write: "false"
+
+      - name: 📵 Say and transcribe offline
+        shell: bash
+        run: bash .github/scripts/offline.sh bun .github/scripts/smoke-synthesis.ts /tmp/kesha-linux-offline
+
+      - name: 🚬 Smoke published Linux engine
+        shell: bash
+        run: |
+          kesha status
+          kesha --json tests/fixtures/benchmark-en/01-check-email.ogg > /tmp/kesha-linux-smoke.json
+          bun .github/scripts/assert-transcript.ts /tmp/kesha-linux-smoke.json email
+
+      # Synthesis was unproven on every non-Darwin platform (#464).
+      - name: 🗣️ Synthesis round-trip
+        shell: bash
+        run: bun .github/scripts/smoke-synthesis.ts /tmp/kesha-linux-synth
+
+  tts-e2e:
+    # Runs whenever rust engine code, the TS CLI that drives `kesha say`,
+    # or the say-e2e test itself changes. Wait for `unit-tests` so a red
+    # typecheck/unit lane fail-fasts this expensive macOS TTS lane. Keep
+    # `always()` because rust-only PRs have `code == 'false'`, so `unit-tests`
+    # is legitimately skipped; those still need the TTS engine coverage that
+    # #274 accidentally dropped when relying on normal skip propagation.
+    needs: [changes, unit-tests]
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.unit-tests.result != 'failure' &&
+      needs.unit-tests.result != 'cancelled' &&
+      (github.event_name == 'schedule' || needs.changes.outputs.tts_e2e == 'true')
+    # Pinned (matches release.yml): this is the only CI lane that
+    # builds the engine from source on macOS, and macos-latest's floating
+    # Xcode 16.4 fails to link (`clang_rt.osx not found`).
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 🍎 Pin Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "16.2"
+
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: 🦀 Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          # Flushes caches poisoned before #554, whose build scripts hardcoded Xcode 16.4's clang dir; bump if it resurfaces.
+          key: xcode-16.2
+
+      - name: 🦀 Build kesha-engine from source (with TTS)
+        env:
+          LIBCLANG_PATH: /Library/Developer/CommandLineTools/usr/lib
+          RUSTFLAGS: "-L /opt/homebrew/lib"
+        run: cd rust && cargo build --release
+
+      # say-e2e asserts only audio *structure* — RIFF, byte count, clean stderr — so it
+      # runs against the committed mini stand-in and this lane downloads no weights at
+      # all (#741). `rust/tests/mini_model_pact.rs` plus the weekly mini-model-pact
+      # workflow are what keep the stand-in's signature honest.
+      - name: 🧪 TTS e2e tests
+        env:
+          KOKORO_MODEL: ${{ github.workspace }}/tests/fixtures/mini-models/kokoro/model.onnx
+          KOKORO_VOICE: ${{ github.workspace }}/tests/fixtures/mini-models/kokoro/am_michael.bin
+          KESHA_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/kesha-engine
+          DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib
+          # This lane stages the stand-in, so a self-skip here would be a green run of
+          # nothing — which is exactly how the MCP synthesis case stayed dormant (#857).
+          KESHA_REQUIRE_MODEL_TESTS: mini
+        run: |
+          mkdir -p test-results
+          bun test tests/integration/say-e2e.test.ts tests/integration/mcp-synthesis-e2e.test.ts \
+            --reporter=junit --reporter-outfile=test-results/tts-e2e.xml
+
+      - name: 📊 Test summary
+        if: always()
+        run: bun .github/scripts/junit-to-markdown.ts "TTS E2E Tests (macos)" test-results/tts-e2e.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📤 Upload test results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-tts-e2e
+          path: test-results/tts-e2e.xml
+          retention-days: 7
+
+      - name: 🪼 Upload to Flakiness.io
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            test-results/tts-e2e.xml bun Laputa/kesha-voice-kit
+
+  # Moved from docker.yml (openspec unified-release D4); a main push publishes only after the CLI it packs passed its tests; `always()` so a skipped suite does not skip it.
+  docker-image:
+    needs: [changes, unit-tests]
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      github.event_name == 'push' && needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 🔐 Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 🏷️ Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/drakulavich/kesha-voice-kit
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: 🧰 Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: 📦 Build and publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Separate from docker-image so a pull request's build holds no packages: write; it only reads the cache (#843).
+  docker-rehearsal:
+    needs: [changes, unit-tests]
+    if: |
+      always() &&
+      needs.changes.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      github.event_name == 'pull_request' && needs.changes.outputs.dockerfile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 🧰 Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: 📦 Build image without publishing
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+
+  # GitHub scopes a cache written during a pull_request run to that PR's merge
+  # ref, so it can only ever serve re-runs of the same PR — measured on #838: the
+  # first run missed and saved, only later pushes hit. Four such entries at
+  # ~300 MB is ~1.2 GB per open PR, and since they are the most recently used,
+  # LRU evicts the main-scoped model bundles instead. That is the mechanism
+  # behind the parakeet evictions this ticket opened with (#741).
+  #
+  # So PR runs restore and never save. `rust-push-gate` (main.yml) writes the one Linux
+  # entry `coverage`'s clippy reads through a matching `shared-key` — that lane gets
+  # *warmer* than before, since its first run per PR used to be cold — and
+  # cache-seed.yml writes the Windows row's. A lane with no main-side writer
+  # (coverage's llvm-cov build) trades its second-and-later pushes going cold for the
+  # headroom; its first push was already cold either way.
   test:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
     permissions:
       contents: read
       # Flakiness.io CLI authenticates via GitHub OIDC; scope the
@@ -49,7 +640,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -78,7 +669,6 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           shared-key: ${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}
-          save-if: "true"
 
       # `cargo nextest` replaces `cargo test` for the actual run — it
       # parallelizes per-binary, surfaces flakiness explicitly, and emits
@@ -143,3 +733,178 @@ jobs:
         shell: bash
         run: bash rust/ci/run-cargo-test.sh "$KOKORO_CACHE" "$RUNNER_OS"
 
+      - name: 📤 Upload JUnit
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-junit-${{ matrix.os }}
+          path: rust/target/nextest/ci/junit.xml
+          retention-days: 7
+
+      - name: 🪼 Upload to Flakiness.io
+        # `if: always()` runs the step but doesn't suppress its exit
+        # code; `continue-on-error: true` keeps a Flakiness outage /
+        # OIDC handshake failure off the test-job verdict (Greptile
+        # #301 P1). Telemetry upload is best-effort, not a release gate.
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            rust/target/nextest/ci/junit.xml rust Laputa/kesha-voice-kit
+
+  coverage:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
+      NEXTEST_PROFILE: ci
+      KESHA_REQUIRE_MODEL_TESTS: mini
+      # CharsiuG2P has no stand-in and its IPA goldens own phoneme fidelity, so this
+      # lane still promises it (#741).
+      KESHA_REQUIRE_G2P_TESTS: "1"
+      VAD_CACHE: ${{ github.workspace }}/.vad-cache
+      VAD_MODEL: ${{ github.workspace }}/.vad-cache/models/silero-vad/silero_vad.onnx
+      KESHA_REQUIRE_VAD_TESTS: "1"
+      GIGAEDGE_MODEL_DIR: ${{ github.workspace }}/.gigaedge-model
+      KESHA_REQUIRE_GIGAEDGE_TESTS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # `shared-key: linux` warms clippy from push-gate's entry. llvm-cov builds in its own target dir with
+      # RUSTFLAGS that never match push-gate's fingerprints, so it has no main-side writer (#741).
+      - uses: ./.github/actions/setup-rust
+        with:
+          shared-key: linux
+          extra-components: llvm-tools-preview
+
+      # Lint shares this job rather than its own, so a PR without Rust lists one skipped check, not two (#1754).
+      - name: Check formatting
+        run: cd rust && cargo fmt -- --check
+
+      - name: Clippy
+        run: bash rust/ci/run-clippy.sh Linux
+
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: nextest
+
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-llvm-cov
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # The only weights left on the PR path that nothing can stand in for:
+      # CharsiuG2P, whose phonemiser the Kokoro mini does not replace (#741).
+      - name: 🎚️ Setup real TTS models
+        uses: ./.github/actions/setup-kokoro-models
+
+      # After the restore, never before: an archive written under an older key still
+      # carries a real model.onnx, and unpacking it over a staged stand-in would put
+      # this lane back on weights it did not promise.
+      - name: 🎚️ Stage Kokoro stand-ins
+        shell: bash
+        run: bash rust/ci/stage-mini-models.sh "$KOKORO_CACHE"
+
+      # Not actions/cache: 2.3 MB does not repay a PR-scoped entry that only serves re-runs and adds LRU pressure (#741).
+      - name: 🔊 Stage Silero VAD
+        shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bash rust/ci/download-vad.sh "$VAD_CACHE"
+
+      # Uncached: 280 MB downloads in seconds.
+      - name: 🎚️ Download the Russian voice
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: bun .github/scripts/fetch-gigaedge-model.ts "$GIGAEDGE_MODEL_DIR"
+
+      - name: 📈 Rust coverage
+        shell: bash
+        run: |
+          source rust/ci/kokoro-env.sh "$KOKORO_CACHE"
+          bun run coverage:rust
+
+      - name: 📤 Upload Ubuntu JUnit
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-junit-ubuntu-latest
+          path: rust/target/nextest/ci/junit.xml
+          retention-days: 7
+
+      - name: 🪼 Upload Ubuntu tests to Flakiness.io
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          bun .github/scripts/upload-flakiness.ts \
+            rust/target/nextest/ci/junit.xml rust Laputa/kesha-voice-kit
+
+      - name: 🧯 Enforce Rust coverage gates
+        run: bun run coverage:check:rust
+
+      - name: 📊 Coverage summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f coverage/rust/summary.md ]]; then
+            cat coverage/rust/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 📤 Upload Rust coverage
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-rust
+          path: coverage/rust
+          retention-days: 30
+
+  # The second required status check, kept under its old name when rust-test.yml moved in
+  # (openspec unified-release D4). Always runs so the context reports on every PR (the heavy
+  # jobs above skip on non-rust PRs → success); the step fails the gate only if a real job
+  # failed. The lanes that run on main only live in main.yml.
+  rust-tests:
+    name: 🧪 Rust Tests
+    if: always()
+    needs: [changes, test, coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any required job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+  # Aggregator gate = the single required status check for branch protection.
+  # Always runs so 🧪 CI reports on every PR; the path-gated jobs above skip on
+  # unrelated PRs (→ success). The step fails the gate only if a real job failed.
+  ci:
+    name: 🧪 CI
+    if: always()
+    needs:
+      - size
+      - changes
+      - repo-checks
+      - homebrew-formula
+      - unit-tests
+      - integration-tests-full
+      - published-engine-smoke
+      - tts-e2e
+      - docker-image
+      - docker-rehearsal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any required job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
