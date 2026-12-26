@@ -49,6 +49,9 @@ export function staleRootNotice(state: RootState, root: string): SessionStartNot
   return { systemMessage: message, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: message } };
 }
 
+// The sum of the calls below must stay under this hook's `timeout` in .claude/settings.json.
+export const GIT_TIMEOUT_MS = { local: 3000, fetch: 5000 };
+
 async function git(cwd: string, args: string[], timeout: number): Promise<string | null> {
   const proc = Bun.spawn(["git", ...args], {
     cwd,
@@ -63,12 +66,12 @@ async function git(cwd: string, args: string[], timeout: number): Promise<string
 }
 
 async function main(): Promise<void> {
-  const commonDir = await git(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ["rev-parse", "--path-format=absolute", "--git-common-dir"], 2000);
+  const commonDir = await git(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), ["rev-parse", "--path-format=absolute", "--git-common-dir"], GIT_TIMEOUT_MS.local);
   if (!commonDir || basename(commonDir) !== ".git") return;
   const root = dirname(commonDir);
-  const branch = await git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], 2000);
-  await git(root, ["fetch", "--quiet", "origin", "main"], 5000);
-  const counts = await git(root, ["rev-list", "--left-right", "--count", "origin/main...main"], 2000);
+  const branch = await git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"], GIT_TIMEOUT_MS.local);
+  await git(root, ["fetch", "--quiet", "origin", "main"], GIT_TIMEOUT_MS.fetch);
+  const counts = await git(root, ["rev-list", "--left-right", "--count", "origin/main...main"], GIT_TIMEOUT_MS.local);
   const [behind, ahead] = (counts ?? "").split(/\s+/).map(Number);
   const counted = Number.isFinite(behind) && Number.isFinite(ahead);
   const notice = staleRootNotice({ branch, behind: counted ? behind! : null, ahead: counted ? ahead! : null }, root);

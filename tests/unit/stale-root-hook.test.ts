@@ -1,8 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-import { staleRootNotice } from "../../.claude/hooks/stale-root";
+import { GIT_TIMEOUT_MS, staleRootNotice } from "../../.claude/hooks/stale-root";
 import { cleanupGitRepos, cloneFrom, commit, git, gitRepoWithRemote } from "../helpers/git-repo";
-import { repoPath } from "../helpers/repo";
+import { readRepoFile, repoPath } from "../helpers/repo";
 
 const HOOK = repoPath(".claude/hooks/stale-root.ts");
 
@@ -75,6 +75,19 @@ describe("staleRootNotice", () => {
   test("quotes a root path with spaces and single quotes for a POSIX shell", () => {
     const message = staleRootNotice({ ...onMain, behind: 1 }, "/Users/a b/it's repo")?.systemMessage;
     expect(message).toContain(`cd '/Users/a b/it'\\''s repo' && git fetch origin`);
+  });
+});
+
+describe("stale-root git limits", () => {
+  // A loaded Windows runner took over 2 s for one rev-parse, and the hook then said nothing.
+  test("give a local call 3 s and keep all four calls inside the hook's own timeout", () => {
+    const settings = JSON.parse(readRepoFile(".claude/settings.json")) as {
+      hooks: { SessionStart: { hooks: { command: string; timeout: number }[] }[] };
+    };
+    const hook = settings.hooks.SessionStart.flatMap((entry) => entry.hooks).find((h) => h.command.includes("stale-root.ts"))!;
+    expect(GIT_TIMEOUT_MS).toEqual({ local: 3000, fetch: 5000 });
+    expect(hook.timeout).toBe(15);
+    expect(3 * GIT_TIMEOUT_MS.local + GIT_TIMEOUT_MS.fetch).toBeLessThan(hook.timeout * 1000);
   });
 });
 
