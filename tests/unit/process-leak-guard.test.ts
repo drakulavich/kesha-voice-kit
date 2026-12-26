@@ -155,21 +155,24 @@ describe("process leak guard", () => {
 });
 
 describe.concurrent("the per-test pass while other tests run", () => {
-  let neighbourDone = false;
+  const stubRunning = Promise.withResolvers<true>();
+  const quietTestEnding = Promise.withResolvers<true>();
 
   posix("leaves a neighbour's stub alone", async () => {
     const proc = spawnStubborn("kesha-engine-leak-guard-fixture");
     trackPid(proc.pid);
+    stubRunning.resolve(true);
+    await quietTestEnding.promise;
     await Bun.sleep(1_000);
-    neighbourDone = pidIsAlive(proc.pid);
+    const survived = pidIsAlive(proc.pid);
     proc.kill("SIGKILL");
     await proc.exited;
-    expect(neighbourDone).toBe(true);
+    expect(survived).toBe(true);
   });
 
   posix("ends while the neighbour's stub is still running", async () => {
-    await Bun.sleep(300);
-    expect(neighbourDone).toBe(false);
+    await stubRunning.promise;
+    quietTestEnding.resolve(true);
   });
 });
 
