@@ -30,10 +30,20 @@ describe("the Rust lanes in ci.yml", () => {
     }
   });
 
+  test("the macOS and Windows rows run for a fixture they decode or run a model over", () => {
+    expect(filter("rust_matrix")).toEqual(
+      expect.arrayContaining(["tests/fixtures/mini-models/**", "tests/fixtures/benchmark/**", "tests/fixtures/benchmark-en/**", "tests/fixtures/silence.wav"]),
+    );
+  });
+
   test("the macOS and Windows rows skip the paths only coverage needs", () => {
     const matrix = filter("rust_matrix");
     expect(filter("rust").filter((path) => !matrix.includes(path))).toEqual([
       "docs/languages.md",
+      "docs/errors.md",
+      "openspec/specs/engine-contract/spec.md",
+      "model-plan.json",
+      "tests/fixtures/protocol-events.ndjson",
       ".github/scripts/check-coverage.ts",
       "package.json",
       "bun.lock",
