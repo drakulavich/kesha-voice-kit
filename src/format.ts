@@ -3,7 +3,6 @@ import type { TranscribeErrorRecord, TranscribeJsonOutput, TranscribeResult } fr
 
 const BELOW_FLOOR_NOTE = `below the ${LANG_CONFIDENCE_FLOOR} floor, ignored for lang`;
 
-/** The line above the block at `index` in a batch, with the blank line that parts it from the block before. */
 export function batchHeader(file: string, index: number): string {
   return `${index > 0 ? "\n" : ""}=== ${file} ===`;
 }
