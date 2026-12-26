@@ -39,6 +39,14 @@ describe("the Rust lanes in ci.yml", () => {
     );
   });
 
+  // rust-cache puts the job id in the key unless shared-key replaces it; only a matching key finds main's macOS entry.
+  test("the macOS test row restores the entry coreml-regression saves on main", () => {
+    type Steps = { steps: { uses?: string; with?: Record<string, string> }[] };
+    const setupRust = (job: Job) => (job as Job & Steps).steps.find((s) => s.uses === "./.github/actions/setup-rust")!;
+    expect(setupRust(ci.jobs.test!).with).toEqual({ "shared-key": "${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}" });
+    expect(setupRust(main.jobs["coreml-regression"]!).with).toBeUndefined();
+  });
+
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {
     expect(main.jobs["rust-push-gate"]!.if).toBe("github.event_name == 'push' && needs.changes.outputs.rust_main == 'true'");
   });
