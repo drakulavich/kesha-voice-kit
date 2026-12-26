@@ -1,4 +1,4 @@
-import { detectAll } from "tinyld";
+import type * as Tinyld from "tinyld";
 import type { LangDetectResult } from "./engine";
 import type { TextLangDetectResult } from "./types";
 
@@ -61,6 +61,7 @@ export const TINYLD_FALLBACK = "the bundled tinyld guess";
  */
 export function detectTextLanguageFallback(text: string): TextLangDetectResult | undefined {
   if (!text) return undefined;
+  const { detectAll } = require("tinyld") as typeof Tinyld;
   const [best] = detectAll(text);
   if (!best) return undefined;
   return { code: best.lang, confidence: best.accuracy, source: "tinyld" };

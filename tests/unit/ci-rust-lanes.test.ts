@@ -22,9 +22,25 @@ describe("the Rust lanes in ci.yml", () => {
   });
 
   test("the PR lanes run on a pull request that touches Rust, never on the schedule", () => {
-    for (const lane of ["test", "coverage"]) {
-      expect([lane, ci.jobs[lane]!.if]).toEqual([lane, "github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'"]);
+    for (const [lane, output] of [
+      ["test", "rust_matrix"],
+      ["coverage", "rust"],
+    ] as const) {
+      expect([lane, ci.jobs[lane]!.if]).toEqual([lane, `github.event_name == 'pull_request' && needs.changes.outputs.${output} == 'true'`]);
     }
+  });
+
+  test("the macOS and Windows rows skip the paths only coverage needs", () => {
+    const matrix = filter("rust_matrix");
+    expect(filter("rust").filter((path) => !matrix.includes(path))).toEqual([
+      "docs/languages.md",
+      ".github/scripts/check-coverage.ts",
+      "package.json",
+      "bun.lock",
+    ]);
+    expect(filter("rust")).toEqual(expect.arrayContaining(matrix));
+    const outputs = (ci.jobs.changes as Job & { outputs: Record<string, string> }).outputs;
+    expect(outputs.rust_matrix).toBe("${{ steps.filter.outputs.rust_matrix }}");
   });
 
   test("the coverage lane runs fmt and Linux clippy, so 🧪 Rust Tests still gates both", () => {
@@ -42,6 +58,14 @@ describe("the Rust lanes in ci.yml", () => {
   // macOS does not ship this lane's build; release.yml builds and smokes the one it does.
   test("tts-e2e builds without LTO, set where rust-cache sees it", () => {
     expect((ci.jobs["tts-e2e"] as Job & { env?: Record<string, string> }).env).toEqual({ CARGO_PROFILE_RELEASE_LTO: "off" });
+  });
+
+  // rust-cache puts the job id in the key unless shared-key replaces it; only a matching key finds main's macOS entry.
+  test("the macOS test row restores the entry coreml-regression saves on main", () => {
+    type Steps = { steps: { uses?: string; with?: Record<string, string> }[] };
+    const setupRust = (job: Job) => (job as Job & Steps).steps.find((s) => s.uses === "./.github/actions/setup-rust")!;
+    expect(setupRust(ci.jobs.test!).with).toEqual({ "shared-key": "${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}" });
+    expect(setupRust(main.jobs["coreml-regression"]!).with).toBeUndefined();
   });
 
   test("the push gate runs on a push to main that touches what rust-test.yml's push filter named", () => {

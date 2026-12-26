@@ -21,6 +21,7 @@ name: ❄️ Nix Build
 on:
   # `rust/**`, `src/**` and `package.json` feed the derivations too, so a new crate needing a system library or a `build.rs` change is caught only by the weekly cron below — accepted, because a two-OS build on every Rust push is the cost #1105 removed; widen on the first real instance.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "flake.nix"
       - "flake.lock"
@@ -45,6 +46,7 @@ defaults:
 
 jobs:
   nix-build:
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:

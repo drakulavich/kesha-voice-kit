@@ -129,7 +129,9 @@ pub fn say(opts: SayOptions) -> Result<Vec<u8>, TtsError> {
             if !opts.expand_abbrev {
                 warn_expand_abbrev_ignored("FluidAudio Kokoro voices");
             }
-            say_fluid_kokoro(opts.text, voice_id, speed, opts.format, opts.ssml)
+            super::fluid_kokoro::with_kokoro(voice_id, |kokoro| {
+                say_fluid_kokoro(kokoro, opts.text, voice_id, speed, opts.format, opts.ssml)
+            })
         }
         EngineChoice::GigaEdge {
             voice_id,
@@ -179,6 +181,7 @@ fn engine_label(engine: &EngineChoice) -> &'static str {
 /// FluidAudio Kokoro arm: SSML → segment walker; plain text → synthesize directly.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 fn say_fluid_kokoro(
+    kokoro: &super::fluid_kokoro::Kokoro,
     text: &str,
     voice_id: &str,
     speed: f32,
@@ -186,16 +189,15 @@ fn say_fluid_kokoro(
     ssml: bool,
 ) -> Result<Vec<u8>, TtsError> {
     if ssml {
-        return synth_segments_fluid_kokoro(text, voice_id, speed, format);
+        return synth_segments_fluid_kokoro(kokoro, text, voice_id, speed, format);
     }
     let mut sample_rate = super::fluid_kokoro::SAMPLE_RATE;
     let mut synth = |t: &str| -> Result<Vec<f32>, TtsError> {
-        let (samples, rate) =
-            super::fluid_kokoro::synthesize(t, voice_id, speed).map_err(|e| TtsError::Coded {
-                // Preserve a precise code from the chain, e.g. ScriptUnsupported.
-                code: crate::errors::code_of(&e),
-                message: format!("fluid-kokoro: {e}"),
-            })?;
+        let (samples, rate) = kokoro.synthesize(t, speed).map_err(|e| TtsError::Coded {
+            // Preserve a precise code from the chain, e.g. ScriptUnsupported.
+            code: crate::errors::code_of(&e),
+            message: format!("fluid-kokoro: {e}"),
+        })?;
         sample_rate = rate;
         Ok(samples)
     };
@@ -550,6 +552,7 @@ impl SegmentSink for KokoroSink<'_> {
 /// darwin-arm64 (closes #481).
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
 fn synth_segments_fluid_kokoro(
+    kokoro: &super::fluid_kokoro::Kokoro,
     text: &str,
     voice_id: &str,
     speed: f32,
@@ -566,7 +569,7 @@ fn synth_segments_fluid_kokoro(
         });
     }
     fluid_script_gate(voice_id, &speakable_text(&segments, IpaText::Spoken))?;
-    let synth = |t: &str, sp: f32| super::fluid_kokoro::synthesize_pcm(t, voice_id, sp);
+    let synth = |t: &str, sp: f32| kokoro.synthesize_pcm(t, sp);
     let mut sink = FluidKokoroSink {
         synth: &synth,
         voice_id,
@@ -575,7 +578,7 @@ fn synth_segments_fluid_kokoro(
 }
 
 /// `synth(text, speed)` turns a text chunk into f32 samples (the real impl
-/// calls `fluid_kokoro::synthesize_pcm`; tests inject a deterministic fake).
+/// calls `Kokoro::synthesize_pcm`; tests inject a deterministic fake).
 /// FluidAudio does its own internal G2P, so `Spell` degrades to plain text and
 /// `Ipa` to the text the tag wrapped (both warn-once) — it can't accept IPA.
 #[cfg(all(system_kokoro, target_arch = "aarch64"))]
@@ -1425,6 +1428,28 @@ mod fluid_kokoro_ssml_tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(calls[0].0, "abc");
         assert_eq!(calls[1].0, "de");
+    }
+
+    #[test]
+    fn an_utterance_of_three_chunks_opens_one_bridge() {
+        use crate::tts::fluid_kokoro::{Bridge, Kokoro};
+        use std::{cell::Cell, rc::Rc};
+        let plain = "The quick brown fox jumps over the lazy dog. ".repeat(30);
+        let ssml = r#"<speak>One<break time="10ms"/>two<break time="10ms"/>three</speak>"#;
+        for (text, is_ssml) in [(plain.as_str(), false), (ssml, true)] {
+            let (opened, spoken) = (Cell::new(0), Rc::new(Cell::new(0)));
+            let open = || -> anyhow::Result<Bridge> {
+                opened.set(opened.get() + 1);
+                let spoken = Rc::clone(&spoken);
+                Ok(Box::new(move |_, _| {
+                    spoken.set(spoken.get() + 1);
+                    Ok((vec![0.5; 240], 24_000))
+                }))
+            };
+            let kokoro = Kokoro::new("am_michael", &open);
+            say_fluid_kokoro(&kokoro, text, "am_michael", 1.0, OutputFormat::Wav, is_ssml).unwrap();
+            assert_eq!((spoken.get(), opened.get()), (3, 1), "ssml: {is_ssml}");
+        }
     }
 
     #[test]
