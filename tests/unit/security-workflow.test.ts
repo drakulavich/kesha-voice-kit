@@ -11,15 +11,15 @@ const security = parseRepoYaml(".github/workflows/security.yml") as {
 
 // The plugin scan moved in from its own workflow (openspec unified-release D4); the audits kept their triggers.
 describe("security.yml", () => {
-  test("the plugin scan runs on every ready pull request and every push to main, under its old check name", () => {
+  test("the plugin scan runs on every ready pull request, under its old check name", () => {
     const scan = security.jobs["plugin-scan"]!;
-    expect(security.on.push?.branches).toEqual(["main"]);
+    expect(security.on.push).toBeUndefined();
     expect(security.on.pull_request?.types).toEqual(TYPES);
     expect(scan.name).toBe("🛡️ Plugin Security Scan");
-    expect(scan.if).toBe("(github.event_name == 'pull_request' || github.event_name == 'push') && !github.event.pull_request.draft");
+    expect(scan.if).toBe("github.event_name == 'pull_request' && !github.event.pull_request.draft");
   });
 
-  test("a push to main runs no audit, and the scan never gates the required check", () => {
+  test("the audits run on schedule, dispatch and dependency PRs, and the scan never gates the required check", () => {
     const steps = (security.jobs.audits as Job & { steps: { id?: string; if?: string }[] }).steps;
     expect(steps.find((s) => s.id === "due")!.if).toBe(
       "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.deps == 'true'",
@@ -46,4 +46,9 @@ describe("nix-build.yml", () => {
     expect(nix.on.pull_request?.types).toEqual(TYPES);
     expect(nix.jobs["nix-build"]!.if).toBe(DRAFT_SKIP);
   });
+});
+
+test("a push to main starts no Scorecard run", () => {
+  const scorecard = parseRepoYaml(".github/workflows/scorecard.yml") as typeof security;
+  expect(Object.keys(scorecard.on)).toEqual(["schedule", "workflow_dispatch"]);
 });
