@@ -236,6 +236,7 @@ mod staged {
 
     use super::super::coreml::{Array, Model, Units};
     use super::super::onnx::load_failed;
+    use super::super::readahead::{self, Weights};
     use super::{encoder_frames, LANGUAGE_VECTOR_SIZE, MELS};
 
     const LANGUAGE_ROW: usize = 128;
@@ -257,11 +258,16 @@ mod staged {
         (function, long_audio)
     }
 
+    struct OpenStages {
+        models: Vec<Model>,
+        weights: Vec<Weights>,
+    }
+
     /// The staged Core ML encoder: the stages of each function opened when a clip first needs it.
     pub(super) struct Encoder {
         model_dir: PathBuf,
         table: Vec<f32>,
-        stages: HashMap<StageKey, Vec<Model>>,
+        stages: HashMap<StageKey, OpenStages>,
     }
 
     impl Encoder {
@@ -315,16 +321,25 @@ mod staged {
             let (_, long_audio) = key;
             let stages = match self.stages.entry(key) {
                 Entry::Occupied(opened) => opened.into_mut(),
-                Entry::Vacant(slot) => slot.insert(
-                    (0..STAGES)
+                Entry::Vacant(slot) => {
+                    let before = readahead::mapped();
+                    let models = (0..STAGES)
                         .map(|stage| {
                             let units = stage_units(stage, long_audio);
                             let path = self.model_dir.join(format!("stage-{stage:02}.mlmodelc"));
                             Model::open(&path, input.function, units)
                         })
-                        .collect::<Result<_>>()?,
-                ),
+                        .collect::<Result<_>>()?;
+                    let weights = readahead::mapped_since(&before);
+                    crate::dtrace!(
+                        "gigaam::open {} weight_files={}",
+                        input.function,
+                        weights.len()
+                    );
+                    slot.insert(OpenStages { models, weights })
+                }
             };
+            stages.weights.iter().for_each(Weights::read_ahead);
             let mut values = HashMap::from([
                 (
                     "features".to_owned(),
@@ -339,7 +354,7 @@ mod staged {
                     Array::from_f32(&[1, LANGUAGE_ROW], lang)?,
                 ),
             ]);
-            for stage in stages.iter() {
+            for stage in &stages.models {
                 let names = stage.input_names();
                 let inputs = names
                     .iter()

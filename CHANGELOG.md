@@ -21,6 +21,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **GigaAM on a Mac waits less when macOS has dropped its model from memory.** A 4 s note takes 1.3 s instead of 9 s on an M2 with 16 GB; with the model still in memory nothing changes ([#1904](https://github.com/drakulavich/kesha-voice-kit/issues/1904)).
 - **Stats keep no file names or folders.** An error row could hold the name of the file you passed, or the folders under your home directory. Rows already stored go with `kesha stats reset`, or once they pass the retention limit.
 - **Stats record every run when several start at once.** A run that found the database locked was dropped.
 - **On Linux and Windows `kesha` no longer starts the Engine for a text language detection it does not have.**

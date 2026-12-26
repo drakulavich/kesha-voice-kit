@@ -12,6 +12,8 @@ pub mod fluidaudio;
 pub mod gigaam;
 #[cfg(any(portable, darwin_native))]
 pub mod onnx;
+#[cfg(any(darwin_native, all(test, target_os = "macos")))]
+mod readahead;
 pub mod resident;
 
 /// Shorter than one featuriser frame can use, so the file is the problem rather
