@@ -100,7 +100,7 @@ describe("the darwin-only unit tests have a lane", () => {
       "matrix.os == 'macos-latest' && needs.changes.outputs.integration == 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.real_engine_e2e != 'true')",
     ]);
     const full = parseRepoYaml(".github/workflows/ci.yml").jobs["integration-tests-full"];
-    expect(full.if).toContain("needs.changes.outputs.real_engine_e2e == 'true'");
+    expect(full.if).toMatch(/== 'schedule' \|\| (\(github\.event_name == 'pull_request' && )?needs\.changes\.outputs\.real_engine_e2e == 'true'/);
     expect(full.steps.some((s: { run?: string }) => s.run?.includes("bun run test:integration"))).toBe(true);
   });
 });
