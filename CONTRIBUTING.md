@@ -186,8 +186,9 @@ kesha-voice-kit/
   plus the committed Kokoro stand-in, so installing an engine does not run them.
   `tests/integration/README.md` states the convention and
   `tests/unit/model-suite-guards.test.ts` enforces it. CI runs
-  them on the macOS row of `unit-tests`, which does not install an engine. Prefer
-  these the moment behaviour crosses the CLI or engine boundary.
+  them on the macOS row of `unit-tests`, which does not install an engine, except
+  on a PR where `integration-tests-full` runs them. Prefer these the moment
+  behaviour crosses the CLI or engine boundary.
 - Rust integration tests in `rust/tests/` — `cargo nextest run` / `just rust-test`
   (matches CI). Do not rely on plain `cargo test` for the suite.
 
@@ -251,7 +252,8 @@ Handy loops:
 ## CI workflows
 
 - `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
-  also checks TS coverage, macOS also runs the integration suite without an engine) +
+  also checks TS coverage, macOS also runs the integration suite without an engine, except on a PR where
+  `integration-tests-full` runs it) +
   path-filtered `integration-tests-full` and `tts-e2e`, and `repo-checks`, which always runs
   and gates its workflow, spec, Raycast and Linux-package steps on paths. Path filters live in
   `.github/filters.yml`.
