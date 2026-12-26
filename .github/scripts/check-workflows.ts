@@ -636,10 +636,11 @@ export function namedFilterOf(path: string, document: unknown, name: string): Na
 
   // paths-filter reads `filters` as a repo-relative file when it holds neither a newline nor a colon.
   const yaml = /[\n:]/.test(raw) ? raw : readFileSync(raw, "utf8");
-  const entries = (parse(yaml) as Record<string, string[]>)?.[name];
+  const entries = (parse(yaml) as Record<string, (string | string[])[]>)?.[name];
   if (!Array.isArray(entries)) return { errors: [`${path}: paths-filter is missing a \`${name}\` list`] };
 
-  return { entries };
+  // paths-filter flattens a list that pulls another in by YAML alias.
+  return { entries: entries.flat() };
 }
 
 export function requireTestedScriptsInCodeFilter(path: string, document: unknown, testedScripts: string[]): string[] {

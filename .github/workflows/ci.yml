@@ -66,6 +66,7 @@ jobs:
       docker: ${{ steps.filter.outputs.docker }}
       dockerfile: ${{ steps.filter.outputs.dockerfile }}
       rust: ${{ steps.filter.outputs.rust }}
+      rust_matrix: ${{ steps.filter.outputs.rust_matrix }}
       linux_packages: ${{ steps.filter.outputs.linux_packages }}
       linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
     steps:
@@ -629,7 +630,7 @@ jobs:
   # their first push was already cold either way.
   test:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust_matrix == 'true'
     permissions:
       contents: read
       # Flakiness.io CLI authenticates via GitHub OIDC; scope the
