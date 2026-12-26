@@ -1,10 +1,11 @@
 use anyhow::Result;
 
+use crate::backend::TranscribeBackend;
 use crate::cli::args::AsrArg;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::lang_id::{Detection, LangDetectResult};
 use crate::models::CohereState;
-use crate::transcribe::{self, AsrChoice, TranscribeOptions, VadMode};
+use crate::transcribe::{self, AsrChoice, Load, TranscribeOptions, VadMode};
 use crate::util::mostly_cyrillic_words;
 
 /// Cohere Transcribe 2.0 Nano's languages that Parakeet TDT v3 lacks: `auto` sends these to Cohere.
@@ -263,26 +264,39 @@ pub enum Failed {
 
 /// Routes the request and transcribes it; the caller prints what it gets back.
 pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
-    let cohere = crate::models::cohere_state();
+    execute_on(
+        req,
+        crate::models::cohere_state(),
+        crate::models::gigaam_installed(),
+        |path| crate::lang_id::detect_for_routing(path).map_err(|err| format!("{err:#}")),
+        &transcribe::load_backend,
+    )
+}
+
+fn execute_on(
+    req: Request,
+    cohere: CohereState,
+    gigaam_installed: bool,
+    detect_lang: impl Fn(&str) -> std::result::Result<Detection, String>,
+    load: &Load,
+) -> std::result::Result<Transcribed, Failed> {
     // Only a CLI that sends --asr or --lang-id knows the asr event; protocol 4 CLIs reject unknown kinds.
     let announce = req.asr.is_some() || req.lang_id;
     let audio_path = req.audio_path;
     let detected = std::cell::OnceCell::new();
-    let detect = || {
-        detected
-            .get_or_init(|| {
-                crate::lang_id::detect_for_routing(&audio_path).map_err(|err| format!("{err:#}"))
-            })
-            .clone()
-    };
+    let detect = || detected.get_or_init(|| detect_lang(&audio_path)).clone();
+    let mut parakeet = None;
     let routed = route(
         req.asr,
         req.lang.as_deref(),
         cohere,
-        crate::models::gigaam_installed(),
+        gigaam_installed,
         || detect().ok(),
-        || match transcribe::opening_text(&audio_path) {
-            Ok(text) => Some(text),
+        || match transcribe::opening_text(&audio_path, load) {
+            Ok((text, opened)) => {
+                parakeet = Some(opened);
+                Some(text)
+            }
             Err(err) => {
                 crate::dtrace!("asr::opening_text failed: {err:#}");
                 None
@@ -290,6 +304,10 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
         },
     )
     .map_err(Failed::Route)?;
+    // Freed before the other model loads, or peak memory holds both.
+    if routed.choice != AsrChoice::Parakeet {
+        parakeet = None;
+    }
     let model = match routed.choice {
         AsrChoice::Parakeet => "parakeet",
         AsrChoice::Cohere { .. } => "cohere",
@@ -301,6 +319,8 @@ pub fn execute(req: Request) -> std::result::Result<Transcribed, Failed> {
         req.no_vad,
         req.itn,
         routed.choice,
+        parakeet,
+        load,
     )
     .map_err(Failed::Run)?;
     // After success only: a failed run's stderr is its one error event.
@@ -331,13 +351,15 @@ pub fn run(
     no_vad: bool,
     itn: bool,
     asr: AsrChoice,
+    opened: Option<Box<dyn TranscribeBackend>>,
+    load: &Load,
 ) -> Result<String> {
     let opts = TranscribeOptions {
         mode: VadMode::from_flags(vad, no_vad),
         itn,
         asr,
     };
-    let text = transcribe::transcribe_with_options(&audio_path, &opts)?;
+    let text = transcribe::transcribe_with_options(&audio_path, &opts, opened, load)?;
     Ok(format!("{text}\n"))
 }
 
@@ -673,6 +695,144 @@ mod tests {
             assert_eq!((&got.choice, got.reason.as_str()), (want, reason), "{name}");
             assert_eq!(got.language, top(&heard), "{name}");
         }
+    }
+
+    type Log = std::rc::Rc<std::cell::RefCell<Vec<String>>>;
+
+    /// Logs when it opens and closes; reads `opening` in samples and "the file" in a file.
+    struct Logged {
+        model: &'static str,
+        opening: &'static str,
+        log: Log,
+        removes: Option<std::path::PathBuf>,
+    }
+
+    impl TranscribeBackend for Logged {
+        fn transcribe(&mut self, _: &std::path::Path) -> Result<String> {
+            Ok("the file".into())
+        }
+
+        fn transcribe_samples(&mut self, _: &[f32]) -> Result<String> {
+            Ok(self.opening.into())
+        }
+    }
+
+    impl Drop for Logged {
+        fn drop(&mut self) {
+            self.log.borrow_mut().push(format!("close {}", self.model));
+            if let Some(file) = &self.removes {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+    }
+
+    /// The transcript of an unsure recording whose opening reads `opening`, and the models' log.
+    /// With `file_goes`, a closing model removes the recording, so a later decode fails.
+    fn unsure_run(
+        opening: &'static str,
+        seconds: u32,
+        mode: VadMode,
+        file_goes: bool,
+    ) -> (Result<String>, Vec<String>) {
+        use crate::util::test_env::{lock, EnvGuard};
+        let dir = tempfile::tempdir().unwrap();
+        let env = lock();
+        let _cache = EnvGuard::set(&env, "KESHA_CACHE_DIR", dir.path().to_str().unwrap());
+        if mode == VadMode::On {
+            let vad = dir.path().join("models/silero-vad");
+            std::fs::create_dir_all(&vad).unwrap();
+            std::fs::write(vad.join("silero_vad.onnx"), b"").unwrap();
+        }
+        let wav = dir.path().join("unsure.wav");
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16_000,
+            bits_per_sample: 8,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(&wav, spec).unwrap();
+        for _ in 0..seconds * 16_000 {
+            writer.write_sample(0i8).unwrap();
+        }
+        writer.finalize().unwrap();
+        let request = Request {
+            audio_path: wav.to_str().unwrap().into(),
+            vad: mode == VadMode::On,
+            no_vad: mode == VadMode::Off,
+            itn: false,
+            asr: Some(AsrArg::Auto),
+            lang: None,
+            lang_id: false,
+        };
+        let log = Log::default();
+        let load = |asr: &AsrChoice| -> Result<Box<dyn TranscribeBackend>> {
+            let model = match asr {
+                AsrChoice::Parakeet => "parakeet",
+                AsrChoice::Cohere { .. } => "cohere",
+                AsrChoice::GigaAm { .. } => "gigaam",
+            };
+            log.borrow_mut().push(format!("open {model}"));
+            Ok(Box::new(Logged {
+                model,
+                opening,
+                log: log.clone(),
+                removes: file_goes.then(|| wav.clone()),
+            }))
+        };
+        let unsure = |_: &str| Ok(split("lt", 0.40, 0.30).unwrap());
+        let done = execute_on(request, CohereState::Missing, true, unsure, &load);
+        let stdout = match done {
+            Ok(done) => Ok(done.stdout),
+            Err(Failed::Route(err) | Failed::Run(err)) => Err(err),
+        };
+        let log = log.borrow().clone();
+        (stdout, log)
+    }
+
+    /// Past the single-pass ceiling of either build, so `auto` without VAD goes in fixed windows.
+    const LONG_SECONDS: u32 = if cfg!(portable) { 5 } else { 24 } * 60 + 1;
+
+    #[test]
+    fn parakeet_opened_for_the_second_look_transcribes_the_file_too() {
+        let (stdout, log) = unsure_run("Please check my calendar", 1, VadMode::Off, false);
+        assert_eq!(stdout.unwrap(), "the file\n");
+        assert_eq!(log, ["open parakeet", "close parakeet"]);
+    }
+
+    #[test]
+    fn a_long_recording_in_windows_opens_parakeet_again() {
+        let (stdout, log) = unsure_run("One two", LONG_SECONDS, VadMode::Auto, false);
+        assert!(stdout.unwrap().starts_with("One two"));
+        let twice = [
+            "open parakeet",
+            "close parakeet",
+            "open parakeet",
+            "close parakeet",
+        ];
+        assert_eq!(log, twice);
+    }
+
+    #[test]
+    fn parakeet_is_closed_before_the_whole_file_is_decoded() {
+        for (seconds, mode) in [(LONG_SECONDS, VadMode::Auto), (1, VadMode::On)] {
+            let (stdout, log) = unsure_run("One two", seconds, mode, true);
+            let err = format!("{:#}", stdout.expect_err("the file went with Parakeet"));
+            assert!(!err.contains("Silero"), "{mode:?} decoded the file: {err}");
+            assert_eq!(log, ["open parakeet", "close parakeet"], "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn parakeet_is_closed_before_gigaam_opens() {
+        let (stdout, log) = unsure_run("Привет, как дела", 1, VadMode::Off, false);
+        assert_eq!(stdout.unwrap(), "Привет, как дела\n");
+        let expected = [
+            "open parakeet",
+            "close parakeet",
+            "open gigaam",
+            "close gigaam",
+        ];
+        assert_eq!(log, expected);
     }
 
     #[test]
