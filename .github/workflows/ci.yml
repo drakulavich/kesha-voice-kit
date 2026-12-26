@@ -624,7 +624,7 @@ jobs:
   # So PR runs restore and never save. `rust-push-gate` (main.yml) is the only rust job that
   # runs on main, so it writes the one Linux entry `coverage`'s clippy reads through a
   # matching `shared-key` — that lane gets *warmer* than before, since its first
-  # run per PR used to be cold. Lanes with no main-side writer (macOS, Windows,
+  # run per PR used to be cold. Lanes with no main-side writer (Windows,
   # coverage) trade their second-and-later pushes going cold for the headroom;
   # their first push was already cold either way.
   test:
@@ -665,7 +665,10 @@ jobs:
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: "16.2"
+      # main.yml saves no macOS entry under `test`; coreml-regression's job id is the key it does save.
       - uses: ./.github/actions/setup-rust
+        with:
+          shared-key: ${{ matrix.os == 'macos-15' && 'coreml-regression' || 'test' }}
 
       # `cargo nextest` replaces `cargo test` for the actual run — it
       # parallelizes per-binary, surfaces flakiness explicitly, and emits
