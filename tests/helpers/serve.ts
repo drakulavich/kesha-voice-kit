@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeLoopEngine } from "./loop-engine";
 import { pidIsAlive, trackPid } from "./process";
@@ -129,6 +129,20 @@ export async function firstSpawn(serve: Serve): Promise<number> {
     await Bun.sleep(25);
   }
   throw new Error("no Engine spawned");
+}
+
+/** Lets the `held` request answer. */
+export function release(serve: Serve): void {
+  writeFileSync(join(serve.dir, "release"), "");
+}
+
+/** Waits until the server holds `count` uploads, running or waiting: each has a temp directory while it is served. */
+export async function uploadsHeld(serve: Serve, count: number): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (readdirSync(join(serve.dir, "tmp")).filter((name) => name.startsWith("kesha-serve-")).length === count) return;
+    await Bun.sleep(25);
+  }
+  throw new Error(`the server never held ${count} uploads`);
 }
 
 /** The server's stderr once it holds `text`, or after 2 s: the debug line travels on another pipe than the answer. */
