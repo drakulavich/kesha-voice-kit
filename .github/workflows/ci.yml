@@ -28,7 +28,8 @@ permissions:
   # "where did the tests land" surface.
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A main push no longer reruns the heavy e2e lanes, so it must not cancel the nightly that does.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 defaults:
