@@ -6,6 +6,7 @@
 //! the 8 encoder K/V stay constant). Output IPA is remapped into Kokoro's
 //! phoneme inventory (see [`remap`]). IO contract from #185 §3.
 //!
+use std::collections::hash_map::{Entry, HashMap};
 use std::path::Path;
 
 use anyhow::Result;
@@ -96,8 +97,7 @@ impl Charsiu {
             other => anyhow::bail!("CharsiuG2P: unsupported language {other:?}"),
         };
 
-        let mut words = Vec::new();
-        for word in text.split_whitespace() {
+        words_to_ipa(text, |word| {
             let input_ids = tokenizer::encode_with_tag(word, tag);
             let out_ids = decode::greedy(
                 &mut self.encoder,
@@ -106,15 +106,40 @@ impl Charsiu {
                 &input_ids,
             )?;
             let raw = tokenizer::decode(&out_ids);
-            words.push(remap::remap(&raw));
-        }
-        Ok(words.join(" "))
+            Ok(remap::remap(&raw))
+        })
     }
+}
+
+/// The IPA of each word of `text`, in order; a repeated word is decoded once.
+fn words_to_ipa(text: &str, mut decode: impl FnMut(&str) -> Result<String>) -> Result<String> {
+    let mut known = HashMap::new();
+    for word in text.split_whitespace() {
+        if let Entry::Vacant(unknown) = known.entry(word) {
+            unknown.insert(decode(word)?);
+        }
+    }
+    let ipa: Vec<&str> = text
+        .split_whitespace()
+        .map(|word| known[word].as_str())
+        .collect();
+    Ok(ipa.join(" "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repeated_word_is_decoded_once() {
+        let mut decoded = Vec::new();
+        let ipa = words_to_ipa("la casa la  casa La", |word| {
+            decoded.push(word.to_string());
+            Ok(format!("<{word}>"))
+        });
+        assert_eq!(ipa.unwrap(), "<la> <casa> <la> <casa> <La>");
+        assert_eq!(decoded, ["la", "casa", "La"]);
+    }
 
     #[test]
     fn castilian_region_detection() {
