@@ -6,6 +6,7 @@ on:
   # permanently block the PR. The `audits` job always runs; its audit steps
   # gate on the `deps` filter so docs-only PRs aren't blocked.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # Only the plugin scan runs on a push to main, as it did in its own workflow.
   push:
     branches: [main]
@@ -106,7 +107,7 @@ jobs:
   # Not in the aggregator: it never gated a merge in its own workflow either.
   plugin-scan:
     name: 🛡️ Plugin Security Scan
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: (github.event_name == 'pull_request' || github.event_name == 'push') && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
