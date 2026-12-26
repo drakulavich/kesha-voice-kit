@@ -50,7 +50,7 @@ jobs:
           exclude: rust/vendor/**
 
   changes:
-    needs: size
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

@@ -59,3 +59,32 @@ describe("lanes folded into ci.yml", () => {
     );
   });
 });
+
+describe("the draft gate", () => {
+  const DRAFT_SKIP = "${{ !github.event.pull_request.draft }}";
+
+  // GitHub's rule for this graph: a skipped need skips a job unless its `if` says always(), and every always() job but the two gates asks for `changes` to have succeeded.
+  function skipped(name: string, open: boolean): boolean {
+    const job = ci.jobs[name]!;
+    if (job.if === DRAFT_SKIP) return !open;
+    const needs = [job.needs ?? []].flat();
+    if (!job.if?.includes("always()")) return needs.some((need) => skipped(need, open));
+    return job.if.includes("needs.changes.result == 'success'") && skipped("changes", open);
+  }
+
+  test.each([
+    ["a draft pull request", { pull_request: { draft: true } }, ["rust-tests", "ci"]],
+    ["a ready pull request", { pull_request: { draft: false } }, Object.keys(ci.jobs)],
+    ["a push", {}, Object.keys(ci.jobs)],
+    ["the schedule", {}, Object.keys(ci.jobs)],
+  ] as const)("%s reaches the jobs it should", (_name, event: { pull_request?: { draft: boolean } }, expected) => {
+    const open = !event.pull_request?.draft;
+    expect(Object.keys(ci.jobs).filter((name) => !skipped(name, open))).toEqual([...expected]);
+  });
+
+  test("changes starts without waiting for the size check", () => {
+    expect(ci.jobs.changes!.needs).toBeUndefined();
+    expect(ci.jobs.changes!.if).toBe(DRAFT_SKIP);
+    expect(ci.jobs.size!.if).toBe(DRAFT_SKIP);
+  });
+});
