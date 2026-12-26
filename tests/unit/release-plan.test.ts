@@ -108,6 +108,13 @@ describe("planRelease", () => {
   });
 });
 
+// Every other job needs classify, so skipping it on a draft skips the run.
+test("release.yml rehearses a pull request only once it is ready", () => {
+  const { on, jobs } = parseRepoYaml(".github/workflows/release.yml");
+  expect(on.pull_request.types).toEqual(["opened", "synchronize", "reopened", "ready_for_review"]);
+  expect(jobs.classify.if).toBe("${{ !github.event.pull_request.draft }}");
+});
+
 describe("the alpha tag step", () => {
   const step = parseRepoYaml(".github/workflows/release.yml").jobs["reserve-tag"].steps.find((s: { run?: string }) => s.run === ".github/scripts/alpha-tag.sh");
 
