@@ -154,6 +154,25 @@ describe("process leak guard", () => {
   });
 });
 
+describe("the per-test pass while other tests run", () => {
+  posix("leaves a running test's stub alone and names the one leaked", () => {
+    const run = Bun.spawnSync(["bun", "test", "--max-concurrency=2", "./tests/helpers/concurrent-leak.fixture.ts"], {
+      cwd: repoPath("."),
+      // Under GitHub Actions bun prints each error a second time, as an annotation.
+      env: { ...process.env, GITHUB_ACTIONS: undefined },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = run.stderr.toString();
+
+    expect(
+      output.match(/pid \d+: .*kesha-\w+-stub/g)?.map((line) => line.split(" ").at(-1)),
+      output,
+    ).toEqual(["kesha-leaked-stub"]);
+    expect(output).toContain(" 2 pass\n 1 fail\n");
+  });
+});
+
 describe("pid files", () => {
   /** #1274: `Bun.write` creates the file before it writes the pid, and read in between, `Number("")` was pid 0, which `kill(0, 0)` always finds alive. */
   test("a pid file read before its pid lands waits for the pid", async () => {

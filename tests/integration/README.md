@@ -55,8 +55,9 @@ Running ungated is still available; it just has to be deliberate now. Add the su
 `bunfig.toml` preloads `tests/helpers/leak-guard.ts` into every suite, so a stub that outlives the
 test that spawned it fails the run and is reaped rather than sitting in `ps` for days (#1003). It
 reaps twice: after each test, the pids `waitForPidFile` handed out — that is every fake engine
-announcing itself — and after each file, every descendant the runner still has, which is how an
-engine spawned in-process gets caught. Signal escalates SIGTERM → SIGKILL, because the fixtures
+announcing itself; under `describe.concurrent` once no test is running, so the failure names the
+leaked process but lands on the last test to finish — and after each file, every descendant the
+runner still has, which is how an engine spawned in-process gets caught. Signal escalates SIGTERM → SIGKILL, because the fixtures
 worth catching are the ones that trap SIGTERM.
 
 Nothing to do at a call site: `waitForPidFile` tracks what it returns. Only descendants and pids a
@@ -76,10 +77,10 @@ against and adds a five-minute clock. `tests/unit/process-leak-guard.test.ts` sc
 The same preload reaps temp directories, quietly — a stray directory harms nobody the way a stray
 process does, but 59,286 of them took the pre-push gate from 180s to 1154s (#1175). Create one with
 `tempDir(prefix)` from `tests/helpers/temp-dir.ts` instead of `mkdtempSync(join(tmpdir(), prefix))`;
-it returns the same path and registers it. The preload's `afterAll` is registered once for the
-test process, so the sweep happens after the last file that process loaded, not at the end of each
-suite; an interrupted run is covered by an `exit` handler instead. Call sites need nothing else,
-and a suite that still removes its own directory keeps working unchanged.
+it returns the same path and registers it. The preload's `afterAll` does the
+sweep: after every file under `--parallel`, as the package scripts run, and otherwise after the last
+file the process loaded; an interrupted run is covered by an `exit` handler instead. Call sites need
+nothing else, and a suite that still removes its own directory keeps working unchanged.
 
 `tests/unit/temp-dir-convention.test.ts` enforces that by scanning `tests/` for a direct call to
 `mkdtempSync` or its promise spelling, and for an import that hides either behind an alias. The
