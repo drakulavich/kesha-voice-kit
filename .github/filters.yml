@@ -207,10 +207,20 @@ rust_matrix: &rust_matrix
   - ".github/actions/setup-rust/**"
   - ".github/scripts/pin-msvc-linker.ps1"
   - ".github/scripts/fetch-gigaedge-model.ts"
+  # Fixtures the tests decode or run a model over, so the result can differ by OS.
+  - "tests/fixtures/mini-models/**"
+  - "tests/fixtures/benchmark/**"
+  - "tests/fixtures/benchmark-en/**"
+  - "tests/fixtures/silence.wav"
 rust:
   - *rust_matrix
   # languages_doc_lists_what_each_asr_model_transcribes reads it; `coverage` runs it, and its result does not differ by OS.
   - "docs/languages.md"
+  # Read by tests whose result does not differ by OS either.
+  - "docs/errors.md"
+  - "openspec/specs/engine-contract/spec.md"
+  - "model-plan.json"
+  - "tests/fixtures/protocol-events.ndjson"
   - ".github/scripts/check-coverage.ts"
   - "package.json"
   - "bun.lock"
