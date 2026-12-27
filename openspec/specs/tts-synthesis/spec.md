@@ -514,6 +514,11 @@ handoff, and exactly once on every path.
 - AND `$5` is read as "five dollars"
 - AND `$1,234.56` reads "one thousand two hundred thirty four dollars and fifty six cents"
 
+#### Scenario: A fraction sign is read as a fraction on Apple Silicon
+
+- WHEN Ira runs `kesha say --voice en-am_michael "Add 1½ cups"` on darwin-arm64
+- THEN `1½` is read as "one and a half", not "eleven two"
+
 #### Scenario: A formatted Russian phone number is read digit by digit
 
 - WHEN Maks runs `kesha say --voice ru-giga-m01 --ssml '<speak><say-as interpret-as="characters">79991234567</say-as></speak>' --out p.wav`
