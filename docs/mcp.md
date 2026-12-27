@@ -89,6 +89,24 @@ with the absolute path from `which kesha` (PowerShell: `Get-Command kesha`):
 { "mcpServers": { "kesha": { "command": "/Users/you/.bun/bin/kesha", "args": ["mcp"] } } }
 ```
 
+## Speech models between calls
+
+The first `transcribe_audio` call starts an Engine and loads the speech models; the calls after it run in the same Engine and
+skip the loading. The Engine exits 5 minutes after its last call, or when the client disconnects. A call that comes while
+another one runs gets an Engine of its own, so parallel calls take the memory of one Engine each.
+
+`KESHA_KEEP_ALIVE` sets another time: `30m`, `0` to free the models after each call, `-1` to keep them until the client
+disconnects. Set it in the client config:
+
+```json
+{ "mcpServers": { "kesha": { "command": "kesha", "args": ["mcp"], "env": { "KESHA_KEEP_ALIVE": "0" } } } }
+```
+
+An idle Engine that holds over 3 GB, as after a long recording on Linux, exits at once whatever the time says. Windows does not have this
+check: there the memory stays until the time runs out. `kesha ps` and `kesha stop` are for `kesha serve` and do not see this Engine.
+
+## Truncated WAV files
+
 `transcribe_audio` on a WAV whose header declares more audio than the file holds
 returns the transcript of the part present as the first text item and a second
 text item, `warning: <path> is truncated: its header declares 10.0 s of audio but the file holds 5.0 s; transcribing the part present`.
