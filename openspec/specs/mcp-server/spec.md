@@ -142,7 +142,7 @@ throwing when the file does not exist. On success it returns
 
 ### Requirement: `transcribe_audio` keeps one Resident Engine
 
-The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. The Resident Engine SHALL exit when the Keep-alive after its last call ends: `KESHA_KEEP_ALIVE`, else `5m`; `0` SHALL stop it after each call. It SHALL exit at once when it is idle and holds over 3 GB, and when the client disconnects. Each transcript SHALL equal the one a cold Engine gives. An Engine without `transcribe.stdin_loop` SHALL get one process per call.
+The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. The Resident Engine SHALL exit when the Keep-alive after its last call ends: `KESHA_KEEP_ALIVE`, else `5m`; `0` SHALL stop it after each call. It SHALL exit at once when it is idle and holds over 3 GB, and when the client disconnects. Each transcript SHALL equal the one a cold Engine gives. An Engine without `transcribe.stdin_loop`, and a server with debug output on, SHALL get one process per call.
 
 #### Scenario: Sona's agent transcribes one voice message after another
 

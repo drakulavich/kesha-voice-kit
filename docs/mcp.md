@@ -93,7 +93,7 @@ with the absolute path from `which kesha` (PowerShell: `Get-Command kesha`):
 
 The first `transcribe_audio` call starts an Engine and loads the speech models; the calls after it run in the same Engine and
 skip the loading. The Engine exits 5 minutes after its last call, or when the client disconnects. A call that comes while
-another one runs gets an Engine of its own, so parallel calls take the memory of one Engine each.
+another one runs gets an Engine of its own, so parallel calls take the memory of one Engine each. With `KESHA_DEBUG=1` every call gets an Engine of its own.
 
 `KESHA_KEEP_ALIVE` sets another time: `30m`, `0` to free the models after each call, `-1` to keep them until the client
 disconnects. Set it in the client config:

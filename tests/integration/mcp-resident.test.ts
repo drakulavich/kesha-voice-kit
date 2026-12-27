@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { log } from "../../src/log";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { registerTools } from "../../src/mcp/tools";
 import { ResidentEngine } from "../../src/serve/resident";
@@ -148,10 +149,23 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     process.env.KESHA_KEEP_ALIVE = "0";
     const { client, transcribe } = await connect();
     expect(await transcribe("one")).toBe("текст one");
-    expect(await waitForPidExit(engines()[0]!)).toBe(true);
     expect(await transcribe("two")).toBe("текст two");
     expect(engines()).toHaveLength(2);
+    expect(await waitForPidExit(engines()[1]!)).toBe(true);
     await client.close();
+  });
+
+  test("with debug output on, each call gets an Engine of its own", async () => {
+    log.debugEnabled = true;
+    try {
+      const { client, transcribe } = await connect();
+      expect(await transcribe("one")).toBe("текст one");
+      expect(await transcribe("two")).toBe("текст two");
+      expect(lines()).toEqual(["cold one", "cold two"]);
+      await client.close();
+    } finally {
+      log.debugEnabled = false;
+    }
   });
 
   test("an Engine without the loop still gets one process per call, side by side", async () => {

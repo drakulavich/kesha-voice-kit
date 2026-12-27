@@ -26,11 +26,10 @@ export function registerTools(server: McpServer, resident: ResidentEngine): void
       return await transcribeRouted(path, { signal, resident });
     } finally {
       busy = false;
+      resident.idle();
       // Reading the memory runs `ps`, so the answer goes out first.
       setImmediate(() => {
-        if (busy) return;
-        if ((resident.ps()?.memoryBytes ?? 0) > MAX_IDLE_ENGINE_BYTES) void resident.shutdown();
-        else resident.idle();
+        if (!busy && (resident.ps()?.memoryBytes ?? 0) > MAX_IDLE_ENGINE_BYTES) void resident.shutdown();
       });
     }
   }
