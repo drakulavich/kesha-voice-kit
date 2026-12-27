@@ -64,7 +64,10 @@ FLAC, AAC, OGG/Vorbis, Opus, AIFF, …); audio is mixed to mono and resampled to
 
 The CLI SHALL accept multiple audio files in one invocation, transcribe them
 sequentially, label each transcript with a `=== <file> ===` header in text mode,
-and continue after a failing file rather than aborting the batch.
+and continue after a failing file rather than aborting the batch. In plain text
+and `--format transcript` it SHALL write each transcript, and with `--verbose` its
+diagnostics, as soon as its file is done; JSON and TOON are one document, written
+after the last file.
 
 #### Scenario: One of three files is missing
 
@@ -80,6 +83,18 @@ and continue after a failing file rather than aborting the batch.
 - WHEN Maks runs `kesha note1.ogg note2.ogg`
 - THEN both transcripts appear in input order with headers
 - AND the process exits 0
+
+#### Scenario: Maks reads the first note while the second is transcribed
+
+- WHEN Maks runs `kesha note1.ogg note2.ogg` and `note1.ogg` is done
+- THEN its header and transcript are on stdout before `note2.ogg` is done
+
+#### Scenario: One file of the batch succeeds
+
+- GIVEN `a.ogg` exists but `b.ogg` does not
+- WHEN Ira runs `kesha a.ogg b.ogg`
+- THEN the transcript of `a.ogg` is printed under its `=== a.ogg ===` header
+- AND the process exits 1
 
 ### Requirement: A batch shares one Engine
 
@@ -174,10 +189,10 @@ is the opt-in that still reports those failures on stdout.
 - THEN stdout is `{ "results": [], "errors": [...] }` with a record per file
 - AND the process exits 1
 
-> *Technical Note — source: `src/cli/main.ts` (`writeOutput`). Suppression is
-> keyed on "no file produced a result", so `--format transcript` and `--verbose`
-> stop emitting their lone trailing newline here too; plain text already wrote
-> nothing. Decision and the rejected alternatives:
+> *Technical Note — source: `src/cli/main.ts` (`writeDocument`). Suppression is
+> keyed on "no file produced a result"; plain text and `--format transcript` are
+> written per result (`writeTranscript`), so they write nothing here either.
+> Decision and the rejected alternatives:
 > [#773](https://github.com/drakulavich/kesha-voice-kit/issues/773).*
 
 
@@ -313,6 +328,13 @@ installed Engine's `describe` does not list).
 - GIVEN a shell script that branches on `$?`
 - WHEN it runs `kesha good.ogg` / `kesha missing.ogg` / `kesha --json --toon x.ogg`
 - THEN it observes exit codes 0, 1, and 2 respectively
+
+#### Scenario: A failed file does not cut the output of the others
+
+- GIVEN `long.wav`, whose transcript is larger than a pipe's buffer, and no `missing.wav`
+- WHEN Ira runs `kesha --json long.wav missing.wav` into a slow reader
+- THEN the reader gets the whole document
+- AND the process exits 1
 
 #### Scenario: A per-file argument rejection is still a usage error
 
