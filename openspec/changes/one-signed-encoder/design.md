@@ -11,13 +11,12 @@ One 10 s recording with speech on Linux x64, read by Parakeet. The flags the pro
 | 5 | AVX-VNNI without AVX-512 (Intel N100) | no worse | not measured | not measured |
 | 6 | any, a silent recording | empty, as today | – | – |
 
-| # | Install, Linux x64 and Windows x64 | After |
+| # | Install | After |
 |---|---|---|
 | 7 | `kesha install` over today's encoder | the hash differs, the new file replaces the old one |
-| 8 | `kesha install` again, straight after row 7 | nothing is downloaded |
-| 9 | `kesha install --engine-version <older>` over the new encoder | the hash differs, that Engine's own file comes back |
-| 10 | `kesha install` after row 9 | the pinned Engine and the new encoder come back |
-| 11 | the Model cache of row 7 moved to a processor of another group | it transcribes; nothing is downloaded |
+| 8 | the Model cache of row 7 moved to a processor of another group | it transcribes; nothing is downloaded |
+
+A repeated install and a return to an older Engine work as for any pinned file today.
 
 "No worse", "faster" and "not slower" are the bars in D4.
 
@@ -41,21 +40,19 @@ A 7-bit weight still takes one byte: the file built by D3 has 655,163,241 bytes,
 
 **D3. The export checks every weight.** ONNX Runtime can clip to the full 8-bit range. The recipe therefore fails unless every `MatMulInteger` weight is signed and between −64 and 64 and every `ConvInteger` weight is unsigned. The recipe goes in the model card, as the current one does.
 
-**D4. What the measurement must show.** Every run uses Parakeet by name (`--asr parakeet`, `KESHA_ASR=parakeet` for `kesha serve`) and the log shows which model answered, since GigaAM takes Russian where it is installed. Each run records the processor's flags, and they decide which bar applies. All variants run in turn on the same machine.
+**D4. What the measurement had to show, and showed.** On 28 December 2026, on 12 GitHub runners ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/52163518059)), Parakeet by name, today's encoder and the new one in turn on each machine. The flags the processor reports decide its group. "Not slower" is a median at most 3% higher.
 
-| What | Compared with | Bar |
+| What | Bar | Met |
 |---|---|---|
-| 10 s request to `kesha serve`, median, VNNI | today's encoder in the same Engine, and the released v2.13.0 | at least 1.2 times faster than each |
-| The same, no VNNI | the same two | not slower than either |
-| `kesha <file>`, 10 s, model file in the disk cache | the same two | not slower than either |
-| Word error rate, for `ru_ru` and `en_us` of FLEURS and for VNNI and no VNNI, four numbers | today's encoder on the same clips | each at most 0.2 points higher |
-| Clips with an empty text, each of the four groups | the same | no more |
-| Russian clips with Ukrainian letters, VNNI and no VNNI | the same | no more |
-| The 20 benchmark fixtures, with VNNI, with AMX and without VNNI | the same | every changed word read, none worse |
+| 10 s request to `kesha serve`, VNNI | at least 1.2 times faster | yes, 1.4 to 3.7 |
+| The same, no VNNI | not slower | yes, about 1.15 times faster |
+| `kesha <file>`, 10 s, model file in the disk cache | not slower | yes, 3 to 10% faster |
+| Word error rate on FLEURS `ru_ru` and `en_us`, with and without VNNI | each at most 0.2 points higher | yes, −0.07 to +0.08 |
+| Clips with an empty text | no more | yes, none |
+| Russian clips with Ukrainian letters | no more | yes, 1 → 0 with VNNI, none without |
+| The 20 benchmark fixtures | every changed word read, none worse | **no: one capital letter lost** |
 
-"Not slower" means a median at most 3% higher. The number of clips stands beside each result. v2.13.0 isolates what a person gains; the same Engine isolates the encoder.
-
-**Measured** on 28 December 2026 on 12 GitHub runners ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/52163518059)). Times are medians through the released v2.13.0, the newest Engine there is, so both comparisons of the table are one:
+Times are medians through the released v2.13.0, the newest Engine there is:
 
 | Processor | Runners | 10 s to `kesha serve`, ms | Faster | `kesha <file>`, 10 s, ms |
 |---|---|---|---|---|
@@ -74,9 +71,8 @@ Texts, from Python on ONNX Runtime 1.32:
 | `ru_ru` | no VNNI | 290 | 5.43% → 5.41% | −0.02 (−0.27 to 0.25) | 0 → 0 |
 | `en_us` | no VNNI | 242 | 5.17% → 5.21% | +0.04 (−0.16 to 0.25) | 0 → 0 |
 
-- **Every number meets its bar.** Russian clips with Ukrainian letters: 1 → 0 with VNNI, 0 → 0 without.
+- **The missed bar.** With VNNI `Шенгенская` became `шенгенская` in one fixture. Without VNNI one word changed for the better: `ентомологами` became `энтомологами`. Nothing else changed in the 20 texts. By D5 the user decides whether the lost capital is acceptable.
 - **AMX** gave the same text as VNNI without AMX on all 198 clips that both read.
-- **The 20 fixtures** changed in one word on each kind of processor. With VNNI `Шенгенская` lost its capital letter. Without VNNI `ентомологами` became the correct `энтомологами`. The lost capital is the one change for the worse.
 - The rates cover part of FLEURS, so they do not compare with the 4.74% of the whole set.
 
 **D5. A missed bar stops the change.** The numbers go to #1907 and the user decides. The next candidate is a full 8-bit signed copy that `kesha install` writes, with today's file kept for processors without VNNI. It needs a measurement and a spec of its own.
