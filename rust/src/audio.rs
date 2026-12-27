@@ -143,13 +143,13 @@ fn open_format(path: &Path) -> Result<OpenedTrack> {
 }
 
 /// Stream `path` through the decoder, handing every decoded buffer's
-/// interleaved samples and the channel count to `on_samples`. Returns the
-/// track's sample rate. Consumers that don't need the audio itself must not
+/// interleaved samples, the channel count and the track's sample rate to
+/// `on_samples`. Consumers that don't need the audio itself must not
 /// retain the slice, so they stay O(1) in memory.
-fn decode_packets<F: FnMut(&[f32], usize) -> ControlFlow<()>>(
+fn decode_packets<F: FnMut(&[f32], usize, u32) -> Result<ControlFlow<()>>>(
     path: &Path,
     mut on_samples: F,
-) -> Result<u32> {
+) -> Result<()> {
     let OpenedTrack {
         mut format,
         track_id,
@@ -204,12 +204,12 @@ fn decode_packets<F: FnMut(&[f32], usize) -> ControlFlow<()>>(
         };
 
         decoded.copy_to_vec_interleaved(&mut samples);
-        if on_samples(&samples, channels).is_break() {
+        if on_samples(&samples, channels, sample_rate)?.is_break() {
             break;
         }
     }
 
-    Ok(sample_rate)
+    Ok(())
 }
 
 fn mix_to_mono(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
@@ -228,7 +228,7 @@ fn mix_to_mono(samples: &[f32], channels: usize, mono: &mut Vec<f32>) {
 /// batch decode reach the model through the same filter. `FixedAsync::Input`
 /// makes `input_frames_next()` a constant `chunk_size`, which is what lets the
 /// live path buffer whole blocks.
-pub(crate) fn sinc_resampler(ratio: f64, chunk_size: usize) -> Result<Async<f32>> {
+fn sinc_resampler(ratio: f64, chunk_size: usize) -> Result<Async<f32>> {
     let sinc_len = 128;
     let window = WindowFunction::BlackmanHarris2;
     let params = SincInterpolationParameters {
@@ -242,7 +242,96 @@ pub(crate) fn sinc_resampler(ratio: f64, chunk_size: usize) -> Result<Async<f32>
         .context("failed to create resampler")
 }
 
-pub(crate) const RESAMPLER_CHUNK_SIZE: usize = 1024;
+const RESAMPLER_CHUNK_SIZE: usize = 1024;
+
+/// A resampler that outlives a single call, so a live session's chunk boundaries
+/// don't each get a flushed-and-restarted filter the way repeated
+/// [`resample_mono`] calls would.
+pub(crate) struct StreamResampler {
+    inner: Option<Async<f32>>,
+    pending: Vec<f32>,
+    ratio: f64,
+}
+
+impl StreamResampler {
+    pub(crate) fn new(src_rate: u32, dst_rate: u32) -> Result<Self> {
+        if src_rate == 0 {
+            anyhow::bail!("the audio reports a sample rate of 0 Hz");
+        }
+        let ratio = dst_rate as f64 / src_rate as f64;
+        let inner = if src_rate == dst_rate {
+            None
+        } else {
+            Some(sinc_resampler(ratio, RESAMPLER_CHUNK_SIZE)?)
+        };
+        Ok(Self {
+            inner,
+            pending: Vec::new(),
+            ratio,
+        })
+    }
+
+    /// Converts as many whole blocks as `samples` completes, carrying the
+    /// remainder into the next call so no input is dropped at a boundary.
+    pub(crate) fn push(&mut self, samples: &[f32]) -> Result<Vec<f32>> {
+        let Some(resampler) = self.inner.as_mut() else {
+            return Ok(samples.to_vec());
+        };
+
+        self.pending.extend_from_slice(samples);
+        let mut out = Vec::new();
+        let mut consumed = 0usize;
+        loop {
+            let needed = resampler.input_frames_next();
+            if self.pending.len() - consumed < needed {
+                break;
+            }
+            let block = vec![self.pending[consumed..consumed + needed].to_vec()];
+            out.extend_from_slice(&process_block(resampler, &block, needed)?);
+            consumed += needed;
+        }
+        self.pending.drain(..consumed);
+        Ok(out)
+    }
+
+    /// Zero-pads the leftover partial block and keeps only the output that
+    /// corresponds to real input, matching `resample_mono`'s tail handling.
+    pub(crate) fn drain(&mut self) -> Result<Vec<f32>> {
+        let Some(resampler) = self.inner.as_mut() else {
+            return Ok(std::mem::take(&mut self.pending));
+        };
+        if self.pending.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let remaining = self.pending.len();
+        let needed = resampler.input_frames_next();
+        let mut last = std::mem::take(&mut self.pending);
+        last.resize(needed, 0.0);
+        let block = vec![last];
+        let produced = process_block(resampler, &block, needed)?;
+        let real = ((remaining as f64 * self.ratio) as usize).min(produced.len());
+        Ok(produced[..real].to_vec())
+    }
+}
+
+fn process_block(
+    resampler: &mut Async<f32>,
+    block: &[Vec<f32>],
+    frames: usize,
+) -> Result<Vec<f32>> {
+    let input = SequentialSliceOfVecs::new(block, 1, frames)
+        .context("failed to create resampler input adapter")?;
+    let out_max = resampler.output_frames_max();
+    let mut out_data: Vec<Vec<f32>> = vec![vec![0.0f32; out_max]; 1];
+    let mut output = SequentialSliceOfVecs::new_mut(&mut out_data, 1, out_max)
+        .context("failed to create resampler output adapter")?;
+    let (_frames_in, frames_out) = resampler
+        .process_into_buffer(&input, &mut output, None)
+        .context("resampling failed")?;
+    out_data[0].truncate(frames_out);
+    Ok(out_data.remove(0))
+}
 
 pub(crate) fn resample_mono<'a>(
     samples: impl Into<Cow<'a, [f32]>>,
@@ -254,81 +343,48 @@ pub(crate) fn resample_mono<'a>(
         return Ok(samples.into_owned());
     }
 
-    let ratio = dst_rate as f64 / src_rate as f64;
-    let chunk_size = RESAMPLER_CHUNK_SIZE;
-    let channels = 1usize;
-
-    let mut resampler = sinc_resampler(ratio, chunk_size)?;
-
-    let total_frames = samples.len();
-
-    let mut output_mono: Vec<f32> =
-        Vec::with_capacity((total_frames as f64 * ratio * 1.1) as usize);
-
-    let mut frame_offset = 0usize;
-
-    while frame_offset + chunk_size <= total_frames {
-        let frames_needed = resampler.input_frames_next();
-        if frame_offset + frames_needed > total_frames {
-            break;
-        }
-
-        let chunk = [samples[frame_offset..frame_offset + frames_needed].to_vec()];
-
-        let input_adapter = SequentialSliceOfVecs::new(&chunk, channels, frames_needed)
-            .context("failed to create input adapter")?;
-
-        let out_max = resampler.output_frames_max();
-        let mut out_data: Vec<Vec<f32>> = vec![vec![0.0f32; out_max]; channels];
-        let mut output_adapter = SequentialSliceOfVecs::new_mut(&mut out_data, channels, out_max)
-            .context("failed to create output adapter")?;
-
-        let (_frames_in, frames_out) = resampler
-            .process_into_buffer(&input_adapter, &mut output_adapter, None)
-            .context("resampling failed")?;
-
-        output_mono.extend_from_slice(&out_data[0][..frames_out]);
-        frame_offset += frames_needed;
+    let mut resampler = StreamResampler::new(src_rate, dst_rate)?;
+    let mut out = Vec::with_capacity(samples.len() * dst_rate as usize / src_rate as usize);
+    for piece in samples.chunks(RESAMPLER_CHUNK_SIZE) {
+        out.extend(resampler.push(piece)?);
     }
+    out.extend(resampler.drain()?);
+    Ok(out)
+}
 
-    // Flush remaining samples with zero-padding
-    if frame_offset < total_frames {
-        let remaining = total_frames - frame_offset;
-        let frames_needed = resampler.input_frames_next();
-        let mut last_chunk: Vec<f32> = samples[frame_offset..].to_vec();
-        last_chunk.resize(frames_needed, 0.0);
-
-        let chunk: Vec<Vec<f32>> = vec![last_chunk];
-        let input_adapter = SequentialSliceOfVecs::new(&chunk, channels, frames_needed)
-            .context("failed to create input adapter")?;
-
-        let out_max = resampler.output_frames_max();
-        let mut out_data: Vec<Vec<f32>> = vec![vec![0.0f32; out_max]; channels];
-        let mut output_adapter = SequentialSliceOfVecs::new_mut(&mut out_data, channels, out_max)
-            .context("failed to create output adapter")?;
-
-        let (_frames_in, frames_out) = resampler
-            .process_into_buffer(&input_adapter, &mut output_adapter, None)
-            .context("resampling failed")?;
-
-        // Only keep output proportional to remaining real input
-        let real_out = ((remaining as f64 * ratio) as usize).min(frames_out);
-        output_mono.extend_from_slice(&out_data[0][..real_out]);
+/// Hands over 16 kHz mono in pieces while the file decodes, so the source-rate audio is never held whole.
+pub(crate) fn decode_resampled(
+    path: &Path,
+    mut on_piece: impl FnMut(Vec<f32>) -> Result<()>,
+) -> Result<()> {
+    let mut resampler = None;
+    let mut mono: Vec<f32> = Vec::new();
+    decode_packets(path, |samples, channels, rate| {
+        mono.clear();
+        mix_to_mono(samples, channels, &mut mono);
+        let resampler = match &mut resampler {
+            Some(open) => open,
+            None => resampler.insert(StreamResampler::new(rate, TARGET_SAMPLE_RATE)?),
+        };
+        on_piece(resampler.push(&mono)?)?;
+        Ok(ControlFlow::Continue(()))
+    })?;
+    match resampler {
+        Some(mut resampler) => on_piece(resampler.drain()?),
+        None => Ok(()),
     }
-
-    Ok(output_mono)
 }
 
 /// Takes `&Path` rather than `&str`: the sole call site that needed to
 /// express an arbitrary OS path without a lossy round-trip (#958).
 pub fn load_audio(path: &Path) -> Result<Vec<f32>> {
     stage("audio", || {
-        let mut mono: Vec<f32> = Vec::new();
-        let sample_rate = decode_packets(path, |samples, channels| {
-            mix_to_mono(samples, channels, &mut mono);
-            ControlFlow::Continue(())
+        let mut resampled = Vec::new();
+        decode_resampled(path, |piece| {
+            resampled.extend(piece);
+            Ok(())
         })?;
-        resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)
+        Ok(resampled)
     })
 }
 
@@ -341,15 +397,15 @@ pub fn load_audio_truncated(path: &str, max_seconds: f32) -> Result<Vec<f32>> {
         // A second past the window keeps the resampler's zero-padded flush out of it.
         let keep = ((max_seconds + 1.0) * rate as f32) as usize;
         let mut mono: Vec<f32> = Vec::new();
-        let sample_rate = decode_packets(path, |samples, channels| {
+        decode_packets(path, |samples, channels, _| {
             mix_to_mono(samples, channels, &mut mono);
-            if mono.len() >= keep {
+            Ok(if mono.len() >= keep {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
-            }
+            })
         })?;
-        let samples = resample_mono(mono, sample_rate, TARGET_SAMPLE_RATE)?;
+        let samples = resample_mono(mono, rate, TARGET_SAMPLE_RATE)?;
         let max_samples = (max_seconds * TARGET_SAMPLE_RATE as f32) as usize;
         Ok(samples.into_iter().take(max_samples).collect())
     })
@@ -385,14 +441,14 @@ pub fn samples_are_digital_silence(samples: &[f32]) -> bool {
 pub fn is_digital_silence(path: &Path) -> Result<bool> {
     let mut decoded = 0usize;
     let mut silent = true;
-    decode_packets(path, |samples, _| {
+    decode_packets(path, |samples, _, _| {
         decoded += samples.len();
-        if !samples_are_digital_silence(samples) {
+        Ok(if !samples_are_digital_silence(samples) {
             silent = false;
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
-        }
+        })
     })?;
     // A file that decodes to nothing is damaged, not silent: the backend reports it.
     Ok(silent && decoded > 0)
@@ -478,6 +534,45 @@ mod tests {
         let truncated = load_audio_truncated(path.to_str().unwrap(), 10.0).unwrap();
         assert_eq!(truncated.len(), 160_000);
         assert_eq!(truncated, full[..160_000]);
+    }
+
+    #[test]
+    fn a_file_resampled_packet_by_packet_equals_one_resampled_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        for (rate, frames) in [
+            (8_000, 30_001_usize),
+            (16_000, 5_000),
+            (44_100, 100_000),
+            (48_000, 1),
+        ] {
+            let whole: Vec<f32> = (0..frames)
+                .map(|i| f32::from((i * 7_919 % 30_011) as i16) / 32_768.0)
+                .collect();
+            let path = dir.path().join(format!("{rate}.wav"));
+            let spec = hound::WavSpec {
+                channels: 2,
+                sample_rate: rate,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            };
+            let mut w = hound::WavWriter::create(&path, spec).unwrap();
+            for s in &whole {
+                w.write_sample((s * 32_768.0) as i16).unwrap();
+                w.write_sample((s * 32_768.0) as i16).unwrap();
+            }
+            w.finalize().unwrap();
+
+            let loaded = load_audio(&path).unwrap();
+            assert_eq!(
+                loaded,
+                resample_mono(whole.as_slice(), rate, 16_000).unwrap(),
+                "{rate}"
+            );
+            let mut whole_blocks = whole;
+            whole_blocks.resize(frames.next_multiple_of(1024), 0.0);
+            let never_drained = resample_mono(whole_blocks, rate, 16_000).unwrap();
+            assert_eq!(loaded, never_drained[..loaded.len()], "{rate}");
+        }
     }
 
     fn mixed(samples: &[f32], channels: usize) -> Vec<f32> {

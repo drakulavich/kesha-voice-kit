@@ -19,6 +19,7 @@ use ort::value::Value;
 use std::path::Path;
 
 use crate::errors::{CodedContext, ErrorCode};
+use crate::recording::Samples;
 
 pub const SAMPLE_RATE: u32 = 16_000;
 /// 32 ms @ 16 kHz — Silero v5's mandated hop for 16 kHz audio.
@@ -30,6 +31,8 @@ const FRAME_SAMPLES: usize = 512;
 const CONTEXT_SAMPLES: usize = 64;
 const INPUT_SAMPLES: usize = CONTEXT_SAMPLES + FRAME_SAMPLES;
 const STATE_LEN: usize = 2 * 128;
+/// Whole frames, so only the last one of the audio is zero-padded.
+const READ_SAMPLES: usize = 256 * FRAME_SAMPLES;
 
 #[derive(Debug, Clone, Copy)]
 pub struct VadConfig {
@@ -123,6 +126,26 @@ pub struct VadDetector {
     session: Session,
 }
 
+/// Hands over every frame of `audio` behind the 64 samples before it, zeros at first
+/// (matches upstream's `OnnxWrapper.__call__` in silero_vad/utils_vad.py).
+fn for_each_input(
+    audio: &(impl Samples + ?Sized),
+    mut run: impl FnMut(&[f32]) -> Result<()>,
+) -> Result<()> {
+    let mut input = [0.0_f32; INPUT_SAMPLES];
+    for start in (0..audio.len()).step_by(READ_SAMPLES) {
+        let block = audio.read(start..(start + READ_SAMPLES).min(audio.len()))?;
+        for chunk in block.chunks(FRAME_SAMPLES) {
+            input.copy_within(FRAME_SAMPLES.., 0);
+            let frame = &mut input[CONTEXT_SAMPLES..];
+            frame[..chunk.len()].copy_from_slice(chunk);
+            frame[chunk.len()..].fill(0.0);
+            run(&input)?;
+        }
+    }
+    Ok(())
+}
+
 impl VadDetector {
     pub fn load(model_path: &Path) -> Result<Self> {
         // #990: decoder LSTM rejects >1 frame/call; intra_threads(1) is bit-identical (tuned_session_matches_default_bit_for_bit) — the value itself is pinned only in source (load_pins_intra_threads_one_in_source), since ort has no getter.
@@ -144,7 +167,11 @@ impl VadDetector {
     /// Detect speech segments in a 16 kHz mono f32 waveform.
     /// Returns `Vec<(start_s, end_s)>` in ascending order. Empty audio
     /// yields an empty vec without erroring.
-    pub fn detect_segments(&mut self, audio: &[f32], cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
+    pub fn detect_segments(
+        &mut self,
+        audio: &(impl Samples + ?Sized),
+        cfg: VadConfig,
+    ) -> Result<Vec<(f32, f32)>> {
         if audio.is_empty() {
             return Ok(vec![]);
         }
@@ -152,25 +179,14 @@ impl VadDetector {
         Ok(post_process(&probs, audio.len(), cfg, SAMPLE_RATE))
     }
 
-    fn frame_probs(&mut self, audio: &[f32]) -> Result<Vec<f32>> {
-        // Rolling 64-sample context starts as zeros and is updated to the
-        // last 64 samples of each processed chunk (matches upstream's
-        // `OnnxWrapper.__call__` in silero_vad/utils_vad.py).
+    fn frame_probs(&mut self, audio: &(impl Samples + ?Sized)) -> Result<Vec<f32>> {
         let mut state = vec![0.0_f32; STATE_LEN];
-        let mut input_buf = vec![0.0_f32; INPUT_SAMPLES];
         let mut probs: Vec<f32> = Vec::with_capacity(audio.len().div_ceil(FRAME_SAMPLES));
 
-        for chunk in audio.chunks(FRAME_SAMPLES) {
-            let tail_start = INPUT_SAMPLES - CONTEXT_SAMPLES;
-            input_buf.copy_within(tail_start..INPUT_SAMPLES, 0);
-            let dst = &mut input_buf[CONTEXT_SAMPLES..];
-            dst[..chunk.len()].copy_from_slice(chunk);
-            if chunk.len() < FRAME_SAMPLES {
-                dst[chunk.len()..].fill(0.0);
-            }
-
-            probs.push(self.frame_probability(&input_buf, &mut state)?);
-        }
+        for_each_input(audio, |input| {
+            probs.push(self.frame_probability(input, &mut state)?);
+            Ok(())
+        })?;
 
         Ok(probs)
     }
@@ -307,6 +323,30 @@ fn ms_to_samples_ceil(ms: u32, sample_rate: u32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frames_follow_each_other_across_the_blocks_audio_is_read_in() {
+        let length = READ_SAMPLES + FRAME_SAMPLES + 100;
+        let audio: Vec<f32> = (1..=length).map(|i| i as f32).collect();
+        let mut inputs = Vec::new();
+        for_each_input(&audio, |input| {
+            inputs.push(input.to_vec());
+            Ok(())
+        })
+        .unwrap();
+
+        assert_eq!(inputs.len(), 258);
+        let sample = |at: usize| match at.checked_sub(CONTEXT_SAMPLES) {
+            Some(i) if i < length => (i + 1) as f32,
+            _ => 0.0,
+        };
+        for (frame, input) in inputs.iter().enumerate() {
+            let expected: Vec<f32> = (0..INPUT_SAMPLES)
+                .map(|i| sample(frame * FRAME_SAMPLES + i))
+                .collect();
+            assert!(input[..] == expected[..], "frame {frame}");
+        }
+    }
 
     #[test]
     fn a_corrupt_model_file_fails_to_load_as_a_model_error() {

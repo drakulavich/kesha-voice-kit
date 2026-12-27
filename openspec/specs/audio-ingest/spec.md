@@ -217,9 +217,30 @@ The Engine SHALL present decoded audio to every model as single-channel samples 
 > `rust/src/audio.rs::sinc_resampler` — a 128-tap
 > Blackman-Harris windowed sinc with cubic interpolation, `FixedAsync::Input`,
 > chunk size 1024 — the same construction the live capture path uses.
-> `rust/src/audio.rs::load_audio` is decode → mix → resample. Unit tests in
+> `rust/src/audio.rs::load_audio` decodes, mixes and resamples packet by packet. Unit tests in
 > `rust/src/audio.rs::tests` cover the mono pass-through, the averaging, and
 > output length within ±16 frames for 8 k/22.05 k/44.1 k/48 kHz.*
+
+### Requirement: A long recording does not stay in memory
+
+Transcription with VAD, in fixed windows or on GigaAM SHALL hold at most about two minutes of decoded audio in memory besides the piece being transcribed; the rest SHALL wait in a temporary file that has no name and is gone when the process ends, however it ends. When the temporary file cannot be written, the audio SHALL stay in memory and the transcription SHALL go on.
+
+#### Scenario: Maks transcribes a three-hour meeting
+
+- GIVEN a three-hour stereo 48 kHz WAV and the VAD model installed
+- WHEN Maks transcribes it
+- THEN the Engine needs about as much memory as for ten minutes of the same audio
+- AND no file of it is left in the temporary directory
+
+#### Scenario: The disk is full
+
+- GIVEN no free space in the temporary directory
+- WHEN Ira transcribes an hour of audio
+- THEN the transcript is the same, and the audio is held in memory
+
+> *Technical Note — `rust/src/recording.rs::Recording`. The file takes 230 MB per
+> hour of audio (16 kHz, 32-bit). Speech without a pause is one piece for Parakeet, so it is
+> read into memory whole.*
 
 ### Requirement: Language detection sees a bounded prefix of the audio
 
@@ -277,9 +298,9 @@ The Engine SHALL answer duration from container metadata without decoding, and S
 - `load_audio_truncated` decodes the entire file and then discards the tail, so
   the bounded-prefix guarantee is about what the model sees, not about decode
   cost. On a 90-minute file, language detection still pays a full decode.
-- `load_audio` holds the whole recording in memory as mono samples at the source
-  rate before resampling, so peak memory scales with duration. Nothing caps it, and no
-  requirement above states a supported maximum input length.
+- `load_audio`, which a single pass without VAD uses, holds the whole recording in
+  memory at 16 kHz, so its peak memory scales with duration.
+- No requirement above states a supported maximum input length.
 - `rust/src/audio.rs::mix_to_mono` treats a zero-channel track as mono and
   returns the interleaved buffer unchanged (covered by a unit test that
   asserts it does not panic). That is a defensive path, not a specified
