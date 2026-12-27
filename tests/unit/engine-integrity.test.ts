@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   engineChecksums,
@@ -507,6 +507,21 @@ describe("a cached install of the pinned engine is held to the pin", () => {
         30_000,
       );
 
+      testHere(
+        `the signing record of the ${what} is left alone when signing changes nothing`,
+        async () => {
+          const record = `${join(dirname(getEngineBinPath()), fileBasename)}.signed-sha256`;
+          await keshaInstall();
+          const longAgo = new Date("2001-01-01T00:00:00Z");
+          utimesSync(record, longAgo, longAgo);
+
+          await keshaInstall();
+
+          expect(statSync(record).mtime).toEqual(longAgo);
+        },
+        30_000,
+      );
+
       for (const [unchecked, version] of [
         ["installed by --engine-version", OVERRIDE],
         ["beside KESHA_ENGINE_BIN", PINNED],
@@ -526,6 +541,24 @@ describe("a cached install of the pinned engine is held to the pin", () => {
           30_000,
         );
     }
+
+    (canChmod ? darwinTest : test.skip)(
+      "a signed engine that cannot be hashed after signing keeps its valid record, and is not downloaded again",
+      async () => {
+        const binPath = getEngineBinPath();
+        await keshaInstall();
+        writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\n[ "$f" != "${binPath}" ] || chmod 000 "$f"\n`);
+        expect(await keshaInstall(1)).toContain("Could not update the signing record of kesha-engine binary (EACCES");
+        chmodSync(binPath, 0o755);
+        stubCodesign("# re-signed");
+
+        const stderr = await keshaInstall();
+
+        expect(stderr).not.toContain("Downloading");
+        expect(readFileSync(`${binPath}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n`)}\n`);
+      },
+      30_000,
+    );
 
     darwinTest(
       "an unreadable signing record counts as no record, and the engine is replaced",

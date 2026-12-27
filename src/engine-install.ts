@@ -167,8 +167,10 @@ type Verification = string | typeof UNPINNED;
 async function trustAsset(path: string, displayName: string, verified: Verification, identity?: string[]): Promise<void> {
   darwinTrustBinary(path, displayName, identity);
   if (process.platform !== "darwin" || verified === UNPINNED) return;
+  const record = `${verified} ${await sha256OfFile(path)}`;
+  if (readSignedSha(path) === record) return;
   rmSync(signedShaPath(path), { recursive: true, force: true });
-  writeFileSync(signedShaPath(path), `${verified} ${await sha256OfFile(path)}\n`);
+  writeFileSync(signedShaPath(path), `${record}\n`);
 }
 
 function trustVerifiedDownload(path: string, displayName: string, pin: string): Promise<void> {
