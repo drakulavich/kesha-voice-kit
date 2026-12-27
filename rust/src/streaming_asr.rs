@@ -6,11 +6,9 @@
 use std::os::fd::OwnedFd;
 
 use anyhow::{Context, Result};
-use audioadapter_buffers::direct::SequentialSliceOfVecs;
 use fluidaudio_rs::FluidAudio;
-use rubato::{Async, Resampler};
 
-use crate::audio::{sinc_resampler, RESAMPLER_CHUNK_SIZE, TARGET_SAMPLE_RATE};
+use crate::audio::{StreamResampler, TARGET_SAMPLE_RATE};
 use crate::fluid_stdout::with_silenced_stdout;
 
 /// A single streaming ASR session: `start` once, `feed` as samples arrive,
@@ -90,95 +88,6 @@ impl StreamingAsrSession {
         with_silenced_stdout(self.devnull.as_ref(), || self.audio.streaming_asr_finish())
             .context("FluidAudio streaming transcription failed")
     }
-}
-
-/// A resampler that outlives a single call, so a live session's chunk boundaries
-/// don't each get a flushed-and-restarted filter the way repeated
-/// [`crate::audio::resample_mono`] calls would.
-struct StreamResampler {
-    inner: Option<Async<f32>>,
-    pending: Vec<f32>,
-    ratio: f64,
-}
-
-impl StreamResampler {
-    fn new(src_rate: u32, dst_rate: u32) -> Result<Self> {
-        if src_rate == 0 {
-            anyhow::bail!("microphone reported a sample rate of 0 Hz");
-        }
-        let ratio = dst_rate as f64 / src_rate as f64;
-        let inner = if src_rate == dst_rate {
-            None
-        } else {
-            Some(sinc_resampler(ratio, RESAMPLER_CHUNK_SIZE)?)
-        };
-        Ok(Self {
-            inner,
-            pending: Vec::new(),
-            ratio,
-        })
-    }
-
-    /// Converts as many whole blocks as `samples` completes, carrying the
-    /// remainder into the next call so no input is dropped at a boundary.
-    fn push(&mut self, samples: &[f32]) -> Result<Vec<f32>> {
-        let Some(resampler) = self.inner.as_mut() else {
-            return Ok(samples.to_vec());
-        };
-
-        self.pending.extend_from_slice(samples);
-        let mut out = Vec::new();
-        let mut consumed = 0usize;
-        loop {
-            let needed = resampler.input_frames_next();
-            if self.pending.len() - consumed < needed {
-                break;
-            }
-            let block = vec![self.pending[consumed..consumed + needed].to_vec()];
-            out.extend_from_slice(&process_block(resampler, &block, needed)?);
-            consumed += needed;
-        }
-        self.pending.drain(..consumed);
-        Ok(out)
-    }
-
-    /// Zero-pads the leftover partial block and keeps only the output that
-    /// corresponds to real input, matching `resample_mono`'s tail handling.
-    fn drain(&mut self) -> Result<Vec<f32>> {
-        let Some(resampler) = self.inner.as_mut() else {
-            return Ok(std::mem::take(&mut self.pending));
-        };
-        if self.pending.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let remaining = self.pending.len();
-        let needed = resampler.input_frames_next();
-        let mut last = std::mem::take(&mut self.pending);
-        last.resize(needed, 0.0);
-        let block = vec![last];
-        let produced = process_block(resampler, &block, needed)?;
-        let real = ((remaining as f64 * self.ratio) as usize).min(produced.len());
-        Ok(produced[..real].to_vec())
-    }
-}
-
-fn process_block(
-    resampler: &mut Async<f32>,
-    block: &[Vec<f32>],
-    frames: usize,
-) -> Result<Vec<f32>> {
-    let input = SequentialSliceOfVecs::new(block, 1, frames)
-        .context("failed to create resampler input adapter")?;
-    let out_max = resampler.output_frames_max();
-    let mut out_data: Vec<Vec<f32>> = vec![vec![0.0f32; out_max]; 1];
-    let mut output = SequentialSliceOfVecs::new_mut(&mut out_data, 1, out_max)
-        .context("failed to create resampler output adapter")?;
-    let (_frames_in, frames_out) = resampler
-        .process_into_buffer(&input, &mut output, None)
-        .context("resampling microphone audio failed")?;
-    out_data[0].truncate(frames_out);
-    Ok(out_data.remove(0))
 }
 
 #[cfg(test)]
