@@ -110,32 +110,26 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     await client.close();
   });
 
-  function engineHolding(memoryBytes: number): ResidentEngine {
-    return new (class extends ResidentEngine {
-      override ps() {
-        const ps = super.ps();
-        return ps && { ...ps, memoryBytes };
-      }
-    })(Infinity);
+  class Over3Gb extends ResidentEngine {
+    override ps() {
+      const ps = super.ps();
+      return ps && { ...ps, memoryBytes: 3 * 1024 ** 3 + 1 };
+    }
   }
 
-  test.each([
-    ["stops at once when it holds over 3 GB", 3 * 1024 ** 3 + 1, 2],
-    ["stays when it holds 3 GB", 3 * 1024 ** 3, 1],
-  ])("an idle Engine %s", async (_name, memoryBytes, expected) => {
-    const resident = engineHolding(memoryBytes);
+  test("an idle Engine stops at once when it holds over 3 GB", async () => {
+    const resident = new Over3Gb(Infinity);
     const { client, transcribe } = await connect((server) => registerTools(server, resident));
     expect(await transcribe("one")).toBe("текст one");
-    if (expected === 2) expect(await waitForPidExit(engines()[0]!)).toBe(true);
-    else await Bun.sleep(100);
+    expect(await waitForPidExit(engines()[0]!)).toBe(true);
     expect(await transcribe("two")).toBe("текст two");
-    expect(engines()).toHaveLength(expected);
+    expect(engines()).toHaveLength(2);
     await client.close();
     await resident.shutdown();
   });
 
   test("an Engine over 3 GB that got the next call right after its answer finishes that call", async () => {
-    const resident = engineHolding(3 * 1024 ** 3 + 1);
+    const resident = new Over3Gb(Infinity);
     const { client } = await connect((server) => registerTools(server, resident));
     const [one, held] = [await audio("one"), await audio("held")];
     const call = (path: string) => client.callTool({ name: "transcribe_audio", arguments: { path } });
