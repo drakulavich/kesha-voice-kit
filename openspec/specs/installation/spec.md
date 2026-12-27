@@ -463,7 +463,7 @@ cannot be spawned SHALL NOT abort the install.
 The Engine SHALL keep the partial of a model file when the download runs out of attempts or
 the process dies, and the next install SHALL request only the bytes that are missing.
 `--no-cache` SHALL start from zero. The Engine SHALL give up after 5 attempts in a row that
-added less than 1 MiB.
+together added less than 1 MiB.
 
 #### Scenario: Maks re-runs an install that was killed near the end
 

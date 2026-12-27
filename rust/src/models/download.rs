@@ -313,8 +313,8 @@ fn download_verified(cache: &Path, f: &ModelFile, no_cache: bool) -> Result<()> 
 /// off between attempts. The verified write inside each attempt is unchanged:
 /// retry covers the request, never the hash check (#174).
 ///
-/// The budget counts attempts in a row that staged less than `MIN_PROGRESS` new
-/// bytes, so a link that keeps dropping but keeps delivering gets to the end.
+/// The budget counts attempts in a row that together staged less than `MIN_PROGRESS`
+/// new bytes, so a link that keeps dropping but keeps delivering gets to the end.
 fn download_with_retries(url: &str, f: &ModelFile, target: &Path, no_cache: bool) -> Result<()> {
     let mut staging = Staging::resumable(target, f.sha256);
     if let (true, Some(staging)) = (no_cache, &mut staging) {
@@ -364,8 +364,8 @@ fn download_with_retries(url: &str, f: &ModelFile, target: &Path, no_cache: bool
 /// per-IP 429 window without leaving a dead download hanging for minutes (#724).
 const MAX_DOWNLOAD_ATTEMPTS: u32 = 5;
 const DNS_MAX_ATTEMPTS: u32 = 3;
-/// New bytes that buy a fresh set of attempts. A link that delivers less per
-/// attempt still ends after `MAX_DOWNLOAD_ATTEMPTS`.
+/// New bytes that buy a fresh set of attempts. A link that delivers less in
+/// `MAX_DOWNLOAD_ATTEMPTS` of them ends the download.
 const MIN_PROGRESS: u64 = 1024 * 1024;
 const RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 const RETRY_MAX_DELAY: Duration = Duration::from_secs(30);
@@ -689,6 +689,8 @@ pub(super) struct Staging {
     file: fs::File,
     /// Stays when a server that ignores `Range` starts the file over, or such an install never ends.
     best: u64,
+    /// `best` without what an earlier install left: a partial that install spoiled may be fetched anew once.
+    fetched: u64,
     resumable: bool,
 }
 
@@ -701,6 +703,7 @@ impl Staging {
         let file = claim(&path)?;
         Some(Self {
             best: file.metadata().ok()?.len(),
+            fetched: 0,
             file,
             path,
             resumable: true,
@@ -724,10 +727,14 @@ impl Staging {
                     ErrorCode::Internal,
                 )
             })?;
+        // Advisory on Unix only: a lock on Windows would keep others from reading the installed file.
+        #[cfg(unix)]
+        let _ = file.try_lock();
         Ok(Self {
             path,
             file,
             best: 0,
+            fetched: 0,
             resumable: false,
         })
     }
@@ -738,7 +745,7 @@ impl Staging {
 
     fn discard(&mut self) {
         let _ = self.file.set_len(0);
-        self.best = 0;
+        self.best = self.fetched;
     }
 
     /// Whether the file grew by `MIN_PROGRESS` since this last said so.
@@ -747,6 +754,7 @@ impl Staging {
         let progressed = len >= self.best + MIN_PROGRESS;
         if progressed {
             self.best = len;
+            self.fetched = len;
         }
         progressed
     }
@@ -844,7 +852,7 @@ fn cache_write_error(
     })
 }
 
-fn staging_path(target: &Path) -> PathBuf {
+pub(super) fn staging_path(target: &Path) -> PathBuf {
     part_path(target, &std::process::id().to_string())
 }
 
@@ -924,16 +932,16 @@ pub(super) fn cleanup_orphan_staging(dir: &Path) {
         // Held until the removal below. The age is read after it, so a file that took
         // this name in between is seen as the fresh one it is.
         let file = fs::File::open(&path);
-        let claimed = file
+        let unclaimed = file
             .as_ref()
-            .is_ok_and(|f| matches!(f.try_lock(), Err(fs::TryLockError::WouldBlock)));
+            .is_ok_and(|f| !matches!(f.try_lock(), Err(fs::TryLockError::WouldBlock)));
         let stale = entry
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
             .is_some_and(|age| age.as_secs() > STALE_STAGING_SECS);
-        if stale && !claimed {
+        if stale && unclaimed {
             events::progress(
                 None,
                 format!("Cleaning up orphaned download staging: {name}"),
@@ -1283,6 +1291,7 @@ mod characterization_tests {
         let finished = dir.join("models/encoder.onnx");
         let resumable = dir.join("models/encoder.onnx.part.0123456789abcdef");
         let resumed = dir.join("models/joint.onnx.part.fedcba9876543210");
+        let private = Staging::private(&dir.join("models/vocab.txt"))?;
         for p in [
             &stale,
             &at_threshold,
@@ -1299,6 +1308,7 @@ mod characterization_tests {
             (&stale, STALE_STAGING_SECS + 60),
             (&resumable, STALE_STAGING_SECS + 60),
             (&resumed, STALE_STAGING_SECS + 60),
+            (&private.path, STALE_STAGING_SECS + 60),
             (&at_threshold, STALE_STAGING_SECS),
         ] {
             fs::File::options().write(true).open(path)?.set_times(
@@ -1311,6 +1321,12 @@ mod characterization_tests {
         assert!(!stale.exists(), "stale staging must be swept");
         assert!(!resumable.exists(), "a partial nobody resumed is swept too");
         assert!(resumed.exists(), "an install has just picked this one up");
+        assert!(private.path.exists(), "an install still holds this one");
+        private.remove_unless_resumable();
+        assert!(
+            !private.path.exists(),
+            "a private partial goes with its install"
+        );
         assert!(
             at_threshold.exists(),
             "24h is the boundary a download must pass, not reach"
@@ -2734,6 +2750,32 @@ mod retry_tests {
             "{}",
             requests[6]
         );
+    }
+
+    #[test]
+    fn a_server_that_takes_back_every_range_ends_the_install() {
+        const MIB: usize = 1024 * 1024;
+        let body = vec![b'k'; MIB + 47];
+        let refused = || header_only_response("HTTP/1.1 416 Range Not Satisfiable");
+        let (base, server) = stub_server(vec![
+            truncated_response(&body, MIB),
+            refused(),
+            truncated_response(&body, MIB),
+            refused(),
+            truncated_response(&body, MIB),
+            refused(),
+        ]);
+        let cache = TempCache::new("takes-back");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+
+        let err = download_verified(&cache.0, &file, false).expect_err("no lasting progress");
+
+        assert!(format!("{err:#}").contains("HTTP 416"), "{err:#}");
+        assert_eq!(server.join().expect("stub server").len(), 6);
     }
 
     #[test]

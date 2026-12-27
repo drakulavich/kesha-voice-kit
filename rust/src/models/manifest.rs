@@ -1443,7 +1443,7 @@ pub(super) const GIGAEDGE_RU_FILES: &[ModelFile] = &[
 #[cfg(test)]
 mod manifest_tests {
     use super::*;
-    use crate::models::download::{verify_sha256, write_verified, Staging};
+    use crate::models::download::{staging_path, verify_sha256, write_verified, Staging};
     use std::fs;
     use std::io;
     use std::path::PathBuf;
@@ -1812,6 +1812,7 @@ mod manifest_tests {
             0,
         )?;
         assert_eq!(fs::read(&target)?, b"hello world");
+        assert!(!staging_path(&target).exists());
         let _ = fs::remove_file(&target);
         Ok(())
     }
