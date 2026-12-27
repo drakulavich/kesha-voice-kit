@@ -159,7 +159,7 @@ function readSignedSha(path: string): string | null {
   }
 }
 
-/** `sha256` is what the file hashed to when this install verified it; "unpinned" means nothing did, so it must never get a record. */
+/** What this install checked the file against; a record for an "unpinned" one would whitelist bytes nobody verified. */
 type Verification = { pin: string; sha256: string } | "unpinned";
 
 async function trustAsset(path: string, displayName: string, verified: Verification, identity?: string[]): Promise<void> {

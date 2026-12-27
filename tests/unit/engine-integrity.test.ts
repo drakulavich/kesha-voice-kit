@@ -341,10 +341,14 @@ describe("a cached install of the pinned engine is held to the pin", () => {
     let fakeBin = "";
 
     beforeEach(() => {
-      // Stands in for `codesign --force --sign - <identity> <path>`: rewrites the file once, then leaves it as is.
       fakeBin = tempDir("kesha-fake-codesign-");
-      writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\ngrep -q '^# re-signed$' "$f" || printf '# re-signed\\n' >> "$f"\n`);
+      stubCodesign("# re-signed");
     });
+
+    /** Stands in for `codesign --force --sign - <identity> <path>`: rewrites the file once, then leaves it as is. */
+    function stubCodesign(mark: string): void {
+      writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\ngrep -q '^${mark}$' "$f" || printf '${mark}\\n' >> "$f"\n`);
+    }
 
     /** One `kesha install` in its own process, so the stub codesign on PATH is the one it spawns. */
     async function keshaInstall(expectedExit = 0, version = PINNED): Promise<string> {
@@ -424,11 +428,9 @@ describe("a cached install of the pinned engine is held to the pin", () => {
 
     /** The install that follows finds a `codesign` that works again. */
     async function installWhileCodesignFails(): Promise<void> {
-      const codesign = join(fakeBin, "codesign");
-      const working = readFileSync(codesign, "utf8");
-      writeExecutable(codesign, "#!/bin/sh\nexit 1\n");
+      writeExecutable(join(fakeBin, "codesign"), "#!/bin/sh\nexit 1\n");
       await keshaInstall();
-      writeExecutable(codesign, working);
+      stubCodesign("# re-signed");
     }
 
     for (const [what, fileBasename, assetName, testHere] of [
@@ -474,7 +476,7 @@ describe("a cached install of the pinned engine is held to the pin", () => {
         async () => {
           const path = join(dirname(getEngineBinPath()), fileBasename);
           await keshaInstall();
-          writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\ngrep -q '^# newer$' "$f" || printf '# newer\\n' >> "$f"\n`);
+          stubCodesign("# newer");
 
           await keshaInstall();
 
