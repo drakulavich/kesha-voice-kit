@@ -230,8 +230,7 @@ The CLI SHALL populate language fields in transcription output whenever any of
 (the `wantsLangId` condition):
 
 - `--format transcript` appends `[lang: <code>, confidence: <n>]` to the
-  transcript text, naming the same language as `lang` in JSON, and no trailer
-  when that `lang` is `""`.
+  transcript text, with the `lang` of JSON.
 - `--json` / `--toon` include `lang`, and language detection sub-fields in
   each result object; `audioLanguage` only when Language detection (audio) ran.
 
