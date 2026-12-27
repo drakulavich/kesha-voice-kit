@@ -717,7 +717,8 @@ export function createMainCommand(context: CliContext = { quiet: false, disableC
           await waitForPendingSignalCleanup();
           process.exit(signalExitCode);
         }
-        process.exit(exitCode ?? 1);
+        // process.exit() would drop what a pipe on stdout has yet to take (#1937).
+        process.exitCode = exitCode ?? 1;
       }
     },
   });
