@@ -70,6 +70,8 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
   test("calls in a row run in one Engine, which exits when the client leaves", async () => {
     const { client, transcribe } = await connect();
     expect(await transcribe("one")).toBe("текст one");
+    // Lets the server's own setImmediate, the memory check, run between the calls.
+    await new Promise((resolve) => setImmediate(resolve));
     expect(await transcribe("two")).toBe("текст two");
     expect(engines()).toHaveLength(1);
     await client.close();
