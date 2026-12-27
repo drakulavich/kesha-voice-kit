@@ -650,7 +650,8 @@ darwin-arm64 (Han text, tone-aware Mandarin G2P, voice `zh-zm_050`).
 #### Scenario: Fullwidth Latin on an English voice
 
 - WHEN Sona runs `kesha say --voice en-am_michael "ｈｅｌｌｏ"`
-- THEN the text passes the gate as Latin and synthesis exits 0
+- THEN the text passes the gate as Latin and is spoken as `hello`, and
+  synthesis exits 0
 
 ### Requirement: Minority and unpronounceable scripts are reported, never internal errors
 

@@ -110,6 +110,21 @@ pub fn compatibility_normalize(text: &str) -> Cow<'_, str> {
         Cow::Owned(normalized)
     }
 }
+
+/// NFKC for the letters [`classify`] counts and the fullwidth block only. All of it would turn `1½` into `11⁄2` and `…` into three full stops.
+pub fn fold_letters(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let letter = c.is_alphabetic() && !matches!(c, 'ª' | 'º');
+        if letter || matches!(c, '\u{FF01}'..='\u{FF5E}') {
+            out.extend(std::iter::once(c).nfkc());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// What the gate decided about one (text, voice) pair.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MinorityRun {
@@ -409,6 +424,16 @@ mod tests {
             verdict("Ｒｏｏｍ ４０５", "en-am_michael"),
             Verdict::Supported
         );
+    }
+
+    #[test]
+    fn folding_changes_letters_and_fullwidth_forms_and_no_other_sign() {
+        assert_eq!(
+            fold_letters("ﬁrst oﬃce, Ｒｏｏｍ　４０５！ 𝐁𝐨𝐥𝐝"),
+            "first office, Room　405! Bold"
+        );
+        let kept = "1½ cups… x² № 5™ 1º 2ª café naïve";
+        assert_eq!(fold_letters(kept), kept);
     }
 
     #[test]

@@ -314,6 +314,9 @@ mod tests {
             "second call returned different IPA — session may have been reloaded"
         );
 
+        let fullwidth = cache.to_ipa(staged, "ｈｏｌａ", "es").unwrap();
+        assert_eq!(ipa1, fullwidth, "fullwidth letters must read as plain ones");
+
         let ipa_fr = cache.to_ipa(staged, "bonjour", "fr").unwrap();
         assert!(!ipa_fr.is_empty(), "French 'bonjour' returned empty IPA");
 

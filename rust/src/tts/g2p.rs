@@ -88,7 +88,8 @@ pub(crate) fn charsiu_ipa(
     lang: &str,
 ) -> Result<String> {
     let base = crate::tts::charsiu::base_lang(lang);
-    let normalized = crate::tts::normalize::normalize(text, base);
+    let normalized =
+        crate::tts::normalize::normalize(&crate::tts::script::fold_letters(text), base);
     g.to_ipa(&normalized, lang)
 }
 

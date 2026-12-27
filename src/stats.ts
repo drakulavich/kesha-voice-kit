@@ -322,14 +322,11 @@ export interface StatsWeekSummary {
   failures: number;
   inputFiles: number;
   inputBytes: number;
-  inputDurationMs: number;
   sttTimeMs: number;
   ttsTimeMs: number;
   stageBreakdown: StatsStageSummary[];
   inputFormats: StatsCountBucket[];
   inputSizeBuckets: StatsCountBucket[];
-  inputDurationBuckets: StatsCountBucket[];
-  hasInputDurationData: boolean;
   slowestRuns: StatsSlowRun[];
 }
 
@@ -348,18 +345,12 @@ interface StatsCountBucket {
   count: number;
 }
 
-interface StatsSlowRunStage {
-  stage: string;
-  durationMs: number;
-  status: StatsStageStatus;
-}
-
 interface StatsSlowRun {
   command: string;
   status: StatsRunStatus;
   durationMs: number | null;
   itemCount: number;
-  stages: StatsSlowRunStage[];
+  stages: StatsStageSummary[];
 }
 
 interface StatsStageTimingRow {
@@ -372,7 +363,6 @@ interface StatsStageTimingRow {
 interface StatsInputArtifactRow {
   format: string | null;
   sizeBytes: number | null;
-  durationMs: number | null;
 }
 
 interface StatsRunTimingRow {
@@ -403,8 +393,7 @@ export function getWeekSummary(now = new Date()): StatsWeekSummary {
       .query(
         `select
         format,
-        size_bytes as sizeBytes,
-        duration_ms as durationMs
+        size_bytes as sizeBytes
        from artifacts
        where kind = 'input_audio'
          and run_id in (select id from runs where started_at >= ?)`,
@@ -431,14 +420,11 @@ export function getWeekSummary(now = new Date()): StatsWeekSummary {
       failures: countRuns(runRows, "failed"),
       inputFiles: inputArtifacts.length,
       inputBytes: sumInputBytes(inputArtifacts),
-      inputDurationMs: sumInputDuration(inputArtifacts),
       sttTimeMs: sumStageDuration(stageRows, "transcribe"),
       ttsTimeMs: sumStageDuration(stageRows, "tts"),
       stageBreakdown: summarizeStages(stageRows),
       inputFormats: summarizeFormats(inputArtifacts),
       inputSizeBuckets: summarizeSizeBuckets(inputArtifacts),
-      inputDurationBuckets: summarizeDurationBuckets(inputArtifacts),
-      hasInputDurationData: inputArtifacts.some((row) => typeof row.durationMs === "number"),
       slowestRuns: summarizeSlowestRuns(runRows, stageRows),
     };
   });
@@ -522,14 +508,12 @@ export function getRecentErrors(limit = 20): StatsErrorRow[] {
 }
 
 export function renderWeekSummary(summary: StatsWeekSummary): string {
-  const realtime = summary.inputDurationMs > 0 && summary.sttTimeMs > 0 ? `${(summary.inputDurationMs / summary.sttTimeMs).toFixed(1)}x` : "n/a";
   const lines = [
     "Kesha Stats - last 7 days",
     `Runs: ${summary.runs} (${summary.successes} success, ${summary.failures} failed)`,
     `Input files: ${summary.inputFiles}`,
-    `Input audio: ${humanDuration(summary.inputDurationMs)}`,
     `Input size: ${humanBytes(summary.inputBytes)}`,
-    `STT time: ${humanDuration(summary.sttTimeMs)} (${realtime} realtime)`,
+    `STT time: ${humanDuration(summary.sttTimeMs)}`,
     `TTS time: ${humanDuration(summary.ttsTimeMs)}`,
     "",
     "Stage breakdown:",
@@ -557,17 +541,13 @@ export function renderWeekSummary(summary: StatsWeekSummary): string {
   lines.push("", "Input shape:");
   lines.push(`  Format: ${renderBuckets(summary.inputFormats)}`);
   lines.push(`  Size: ${renderBuckets(summary.inputSizeBuckets)}`);
-  lines.push(`  Duration: ${summary.hasInputDurationData ? renderBuckets(summary.inputDurationBuckets) : "n/a"}`);
 
   lines.push("", "Slowest anonymous runs:");
   if (summary.slowestRuns.length === 0) {
     lines.push("  no completed runs recorded");
   } else {
     for (const run of summary.slowestRuns) {
-      const stages =
-        run.stages.length > 0
-          ? run.stages.map((stage) => `${stage.stage} ${humanDuration(stage.durationMs)} ${stage.status}`).join(", ")
-          : "no stages recorded";
+      const stages = run.stages.length > 0 ? run.stages.map(renderRunStage).join(", ") : "no stages recorded";
       lines.push(`  ${run.command} ${run.status}, ${run.itemCount} item(s), ${humanDuration(run.durationMs ?? 0)} | ${stages}`);
     }
   }
@@ -1005,14 +985,11 @@ function emptyWeekSummary(): StatsWeekSummary {
     failures: 0,
     inputFiles: 0,
     inputBytes: 0,
-    inputDurationMs: 0,
     sttTimeMs: 0,
     ttsTimeMs: 0,
     stageBreakdown: [],
     inputFormats: [],
     inputSizeBuckets: [],
-    inputDurationBuckets: [],
-    hasInputDurationData: false,
     slowestRuns: [],
   };
 }
@@ -1054,10 +1031,6 @@ function sumInputBytes(rows: StatsInputArtifactRow[]): number {
   return rows.reduce((sum, row) => sum + Math.max(0, Number(row.sizeBytes ?? 0)), 0);
 }
 
-function sumInputDuration(rows: StatsInputArtifactRow[]): number {
-  return rows.reduce((sum, row) => sum + Math.max(0, Number(row.durationMs ?? 0)), 0);
-}
-
 function summarizeFormats(rows: StatsInputArtifactRow[]): StatsCountBucket[] {
   const buckets = new Map<string, number>();
   for (const row of rows) {
@@ -1076,28 +1049,7 @@ function summarizeSizeBuckets(rows: StatsInputArtifactRow[]): StatsCountBucket[]
   return orderBuckets(buckets, ["unknown", "<1 MB", "1-10 MB", "10-100 MB", "100 MB+"]);
 }
 
-function summarizeDurationBuckets(rows: StatsInputArtifactRow[]): StatsCountBucket[] {
-  const buckets = new Map<string, number>();
-  for (const row of rows) {
-    if (typeof row.durationMs !== "number") continue;
-    const label = durationBucket(row.durationMs);
-    buckets.set(label, (buckets.get(label) ?? 0) + 1);
-  }
-  return orderBuckets(buckets, ["<1 min", "1-10 min", "10-60 min", "60 min+"]);
-}
-
 function summarizeSlowestRuns(runs: StatsRunTimingRow[], stageRows: StatsStageTimingRow[]): StatsSlowRun[] {
-  const stagesByRun = new Map<number, StatsSlowRunStage[]>();
-  for (const row of stageRows) {
-    const existing = stagesByRun.get(row.runId) ?? [];
-    existing.push({
-      stage: row.stage || "unknown",
-      durationMs: Math.max(0, Number(row.durationMs ?? 0)),
-      status: row.status,
-    });
-    stagesByRun.set(row.runId, existing);
-  }
-
   return runs
     .filter((run) => run.finishedAt !== null)
     .map((run) => ({
@@ -1111,7 +1063,7 @@ function summarizeSlowestRuns(runs: StatsRunTimingRow[], stageRows: StatsStageTi
       status: run.status,
       durationMs,
       itemCount: Number(run.itemCount ?? 0),
-      stages: (stagesByRun.get(run.id) ?? []).sort((a, b) => b.durationMs - a.durationMs || a.stage.localeCompare(b.stage)),
+      stages: summarizeStages(stageRows.filter((row) => row.runId === run.id)),
     }));
 }
 
@@ -1137,11 +1089,9 @@ function sizeBucket(sizeBytes: number | null): string {
   return "100 MB+";
 }
 
-function durationBucket(durationMs: number): string {
-  if (durationMs < 60_000) return "<1 min";
-  if (durationMs < 10 * 60_000) return "1-10 min";
-  if (durationMs < 60 * 60_000) return "10-60 min";
-  return "60 min+";
+function renderRunStage(stage: StatsStageSummary): string {
+  const failed = stage.failed > 0 ? `, failed ${stage.failed}` : "";
+  return `${stage.stage} ${humanDuration(stage.totalMs)} (count ${stage.count}${failed})`;
 }
 
 function renderTopStages(stages: StatsStageSummary[], metric: "totalMs" | "p95Ms"): string {

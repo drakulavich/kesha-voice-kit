@@ -22,6 +22,8 @@ export function unsupportedAudioLanguageWarning(
 
 export interface LanguageRoute {
   lang: string;
+  /** The score of the detection `lang` came from; absent when `lang` is "". */
+  confidence?: number;
   belowFloor: { audio: boolean; text: boolean };
 }
 
@@ -40,13 +42,13 @@ export function routeLanguage(input: {
   const audioBelowFloor = audioLanguage !== undefined && audioLanguage.confidence < LANG_CONFIDENCE_FLOOR;
   const belowFloor = { audio: audioBelowFloor, text: textBelowFloor };
   if (audioLanguage && unsupportedAudioLanguageWarning(audioLanguage, textLanguage, transcribable)) {
-    return { lang: audioLanguage.code, belowFloor };
+    return { lang: audioLanguage.code, confidence: audioLanguage.confidence, belowFloor };
   }
   if (textLanguage?.code && !textBelowFloor) {
-    return { lang: textLanguage.code, belowFloor };
+    return { lang: textLanguage.code, confidence: textLanguage.confidence, belowFloor };
   }
   if (audioLanguage?.code && !audioBelowFloor) {
-    return { lang: audioLanguage.code, belowFloor };
+    return { lang: audioLanguage.code, confidence: audioLanguage.confidence, belowFloor };
   }
   return { lang: "", belowFloor };
 }

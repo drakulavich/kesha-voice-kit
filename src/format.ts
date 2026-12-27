@@ -1,4 +1,4 @@
-import { LANG_CONFIDENCE_FLOOR, routeLanguage, unsupportedAudioLanguageWarning } from "./language-routing";
+import { LANG_CONFIDENCE_FLOOR, routeLanguage } from "./language-routing";
 import type { TranscribeErrorRecord, TranscribeJsonOutput, TranscribeResult } from "./types";
 
 const BELOW_FLOOR_NOTE = `below the ${LANG_CONFIDENCE_FLOOR} floor, ignored for lang`;
@@ -52,12 +52,12 @@ export function formatTranscriptOutput(
       const lines: string[] = [];
       if (results.length > 1) lines.push(batchHeader(r.file, i));
       lines.push(r.text);
-      const detected = unsupportedAudioLanguageWarning(r.audioLanguage, r.textLanguage, transcribableFor(r))
-        ? r.audioLanguage
-        : (r.textLanguage ?? r.audioLanguage);
-      const lang = detected?.code || r.lang;
-      const confidence = detected?.confidence;
-      if (lang) lines.push(`[lang: ${lang}${confidence != null ? `, confidence: ${confidence.toFixed(2)}` : ""}]`);
+      const { lang, confidence } = routeLanguage({
+        audioLanguage: r.audioLanguage,
+        textLanguage: r.textLanguage,
+        transcribable: transcribableFor(r),
+      });
+      if (confidence !== undefined) lines.push(`[lang: ${lang}, confidence: ${confidence.toFixed(2)}]`);
       return lines.join("\n");
     })
     .join("\n")}\n`;

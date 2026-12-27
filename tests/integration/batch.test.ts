@@ -121,7 +121,7 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
 
   test.each([
     ["plain text", [], ["", ""], ""],
-    ["--format transcript", ["--format", "transcript"], ["[lang: ru, confidence: 0.13]\n", "[lang: ru, confidence: 0.11]\n"], ""],
+    ["--format transcript", ["--format", "transcript"], ["[lang: ru, confidence: 0.97]\n", "[lang: ru, confidence: 0.97]\n"], ""],
     ["--verbose", ["--verbose"], ["", ""], "Audio language: ru (confidence: 0.97)\n"],
   ])("%s: a transcript is written before the next file is done", async (_name, flags, trailers, diagnostics) => {
     const { dir, env, files } = await batch(["one", "held"]);

@@ -186,9 +186,8 @@ describe("stats storage", () => {
     expect(rendered).toContain("Input shape:");
     expect(rendered).toContain("Format: mp3 1, wav 1");
     expect(rendered).toContain("Size: <1 MB 1, 10-100 MB 1");
-    expect(rendered).toContain("Duration: <1 min 1, 10-60 min 1");
     expect(rendered).toContain("Slowest anonymous runs:");
-    expect(rendered).toContain("transcribe failed, 2 item(s), 5s | transcribe 3s failed");
+    expect(rendered).toContain("transcribe failed, 2 item(s), 5s | transcribe 3s (count 1, failed 1), lang_id_text 100ms (count 1)");
     expect(rendered).not.toContain("secret");
   });
 
@@ -370,10 +369,8 @@ describe("week summary aggregation", () => {
     expect(summary.failures).toBe(1);
     expect(summary.inputFiles).toBe(5);
     expect(summary.inputBytes).toBe(1024 * 1024 + 1000 + 10 * 1024 * 1024 + 100 * 1024 * 1024);
-    expect(summary.inputDurationMs).toBe(60_000 + 400 + 600_000 + 3_600_000);
     expect(summary.sttTimeMs).toBe(3_100);
     expect(summary.ttsTimeMs).toBe(2_000);
-    expect(summary.hasInputDurationData).toBe(true);
 
     expect(summary.stageBreakdown).toEqual([
       { stage: "transcribe", count: 2, failed: 1, totalMs: 3_100, p50Ms: 100, p95Ms: 3_000, p99Ms: 3_000 },
@@ -395,30 +392,6 @@ describe("week summary aggregation", () => {
       { label: "10-100 MB", count: 1 },
       { label: "100 MB+", count: 1 },
     ]);
-    expect(summary.inputDurationBuckets).toEqual([
-      { label: "<1 min", count: 1 },
-      { label: "1-10 min", count: 1 },
-      { label: "10-60 min", count: 1 },
-      { label: "60 min+", count: 1 },
-    ]);
-  });
-
-  test("artifacts without a measured duration leave the duration breakdown empty", () => {
-    enableStats();
-    seedStatsRun({
-      command: "transcribe",
-      status: "success",
-      startedAt: "2026-05-16T10:00:00.000Z",
-      finishedAt: "2026-05-16T10:00:01.000Z",
-      itemCount: 1,
-      stages: [],
-      inputArtifacts: [{ format: "wav", sizeBytes: 10, durationMs: null }],
-    });
-
-    const summary = getWeekSummary(NOW);
-    expect(summary.hasInputDurationData).toBe(false);
-    expect(summary.inputDurationBuckets).toEqual([]);
-    expect(renderWeekSummary(summary)).toContain("Duration: n/a");
   });
 
   test("negative durations and sizes are clamped, never subtracted", () => {
@@ -440,7 +413,6 @@ describe("week summary aggregation", () => {
     expect(summary.sttTimeMs).toBe(200);
     expect(summary.stageBreakdown[0]).toMatchObject({ totalMs: 200, p50Ms: 0, p95Ms: 200 });
     expect(summary.inputBytes).toBe(0);
-    expect(summary.inputDurationMs).toBe(0);
   });
 
   test("the five slowest finished runs are reported, longest first", () => {
@@ -500,11 +472,30 @@ describe("week summary aggregation", () => {
     expect(summary.slowestRuns).toHaveLength(1);
     const run = summary.slowestRuns[0];
     expect(run?.durationMs).toBe(0);
-    expect(run?.stages).toEqual([
-      { stage: "transcribe", durationMs: 900, status: "failed" },
-      { stage: "decode", durationMs: 200, status: "success" },
-      { stage: "lang_id_audio", durationMs: 200, status: "success" },
+    expect(run?.stages.map(({ stage, totalMs, failed }) => ({ stage, totalMs, failed }))).toEqual([
+      { stage: "transcribe", totalMs: 900, failed: 1 },
+      { stage: "decode", totalMs: 200, failed: 0 },
+      { stage: "lang_id_audio", totalMs: 200, failed: 0 },
     ]);
+  });
+
+  test("a batch's stages are grouped by name, so 200 files stay on one short line (#1896)", () => {
+    enableStats();
+    seedStatsRun({
+      command: "transcribe",
+      status: "failed",
+      startedAt: "2026-05-16T10:00:00.000Z",
+      finishedAt: "2026-05-16T10:05:00.000Z",
+      itemCount: 200,
+      stages: Array.from({ length: 200 }, (_, i) => [
+        { stage: "transcribe", durationMs: 1_000, status: i === 0 ? ("failed" as const) : ("success" as const) },
+        { stage: "lang_id_text", durationMs: 100, status: "success" as const },
+      ]).flat(),
+    });
+
+    expect(renderWeekSummary(getWeekSummary(NOW)).split("\n").at(-1)).toBe(
+      "  transcribe failed, 200 item(s), 5m 0s | transcribe 3m 20s (count 200, failed 1), lang_id_text 20s (count 200)",
+    );
   });
 
   test("percentiles index into the sorted sample, not near it", () => {
@@ -563,14 +554,11 @@ describe("week summary aggregation", () => {
       failures: 0,
       inputFiles: 0,
       inputBytes: 0,
-      inputDurationMs: 0,
       sttTimeMs: 0,
       ttsTimeMs: 0,
       stageBreakdown: [],
       inputFormats: [],
       inputSizeBuckets: [],
-      inputDurationBuckets: [],
-      hasInputDurationData: false,
       slowestRuns: [],
     });
   });
@@ -715,14 +703,11 @@ describe("renderWeekSummary", () => {
       failures: 0,
       inputFiles: 0,
       inputBytes: 0,
-      inputDurationMs: 0,
       sttTimeMs: 0,
       ttsTimeMs: 0,
       stageBreakdown: [],
       inputFormats: [],
       inputSizeBuckets: [],
-      inputDurationBuckets: [],
-      hasInputDurationData: false,
       slowestRuns: [],
       ...overrides,
     };
@@ -736,21 +721,20 @@ describe("renderWeekSummary", () => {
         failures: 2,
         inputFiles: 4,
         inputBytes: 2048,
-        inputDurationMs: 5_000,
+        sttTimeMs: 5_000,
         ttsTimeMs: 1_400,
       }),
     );
     expect(output).toContain("Runs: 5 (3 success, 2 failed)");
     expect(output).toContain("Input files: 4");
-    expect(output).toContain("Input audio: 5s");
     expect(output).toContain("Input size: 2.0 KB");
+    expect(output).toContain("STT time: 5s\n");
     expect(output).toContain("TTS time: 1s");
   });
 
-  test("the realtime factor is input audio over STT time, and n/a without both", () => {
-    expect(renderWeekSummary(weekSummary({ inputDurationMs: 60_000, sttTimeMs: 20_000 }))).toContain("STT time: 20s (3.0x realtime)");
-    expect(renderWeekSummary(weekSummary({ inputDurationMs: 60_000 }))).toContain("(n/a realtime)");
-    expect(renderWeekSummary(weekSummary({ sttTimeMs: 20_000 }))).toContain("(n/a realtime)");
+  test("nothing records the input duration, so no line reports it (#1896)", () => {
+    const output = renderWeekSummary(weekSummary({ sttTimeMs: 20_000 }));
+    expect(output).not.toMatch(/Input audio|realtime|Duration/);
   });
 
   test("durations are broken into hours, minutes and seconds", () => {
@@ -761,7 +745,7 @@ describe("renderWeekSummary", () => {
       [3_725_000, "1h 2m 5s"],
     ];
     for (const [ms, expected] of cases) {
-      expect(renderWeekSummary(weekSummary({ inputDurationMs: ms }))).toContain(`Input audio: ${expected}`);
+      expect(renderWeekSummary(weekSummary({ sttTimeMs: ms }))).toContain(`STT time: ${expected}\n`);
     }
   });
 
@@ -772,7 +756,6 @@ describe("renderWeekSummary", () => {
     expect(output).toContain("no completed runs recorded");
     expect(output).toContain("Format: n/a");
     expect(output).toContain("Size: n/a");
-    expect(output).toContain("Duration: n/a");
   });
 
   test("stage rows and bottlenecks replace the empty-state lines", () => {
@@ -786,8 +769,6 @@ describe("renderWeekSummary", () => {
         ],
         inputFormats: [{ label: "wav", count: 2 }],
         inputSizeBuckets: [{ label: "<1 MB", count: 2 }],
-        inputDurationBuckets: [{ label: "1-10 min", count: 2 }],
-        hasInputDurationData: true,
       }),
     );
     expect(output).toContain("transcribe: count 2, failed 1, total 4s, p50 1s, p95 3s, p99 3s");
@@ -795,7 +776,6 @@ describe("renderWeekSummary", () => {
     expect(output).toContain("p95 latency: transcribe 3s, tts 2s, lang_id 400ms");
     expect(output).toContain("Format: wav 2");
     expect(output).toContain("Size: <1 MB 2");
-    expect(output).toContain("Duration: 1-10 min 2");
     expect(output).not.toContain("no stage timings recorded");
     expect(output).not.toContain("no bottlenecks recorded");
     // Bottlenecks are the top three; the rest stay in the stage breakdown only.
@@ -813,15 +793,15 @@ describe("renderWeekSummary", () => {
             durationMs: 5_000,
             itemCount: 2,
             stages: [
-              { stage: "transcribe", durationMs: 3_000, status: "failed" },
-              { stage: "lang_id", durationMs: 100, status: "success" },
+              { stage: "transcribe", count: 2, failed: 1, totalMs: 3_000, p50Ms: 1_000, p95Ms: 2_000, p99Ms: 2_000 },
+              { stage: "lang_id", count: 1, failed: 0, totalMs: 100, p50Ms: 100, p95Ms: 100, p99Ms: 100 },
             ],
           },
           { command: "say", status: "success", durationMs: null, itemCount: 1, stages: [] },
         ],
       }),
     );
-    expect(output).toContain("transcribe failed, 2 item(s), 5s | transcribe 3s failed, lang_id 100ms success");
+    expect(output).toContain("transcribe failed, 2 item(s), 5s | transcribe 3s (count 2, failed 1), lang_id 100ms (count 1)");
     expect(output).toContain("say success, 1 item(s), 0ms | no stages recorded");
     expect(output).not.toContain("no completed runs recorded");
   });

@@ -129,6 +129,50 @@ fn kokoro_ssml_with_break_produces_wav() {
 }
 
 #[test]
+fn onnx_kokoro_speaks_ligatures_and_fullwidth_letters_as_plain_ones() {
+    let Some((model, voice)) = common::kokoro_paths_or_skip() else {
+        eprintln!("skipping: set KOKORO_MODEL + KOKORO_VOICE");
+        return;
+    };
+    let synth = |text: &str, ssml: bool| {
+        tts::say(SayOptions {
+            text,
+            lang: "en-us",
+            engine: EngineChoice::Kokoro {
+                voice_id: "en-am_michael",
+                model_path: Path::new(&model),
+                voice_path: Path::new(&voice),
+                speed: 1.0,
+            },
+            ssml,
+            format: OutputFormat::Wav,
+            expand_abbrev: true,
+        })
+        .unwrap()
+    };
+    for (typed, plain, ssml) in [
+        ("the ﬁrst Ｒｏｏｍ", "the first Room", false),
+        (
+            "<speak>２ ＜ ３ ﬁles</speak>",
+            "<speak>2 &lt; 3 files</speak>",
+            true,
+        ),
+        (
+            r#"<speak><say-as interpret-as="characters">Ａﬁ</say-as></speak>"#,
+            r#"<speak><say-as interpret-as="characters">Afi</say-as></speak>"#,
+            true,
+        ),
+        (
+            r#"<speak><prosody rate="slow"><emphasis>ﬁne</emphasis></prosody></speak>"#,
+            r#"<speak><prosody rate="slow"><emphasis>fine</emphasis></prosody></speak>"#,
+            true,
+        ),
+    ] {
+        assert!(synth(typed, ssml) == synth(plain, ssml), "{typed}");
+    }
+}
+
+#[test]
 fn ssml_input_without_speak_root_errors() {
     let res = tts::say(SayOptions {
         text: "plain text, not SSML",
