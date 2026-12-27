@@ -10,7 +10,7 @@ Full 8-bit signed weights give empty text on a processor without VNNI. Weights l
 ## What Changes
 
 - The encoder that `kesha install` downloads on Linux and Windows gets signed 7-bit `MatMul` weights. Its quantized convolutions stay unsigned 8-bit, and the 29 fp32 ones stay fp32.
-- The file replaces today's one: same name, about the same 655 MB, a new Pinned hash. The next `kesha install` downloads it once.
+- The file replaces today's one: same name, the same 655 MB, a new Pinned hash. The next `kesha install` downloads it once.
 - It ships only in an Engine with ONNX Runtime 1.32 or later.
 
 This revises #1907, which asked the Engine to choose the weights at each start and to keep today's weights without VNNI.
@@ -29,4 +29,4 @@ This revises #1907, which asked the Engine to choose the weights at each start a
 
 ## Impact
 
-- `rust/src/models/manifest.rs` (URL and Pinned hash), the model card on Hugging Face, `docs/decision-log.md`, CHANGELOG.
+- `rust/src/models/manifest.rs` (URL and Pinned hash), `model-plan.json` (its size), the model card on Hugging Face, `docs/decision-log.md`, CHANGELOG.

@@ -31,11 +31,11 @@ One 10 s recording with speech on Linux x64, read by Parakeet. The flags the pro
 | Copy written by `kesha install` | 655 MB | 1310 MB | read the processor flags |
 | Weights changed in memory | 655 MB | 655 MB | 0.6–1.2 s, peak 1965 MB instead of 1150 |
 
-A 7-bit weight still takes one byte, so the new file should match today's size. This is expected, not measured.
+A 7-bit weight still takes one byte: the file built by D3 has 655,163,241 bytes, today's has 655,248,516.
 
 ## Decisions
 
-**D1. One file for every processor.** Without VNNI, ONNX Runtime adds two products in 16 bits. The largest sum is 2 × 255 × 64 = 32 640, under the limit of 32 767. An earlier encoder with signed 7-bit `MatMul` weights gave no empty text on processors without VNNI and scored 4.70% on FLEURS `ru_ru`, against 4.74% for the unsigned recipe we ship (#1767). That file kept all its convolutions in fp32, so it does not prove this one.
+**D1. One file for every processor.** Without VNNI, ONNX Runtime adds two products in 16 bits. The largest sum is 2 × 255 × 64 = 32 640, under the limit of 32 767. An earlier encoder with signed 7-bit `MatMul` weights gave no empty text on processors without VNNI and scored 4.70% on FLEURS `ru_ru`, against 4.74% for the unsigned recipe we ship (#1767). That file kept all its convolutions in fp32; the measurement below is of the file of D3.
 
 **D2. Not before ONNX Runtime 1.32.** On some virtual machines with AMX, version 1.31 silently returns wrong numbers for signed weights. With one file there is no way to avoid that per machine, so #1909 lands first.
 
@@ -55,10 +55,34 @@ A 7-bit weight still takes one byte, so the new file should match today's size. 
 
 "Not slower" means a median at most 3% higher. The number of clips stands beside each result. v2.13.0 isolates what a person gains; the same Engine isolates the encoder.
 
+**Measured** on 28 December 2026 on 12 GitHub runners ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/52163518059)). Times are medians through the released v2.13.0, the newest Engine there is, so both comparisons of the table are one:
+
+| Processor | Runners | 10 s to `kesha serve`, ms | Faster | `kesha <file>`, 10 s, ms |
+|---|---|---|---|---|
+| Xeon 8573C, AMX | 1 | 1072 → 291 | 3.7 times | 2845 → 2728 |
+| Xeon 8573C, VNNI, no AMX | 1 | 745 → 429 | 1.7 | 3423 → 3119 |
+| EPYC 9V74, VNNI | 5 | 625–645 → 393–420 | 1.5–1.6 | 2870–3003 → 2653–2798 |
+| EPYC 9V45, VNNI | 2 | 342 → 241, 573 → 256 | 1.4, 2.2 | 2065–2125 → 1950–2051 |
+| EPYC 7763, no VNNI | 3 | 775–783 → 672–683 | 1.1–1.2 | 3739–3746 → 3627–3642 |
+
+Texts, from Python on ONNX Runtime 1.32:
+
+| Set | Processor | Clips | Word error rate | Change (95% interval) | Empty |
+|---|---|---|---|---|---|
+| `ru_ru` | VNNI, with and without AMX | 582 | 5.71% → 5.79% | +0.08 (−0.13 to 0.29) | 0 → 0 |
+| `en_us` | VNNI, with and without AMX | 486 | 5.07% → 5.00% | −0.07 (−0.25 to 0.09) | 0 → 0 |
+| `ru_ru` | no VNNI | 290 | 5.43% → 5.41% | −0.02 (−0.27 to 0.25) | 0 → 0 |
+| `en_us` | no VNNI | 242 | 5.17% → 5.21% | +0.04 (−0.16 to 0.25) | 0 → 0 |
+
+- **Every number meets its bar.** Russian clips with Ukrainian letters: 1 → 0 with VNNI, 0 → 0 without.
+- **AMX** gave the same text as VNNI without AMX on all 198 clips that both read.
+- **The 20 fixtures** changed in one word on each kind of processor. With VNNI `Шенгенская` lost its capital letter. Without VNNI `ентомологами` became the correct `энтомологами`. The lost capital is the one change for the worse.
+- The rates cover part of FLEURS, so they do not compare with the 4.74% of the whole set.
+
 **D5. A missed bar stops the change.** The numbers go to #1907 and the user decides. The next candidate is a full 8-bit signed copy that `kesha install` writes, with today's file kept for processors without VNNI. It needs a measurement and a spec of its own.
 
 ## Open Issues
 
 - No machine of GitHub has AVX-VNNI without AVX-512, so row 5 rests on the bound in D1. #34035 reports the same slowdown of unsigned weights on an N100.
 - Row 3 cannot be reproduced on demand. It rests on the upstream fix and its test on an affected machine.
-- The 10% of the requirement catches a wrong transcript, not a small loss of accuracy; the FLEURS bar of D4 is for that. Today's encoder has not been scored on the ten Russian fixtures: task 1.2 does it, and the limit is corrected if that shows it is too tight or too loose.
+- The 15% of the requirement catches a wrong transcript, not a small loss of accuracy; the FLEURS bar of D4 is for that. Today's encoder and the new one both score 7.8% on the ten Russian fixtures, once `<unk>` is dropped as the Engine does. The English fixtures have no reference texts in the repo, so they are only checked for an empty text.
