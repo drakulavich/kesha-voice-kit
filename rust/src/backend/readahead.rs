@@ -83,8 +83,9 @@ impl Weights {
     fn is_in_memory(&self) -> bool {
         (0..self.size).step_by(4 << 20).all(|offset| {
             let mut page = 0;
+            let address = self.mapping.wrapping_byte_add(offset);
             // SAFETY: the byte asked about is inside the mapping, and `page` takes the one answer.
-            let status = unsafe { libc::mincore(self.mapping.byte_add(offset), 1, &mut page) };
+            let status = unsafe { libc::mincore(address, 1, &mut page) };
             status == 0 && page as i32 & libc::MINCORE_INCORE != 0
         })
     }
@@ -117,10 +118,12 @@ fn region_at_or_after(address: u64) -> Option<(u64, u64)> {
     let (mut start, mut size, mut object_name) = (address, 0, 0);
     let mut info = [0; VM_REGION_BASIC_INFO_COUNT_64];
     let mut count = info.len() as u32;
+    // SAFETY: the system sets it before `main` and never changes it.
+    let task = unsafe { mach_task_self_ };
     // SAFETY: every pointer is to a local, and `count` is the length of `info`.
     let status = unsafe {
         mach_vm_region(
-            mach_task_self_,
+            task,
             &mut start,
             &mut size,
             VM_REGION_BASIC_INFO_64,
