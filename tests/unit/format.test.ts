@@ -59,6 +59,13 @@ describe("formatTranscriptOutput", () => {
     expect(formatTranscriptOutput([zh], () => new Set(["vi", "zh"]))).toBe("hello\n[lang: vi, confidence: 0.63]\n");
   });
 
+  test("a guess below the floor names no language, as in JSON lang (#1896)", () => {
+    const weakText = result({ lang: "", textLanguage: { code: "ber", confidence: 0.333, source: "tinyld" } });
+    expect(formatTranscriptOutput([weakText])).toBe("hello\n");
+    const sureAudio = { ...weakText, lang: "hi", audioLanguage: { code: "hi", confidence: 0.91 } };
+    expect(formatTranscriptOutput([sureAudio])).toBe("hello\n[lang: hi, confidence: 0.91]\n");
+  });
+
   test("omits lang line when no language fields are present", () => {
     expect(formatTranscriptOutput([result({})])).toBe("hello\n");
   });
