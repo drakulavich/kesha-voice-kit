@@ -157,9 +157,9 @@ The server SHALL run a `transcribe_audio` call in its Resident Engine, so a late
 - THEN that file is transcribed in an Engine of its own, without waiting for the first call
 - AND cancelling either call stops only the Engine it runs in
 
-#### Scenario: A 10-minute recording
+#### Scenario: Minutes of speech without a pause
 
-- GIVEN the Resident Engine holds over 3 GB after a 10-minute file
+- GIVEN the Resident Engine holds over 3 GB after five minutes of speech without a pause
 - WHEN the answer has been sent and no other call has come
 - THEN the Resident Engine exits, and the next call starts a new one
 

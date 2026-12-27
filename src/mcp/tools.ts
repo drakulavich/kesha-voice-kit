@@ -12,7 +12,7 @@ import { listVoices, aggregateLanguages } from "./voices";
 import { sayRouted, type SayFormat } from "../synth";
 import { allocAudioPath, audioDir } from "./audio-output";
 
-/** An idle Engine over this has grown with a long file; it is stopped, not kept for the keep-alive. */
+/** An idle Engine over this has grown with a long stretch of speech; it is stopped, not kept for the keep-alive. */
 const MAX_IDLE_ENGINE_BYTES = 3 * 1024 ** 3;
 
 export function registerTools(server: McpServer, resident: ResidentEngine): void {

@@ -102,7 +102,7 @@ disconnects. Set it in the client config:
 { "mcpServers": { "kesha": { "command": "kesha", "args": ["mcp"], "env": { "KESHA_KEEP_ALIVE": "0" } } } }
 ```
 
-An idle Engine that holds over 3 GB, as after a long recording on Linux, exits at once whatever the time says. Windows does not have this
+An idle Engine that holds over 3 GB, as after five minutes of speech without a pause on Linux, exits at once whatever the time says. Windows does not have this
 check: there the memory stays until the time runs out. `kesha ps` and `kesha stop` are for `kesha serve` and do not see this Engine.
 
 ## Truncated WAV files
