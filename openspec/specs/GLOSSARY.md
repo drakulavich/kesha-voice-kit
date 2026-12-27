@@ -27,7 +27,7 @@ verbatim; if you need a new term, add it here first.
 | **MCP registry manifest** | `server.json` — the manifest that advertises the CLI package to MCP clients; its version is held equal to the CLI's by the drift gate. |
 | **OpenClaw plugin** | The plugin shipped inside the CLI package (`openclaw.plugin.json` + `openclaw-plugin.cjs`) that declares a discoverable audio provider so an OpenClaw agent can transcribe voice messages; the transcript is produced by OpenClaw's configured `type: "cli"` path running the `kesha` CLI, not by the plugin. |
 | **Audio ingest** | Opening an audio file and turning it into what a model consumes: decode (symphonia + rubato, never `ffmpeg`), mix to mono, resample to 16 kHz. |
-| **Resident Engine** | The one Engine `kesha serve` keeps running `transcribe --stdin-loop`, so each request finds its models loaded; it exits when the Keep-alive runs out or on `kesha stop`, and the next request starts a new one. |
+| **Resident Engine** | The one Engine `kesha serve`, or `kesha mcp`, keeps running `transcribe --stdin-loop`, so each request finds its models loaded; it exits when the Keep-alive runs out or, under `kesha serve`, on `kesha stop`, and the next request starts a new one. |
 | **Keep-alive** | How long the Resident Engine outlives an empty queue: `--keep-alive` or `KESHA_KEEP_ALIVE`, default `5m`; `0` ends it at once, a negative value never. |
 | **Process tree** | An Engine subprocess together with any Sidecar it spawned; interruption terminates the tree, not just the direct child. |
 | **Star prompt** | The one-time post-install invitation to star the repository, shown on a first install or a major/minor bump and gated by a marker file beside the Engine binary. |

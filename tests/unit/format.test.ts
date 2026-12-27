@@ -62,6 +62,14 @@ describe("formatTranscriptOutput", () => {
   test("omits lang line when no language fields are present", () => {
     expect(formatTranscriptOutput([result({})])).toBe("hello\n");
   });
+
+  test("multiple results get file headers", () => {
+    const out = formatTranscriptOutput([
+      result({ file: "a.ogg", text: "one", textLanguage: { code: "en", confidence: 0.75, source: "engine" } }),
+      result({ file: "b.ogg", text: "два", textLanguage: { code: "ru", confidence: 0.5, source: "engine" } }),
+    ]);
+    expect(out).toBe("=== a.ogg ===\none\n[lang: en, confidence: 0.75]\n\n=== b.ogg ===\nдва\n[lang: ru, confidence: 0.50]\n");
+  });
 });
 
 describe("formatVerboseDiagnostics", () => {
