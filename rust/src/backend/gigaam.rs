@@ -339,7 +339,8 @@ mod staged {
                     slot.insert(OpenStages { models, weights })
                 }
             };
-            stages.weights.iter().for_each(Weights::read_ahead);
+            let dropped = stages.weights.iter().filter(|w| w.read_ahead()).count();
+            crate::dtrace!("gigaam::read_ahead weight_files={dropped}");
             let mut values = HashMap::from([
                 (
                     "features".to_owned(),

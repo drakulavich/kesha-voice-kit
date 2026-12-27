@@ -66,10 +66,10 @@ impl Weights {
         })
     }
 
-    /// Reads the file into memory in large blocks if macOS has dropped any sampled page of it.
-    pub fn read_ahead(&self) {
+    /// Reads the file into memory in large blocks if macOS has dropped any sampled page of it, and says whether it had.
+    pub fn read_ahead(&self) -> bool {
         if self.is_in_memory() {
-            return;
+            return false;
         }
         let advice = libc::radvisory {
             ra_offset: 0,
@@ -77,6 +77,7 @@ impl Weights {
         };
         // SAFETY: the descriptor is open and the kernel only reads `advice`.
         unsafe { libc::fcntl(self.file.as_raw_fd(), libc::F_RDADVISE, &advice) };
+        true
     }
 
     /// One page in 4 MB: asking about all of them, or advice on a file in memory, costs milliseconds a request.
@@ -221,6 +222,6 @@ mod tests {
             })
             .max();
         assert_eq!(read, Some(SIZE as u64));
-        assert!(weights.is_in_memory());
+        assert!(!weights.read_ahead(), "nothing to ask for in memory");
     }
 }
