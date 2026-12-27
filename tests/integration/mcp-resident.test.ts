@@ -227,7 +227,6 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     void server.stdin.end();
 
     expect(await waitForPidExit(engine!)).toBe(true);
-    expect(await waitForPidExit(server.pid)).toBe(true);
-    expect(server.exitCode).toBe(0);
+    expect(await server.exited).toBe(0);
   });
 });
