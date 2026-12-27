@@ -11,11 +11,13 @@ One 10 s recording with speech on Linux x64, read by Parakeet. The flags the pro
 | 5 | AVX-VNNI without AVX-512 (Intel N100) | no worse | not measured | not measured |
 | 6 | any, a silent recording | empty, as today | – | – |
 
-| # | Install | After |
+| # | Install, Linux x64 and Windows x64 | After |
 |---|---|---|
 | 7 | `kesha install` over today's encoder | the hash differs, the new file replaces the old one |
-| 8 | `kesha install --engine-version <older>` over the new encoder | the hash differs, that Engine's own file comes back |
-| 9 | `kesha install` again | nothing is downloaded |
+| 8 | `kesha install` again, straight after row 7 | nothing is downloaded |
+| 9 | `kesha install --engine-version <older>` over the new encoder | the hash differs, that Engine's own file comes back |
+| 10 | `kesha install` after row 9 | the pinned Engine and the new encoder come back |
+| 11 | the Model cache of row 7 moved to a processor of another group | it transcribes; nothing is downloaded |
 
 "No worse", "faster" and "not slower" are the bars in D4.
 
@@ -49,7 +51,7 @@ A 7-bit weight still takes one byte, so the new file should match today's size. 
 | Word error rate, for `ru_ru` and `en_us` of FLEURS and for VNNI and no VNNI, four numbers | today's encoder on the same clips | each at most 0.2 points higher |
 | Clips with an empty text, each of the four groups | the same | no more |
 | Russian clips with Ukrainian letters, VNNI and no VNNI | the same | no more |
-| The 20 benchmark fixtures | the same | every changed word read, none worse |
+| The 20 benchmark fixtures, with VNNI, with AMX and without VNNI | the same | every changed word read, none worse |
 
 "Not slower" means a median at most 3% higher. The number of clips stands beside each result. v2.13.0 isolates what a person gains; the same Engine isolates the encoder.
 
