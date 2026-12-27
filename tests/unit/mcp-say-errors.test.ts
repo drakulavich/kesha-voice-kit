@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getEngineBinPath } from "../../src/engine";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { registerTools } from "../../src/mcp/tools";
+import { ResidentEngine } from "../../src/serve/resident";
 import { isolateEngineCache } from "../helpers/fake-engine";
 
 async function call(args: Record<string, unknown>) {
@@ -49,10 +50,13 @@ describe("synthesize_speech errors", () => {
 describe("a call cancelled before it starts (#1381)", () => {
   type Handler = (args: Record<string, unknown>, extra: { signal: AbortSignal }) => Promise<{ isError?: boolean; content: Array<{ text: string }> }>;
   const handlers: Record<string, Handler> = {};
-  registerTools({
-    registerTool: (name: string, _config: unknown, handler: Handler) => (handlers[name] = handler),
-    registerResource: () => {},
-  } as never);
+  registerTools(
+    {
+      registerTool: (name: string, _config: unknown, handler: Handler) => (handlers[name] = handler),
+      registerResource: () => {},
+    } as never,
+    new ResidentEngine(0),
+  );
 
   test.each(["synthesize_speech", "transcribe_audio"])("%s reports E_INTERRUPTED", async (name) => {
     const res = await handlers[name]!({ text: "hi", path: "/x.ogg" }, { signal: AbortSignal.abort() });
