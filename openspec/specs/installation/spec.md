@@ -461,11 +461,9 @@ cannot be spawned SHALL NOT abort the install.
 ### Requirement: The next install resumes a model download the last one did not finish
 
 The Engine SHALL keep the partial of a model file when the download runs out of attempts or
-the process dies, and the next install SHALL request only the bytes that are missing. A
-partial SHALL be resumed only for the same Pinned hash, and only by one process at a time: an
-install that finds it in use SHALL download into a partial of its own. A file that fails its
-Pinned hash SHALL leave no partial. `--no-cache` SHALL start from zero. The Engine SHALL give
-up after 5 attempts in a row that added less than 1 MiB.
+the process dies, and the next install SHALL request only the bytes that are missing.
+`--no-cache` SHALL start from zero. The Engine SHALL give up after 5 attempts in a row that
+added less than 1 MiB.
 
 #### Scenario: Maks re-runs an install that was killed near the end
 
@@ -478,6 +476,12 @@ up after 5 attempts in a row that added less than 1 MiB.
 - GIVEN each connection breaks after 100 MB
 - WHEN Ira runs `kesha install`
 - THEN every file is completed in that one run
+
+### Requirement: A partial belongs to one Pinned hash and one process
+
+A partial SHALL be resumed only for the same Pinned hash, and only by one process at a time:
+an install that finds it in use SHALL download into a partial of its own. A file that fails
+its Pinned hash SHALL leave no partial.
 
 #### Scenario: Two Engines download the same file
 
