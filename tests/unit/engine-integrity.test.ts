@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   engineChecksums,
@@ -482,21 +482,6 @@ describe("a cached install of the pinned engine is held to the pin", () => {
 
           expect(readFileSync(`${path}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n# newer\n`)}\n`);
           expect(await keshaInstall()).not.toContain("Downloading");
-        },
-        30_000,
-      );
-
-      testHere(
-        `the signing record of the ${what} is not rewritten when signing changes nothing`,
-        async () => {
-          const record = `${join(dirname(getEngineBinPath()), fileBasename)}.signed-sha256`;
-          await keshaInstall();
-          const longAgo = new Date("2001-01-01T00:00:00Z");
-          utimesSync(record, longAgo, longAgo);
-
-          await keshaInstall();
-
-          expect(statSync(record).mtime).toEqual(longAgo);
         },
         30_000,
       );

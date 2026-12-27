@@ -159,20 +159,20 @@ function readSignedSha(path: string): string | null {
   }
 }
 
-/** What this install checked the file against; a record for an "unpinned" one would whitelist bytes nobody verified. */
-type Verification = { pin: string; sha256: string } | "unpinned";
+/** A record for such a file would whitelist bytes nobody verified. */
+const UNPINNED = Symbol("unpinned");
+/** The pin this install verified the file against. */
+type Verification = string | typeof UNPINNED;
 
 async function trustAsset(path: string, displayName: string, verified: Verification, identity?: string[]): Promise<void> {
   darwinTrustBinary(path, displayName, identity);
-  if (process.platform !== "darwin" || verified === "unpinned") return;
-  const signed = await sha256OfFile(path);
-  if (signed === verified.sha256) return;
+  if (process.platform !== "darwin" || verified === UNPINNED) return;
   rmSync(signedShaPath(path), { recursive: true, force: true });
-  writeFileSync(signedShaPath(path), `${verified.pin} ${signed}\n`);
+  writeFileSync(signedShaPath(path), `${verified} ${await sha256OfFile(path)}\n`);
 }
 
 function trustVerifiedDownload(path: string, displayName: string, pin: string): Promise<void> {
-  return trustAsset(path, displayName, { pin, sha256: pin }, ["--identifier", basename(path)]);
+  return trustAsset(path, displayName, pin, ["--identifier", basename(path)]);
 }
 
 /**
@@ -182,7 +182,7 @@ function trustVerifiedDownload(path: string, displayName: string, pin: string): 
  */
 async function verifyCachedAsset(path: string, assetName: string, what: string, version: string, canRepair: boolean): Promise<Verification | null> {
   // KESHA_ENGINE_BIN names the user's own build, which no release pin describes.
-  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return "unpinned";
+  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return UNPINNED;
   const expected = await engineChecksums.forRelease(version)(assetName);
   let actual: string;
   try {
@@ -190,7 +190,7 @@ async function verifyCachedAsset(path: string, assetName: string, what: string, 
   } catch (e) {
     throw canRepair ? e : unreadableInReadOnlyDir(path, e);
   }
-  if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return { pin: expected.sha256, sha256: actual };
+  if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return expected.sha256;
   const mismatch = `Installed ${what} ${assetName} at ${path} does not match ${expected.source} ` + `(expected sha256 ${expected.sha256}, got ${actual})`;
   if (!canRepair) {
     const dir = dirname(path);
