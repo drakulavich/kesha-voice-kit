@@ -35,7 +35,7 @@ if (args[1] !== "--stdin-loop") {
   appendFileSync(${JSON.stringify(calls)}, "cold " + tag + "\\n");
   if (["stuck", "held"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
   if (tag === "stuck") await Bun.sleep(2 ** 31 - 1);
-  if (tag === "held") while (!existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
+  if (tag === "held") while (existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
   if (audio.toString("latin1", 0, 4) !== "RIFF") {
     console.error(JSON.stringify({ kind: "error", code: "E_BAD_AUDIO", message: "unsupported audio format" }));
     process.exit(1);
@@ -68,7 +68,7 @@ for await (const chunk of Bun.stdin.stream()) {
       console.error(JSON.stringify({ kind: "progress", phase: "transcribe", message: "loading the speech model" }));
       await Bun.sleep(400);
     }
-    if (tag === "held") while (!existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
+    if (tag === "held") while (existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
     if (tag === "parting") {
       await new Promise((resolve) => process.on("SIGTERM", resolve));
       setTimeout(() => process.exit(0), 300);
