@@ -326,7 +326,7 @@ export function installationIdentity(): string {
 const requestFlags = (args: string[]) => args.slice(1, args.indexOf("--"));
 
 function answeredRun(answer: Answered, opts: TranscribeEngineOptions): EngineRun {
-  for (const warning of answer.warnings) opts.onWarning?.(warning.message);
+  for (const warning of answer.warnings) (opts.onWarning ?? log.warn)(warning.message);
   if (answer.asr) opts.onAsr?.(answer.asr);
   return { stdout: answer.text.trim(), stderr: "", exitCode: 0, signalCode: null, error: null, invalid: [] };
 }
