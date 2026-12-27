@@ -540,7 +540,7 @@ mod tests {
     fn a_file_resampled_packet_by_packet_equals_one_resampled_whole() {
         let dir = tempfile::tempdir().unwrap();
         for (rate, frames) in [
-            (8_000, 30_001),
+            (8_000, 30_001_usize),
             (16_000, 5_000),
             (44_100, 100_000),
             (48_000, 1),
@@ -565,9 +565,13 @@ mod tests {
             let loaded = load_audio(&path).unwrap();
             assert_eq!(
                 loaded,
-                resample_mono(whole, rate, 16_000).unwrap(),
+                resample_mono(whole.as_slice(), rate, 16_000).unwrap(),
                 "{rate}"
             );
+            let mut whole_blocks = whole;
+            whole_blocks.resize(frames.next_multiple_of(1024), 0.0);
+            let never_drained = resample_mono(whole_blocks, rate, 16_000).unwrap();
+            assert_eq!(loaded, never_drained[..loaded.len()], "{rate}");
         }
     }
 

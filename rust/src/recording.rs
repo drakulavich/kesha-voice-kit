@@ -64,7 +64,7 @@ impl Recording {
     fn spill(&mut self) -> std::io::Result<()> {
         let mut file = match self.file.take() {
             Some(file) => file,
-            None => tempfile::tempfile()?,
+            None => unnamed(tempfile::tempfile()?)?,
         };
         let bytes: Vec<u8> = self
             .in_memory
@@ -78,6 +78,15 @@ impl Recording {
         self.in_memory.clear();
         Ok(())
     }
+}
+
+/// `tempfile` hands over a file it could not unlink all the same, and audio must not stay on disk under a name.
+fn unnamed(file: File) -> std::io::Result<File> {
+    #[cfg(unix)]
+    if std::os::unix::fs::MetadataExt::nlink(&file.metadata()?) > 0 {
+        return Err(std::io::Error::other("the temporary file kept its name"));
+    }
+    Ok(file)
 }
 
 impl Samples for Recording {
@@ -160,6 +169,35 @@ mod tests {
         let held = recording.in_memory.len();
         assert!(held < 2 * 60 * 16_000, "{held} samples in memory");
         assert_reads_like(&recording, &expected);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_temporary_file_that_kept_its_name_gets_no_audio() {
+        let named = tempfile::NamedTempFile::new().unwrap();
+        assert!(unnamed(named.reopen().unwrap()).is_err());
+        assert!(unnamed(tempfile::tempfile().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn audio_the_disk_refuses_half_way_is_read_from_memory() {
+        let mut named = tempfile::NamedTempFile::new().unwrap();
+        let mut recording = Recording {
+            file: Some(named.reopen().unwrap()),
+            in_file: 0,
+            in_memory: vec![1.0, 2.0, 3.0],
+        };
+        recording.spill().unwrap();
+        named.seek(SeekFrom::End(0)).unwrap();
+        named.write_all(b"half a sample").unwrap();
+        recording.file = Some(File::open(named.path()).unwrap());
+        recording.in_memory = vec![4.0, 5.0];
+
+        assert!(recording.spill().is_err());
+
+        assert_eq!(recording.len(), 5);
+        assert_eq!(recording.read(0..5).unwrap()[..], [1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(recording.read(2..4).unwrap()[..], [3.0, 4.0]);
     }
 
     #[test]
