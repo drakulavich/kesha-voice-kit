@@ -236,6 +236,7 @@ mod staged {
 
     use super::super::coreml::{Array, Model, Units};
     use super::super::onnx::load_failed;
+    use super::super::readahead::{self, Weights};
     use super::{encoder_frames, LANGUAGE_VECTOR_SIZE, MELS};
 
     const LANGUAGE_ROW: usize = 128;
@@ -262,6 +263,8 @@ mod staged {
         model_dir: PathBuf,
         table: Vec<f32>,
         stages: HashMap<StageKey, Vec<Model>>,
+        /// By function, stage and units: Core ML maps a file once, also for two entries of `stages`.
+        weights: HashMap<(&'static str, usize, Units), Vec<Weights>>,
     }
 
     impl Encoder {
@@ -270,6 +273,7 @@ mod staged {
                 model_dir: model_dir.to_owned(),
                 table: read_languages(&model_dir.join("languages.f32"))?,
                 stages: HashMap::new(),
+                weights: HashMap::new(),
             })
         }
 
@@ -300,7 +304,8 @@ mod staged {
             with_retries(&model_dir, || {
                 let encoded = self.run_stages(&input, &lang, key);
                 if encoded.is_err() {
-                    self.stages.remove(&key);
+                    self.stages.retain(|(function, _), _| *function != key.0);
+                    self.weights.retain(|(function, ..), _| *function != key.0);
                 }
                 encoded
             })
@@ -315,16 +320,36 @@ mod staged {
             let (_, long_audio) = key;
             let stages = match self.stages.entry(key) {
                 Entry::Occupied(opened) => opened.into_mut(),
-                Entry::Vacant(slot) => slot.insert(
-                    (0..STAGES)
+                Entry::Vacant(slot) => {
+                    let mut known = readahead::mapped();
+                    let models = (0..STAGES)
                         .map(|stage| {
                             let units = stage_units(stage, long_audio);
                             let path = self.model_dir.join(format!("stage-{stage:02}.mlmodelc"));
-                            Model::open(&path, input.function, units)
+                            let model = Model::open(&path, input.function, units)?;
+                            let weights = readahead::newly_mapped(&mut known);
+                            if !weights.is_empty() {
+                                self.weights.insert((input.function, stage, units), weights);
+                            }
+                            Ok(model)
                         })
-                        .collect::<Result<_>>()?,
-                ),
+                        .collect::<Result<_>>()?;
+                    slot.insert(models)
+                }
             };
+            let weights = (0..STAGES)
+                .filter_map(|stage| {
+                    let units = stage_units(stage, long_audio);
+                    self.weights.get(&(input.function, stage, units))
+                })
+                .flatten();
+            let dropped: Vec<bool> = weights.map(Weights::read_ahead).collect();
+            crate::dtrace!(
+                "gigaam::read_ahead {} weight_files={} dropped={}",
+                input.function,
+                dropped.len(),
+                dropped.iter().filter(|dropped| **dropped).count()
+            );
             let mut values = HashMap::from([
                 (
                     "features".to_owned(),
