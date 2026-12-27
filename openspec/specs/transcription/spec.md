@@ -329,6 +329,13 @@ installed Engine's `describe` does not list).
 - WHEN it runs `kesha good.ogg` / `kesha missing.ogg` / `kesha --json --toon x.ogg`
 - THEN it observes exit codes 0, 1, and 2 respectively
 
+#### Scenario: A failed file does not cut the output of the others
+
+- GIVEN `long.wav`, whose transcript is larger than a pipe's buffer, and no `missing.wav`
+- WHEN Ira runs `kesha --json long.wav missing.wav` into a slow reader
+- THEN the reader gets the whole document
+- AND the process exits 1
+
 #### Scenario: A per-file argument rejection is still a usage error
 
 - GIVEN the installed Engine does not support `--itn`
