@@ -256,7 +256,7 @@ pub(crate) struct StreamResampler {
 impl StreamResampler {
     pub(crate) fn new(src_rate: u32, dst_rate: u32) -> Result<Self> {
         if src_rate == 0 {
-            anyhow::bail!("microphone reported a sample rate of 0 Hz");
+            anyhow::bail!("the audio reports a sample rate of 0 Hz");
         }
         let ratio = dst_rate as f64 / src_rate as f64;
         let inner = if src_rate == dst_rate {
