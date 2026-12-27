@@ -712,6 +712,19 @@ Sequoia.
 - THEN the CLI prints a warning with manual `codesign` and `xattr` commands to stderr
 - AND the install itself does not fail (the binary is still on disk)
 
+#### Scenario: Signing fails after the download and works on the next install
+
+- GIVEN `codesign` failed when Maks installed the pinned Engine
+- WHEN he runs `kesha install` again and `codesign` signs the cached Engine and Sidecars
+- THEN `<file>.signed-sha256` holds the pin and the hash of each file after signing
+- AND the install after that downloads none of them again
+
+#### Scenario: Signing a cached file that was not verified
+
+- GIVEN `KESHA_ENGINE_BIN` names Maks's own build, or the Engine came from `--engine-version`
+- WHEN `kesha install` signs the cached file
+- THEN `<file>.signed-sha256` is neither written nor changed
+
 > *Technical Note — sources: `src/engine-install.ts::darwinTrustBinary`. Two
 > independent fixes run in sequence: `codesign --force --sign - --identifier <file name> <path>`
 > re-applies the ad-hoc signature (`--preserve-metadata=identifier` for a cached file, whose

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   engineChecksums,
@@ -347,7 +347,7 @@ describe("a cached install of the pinned engine is held to the pin", () => {
     });
 
     /** One `kesha install` in its own process, so the stub codesign on PATH is the one it spawns. */
-    async function keshaInstall(expectedExit = 0): Promise<string> {
+    async function keshaInstall(expectedExit = 0, version = PINNED): Promise<string> {
       const script = join(tempDir("kesha-repeat-install-"), "install.ts");
       writeFileSync(
         script,
@@ -358,7 +358,7 @@ describe("a cached install of the pinned engine is held to the pin", () => {
           `const realFetch = globalThis.fetch;\n` +
           `globalThis.fetch = (async (u, init) => init?.unix ? realFetch(u, init) : String(u).includes("/releases/download/") && !String(u).endsWith("/SHA256SUMS")\n` +
           `  ? new Response(body, { status: 200 }) : new Response("Not Found", { status: 404 })) as typeof fetch;\n` +
-          `await performInstall({ noCache: false, ttsLangs: [], engineVersion: ${JSON.stringify(PINNED)} });\n`,
+          `await performInstall({ noCache: false, ttsLangs: [], engineVersion: ${JSON.stringify(version)} });\n`,
       );
       const proc = Bun.spawn([process.execPath, script], {
         env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, NO_COLOR: "1", FORCE_COLOR: "0" },
@@ -421,6 +421,103 @@ describe("a cached install of the pinned engine is held to the pin", () => {
       },
       30_000,
     );
+
+    /** The install that follows finds a `codesign` that works again. */
+    async function installWhileCodesignFails(): Promise<void> {
+      const codesign = join(fakeBin, "codesign");
+      const working = readFileSync(codesign, "utf8");
+      writeExecutable(codesign, "#!/bin/sh\nexit 1\n");
+      await keshaInstall();
+      writeExecutable(codesign, working);
+    }
+
+    for (const [what, fileBasename, assetName, testHere] of [
+      ["engine", "kesha-engine", getEngineBinaryName(), darwinTest],
+      ["sidecar", "kesha-textlang", "kesha-textlang-darwin-arm64", sidecarTest],
+    ] as const) {
+      testHere(
+        `the ${what} a later install signs, after codesign failed on the download, is not downloaded again (#1945)`,
+        async () => {
+          const path = join(dirname(getEngineBinPath()), fileBasename);
+          await installWhileCodesignFails();
+          expect(readFileSync(path, "utf8")).toBe(ENGINE);
+
+          await keshaInstall();
+          expect(readFileSync(path, "utf8")).toBe(`${ENGINE}# re-signed\n`);
+          const third = await keshaInstall();
+
+          expect(third).not.toContain(`${assetName} at ${path} does not match its pinned SHA-256`);
+          expect(third).not.toContain("Downloading");
+          expect(readFileSync(`${path}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n`)}\n`);
+        },
+        30_000,
+      );
+
+      testHere(
+        `the ${what} altered after codesign failed on the download is replaced, and its bytes are never recorded`,
+        async () => {
+          const path = join(dirname(getEngineBinPath()), fileBasename);
+          await installWhileCodesignFails();
+          writeFileSync(path, ALTERED);
+
+          const stderr = await keshaInstall();
+
+          expect(stderr).toContain(`${assetName} at ${path} does not match its pinned SHA-256`);
+          expect(readFileSync(path, "utf8")).toBe(`${ENGINE}# re-signed\n`);
+          expect(readFileSync(`${path}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n`)}\n`);
+        },
+        30_000,
+      );
+
+      testHere(
+        `the ${what} a newer codesign signs into other bytes keeps its pin in the record`,
+        async () => {
+          const path = join(dirname(getEngineBinPath()), fileBasename);
+          await keshaInstall();
+          writeExecutable(join(fakeBin, "codesign"), `#!/bin/sh\nfor f; do :; done\ngrep -q '^# newer$' "$f" || printf '# newer\\n' >> "$f"\n`);
+
+          await keshaInstall();
+
+          expect(readFileSync(`${path}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n# newer\n`)}\n`);
+          expect(await keshaInstall()).not.toContain("Downloading");
+        },
+        30_000,
+      );
+
+      testHere(
+        `the signing record of the ${what} is not rewritten when signing changes nothing`,
+        async () => {
+          const record = `${join(dirname(getEngineBinPath()), fileBasename)}.signed-sha256`;
+          await keshaInstall();
+          const longAgo = new Date("2001-01-01T00:00:00Z");
+          utimesSync(record, longAgo, longAgo);
+
+          await keshaInstall();
+
+          expect(statSync(record).mtime).toEqual(longAgo);
+        },
+        30_000,
+      );
+
+      for (const [unchecked, version] of [
+        ["installed by --engine-version", OVERRIDE],
+        ["beside KESHA_ENGINE_BIN", PINNED],
+      ] as const)
+        testHere(
+          `the ${what} ${unchecked} is signed without a record, since no pin vouched for it`,
+          async () => {
+            const binPath = unchecked === "beside KESHA_ENGINE_BIN" ? stageEngineDir() : getEngineBinPath();
+            stageAlteredInstall(binPath, version);
+            const path = join(dirname(binPath), fileBasename);
+
+            await keshaInstall(0, version);
+
+            expect(readFileSync(path, "utf8")).toBe(`${ALTERED}# re-signed\n`);
+            expect(existsSync(`${path}.signed-sha256`)).toBe(false);
+          },
+          30_000,
+        );
+    }
 
     darwinTest(
       "an unreadable signing record counts as no record, and the engine is replaced",
