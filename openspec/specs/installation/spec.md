@@ -658,12 +658,9 @@ message; `--no-cache` is still forwarded to the model install step.
 
 On macOS, the CLI SHALL run `codesign --force --sign -` and
 `xattr -d com.apple.provenance` on every downloaded binary (Engine and Sidecars)
-after writing them to disk. The signature SHALL carry the binary's own file name as
-its identifier (`kesha-engine`, `kesha-textlang`), the same in every version, so that
-Core ML reuses its compiled models after an Engine upgrade. Re-signing an already
-installed binary SHALL keep the identifier it has. Both steps are best-effort: if both
-fail, a manual recovery hint is printed to stderr. This prevents Gatekeeper SIGKILL on
-macOS 15+ Sequoia.
+after writing them to disk. Both steps are best-effort: if both fail, a manual
+recovery hint is printed to stderr. This prevents Gatekeeper SIGKILL on macOS 15+
+Sequoia.
 
 #### Scenario: Maks downloads on macOS 15
 
@@ -671,14 +668,6 @@ macOS 15+ Sequoia.
 - WHEN Maks runs `kesha install`
 - THEN the Engine binary and Sidecars are codesigned and unquarantined
 - AND `kesha audio.ogg` runs without a Gatekeeper kill
-
-#### Scenario: An Engine upgrade with unchanged models
-
-- GIVEN `kesha install` signed the installed Engine with the identifier `kesha-engine`
-- AND its speech models are compiled in Core ML's cache
-- WHEN Maks runs `kesha install` from a CLI that pins a newer Engine
-- THEN the new Engine is signed with the same identifier
-- AND the ASR warm-up loads the compiled models instead of compiling them again
 
 #### Scenario: Both codesign and xattr fail
 
@@ -694,6 +683,21 @@ macOS 15+ Sequoia.
 > quarantine marker. The xattr step treats exit 1 + "No such xattr" as success.
 > The darwin-arm64 Sidecar is `kesha-textlang` (text
 > language detection), downloaded concurrently with the Engine binary.*
+
+### Requirement: A downloaded binary keeps one signing identifier in every version
+
+On macOS, the signature of a downloaded binary SHALL carry its own file name as the
+identifier (`kesha-engine`, `kesha-textlang`), so that Core ML reuses its compiled
+models after an Engine upgrade. Re-signing an already installed binary SHALL keep the
+identifier it has.
+
+#### Scenario: An Engine upgrade with unchanged models
+
+- GIVEN `kesha install` signed the installed Engine with the identifier `kesha-engine`
+- AND its speech models are compiled in Core ML's cache
+- WHEN Maks runs `kesha install` from a CLI that pins a newer Engine
+- THEN the new Engine is signed with the same identifier
+- AND the ASR warm-up loads the compiled models instead of compiling them again
 
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
 
