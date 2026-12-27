@@ -142,7 +142,7 @@ throwing when the file does not exist. On success it returns
 
 ### Requirement: `transcribe_audio` keeps one Resident Engine
 
-The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. The Resident Engine SHALL exit when the Keep-alive after its last call ends: `KESHA_KEEP_ALIVE`, else `5m`; `0` SHALL stop it after each call. It SHALL exit at once when it is idle and holds over 3 GB, and when the client disconnects. Each transcript SHALL equal the one a cold Engine gives. An Engine without `transcribe.stdin_loop`, and a server with debug output on, SHALL get one process per call.
+The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. Each transcript SHALL equal the one a cold Engine gives, and the Engine's warnings SHALL reach the server's stderr. An Engine without `transcribe.stdin_loop`, and a server with debug output on, SHALL get one process per call.
 
 #### Scenario: Sona's agent transcribes one voice message after another
 
@@ -157,16 +157,20 @@ The server SHALL run a `transcribe_audio` call in its Resident Engine, so a late
 - THEN that file is transcribed in an Engine of its own, without waiting for the first call
 - AND cancelling either call stops only the Engine it runs in
 
+#### Scenario: The Engine is killed during a call
+
+- WHEN the Resident Engine dies while it transcribes a file
+- THEN the file is transcribed again in an Engine of its own, and the call returns its text
+
+### Requirement: The MCP server's Resident Engine exits on its own
+
+The Resident Engine SHALL exit when the Keep-alive after its last call ends: `KESHA_KEEP_ALIVE`, else `5m`; `0` SHALL stop it after each call. It SHALL exit at once when it is idle and holds over 3 GB, and when the client disconnects.
+
 #### Scenario: Minutes of speech without a pause
 
 - GIVEN the Resident Engine holds over 3 GB after five minutes of speech without a pause
 - WHEN the answer has been sent and no other call has come
 - THEN the Resident Engine exits, and the next call starts a new one
-
-#### Scenario: The Engine is killed during a call
-
-- WHEN the Resident Engine dies while it transcribes a file
-- THEN the file is transcribed again in an Engine of its own, and the call returns its text
 
 #### Scenario: The client disconnects while the Resident Engine is idle
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -153,6 +153,28 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     expect(engines()).toHaveLength(2);
     expect(await waitForPidExit(engines()[1]!)).toBe(true);
     await client.close();
+  });
+
+  test("a call whose Engine is killed is answered by an Engine of its own", async () => {
+    const { client, transcribe } = await connect();
+    const answer = transcribe("hang");
+    process.kill(await engineOf("hang"), "SIGKILL");
+    expect(await answer).toBe("текст hang");
+    expect(requests()).toEqual(["hang", "hang"]);
+    await client.close();
+  });
+
+  test("a warning of the Resident Engine reaches the server's stderr", async () => {
+    const warn = spyOn(log, "warn").mockImplementation(() => {});
+    try {
+      const { client, transcribe } = await connect();
+      expect(await transcribe("warns")).toBe("текст warns");
+      expect(engines()).toHaveLength(1);
+      expect(warn.mock.calls).toEqual([["the audio is quiet"]]);
+      await client.close();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("with debug output on, each call gets an Engine of its own", async () => {
