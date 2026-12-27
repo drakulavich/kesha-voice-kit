@@ -1831,6 +1831,7 @@ mod manifest_tests {
         .expect_err("wrong hash must fail");
         assert!(err.to_string().contains("sha256 mismatch"), "{err}");
         assert!(!target.exists());
+        let _ = fs::remove_file(staging_path(&target));
     }
 
     #[test]
@@ -1852,6 +1853,7 @@ mod manifest_tests {
             b"previously verified weights",
             "a failed refresh must not lose the working install"
         );
+        let _ = fs::remove_file(staging_path(&target));
         let _ = fs::remove_file(&target);
         Ok(())
     }

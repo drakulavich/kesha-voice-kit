@@ -471,9 +471,13 @@ fn download_attempt(
     };
 
     let status = response.status().as_u16();
-    // The partial outgrew the artifact — an upstream rehost, or a download that
-    // finished but never got renamed. Neither is a resume point.
+    // The whole artifact is staged: a download that finished but never got renamed, or
+    // bytes of something else.
     if let (416, 1.., Some(staging)) = (status, staged, staging.as_mut()) {
+        let nothing = &mut io::empty();
+        if write_verified(nothing, staging, target, f.rel_path, f.sha256, staged).is_ok() {
+            return Ok(());
+        }
         staging.discard();
         return Err(AttemptFailure {
             err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
@@ -753,8 +757,8 @@ impl Staging {
         let len = self.len();
         let progressed = len >= self.best + MIN_PROGRESS;
         if progressed {
+            self.fetched += len - self.best;
             self.best = len;
-            self.fetched = len;
         }
         progressed
     }
@@ -795,14 +799,14 @@ fn hold(file: fs::File, path: &Path) -> Option<fs::File> {
 #[cfg(windows)]
 fn claim(path: &Path) -> Option<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
-    // The holder's own rename opens the file for DELETE.
-    const FILE_SHARE_DELETE: u32 = 4;
+    // The holder's own rename opens the file for DELETE, and once it is in place another install reads it.
+    const FILE_SHARE_READ_DELETE: u32 = 1 | 4;
     fs::File::options()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .share_mode(FILE_SHARE_DELETE)
+        .share_mode(FILE_SHARE_READ_DELETE)
         .open(path)
         .ok()
 }
@@ -2750,6 +2754,38 @@ mod retry_tests {
             "{}",
             requests[6]
         );
+    }
+
+    #[test]
+    fn a_partial_killed_before_its_rename_is_installed_without_another_download() {
+        let body = b"kesha model bytes".to_vec();
+        let (base, server) = stub_server(vec![header_only_response(
+            "HTTP/1.1 416 Range Not Satisfiable",
+        )]);
+        let cache = TempCache::new("whole-partial");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+        let target = stage_partial(&cache.0, &file, &body);
+
+        download_verified(&cache.0, &file, false).expect("the partial is the whole file");
+
+        assert_eq!(fs::read(&target).expect("payload written"), body);
+        assert_eq!(files_in(&target), ["payload.bin"]);
+        assert_eq!(server.join().expect("stub server").len(), 1);
+    }
+
+    #[test]
+    fn a_held_partial_can_be_read_but_not_claimed() {
+        let cache = TempCache::new("held");
+        let path = cache.0.join("a.part.1");
+        fs::write(&path, b"verified").expect("partial");
+        let _held = claim(&path).expect("nobody else holds it");
+
+        assert!(claim(&path).is_none());
+        assert_eq!(fs::read(&path).expect("readable"), b"verified");
     }
 
     #[test]
