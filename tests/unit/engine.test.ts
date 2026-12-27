@@ -1206,7 +1206,7 @@ exit 2
   });
 
   test.each([
-    ["exactly 20,000 bytes", "a".repeat(20_000), "a".repeat(20_000)],
+    ["exactly 20,000 bytes", ` ${"a".repeat(19_999)}`, ` ${"a".repeat(19_999)}`],
     ["one byte over", "a".repeat(20_001), "a".repeat(20_000)],
     ["a Cyrillic letter across the limit", `a${"я".repeat(10_000)}`, `a${"я".repeat(9_999)}`],
     ["an emoji across the limit", `aa${"😀".repeat(5_000)}`, `aa${"😀".repeat(4_999)}`],
