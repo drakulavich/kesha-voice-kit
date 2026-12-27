@@ -61,7 +61,7 @@ pub(crate) fn with_captured_stderr<R>(f: impl FnOnce() -> R) -> (R, String) {
     }
 
     // Losing the library's lines beats letting them reach the CLI raw, so an unwritable temp dir falls back to /dev/null.
-    let capture = crate::util::unlinked_temp_file("kesha-fluid-stderr").ok();
+    let capture = tempfile::tempfile().ok();
     let dropped = capture.is_none();
     let fallback = || {
         std::fs::OpenOptions::new()

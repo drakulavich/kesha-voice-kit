@@ -64,7 +64,7 @@ impl Recording {
     fn spill(&mut self) -> std::io::Result<()> {
         let mut file = match self.file.take() {
             Some(file) => file,
-            None => crate::util::unlinked_temp_file("kesha-audio")?,
+            None => tempfile::tempfile()?,
         };
         let bytes: Vec<u8> = self
             .in_memory
