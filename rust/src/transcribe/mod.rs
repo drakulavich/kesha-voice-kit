@@ -542,8 +542,16 @@ fn transcribe_via_vad(
         return be.transcribe(Path::new(audio_path));
     }
 
-    let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    transcribe_spans(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
+    transcribe_speech(&spans, &samples, be.as_mut())
+}
+
+fn transcribe_speech(
+    speech: &[(f32, f32)],
+    samples: &(impl Samples + ?Sized),
+    be: &mut dyn backend::TranscribeBackend,
+) -> Result<String> {
+    let windows = pack_vad_windows(speech, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
+    transcribe_spans(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
         be.transcribe_samples(slice)
     })
 }
