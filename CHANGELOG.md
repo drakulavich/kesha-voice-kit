@@ -25,6 +25,7 @@ were CLI-only releases that reused the previous engine binary.
 
 ### Fixed
 - **GigaAM on a Mac waits less when macOS has dropped its model from memory.** A 4 s note takes 1.3 s instead of 9 s on an M2 with 16 GB; with the model still in memory nothing changes ([#1904](https://github.com/drakulavich/kesha-voice-kit/issues/1904)).
+- **`kesha install` goes on with a model download that broke off.** An install that was killed or lost its connection used to fetch the whole file again (655 MB for the speech model on Linux and Windows); the next one now asks for the missing part only. A connection that drops every 100 MB no longer fails the install. `--no-cache` starts from zero.
 - **Updating Kesha on a Mac no longer compiles unchanged speech models again.** macOS took each new Engine for another program, so the first run after an update waited for Core ML. On an Apple M5 Max `kesha install` after an update takes about 5 s instead of 12 s, and the first `kesha say` 1.7 s instead of 6 s. The first update to this version still compiles them once.
 - **A batch with a failed file no longer loses output over 64 KB when stdout is a pipe.** `kesha --json long.wav missing.wav | cat` could cut the document in the middle ([#1937](https://github.com/drakulavich/kesha-voice-kit/issues/1937)).
 - **Stats keep no file names or folders.** An error row could hold the name of the file you passed, or the folders under your home directory. Rows already stored go with `kesha stats reset`, or once they pass the retention limit.
