@@ -9,6 +9,7 @@ pub(super) mod acronym;
 pub(super) mod letter_table;
 pub mod numbers;
 
+use crate::tts::script::fold_letters;
 use crate::tts::ssml::Segment;
 
 /// True for any English variant (`en`, `en-us`, `en-gb`, …).
@@ -34,7 +35,7 @@ pub fn ane_ipa_overrides() -> Vec<(&'static str, &'static str)> {
 pub fn normalize_segments(segs: Vec<Segment>, auto_expand: bool) -> Vec<Segment> {
     segs.into_iter()
         .flat_map(|s| match s {
-            Segment::Spell(t) => vec![Segment::Text(letter_table::expand_chars(&t))],
+            Segment::Spell(t) => vec![Segment::Text(letter_table::expand_chars(&fold_letters(&t)))],
             Segment::Emphasis { content, suppress } => {
                 if !suppress {
                     crate::tts::warn::warn_once(
@@ -43,10 +44,12 @@ pub fn normalize_segments(segs: Vec<Segment>, auto_expand: bool) -> Vec<Segment>
                          stripping `+` from content for this voice",
                     );
                 }
-                let stripped = crate::tts::strip_emphasis_markers(content);
+                let stripped = crate::tts::strip_emphasis_markers(fold_letters(&content));
                 vec![Segment::Text(numbers::verbalize(&stripped).into_owned())]
             }
-            Segment::Text(t) => acronym::expand_to_segments(&numbers::verbalize(&t), auto_expand),
+            Segment::Text(t) => {
+                acronym::expand_to_segments(&numbers::verbalize(&fold_letters(&t)), auto_expand)
+            }
             Segment::ProsodyRate { rate, content } => vec![Segment::ProsodyRate {
                 rate,
                 content: normalize_segments(content, auto_expand),

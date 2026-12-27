@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use super::encode::OutputFormat;
 use super::{
-    en, encode, g2p, gigaedge, kokoro, ru, script, seam, sessions, ssml, EngineChoice, SayOptions,
+    en, encode, g2p, gigaedge, kokoro, ru, seam, sessions, ssml, EngineChoice, SayOptions,
     TtsError, MAX_TEXT_CHARS,
 };
 
@@ -303,16 +303,15 @@ pub(crate) fn say_kokoro(
             });
         }
         ensure_script_supported(voice_id, &speakable_text(&segments, IpaText::Replaced))?;
-        fold_segments(segments)
+        segments
     } else if en::is_en(lang) {
         ensure_script_supported(voice_id, text)?;
         // English: segment pipeline so IPA_LEXICON overrides bypass G2P;
         // letter-spell + STOP_LIST run inside en::normalize_segments (#244).
-        vec![ssml::Segment::Text(script::fold_letters(text))]
+        vec![ssml::Segment::Text(text.to_string())]
     } else {
         ensure_script_supported(voice_id, text)?;
-        let text = script::fold_letters(text);
-        let ipa = g2p::text_to_ipa_cached(&mut tts_sessions.charsiu, &text, lang)
+        let ipa = g2p::text_to_ipa_cached(&mut tts_sessions.charsiu, text, lang)
             .map_err(|e| TtsError::from_engine("g2p", e))?;
         if ipa.trim().is_empty() {
             return Err(TtsError::SynthesisFailed(
@@ -337,27 +336,6 @@ pub(crate) fn say_kokoro(
         voice_path,
     };
     synth_segments(&mut sink, &segments, speed, format)
-}
-
-/// Runs on parsed segments: folded before the parse, a fullwidth `＜` would become markup.
-fn fold_segments(segments: Vec<ssml::Segment>) -> Vec<ssml::Segment> {
-    use ssml::Segment;
-    segments
-        .into_iter()
-        .map(|segment| match segment {
-            Segment::Text(t) => Segment::Text(script::fold_letters(&t)),
-            Segment::Spell(t) => Segment::Spell(script::fold_letters(&t)),
-            Segment::Emphasis { content, suppress } => Segment::Emphasis {
-                content: script::fold_letters(&content),
-                suppress,
-            },
-            Segment::ProsodyRate { rate, content } => Segment::ProsodyRate {
-                rate,
-                content: fold_segments(content),
-            },
-            other => other,
-        })
-        .collect()
 }
 
 fn kokoro_session<'s>(
