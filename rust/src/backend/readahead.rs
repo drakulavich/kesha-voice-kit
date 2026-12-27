@@ -26,12 +26,15 @@ pub fn mapped() -> HashSet<PathBuf> {
     found
 }
 
-/// The weight files mapped since `before` was taken.
-pub fn mapped_since(before: &HashSet<PathBuf>) -> Vec<Weights> {
-    mapped()
-        .difference(before)
+/// The weight files mapped since `known` was taken, which now counts them too.
+pub fn newly_mapped(known: &mut HashSet<PathBuf>) -> Vec<Weights> {
+    let now = mapped();
+    let new = now
+        .difference(known)
         .filter_map(|path| Weights::open(path).ok())
-        .collect()
+        .collect();
+    *known = now;
+    new
 }
 
 /// A weight file with a mapping of its own, never read through: it shows which pages are in memory.
@@ -178,16 +181,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dir = dir.path();
         let _earlier = map(&dir.join("main/main_bnns/bnns_program.bnnsir"));
-        let before = mapped();
-        assert_eq!(before.len(), 1, "{before:?}");
+        let mut known = mapped();
+        assert_eq!(known.len(), 1, "{known:?}");
         let later = dir.join("short/short_bnns/bnns_program.bnnsir");
         let _later = map(&later);
         let _another = map(&dir.join("short/short_bnns/other.bin"));
-        let found: Vec<u64> = mapped_since(&before)
+        let found: Vec<u64> = newly_mapped(&mut known)
             .iter()
             .map(|weights| weights.file.metadata().unwrap().ino())
             .collect();
         assert_eq!(found, [std::fs::metadata(later).unwrap().ino()]);
+        assert!(newly_mapped(&mut known).is_empty());
     }
 
     fn bytes_read_from_disk() -> u64 {
