@@ -94,12 +94,12 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     ["an Engine of its own", 1],
   ])("cancelling the call on %s leaves the other call alone", async (_name, cancelled) => {
     const { client, transcribe } = await connect();
-    const tags = cancelled === 0 ? ["hang", "held"] : ["held", "hang"];
+    const tags = cancelled === 0 ? ["hang", "held"] : ["held", "stuck"];
     const cancel = new AbortController();
     const calls: Promise<string>[] = [];
     const pids: number[] = [];
-    for (const tag of tags) {
-      calls.push(transcribe(tag, tag === "hang" ? cancel.signal : undefined).catch(() => "cancelled"));
+    for (const [i, tag] of tags.entries()) {
+      calls.push(transcribe(tag, i === cancelled ? cancel.signal : undefined).catch(() => "cancelled"));
       pids.push(await engineOf(tag));
     }
     cancel.abort();
@@ -110,23 +110,40 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     await client.close();
   });
 
-  test.each([
-    ["stops at once when it holds over 3 GB", 3 * 1024 ** 3 + 1, 2],
-    ["stays when it holds 3 GB", 3 * 1024 ** 3, 1],
-  ])("an idle Engine %s", async (_name, memoryBytes, expected) => {
-    class Holding extends ResidentEngine {
+  function engineHolding(memoryBytes: number): ResidentEngine {
+    return new (class extends ResidentEngine {
       override ps() {
         const ps = super.ps();
         return ps && { ...ps, memoryBytes };
       }
-    }
-    const resident = new Holding(Infinity);
+    })(Infinity);
+  }
+
+  test.each([
+    ["stops at once when it holds over 3 GB", 3 * 1024 ** 3 + 1, 2],
+    ["stays when it holds 3 GB", 3 * 1024 ** 3, 1],
+  ])("an idle Engine %s", async (_name, memoryBytes, expected) => {
+    const resident = engineHolding(memoryBytes);
     const { client, transcribe } = await connect((server) => registerTools(server, resident));
     expect(await transcribe("one")).toBe("текст one");
     if (expected === 2) expect(await waitForPidExit(engines()[0]!)).toBe(true);
     else await Bun.sleep(100);
     expect(await transcribe("two")).toBe("текст two");
     expect(engines()).toHaveLength(expected);
+    await client.close();
+    await resident.shutdown();
+  });
+
+  test("an Engine over 3 GB that got the next call right after its answer finishes that call", async () => {
+    const resident = engineHolding(3 * 1024 ** 3 + 1);
+    const { client } = await connect((server) => registerTools(server, resident));
+    const [one, held] = [await audio("one"), await audio("held")];
+    const call = (path: string) => client.callTool({ name: "transcribe_audio", arguments: { path } });
+    const next = call(one).then(() => call(held));
+    await engineOf("held");
+    expect(resident.ps()?.until).toBe("running");
+    writeFileSync(join(dir, "release"), "");
+    expect((await next).structuredContent).toEqual({ text: "текст held" });
     await client.close();
     await resident.shutdown();
   });
