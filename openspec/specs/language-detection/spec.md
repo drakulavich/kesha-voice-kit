@@ -131,6 +131,21 @@ When the Engine text-lang call fails or is unavailable, which is every non-macOS
 > `src/engine.ts::detectTextLanguageEngine` and
 > `src/language-routing.ts::detectTextLanguageFallback`.*
 
+### Requirement: A long transcript is cut to what the Engine's text detection accepts
+
+From a transcript over 20,000 bytes the CLI SHALL drop leading whitespace and send the Engine's text detection at most the first 20,000 bytes of the rest, cut between characters. A shorter transcript SHALL go unchanged.
+
+#### Scenario: Sona transcribes a long meeting on macOS
+
+- GIVEN Sona runs on macOS and the transcript of `meeting.ogg` is 54,000 bytes
+- WHEN Sona runs `kesha --json meeting.ogg`
+- THEN `textLanguage.source` is `"engine"`
+- AND stderr has no `Text language detection failed` warning
+
+> *Technical Note — the Engine refuses more than
+> `rust/src/cli/detect_text_lang.rs::MAX_STDIN_BYTES` with `E_TEXT_TOO_LONG`;
+> `src/engine.ts::textLangSample` cuts to it.*
+
 ### Requirement: Only a confident detection names `lang`
 
 The top-level `lang` SHALL NOT be named by a `tinyld` guess whose confidence is below 0.5; an Engine text result is not floored. `audioLanguage` SHALL name `lang` when the unsupported-language warning fires, or when no text result did and its confidence is at least 0.5; otherwise `lang` is `""`. A floored guess stays unchanged in `textLanguage` or `audioLanguage`, and `--verbose` marks its line "below the 0.5 floor, ignored for lang".

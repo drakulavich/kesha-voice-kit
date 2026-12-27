@@ -1204,4 +1204,31 @@ exit 2
       expect(await detectTextLanguageEngine("")).toBeNull();
     });
   });
+
+  test.each([
+    ["exactly 20,000 bytes", "a".repeat(20_000), "a".repeat(20_000)],
+    ["one byte over", "a".repeat(20_001), "a".repeat(20_000)],
+    ["a Cyrillic letter across the limit", `a${"я".repeat(10_000)}`, `a${"я".repeat(9_999)}`],
+    ["an emoji across the limit", `aa${"😀".repeat(5_000)}`, `aa${"😀".repeat(4_999)}`],
+    ["whitespace up to the limit, then words", `${"\n".repeat(20_000)}привет`, "привет"],
+    ["short text with outer whitespace", "  привет\n", "  привет\n"],
+  ])("sends the Engine no more text than it accepts, and warns of nothing: %s (#1933)", async (_, text, sent) => {
+    const received = join(tempDir("kesha-engine-textlang-received-"), "text");
+    const path = langDetectEngine(
+      "kesha-engine-textlang-limit-",
+      "detect-text-lang",
+      `  cat > '${received}'
+  if [ "$(wc -c < '${received}')" -gt 20000 ]; then
+    printf '%s\\n' '{"kind":"error","code":"E_TEXT_TOO_LONG","message":"detect-text-lang: stdin exceeds 20000 bytes (5000 characters at most)"}' >&2
+    exit 1
+  fi
+  printf '%s\\n' '{"code":"ru","confidence":0.9}'`,
+    );
+    const warnings: string[] = [];
+    await withEngineEnv(path, async () => {
+      expect(await detectTextLanguageEngine(text, { onWarning: (message) => warnings.push(message) })).toEqual({ code: "ru", confidence: 0.9 });
+    });
+    expect(warnings).toEqual([]);
+    expect(readFileSync(received, "utf8")).toBe(sent);
+  });
 });
