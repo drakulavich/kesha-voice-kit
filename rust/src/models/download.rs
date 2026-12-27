@@ -317,35 +317,35 @@ fn download_verified(cache: &Path, f: &ModelFile, no_cache: bool) -> Result<()> 
 /// bytes, so a link that keeps dropping but keeps delivering gets to the end.
 fn download_with_retries(url: &str, f: &ModelFile, target: &Path, no_cache: bool) -> Result<()> {
     let mut staging = Staging::resumable(target, f.sha256);
-    if let (true, Some(staging)) = (no_cache, &staging) {
+    if let (true, Some(staging)) = (no_cache, &mut staging) {
         staging.discard();
     }
-    let staged = |staging: &Option<Staging>| staging.as_ref().map_or(0, Staging::len);
-    let mut best = staged(&staging);
     let mut attempt: u32 = 1;
     loop {
         let outcome = download_attempt(url, f, target, &mut staging);
-        if staged(&staging) >= best + MIN_PROGRESS {
-            best = staged(&staging);
+        let progressed = staging.as_mut().is_some_and(Staging::progressed);
+        if progressed {
             attempt = 1;
         }
         match outcome {
             Ok(()) => return Ok(()),
             Err(fail) if attempt < fail.max_attempts => {
                 let delay = backoff_delay(attempt, fail.retry_after, jitter_fraction());
+                if !progressed {
+                    attempt += 1;
+                }
                 events::progress(
                     None,
                     format!(
                         "retrying {} in {:.1}s (attempt {}/{}, {})",
                         f.rel_path,
                         delay.as_secs_f64(),
-                        attempt + 1,
+                        attempt,
                         fail.max_attempts,
                         fail.reason
                     ),
                 );
                 std::thread::sleep(delay);
-                attempt += 1;
             }
             Err(fail) => {
                 if let Some(staging) = &staging {
@@ -473,7 +473,7 @@ fn download_attempt(
     let status = response.status().as_u16();
     // The partial outgrew the artifact — an upstream rehost, or a download that
     // finished but never got renamed. Neither is a resume point.
-    if let (416, 1.., Some(staging)) = (status, staged, &staging) {
+    if let (416, 1.., Some(staging)) = (status, staged, staging.as_mut()) {
         staging.discard();
         return Err(AttemptFailure {
             err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
@@ -687,6 +687,8 @@ pub(super) fn write_verified<R: io::Read>(
 pub(super) struct Staging {
     path: PathBuf,
     file: fs::File,
+    /// Stays when a server that ignores `Range` starts the file over, or such an install never ends.
+    best: u64,
     resumable: bool,
 }
 
@@ -696,8 +698,10 @@ impl Staging {
     /// file system cannot say.
     fn resumable(target: &Path, sha256: &str) -> Option<Self> {
         let path = resumable_path(target, sha256);
+        let file = claim(&path)?;
         Some(Self {
-            file: claim(&path)?,
+            best: file.metadata().ok()?.len(),
+            file,
             path,
             resumable: true,
         })
@@ -723,6 +727,7 @@ impl Staging {
         Ok(Self {
             path,
             file,
+            best: 0,
             resumable: false,
         })
     }
@@ -731,8 +736,19 @@ impl Staging {
         self.file.metadata().map_or(0, |m| m.len())
     }
 
-    fn discard(&self) {
+    fn discard(&mut self) {
         let _ = self.file.set_len(0);
+        self.best = 0;
+    }
+
+    /// Whether the file grew by `MIN_PROGRESS` since this last said so.
+    fn progressed(&mut self) -> bool {
+        let len = self.len();
+        let progressed = len >= self.best + MIN_PROGRESS;
+        if progressed {
+            self.best = len;
+        }
+        progressed
     }
 
     fn remove_unless_resumable(&self) {
@@ -2681,19 +2697,21 @@ mod retry_tests {
 
     #[test]
     fn a_link_that_trickles_ends_the_install_and_the_next_one_goes_on() {
-        let body = b"kesha model bytes over a link that hardly works".to_vec();
+        const MIB: usize = 1024 * 1024;
+        let body = vec![b'k'; MIB + 47];
         let cut_at = |from: usize| {
             let mut out = partial_response(&body, from);
             out.truncate(out.len() - (body.len() - from) + 3);
             out
         };
         let (base, server) = stub_server(vec![
-            truncated_response(&body, 3),
-            cut_at(3),
-            cut_at(6),
-            cut_at(9),
-            cut_at(12),
-            partial_response(&body, 15),
+            truncated_response(&body, MIB),
+            cut_at(MIB),
+            cut_at(MIB + 3),
+            cut_at(MIB + 6),
+            cut_at(MIB + 9),
+            cut_at(MIB + 12),
+            partial_response(&body, MIB + 15),
         ]);
         let cache = TempCache::new("trickle");
         let file = model_file(
@@ -2711,14 +2729,21 @@ mod retry_tests {
         assert_eq!(fs::read(&target).expect("payload written"), body);
         assert_eq!(files_in(&target), ["payload.bin"]);
         let requests = server.join().expect("stub server");
-        assert!(requests[5].contains("range: bytes=15-"), "{}", requests[5]);
+        assert!(
+            requests[6].contains("range: bytes=1048591-"),
+            "{}",
+            requests[6]
+        );
     }
 
     #[test]
-    fn a_link_that_drops_after_every_mebibyte_still_finishes() {
+    fn a_link_that_drops_after_every_mebibyte_still_finishes_even_past_a_stale_partial() {
         const MIB: usize = 1024 * 1024;
         let body: Vec<u8> = (0..6 * MIB + 5).map(|i| (i / 251) as u8).collect();
-        let mut responses = vec![truncated_response(&body, MIB)];
+        let mut responses = vec![
+            header_only_response("HTTP/1.1 416 Range Not Satisfiable"),
+            truncated_response(&body, MIB),
+        ];
         for from in (MIB..6 * MIB).step_by(MIB) {
             let mut out = partial_response(&body, from);
             out.truncate(out.len() - (body.len() - from) + MIB);
@@ -2733,10 +2758,12 @@ mod retry_tests {
             &body,
         );
 
+        stage_partial(&cache.0, &file, &vec![b'x'; 7 * MIB]);
+
         download_verified(&cache.0, &file, false).expect("progress must renew the budget");
 
         assert!(fs::read(cache.0.join(file.rel_path)).expect("payload written") == body);
-        assert_eq!(server.join().expect("stub server").len(), 7);
+        assert_eq!(server.join().expect("stub server").len(), 8);
     }
 
     #[test]
