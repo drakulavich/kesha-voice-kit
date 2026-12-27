@@ -10,6 +10,7 @@ use crate::coded_bail;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::models;
 use crate::protocol::events;
+use crate::recording::{Recording, Samples};
 use crate::vad::{VadConfig, VadDetector, SAMPLE_RATE as VAD_SAMPLE_RATE};
 use crate::{dtrace, dtrace_json};
 
@@ -217,7 +218,7 @@ pub fn transcribe_with_options(
 
     if matches!(asr, AsrChoice::GigaAm { .. }) {
         let text = transcribe_gigaam(
-            &audio::load_audio(Path::new(audio_path))?,
+            &Recording::load(Path::new(audio_path))?,
             mode,
             |samples| {
                 ensure_vad_installed(Path::new(&vad_dir))?;
@@ -394,14 +395,14 @@ fn transcribe_plain(be: &mut dyn backend::TranscribeBackend, audio_path: &str) -
 
 /// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio, since a header may give no
 /// length; longer audio goes in the pieces of speech `detect` finds.
-fn transcribe_gigaam(
-    samples: &[f32],
+fn transcribe_gigaam<S: Samples + ?Sized>(
+    samples: &S,
     mode: VadMode,
-    detect: impl FnOnce(&[f32]) -> Result<Vec<(f32, f32)>>,
+    detect: impl FnOnce(&S) -> Result<Vec<(f32, f32)>>,
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
 ) -> Result<String> {
     if samples.is_empty() {
-        backend::ensure_transcribable(samples)?;
+        backend::ensure_transcribable(&[])?;
     }
     let seconds = samples.len() as f32 / VAD_SAMPLE_RATE as f32;
     let too_long = seconds > GIGAAM_SINGLE_PASS_MAX_SECONDS;
@@ -416,7 +417,7 @@ fn transcribe_gigaam(
         );
     }
     if !too_long && mode != VadMode::On {
-        return backend()?.transcribe_samples(samples);
+        return backend()?.transcribe_samples(&samples.read(0..samples.len())?);
     }
     let spans = detect(samples)?;
     if spans.is_empty() {
@@ -436,12 +437,9 @@ fn transcribe_gigaam(
     if too_long {
         be.expect_long_audio();
     }
-    Ok(transcribe_spans(
-        &parts,
-        samples,
-        VAD_SAMPLE_RATE as f32,
-        |slice| be.transcribe_samples(slice),
-    ))
+    transcribe_spans(&parts, samples, VAD_SAMPLE_RATE as f32, |slice| {
+        be.transcribe_samples(slice)
+    })
 }
 
 fn transcribe_chunked(
@@ -449,7 +447,7 @@ fn transcribe_chunked(
     backend: impl FnOnce() -> Result<Box<dyn backend::TranscribeBackend>>,
 ) -> Result<String> {
     let t_audio = Instant::now();
-    let samples = audio::load_audio(Path::new(audio_path))?;
+    let samples = Recording::load(Path::new(audio_path))?;
     dtrace!(
         "chunked::audio_loaded dt={}ms samples={}",
         t_audio.elapsed().as_millis(),
@@ -461,7 +459,11 @@ fn transcribe_chunked(
     transcribe_chunked_samples(&samples, &mut |slice| be.transcribe_samples(slice))
 }
 
-fn detect_speech(samples: &[f32], vad_dir: &str, cfg: VadConfig) -> Result<Vec<(f32, f32)>> {
+fn detect_speech(
+    samples: &(impl Samples + ?Sized),
+    vad_dir: &str,
+    cfg: VadConfig,
+) -> Result<Vec<(f32, f32)>> {
     let t_vad = Instant::now();
     let vad_path = Path::new(vad_dir).join("silero_vad.onnx");
     let mut vad = VadDetector::load(&vad_path).context("load Silero VAD")?;
@@ -490,7 +492,7 @@ fn transcribe_via_vad(
     ensure_vad_installed(Path::new(vad_dir))?;
 
     let t_audio = Instant::now();
-    let samples = audio::load_audio(Path::new(audio_path))?;
+    let samples = Recording::load(Path::new(audio_path))?;
     dtrace!(
         "vad::audio_loaded dt={}ms samples={}",
         t_audio.elapsed().as_millis(),
@@ -541,12 +543,9 @@ fn transcribe_via_vad(
     }
 
     let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    Ok(transcribe_spans(
-        &windows,
-        &samples,
-        VAD_SAMPLE_RATE as f32,
-        |slice| be.transcribe_samples(slice),
-    ))
+    transcribe_spans(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
+        be.transcribe_samples(slice)
+    })
 }
 
 /// The texts of the VAD spans in order, joined with a space.
@@ -555,10 +554,10 @@ fn transcribe_via_vad(
 /// dropped (with a stderr warning on failure).
 fn transcribe_spans<F>(
     spans: &[(f32, f32)],
-    samples: &[f32],
+    samples: &(impl Samples + ?Sized),
     sr: f32,
     mut transcribe_span: F,
-) -> String
+) -> Result<String>
 where
     F: FnMut(&[f32]) -> Result<String>,
 {
@@ -574,9 +573,9 @@ where
         if start >= end {
             continue;
         }
-        let slice = &samples[start..end];
+        let slice = samples.read(start..end)?;
         let t = Instant::now();
-        match transcribe_span(slice) {
+        match transcribe_span(&slice) {
             Ok(text) => {
                 dtrace!(
                     "vad::segment dt={}ms range={:.2}-{:.2}s chars={}",
@@ -599,7 +598,7 @@ where
             }
         }
     }
-    out.join(" ")
+    Ok(out.join(" "))
 }
 
 fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
@@ -664,7 +663,10 @@ fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -
     windows
 }
 
-fn transcribe_chunked_samples<F>(samples: &[f32], transcribe_chunk: &mut F) -> Result<String>
+fn transcribe_chunked_samples<F>(
+    samples: &(impl Samples + ?Sized),
+    transcribe_chunk: &mut F,
+) -> Result<String>
 where
     F: FnMut(&[f32]) -> Result<String>,
 {
@@ -679,7 +681,7 @@ where
 }
 
 fn build_chunked_output_segments<F>(
-    samples: &[f32],
+    samples: &(impl Samples + ?Sized),
     sr: f32,
     chunk_seconds: f32,
     overlap_seconds: f32,
@@ -693,9 +695,9 @@ where
     let seam_budget = seam_word_budget(overlap_seconds);
 
     for window in windows {
-        let slice = &samples[window.input_start..window.input_end];
+        let slice = samples.read(window.input_start..window.input_end)?;
         let t = Instant::now();
-        let text = transcribe_chunk(slice)
+        let text = transcribe_chunk(&slice)
             .with_context(|| {
                 format!(
                     "transcribing {:.2}-{:.2}s of the audio failed",
@@ -1234,7 +1236,7 @@ mod tests {
         let text = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
             Ok(format!("from {}", slice[0]))
         });
-        assert_eq!(text, "from 0 from 2 from 4");
+        assert_eq!(text.unwrap(), "from 0 from 2 from 4");
     }
 
     #[test]
@@ -1250,7 +1252,7 @@ mod tests {
                 Ok(format!("  utterance {call} "))
             }
         });
-        assert_eq!(text, "utterance 1 utterance 3");
+        assert_eq!(text.unwrap(), "utterance 1 utterance 3");
     }
 
     #[test]
@@ -1260,7 +1262,7 @@ mod tests {
         let spans = vec![(0.5, 0.5), (10.0, 11.0)];
         let samples = vec![0.0_f32; 16_000];
         let text = transcribe_spans(&spans, &samples, 16_000.0, |_| Ok(String::from("ignore")));
-        assert_eq!(text, "");
+        assert_eq!(text.unwrap(), "");
     }
 
     fn assert_windows(actual: Vec<(f32, f32)>, expected: &[(f32, f32)]) {
@@ -1361,7 +1363,8 @@ mod tests {
                 .map(|&(_, word)| word)
                 .collect::<Vec<_>>();
             Ok(heard.join(" "))
-        });
+        })
+        .unwrap();
         assert_eq!(finalize_output(text.clone(), true), "21");
         assert_eq!(finalize_output(text, false), "twenty one");
     }
@@ -1649,7 +1652,7 @@ mod tests {
     fn gigaam_is_not_even_loaded_when_vad_hears_no_speech() {
         let samples = vec![0.1; THIRTY_SECONDS + 1];
         let no_speech = |_: &[f32]| Ok(vec![]);
-        let text = transcribe_gigaam(&samples, VadMode::Auto, no_speech, || {
+        let text = transcribe_gigaam(samples.as_slice(), VadMode::Auto, no_speech, || {
             panic!("nothing to transcribe")
         })
         .unwrap();
