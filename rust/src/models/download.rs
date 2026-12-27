@@ -475,10 +475,13 @@ fn download_attempt(
     // bytes of something else.
     if let (416, 1.., Some(staging)) = (status, staged, staging.as_mut()) {
         let nothing = &mut io::empty();
-        if write_verified(nothing, staging, target, f.rel_path, f.sha256, staged).is_ok() {
-            return Ok(());
+        match write_verified(nothing, staging, target, f.rel_path, f.sha256, staged) {
+            Ok(()) => return Ok(()),
+            Err(err) if code_of(&err) != ErrorCode::CacheCorrupt => {
+                return Err(stream_failure(err, false));
+            }
+            Err(_) => staging.discard(),
         }
-        staging.discard();
         return Err(AttemptFailure {
             err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
             reason: "stale partial discarded".to_string(),
@@ -511,6 +514,9 @@ fn download_attempt(
         Some(staging) => staging,
         None => staging.insert(Staging::private(target).map_err(|err| stream_failure(err, false))?),
     };
+    if resume == 0 {
+        staging.discard();
+    }
 
     // Not the raw header — that one reports the compressed size when decompression is active.
     let total = whole_file_total(resume, response.body().content_length());
@@ -2778,6 +2784,34 @@ mod retry_tests {
         assert_eq!(server.join().expect("stub server").len(), 1);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_whole_partial_the_disk_will_not_take_is_kept_and_the_disk_error_shown() {
+        use std::os::unix::fs::PermissionsExt;
+        let body = b"kesha model bytes".to_vec();
+        let (base, server) = stub_server(vec![header_only_response(
+            "HTTP/1.1 416 Range Not Satisfiable",
+        )]);
+        let cache = TempCache::new("whole-partial-read-only");
+        let file = model_file(
+            "models/retry/payload.bin",
+            format!("{base}/payload.bin"),
+            &body,
+        );
+        let target = stage_partial(&cache.0, &file, &body);
+        let dir = target.parent().expect("model dir");
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("lock model dir");
+
+        let result = download_verified(&cache.0, &file, false);
+
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).expect("unlock model dir");
+        let err = result.expect_err("the rename must fail");
+        assert_eq!(code_of(&err), ErrorCode::InvalidArg, "{err:#}");
+        let partial = resumable_path(&target, file.sha256);
+        assert_eq!(fs::read(partial).expect("partial kept"), body);
+        assert_eq!(server.join().expect("stub server").len(), 1);
+    }
+
     #[test]
     fn a_held_partial_can_be_read_but_not_claimed() {
         let cache = TempCache::new("held");
@@ -2817,12 +2851,21 @@ mod retry_tests {
 
     #[test]
     fn a_link_that_drops_after_every_mebibyte_still_finishes_even_past_a_stale_partial() {
+        let refused = header_only_response("HTTP/1.1 416 Range Not Satisfiable");
+        assert_eq!(requests_past_a_stale_partial(vec![refused]), 8);
+    }
+
+    #[test]
+    fn a_link_that_drops_after_every_mebibyte_still_finishes_when_the_first_range_is_ignored() {
+        assert_eq!(requests_past_a_stale_partial(vec![]), 7);
+    }
+
+    /// Installs 6 MiB, a mebibyte per connection, over a longer partial; `first` answers before the 200.
+    fn requests_past_a_stale_partial(first: Vec<Vec<u8>>) -> usize {
         const MIB: usize = 1024 * 1024;
         let body: Vec<u8> = (0..6 * MIB + 5).map(|i| (i / 251) as u8).collect();
-        let mut responses = vec![
-            header_only_response("HTTP/1.1 416 Range Not Satisfiable"),
-            truncated_response(&body, MIB),
-        ];
+        let mut responses = first;
+        responses.push(truncated_response(&body, MIB));
         for from in (MIB..6 * MIB).step_by(MIB) {
             let mut out = partial_response(&body, from);
             out.truncate(out.len() - (body.len() - from) + MIB);
@@ -2842,7 +2885,7 @@ mod retry_tests {
         download_verified(&cache.0, &file, false).expect("progress must renew the budget");
 
         assert!(fs::read(cache.0.join(file.rel_path)).expect("payload written") == body);
-        assert_eq!(server.join().expect("stub server").len(), 8);
+        server.join().expect("stub server").len()
     }
 
     #[test]
