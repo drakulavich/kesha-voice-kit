@@ -655,7 +655,6 @@ pub(super) fn write_verified<R: io::Read>(
             ErrorCode::ModelDownload,
         )
     })?;
-    // Through the handle that holds the claim: Windows refuses a second one.
     file.rewind()?;
     let actual = sha256_of(file)?;
     if !actual.eq_ignore_ascii_case(expected_sha) {
@@ -2742,10 +2741,12 @@ mod retry_tests {
 
         let err = download_verified(&cache.0, &file, false).expect_err("3 bytes are no progress");
         assert!(format!("{err:#}").contains("after 5 attempt"), "{err:#}");
+        let target = cache.0.join(file.rel_path);
+        let partial = fs::metadata(resumable_path(&target, file.sha256)).expect("partial kept");
+        assert_eq!(partial.len(), 1_048_591, "1 MiB, then five times 3 bytes");
 
         download_verified(&cache.0, &file, false).expect("the next install must go on");
 
-        let target = cache.0.join(file.rel_path);
         assert_eq!(fs::read(&target).expect("payload written"), body);
         assert_eq!(files_in(&target), ["payload.bin"]);
         let requests = server.join().expect("stub server");
