@@ -175,6 +175,15 @@ function trustVerifiedDownload(path: string, displayName: string, pin: string): 
   return trustAsset(path, displayName, pin, ["--identifier", basename(path)]);
 }
 
+/** A record that cannot be written costs at most one repeated download, so it never stops the install. */
+async function retrustCachedAsset(path: string, displayName: string, verified: Verification): Promise<void> {
+  try {
+    await trustAsset(path, displayName, verified);
+  } catch (e) {
+    log.warn(`Could not update the signing record of ${displayName} (${errorMessage(e)}); the next \`kesha install\` may download it again.`);
+  }
+}
+
 /**
  * Holds a cached asset of the pinned release to its pin or signing record; one that matches neither is
  * deleted so the verified download replaces it (null), or refused when its directory is read-only.
@@ -486,7 +495,7 @@ async function refreshCachedEngine(binPath: string, verified: Verification, canW
   // Re-trust on cache hit: a user who upgraded to Sequoia after install would still have
   // com.apple.provenance attached; idempotent (~10ms no-op if already correct).
   if (canWriteEngineDir && existsSync(binPath)) {
-    await trustAsset(binPath, "kesha-engine binary", verified);
+    await retrustCachedAsset(binPath, "kesha-engine binary", verified);
   }
   // Top up missing or broken sidecars (pre-#141/#199 cached binaries never had them).
   if (canWriteEngineDir) {
@@ -503,7 +512,7 @@ async function refreshCachedEngine(binPath: string, verified: Verification, canW
           log.warn(`Could not read ${spec.displayName} at ${path} (${errorMessage(e)}); removing it and downloading it again.`);
           rmSync(path, { force: true });
         }
-        if (sidecar) await trustAsset(path, spec.displayName, sidecar);
+        if (sidecar) await retrustCachedAsset(path, spec.displayName, sidecar);
         if (await sidecarNeedsDownload(spec, engineDir)) {
           await downloadSidecar(spec, binPath, version, checksums);
         }

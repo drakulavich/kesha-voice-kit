@@ -433,9 +433,9 @@ describe("a cached install of the pinned engine is held to the pin", () => {
       stubCodesign("# re-signed");
     }
 
-    for (const [what, fileBasename, assetName, testHere] of [
-      ["engine", "kesha-engine", getEngineBinaryName(), darwinTest],
-      ["sidecar", "kesha-textlang", "kesha-textlang-darwin-arm64", sidecarTest],
+    for (const [what, fileBasename, assetName, displayName, testHere] of [
+      ["engine", "kesha-engine", getEngineBinaryName(), "kesha-engine binary", darwinTest],
+      ["sidecar", "kesha-textlang", "kesha-textlang-darwin-arm64", "Text-lang sidecar", sidecarTest],
     ] as const) {
       testHere(
         `the ${what} a later install signs, after codesign failed on the download, is not downloaded again (#1945)`,
@@ -482,6 +482,27 @@ describe("a cached install of the pinned engine is held to the pin", () => {
 
           expect(readFileSync(`${path}.signed-sha256`, "utf8")).toBe(`${sha256(ENGINE)} ${sha256(`${ENGINE}# re-signed\n# newer\n`)}\n`);
           expect(await keshaInstall()).not.toContain("Downloading");
+        },
+        30_000,
+      );
+
+      (canChmod ? testHere : test.skip)(
+        `a signing record of the cached ${what} that cannot be replaced is warned about, and the install goes on`,
+        async () => {
+          const path = join(dirname(getEngineBinPath()), fileBasename);
+          const record = `${path}.signed-sha256`;
+          await installWhileCodesignFails();
+          rmSync(record);
+          mkdirSync(record);
+          writeFileSync(join(record, "kept"), "");
+          makeReadOnly(record);
+
+          const stderr = await keshaInstall();
+
+          const warning = stderr.split("\n").find((line) => line.startsWith(`Could not update the signing record of ${displayName} (`));
+          expect(warning).toContain(record);
+          expect(stderr).not.toContain("Downloading");
+          expect(readFileSync(path, "utf8")).toBe(`${ENGINE}# re-signed\n`);
         },
         30_000,
       );

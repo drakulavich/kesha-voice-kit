@@ -719,6 +719,12 @@ Sequoia.
 - THEN `<file>.signed-sha256` holds the pin and the hash of each file after signing
 - AND the install after that downloads none of them again
 
+#### Scenario: The record of a cached file cannot be written
+
+- GIVEN `<file>.signed-sha256` of a verified cached Engine or Sidecar cannot be replaced
+- WHEN Maks runs `kesha install`
+- THEN a warning names the file, which stays in place, and the install goes on
+
 #### Scenario: Signing a cached file that was not verified
 
 - GIVEN `KESHA_ENGINE_BIN` names Maks's own build, or the Engine came from `--engine-version`
