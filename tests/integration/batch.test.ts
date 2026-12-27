@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { wav, writeLoopEngine } from "../helpers/loop-engine";
 import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
@@ -32,6 +32,21 @@ async function pidWaitingOn(tag: "hang" | "held", dir: string): Promise<number> 
     return pid;
   }
   throw new Error(`no Engine loop spawned: ${calls(dir).join(", ")}`);
+}
+
+/** `kesha <args> | <reader>` through a real shell pipe; `code` is kesha's own. */
+async function runPiped(args: string[], reader: string, dir: string, env: Batch["env"]): Promise<{ code: string; out: string; err: string }> {
+  const code = join(dir, "code");
+  const argv = [process.execPath, "run", join(REPO, "src/cli-entry.ts"), ...args];
+  const proc = Bun.spawn(["sh", "-c", `{ "$@"; echo $? > "$CODE"; } | ${reader}`, "sh", ...argv], {
+    cwd: REPO,
+    env: { ...env, CODE: code },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+  await proc.exited;
+  return { code: readFileSync(code, "utf8"), out, err };
 }
 
 describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
@@ -142,6 +157,24 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     const { dir, env, files } = await batch(["one"]);
     const { code, out } = await runKesha([...files, join(dir, "missing.wav")], env);
     expect({ code, out }).toEqual({ code: 1, out: `=== ${files[0]} ===\nтекст one` });
+  });
+
+  test.each([
+    ["plain text", [], (out: string) => out.split("\n")[1]],
+    ["--json", ["--json"], (out: string) => JSON.parse(out)[0].text],
+  ])("%s: a failed file does not cut the output a slow reader has yet to take", async (_name, flags, textOf) => {
+    const { dir, env, files } = await batch(["long"]);
+    const { code, out } = await runPiped([...flags, ...files, join(dir, "missing.wav")], "{ sleep 1; cat; }", dir, env);
+    expect(code).toBe("1\n");
+    expect(out.length).toBeGreaterThan(500_000);
+    expect(textOf(out) === "a".repeat(500_000)).toBe(true);
+  });
+
+  test("a reader that closes the pipe ends a batch with a failed file quietly, exit 1", async () => {
+    const { dir, env, files } = await batch(["long"]);
+    const { code, out, err } = await runPiped([...files, join(dir, "missing.wav")], "head -c 3", dir, env);
+    expect({ code, out }).toEqual({ code: "1\n", out: "===" });
+    expect(err).not.toContain("EPIPE");
   });
 
   test("on a terminal a transcript starts on a row of its own and the next bar below it", async () => {
