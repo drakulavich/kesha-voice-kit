@@ -677,11 +677,27 @@ Sequoia.
 - AND the install itself does not fail (the binary is still on disk)
 
 > *Technical Note — sources: `src/engine-install.ts::darwinTrustBinary`. Two
-> independent fixes run in sequence: `codesign --force --sign - <path>` re-applies
-> the ad-hoc signature; `xattr -d com.apple.provenance <path>` strips the download
+> independent fixes run in sequence: `codesign --force --sign - --identifier <file name> <path>`
+> re-applies the ad-hoc signature (`--preserve-metadata=identifier` for a cached file, whose
+> bytes `<file>.signed-sha256` records); `xattr -d com.apple.provenance <path>` strips the download
 > quarantine marker. The xattr step treats exit 1 + "No such xattr" as success.
 > The darwin-arm64 Sidecar is `kesha-textlang` (text
 > language detection), downloaded concurrently with the Engine binary.*
+
+### Requirement: A downloaded binary keeps one signing identifier in every version
+
+On macOS, the signature of a downloaded binary SHALL carry its own file name as the
+identifier (`kesha-engine`, `kesha-textlang`), so that Core ML reuses its compiled
+models after an Engine upgrade. Re-signing an already installed binary SHALL keep the
+identifier it has.
+
+#### Scenario: An Engine upgrade with unchanged models
+
+- GIVEN `kesha install` signed the installed Engine with the identifier `kesha-engine`
+- AND its speech models are compiled in Core ML's cache
+- WHEN Maks runs `kesha install` from a CLI that pins a newer Engine
+- THEN the new Engine is signed with the same identifier
+- AND the ASR warm-up loads the compiled models instead of compiling them again
 
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
 

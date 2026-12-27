@@ -1,4 +1,4 @@
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { errorMessage } from "./error-utils";
 import { homedir, release as osRelease, tmpdir } from "node:os";
 import { existsSync, mkdirSync, chmodSync, accessSync, constants, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -160,7 +160,7 @@ function readSignedSha(path: string): string | null {
 }
 
 async function trustVerifiedDownload(path: string, displayName: string, pinnedSha: string): Promise<void> {
-  darwinTrustBinary(path, displayName);
+  darwinTrustBinary(path, displayName, ["--identifier", basename(path)]);
   if (process.platform !== "darwin") return;
   rmSync(signedShaPath(path), { recursive: true, force: true });
   writeFileSync(signedShaPath(path), `${pinnedSha} ${await sha256OfFile(path)}\n`);
@@ -305,10 +305,14 @@ function trustStep(argv: string[], label: string, displayName: string, alreadyDo
  * Re-signing ad-hoc with the host identity and stripping the provenance xattr each unblock it
  * on their own in field reports, and `xattr` survives a machine with no `codesign` on PATH, so
  * both run. Linux/Windows never reach this function.
+ *
+ * Core ML's compiled-model cache follows the signature's identifier, and codesign's default one is
+ * new in every build: a download gets a fixed one, a cached file keeps its own, since `<file>.signed-sha256`
+ * records its bytes.
  */
-function darwinTrustBinary(path: string, displayName: string): void {
+function darwinTrustBinary(path: string, displayName: string, identity = ["--preserve-metadata=identifier"]): void {
   if (process.platform !== "darwin") return;
-  const codesignOk = trustStep(["codesign", "--force", "--sign", "-", path], "codesign", displayName);
+  const codesignOk = trustStep(["codesign", "--force", "--sign", "-", ...identity, path], "codesign", displayName);
   // A file placed by `bun link` was never downloaded, so exit 1 "No such xattr" is the outcome we wanted.
   const xattrOk = trustStep(["xattr", "-d", "com.apple.provenance", path], "xattr -d", displayName, /No such xattr/i);
   if (!codesignOk && !xattrOk) {

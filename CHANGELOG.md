@@ -23,6 +23,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **Updating Kesha on a Mac no longer compiles unchanged speech models again.** macOS took each new Engine for another program, so the first run after an update waited for Core ML. On an Apple M5 Max `kesha install` after an update takes about 5 s instead of 12 s, and the first `kesha say` 1.7 s instead of 6 s. The first update to this version still compiles them once.
 - **A batch with a failed file no longer loses output over 64 KB when stdout is a pipe.** `kesha --json long.wav missing.wav | cat` could cut the document in the middle ([#1937](https://github.com/drakulavich/kesha-voice-kit/issues/1937)).
 - **Stats keep no file names or folders.** An error row could hold the name of the file you passed, or the folders under your home directory. Rows already stored go with `kesha stats reset`, or once they pass the retention limit.
 - **Stats record every run when several start at once.** A run that found the database locked was dropped.
