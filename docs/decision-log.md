@@ -74,14 +74,23 @@ issue/PR that drove it). Newest concerns first within each section.
   on English. The same ONNX files on a Mac: they would run on the CPU until a Core ML build replaces them.
 - **Status:** active ([#1762](https://github.com/drakulavich/kesha-voice-kit/issues/1762)).
 
-### The ONNX encoder is int8, with unsigned weights and 29 convolutions in fp32
-- **Decision:** ship Parakeet Ultra's encoder as int8 (0.66 GB instead of 2.48 GB); the decoder stays fp32.
-- **Rationale:** FLEURS ru WER goes from 4.59% to 4.74%, peak memory from 2.55 GB to 1.12 GB, and a clip
-  takes about 30% less time. Weights must be unsigned or 7-bit: a signed 8-bit encoder returned empty
-  text on 173 of 178 clips on a CPU without VNNI (EPYC 7763), because its products overflow there.
-  The depthwise and input convolutions stay fp32, as sherpa-onnx does: the upstream int8 export, which
-  quantizes them per tensor, is about 2 points of WER worse.
-- **Status:** active ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
+### The ONNX encoder is int8, with signed 7-bit weights and 29 convolutions in fp32
+- **Decision:** ship one Parakeet Ultra encoder of 655 MB for every x86-64 processor. Its `MatMul` weights are
+  signed and stay between −64 and 64, its quantized convolutions stay unsigned 8-bit, and the depthwise and
+  input convolutions and the decoder stay fp32. It needs ONNX Runtime 1.32 or later.
+- **Context:** since version 1.25 ONNX Runtime runs unsigned weights on a slower kernel
+  ([onnxruntime#34035](https://github.com/microsoft/onnxruntime/issues/34035)). On 2026-12-28 the old and the new
+  encoder ran in turn on 12 GitHub runners.
+- **Rationale:** a 10 s request to `kesha serve` is 1.4 to 3.7 times faster on processors with VNNI and about
+  1.15 times without. Word error rates on FLEURS `ru_ru` and `en_us` moved by −0.07 to +0.08 points, and no text was empty.
+  Of the 20 benchmark fixtures one lost a capital letter with VNNI, which was accepted.
+- **Alternatives:** signed weights of the full 8 bits: their sums overflow without VNNI, and 20 of 20 texts were
+  empty on an EPYC 7763. A second file for processors with VNNI: 1310 MB on disk. Changing the weights in memory:
+  0.6 to 1.2 s more at each start and a peak of 1965 MB instead of 1150. ONNX Runtime 1.31: on some virtual
+  machines with AMX it silently returns wrong numbers for signed weights
+  ([onnxruntime#33247](https://github.com/microsoft/onnxruntime/issues/33247)).
+- **Status:** active ([#1907](https://github.com/drakulavich/kesha-voice-kit/issues/1907)); replaces the unsigned
+  weights of [#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767), which has the comparison with fp32.
 
 ### Russian accuracy on FLEURS (ONNX, Linux x64)
 

@@ -8,7 +8,7 @@
 
 - [ ] 2.1 Publish the encoder and its recipe on Hugging Face
 - [ ] 2.2 `ASR_FILES` pins the new encoder, `model-plan.json` has its size
-- [ ] 2.3 `docs/decision-log.md` replaces the int8 decision; CHANGELOG names the one new download
+- [x] 2.3 `docs/decision-log.md` replaces the int8 decision; CHANGELOG names the one new download
 
 ## 3. Definition of Done
 
