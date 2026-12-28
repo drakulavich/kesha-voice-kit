@@ -13,7 +13,7 @@ Auto-triggers at 120 s so voice messages (< 30 s of near-pure speech) stay on th
 
 A shorter file can still come back empty from one full pass when a few words sit around a long pause, for example "Wait", 15 seconds of silence, "done" ([#1466](https://github.com/drakulavich/kesha-voice-kit/issues/1466)). In Auto mode Kesha then transcribes the file again through VAD and returns that result. Without VAD installed it keeps the empty transcript and prints a hint to run `kesha install --vad`. `--no-vad` keeps the single-pass result.
 
-Speech with no pause for over 5 minutes goes to the ONNX backend in equal parts of at most 5 minutes. When one segment fails, Kesha warns and keeps the text of the others; when every segment fails, the run fails with `E_TRANSCRIBE_FAILED`.
+Speech with no pause for over 5 minutes goes to the ONNX backend in equal parts of at most 5 minutes that overlap by 5 seconds, and the words both parts heard are printed once. When one segment fails, Kesha warns and keeps the text of the others; when every segment fails, the run fails with `E_TRANSCRIBE_FAILED`.
 
 If VAD is not installed, Auto-mode audio of 24 minutes or more uses fixed 10-minute ASR windows with 5 seconds of overlap and stitched absolute offsets; on ONNX, 5-minute windows from 5 minutes on. A window that fails ends the run with an error, so no text goes missing unnoticed. That fallback is safer than one full-file pass, but VAD boundaries are still better for meetings and silence-heavy recordings.
 

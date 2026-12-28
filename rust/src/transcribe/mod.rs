@@ -92,6 +92,10 @@ const SEAM_WORDS_PER_SECOND: f32 = 3.0;
 /// a later phrase recurring — anchoring there deletes the real speech before it.
 const SEAM_MAX_ANCHOR_SKIP_WORDS: usize = 3;
 
+/// How many last words of the previous chunk may give way to the new chunk, which heard the same
+/// audio with what follows it. More than that is a phrase that merely recurs.
+const SEAM_MAX_REPLACED_WORDS: usize = 8;
+
 const OPENING_MIN_SECONDS: f32 = 5.0;
 const OPENING_MAX_SECONDS: f32 = 60.0;
 
@@ -434,7 +438,7 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
         GIGAAM_VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
     );
-    let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS);
+    let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS, 0.0);
     let mut be = backend()?;
     if too_long {
         be.expect_long_audio();
@@ -556,7 +560,11 @@ fn transcribe_speech(
         pack_vad_windows(speech, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
     // FluidAudio cuts long audio itself.
     if cfg!(portable) {
-        windows = split_into_equal_parts(&windows, FULL_FILE_SINGLE_PASS_MAX_SECONDS);
+        windows = split_into_equal_parts(
+            &windows,
+            FULL_FILE_SINGLE_PASS_MAX_SECONDS,
+            FIXED_CHUNK_OVERLAP_SECONDS,
+        );
     }
     let sr = VAD_SAMPLE_RATE as f32;
     let mut text = None;
@@ -586,7 +594,10 @@ where
     F: FnMut(&[f32]) -> Result<String>,
 {
     let queue = Mutex::new((0..spans.len(), samples));
-    join_spans(transcribe_queued(&queue, spans, sr, transcribe_span)?)
+    join_spans(
+        transcribe_queued(&queue, spans, sr, transcribe_span)?,
+        spans,
+    )
 }
 
 /// As [`transcribe_spans`], on this thread and one more.
@@ -604,7 +615,7 @@ fn transcribe_spans_two_at_once(
     });
     let mut texts = here?;
     texts.extend(there.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?);
-    join_spans(texts)
+    join_spans(texts, spans)
 }
 
 /// Takes spans off `queue` until it is empty; each text comes with the index of its span.
@@ -658,18 +669,20 @@ fn transcribe_queued<S: Samples + ?Sized>(
     }
 }
 
-fn join_spans(mut texts: Vec<(usize, Result<String>)>) -> Result<String> {
+fn join_spans(mut texts: Vec<(usize, Result<String>)>, spans: &[(f32, f32)]) -> Result<String> {
     texts.sort_by_key(|(index, _)| *index);
     let mut out: Vec<String> = Vec::with_capacity(texts.len());
     let mut any_transcribed = false;
     let mut last_failure = None;
-    for (_, text) in texts {
+    let mut heard_until = f32::NEG_INFINITY;
+    for (index, text) in texts {
         match text {
             Ok(text) => {
                 any_transcribed = true;
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    out.push(trimmed.to_string());
+                if !text.trim().is_empty() {
+                    let (start_s, end_s) = spans[index];
+                    push_after_seam(&mut out, &text, heard_until - start_s);
+                    heard_until = end_s;
                 }
             }
             Err(e) => last_failure = Some(e),
@@ -683,20 +696,26 @@ fn join_spans(mut texts: Vec<(usize, Result<String>)>) -> Result<String> {
     }
 }
 
-fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
+/// Each part but the last ends `overlap_s` after the next one starts.
+fn split_into_equal_parts(
+    windows: &[(f32, f32)],
+    max_part_s: f32,
+    overlap_s: f32,
+) -> Vec<(f32, f32)> {
     windows
         .iter()
         .flat_map(|&(start, end)| {
-            let count = ((end - start) / max_part_s).ceil().max(1.0) as usize;
-            let part = (end - start) / count as f32;
-            let edge = move |k: usize| {
-                if k == count {
+            let new_audio = end - start - overlap_s;
+            let count = (new_audio / (max_part_s - overlap_s)).ceil().max(1.0) as usize;
+            let step = new_audio / count as f32;
+            (0..count).map(move |k| {
+                let part_end = if k + 1 == count {
                     end
                 } else {
-                    start + part * k as f32
-                }
-            };
-            (0..count).map(move |k| (edge(k), edge(k + 1)))
+                    start + step * (k + 1) as f32 + overlap_s
+                };
+                (start + step * k as f32, part_end)
+            })
         })
         .collect()
 }
@@ -774,7 +793,6 @@ where
 {
     let windows = fixed_chunk_windows(samples.len(), sr, chunk_seconds, overlap_seconds);
     let mut out: Vec<String> = Vec::with_capacity(windows.len());
-    let seam_budget = seam_word_budget(overlap_seconds);
 
     for window in windows {
         let slice = samples.read(window.input_start..window.input_end)?;
@@ -794,14 +812,7 @@ where
             window.output_end_s,
             text.chars().count()
         );
-        // Only the previous emitted segment physically overlaps this
-        // window, and it was already trimmed back to the seam — so its
-        // tail is exactly the pre-seam text this chunk re-transcribes.
-        let previous = out.last().map(String::as_str).unwrap_or("");
-        let trimmed = trim_repeated_prefix(previous, text.trim(), seam_budget);
-        if !trimmed.is_empty() {
-            out.push(trimmed.to_string());
-        }
+        push_after_seam(&mut out, &text, overlap_seconds);
     }
 
     Ok(out)
@@ -855,6 +866,20 @@ fn fixed_chunk_windows(
     windows
 }
 
+/// Adds `text` to `out`, whose last text ends `overlap_s` after the audio of `text` starts; the
+/// words both heard are kept once.
+fn push_after_seam(out: &mut Vec<String>, text: &str, overlap_s: f32) {
+    let mut text = text.trim();
+    if let Some(previous) = out.last_mut().filter(|_| overlap_s > 0.0) {
+        let (kept, rest) = splice_seam(previous, text, seam_word_budget(overlap_s));
+        previous.truncate(kept);
+        text = rest;
+    }
+    if !text.is_empty() {
+        out.push(text.to_string());
+    }
+}
+
 /// How many words on either side of a seam may take part in a splice.
 fn seam_word_budget(overlap_seconds: f32) -> usize {
     ((overlap_seconds.max(0.0) * SEAM_WORDS_PER_SECOND * 2.0).ceil() as usize)
@@ -896,45 +921,43 @@ fn seam_words(text: &str) -> Vec<SeamWord> {
     out
 }
 
-/// Drop the leading part of `current` that re-transcribes audio `previous`
-/// already covered, returning the rest of `current` verbatim.
+/// Where to cut two texts that both heard the audio around a seam: how many bytes of `previous`
+/// to keep and the rest of `current`, verbatim. The cut is at the end of the longest run of words
+/// they share. `previous` may lose a few words after it, since its audio stops there, often
+/// mid-word ("…for the new author" where `current` has "authentication").
 ///
 /// Matching is word-granular on purpose. A byte-granular cut splits words at
 /// the seam ("operational" spliced onto "…the operation" leaves "al") and can
 /// swallow a whole word whose spelling merely ends the previous chunk
 /// ("…the cooperation" eats the "operation" that follows) — the two failure
 /// shapes upstream FluidAudio fixed in its own seam merge (#683/#688/#759).
-/// When nothing anchors, `current` is returned untouched: a duplicated seam
+/// When nothing anchors, both are kept whole: a duplicated seam
 /// phrase is recoverable by a reader, a dropped one is not.
-fn trim_repeated_prefix<'a>(previous: &str, current: &'a str, budget: usize) -> &'a str {
-    let current = current.trim_start();
+fn splice_seam<'a>(previous: &str, current: &'a str, budget: usize) -> (usize, &'a str) {
     let all_prev = seam_words(previous);
     let prev = &all_prev[all_prev.len().saturating_sub(budget)..];
     let cur = seam_words(current);
 
-    if let Some(rest) = splice_after_anchor(prev, &cur, current, budget) {
-        return rest;
+    let longest = (0..=SEAM_MAX_REPLACED_WORDS.min(prev.len()))
+        .rev()
+        .filter_map(|replaced| {
+            let kept = &prev[..prev.len() - replaced];
+            let (words, cur_end) = find_anchor(kept, &cur, budget)?;
+            Some((words, kept[kept.len() - 1].end, cur_end))
+        })
+        .max_by_key(|&(words, ..)| words);
+    match longest {
+        Some((_, kept, cur_end)) => match current[cur_end..].trim_start() {
+            "" => (previous.len(), ""),
+            rest => (kept, rest),
+        },
+        None => (previous.len(), current),
     }
-    // A window boundary can cut the previous chunk off mid-word ("…for the new
-    // author" where the audio says "authentication"), which makes every anchor
-    // ending in that fragment unmatchable. Retry without it rather than emit
-    // the whole overlap twice; the fragment itself stays in the transcript.
-    if prev.len() > SEAM_MIN_ANCHOR_WORDS {
-        if let Some(rest) = splice_after_anchor(&prev[..prev.len() - 1], &cur, current, budget) {
-            return rest;
-        }
-    }
-    current
 }
 
 /// Find the longest run of words that both ends `prev` and starts within the
-/// first few words of `cur`, and return `current` from just past it.
-fn splice_after_anchor<'a>(
-    prev: &[SeamWord],
-    cur: &[SeamWord],
-    current: &'a str,
-    budget: usize,
-) -> Option<&'a str> {
+/// first few words of `cur`: its length and the byte where it ends in `cur`.
+fn find_anchor(prev: &[SeamWord], cur: &[SeamWord], budget: usize) -> Option<(usize, usize)> {
     let limit = budget.min(cur.len());
     let max_n = prev.len().min(limit);
     if max_n < SEAM_MIN_ANCHOR_WORDS {
@@ -953,7 +976,7 @@ fn splice_after_anchor<'a>(
                 .map(|w| &w.key)
                 .eq(anchor.iter().map(|w| &w.key))
             {
-                return Some(current[cur[j + n - 1].end..].trim_start());
+                return Some((n, cur[j + n - 1].end));
             }
         }
     }
@@ -1627,7 +1650,7 @@ mod tests {
         let cases: &[(f32, &[usize], &str)] = if cfg!(portable) {
             &[
                 (300.0, &[4_800_000], "from 0"),
-                (301.0, &[2_408_000, 2_408_000], "from 0 from 150"),
+                (301.0, &[2_448_000, 2_448_000], "from 0 from 148"),
             ]
         } else {
             &[(1500.0, &[24_000_000], "from 0")]
@@ -1867,6 +1890,44 @@ mod tests {
         );
     }
 
+    /// Hears one word per second of `seconds_as_samples`, and only a piece of one cut short.
+    fn one_word_a_second(samples: &[f32]) -> Result<String> {
+        let words = samples
+            .chunk_by(|a, b| a == b)
+            .map(|second| match second.len() {
+                16_000 => format!("w{}", second[0]),
+                _ => format!("piece{}", second[0]),
+            });
+        Ok(words.collect::<Vec<_>>().join(" "))
+    }
+
+    #[test]
+    fn a_word_on_the_cut_of_long_speech_is_heard_whole_and_once() {
+        // Cuts inside words 148 and 153, which the other part has whole.
+        let parts = split_into_equal_parts(&[(0.0, 302.0)], 300.0, 5.0);
+        assert_eq!(parts, [(0.0, 153.5), (148.5, 302.0)]);
+        let samples = seconds_as_samples(302 * 16_000);
+        let text = transcribe_spans(&parts, &samples, 16_000.0, one_word_a_second).unwrap();
+        let every_word: Vec<String> = (0..302).map(|n| format!("w{n}")).collect();
+        assert_eq!(text, every_word.join(" "));
+    }
+
+    #[test]
+    fn a_part_after_a_failed_or_empty_one_is_not_joined_to_the_part_before_it() {
+        let parts = split_into_equal_parts(&[(0.0, 26.0)], 12.0, 5.0);
+        assert_eq!(parts, [(0.0, 12.0), (7.0, 19.0), (14.0, 26.0)]);
+        let samples = seconds_as_samples(26 * 16_000);
+        for fails in [true, false] {
+            let text = transcribe_spans(&parts, &samples, 16_000.0, |slice| match slice[0] {
+                7.0 if fails => anyhow::bail!("one part fails"),
+                7.0 => Ok(String::new()),
+                0.0 => Ok("so we say it again".into()),
+                _ => Ok("we say it again and go".into()),
+            });
+            assert_eq!(text.unwrap(), "so we say it again we say it again and go");
+        }
+    }
+
     #[test]
     fn a_piece_of_speech_over_30_s_goes_to_gigaam_in_equal_parts() {
         let cases: [(f32, &[usize], &str); 3] = [
@@ -2030,6 +2091,13 @@ mod tests {
     // ── seam splice: one test per failure shape upstream FluidAudio hit ─────
 
     /// Budget for a 5 s overlap, matching the production chunker.
+    /// The rest of `curr`, where the seam takes nothing off `prev`.
+    fn trim_repeated_prefix<'a>(prev: &str, curr: &'a str, budget: usize) -> &'a str {
+        let (kept, rest) = splice_seam(prev, curr, budget);
+        assert_eq!(&prev[..kept], prev);
+        rest
+    }
+
     fn budget() -> usize {
         seam_word_budget(FIXED_CHUNK_OVERLAP_SECONDS)
     }
@@ -2068,10 +2136,41 @@ mod tests {
         // ending in that fragment is unmatchable.
         let prev = "we should schedule a code review session for the new author";
         let curr = "schedule a code review session for the new authentication module next week";
+        let (kept, rest) = splice_seam(prev, curr, budget());
         assert_eq!(
-            trim_repeated_prefix(prev, curr, budget()),
-            "authentication module next week"
+            &prev[..kept],
+            "we should schedule a code review session for the new"
         );
+        assert_eq!(rest, "authentication module next week");
+    }
+
+    #[test]
+    fn seam_splice_takes_the_later_window_where_the_two_heard_the_overlap_differently() {
+        // Heard by Parakeet at a cut of tests/fixtures/benchmark (#1955).
+        let prev = "можно только гадать, что станет клавиатуры с появлением";
+        let curr =
+            "Можно только гадать, что станет с клавиатурой с появлением более новых технологий.";
+        let (kept, rest) = splice_seam(prev, curr, budget());
+        assert_eq!(&prev[..kept], "можно только гадать, что станет");
+        assert_eq!(rest, "с клавиатурой с появлением более новых технологий.");
+    }
+
+    #[test]
+    fn seam_splice_replaces_at_most_eight_words() {
+        let run = "the budget is approved";
+        let curr = "the budget is approved so we start";
+        let tail = " one two three four five six seven eight";
+        let (kept, rest) = splice_seam(&format!("{run}{tail}"), curr, budget());
+        assert_eq!((kept, rest), (run.len(), "so we start"));
+        let prev = format!("{run}{tail} nine");
+        assert_eq!(splice_seam(&prev, curr, budget()), (prev.len(), curr));
+    }
+
+    #[test]
+    fn seam_splice_keeps_the_previous_tail_when_the_new_window_adds_nothing() {
+        let prev = "we can merge it into the main branch today";
+        let curr = "merge it into the main branch";
+        assert_eq!(splice_seam(prev, curr, budget()), (prev.len(), ""));
     }
 
     #[test]
