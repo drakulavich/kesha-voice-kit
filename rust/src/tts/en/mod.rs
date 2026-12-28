@@ -70,6 +70,17 @@ mod tests {
     }
 
     #[test]
+    fn an_accented_letter_is_spelled_by_its_base_letter_in_either_unicode_form() {
+        for text in ["Caf\u{e9}", "Cafe\u{301}"] {
+            assert_eq!(
+                normalize_segments(vec![Segment::Spell(text.to_string())], false),
+                vec![Segment::Text("see ay ef ee".to_string())],
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
     fn currency_and_comma_grouped_amounts_are_spoken_before_g2p() {
         // Both Kokoro G2Ps drop the sign and lose a comma-grouped amount entirely.
         let out = normalize_segments(vec![Segment::Text("He paid $1,234.56".to_string())], false);

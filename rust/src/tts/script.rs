@@ -111,7 +111,7 @@ pub fn compatibility_normalize(text: &str) -> Cow<'_, str> {
     }
 }
 
-/// NFKC for the letters [`classify`] counts and the fullwidth block only. All of it would turn `1½` into `11⁄2` and `…` into three full stops.
+/// NFKC for the letters [`classify`] counts and the fullwidth block only: all of it would turn `1½` into `11⁄2` and `…` into three full stops. NFC at the end joins an accent written as a separate character to its letter.
 pub fn fold_letters(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -122,7 +122,7 @@ pub fn fold_letters(text: &str) -> String {
             out.push(c);
         }
     }
-    out
+    out.nfc().collect()
 }
 
 /// What the gate decided about one (text, voice) pair.
@@ -434,6 +434,14 @@ mod tests {
         );
         let kept = "1½ cups… x² № 5™ 1º 2ª café naïve";
         assert_eq!(fold_letters(kept), kept);
+    }
+
+    #[test]
+    fn folding_composes_an_accent_written_as_a_separate_character() {
+        assert_eq!(
+            fold_letters("Cafe\u{301} a\u{300} 1½, Corac\u{327}a\u{303}o…"),
+            "Café à 1½, Coração…"
+        );
     }
 
     #[test]
