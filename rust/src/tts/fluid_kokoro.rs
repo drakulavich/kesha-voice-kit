@@ -11,6 +11,7 @@ use std::cell::Cell;
 use anyhow::{Context, Result};
 
 use fluidaudio_rs::KokoroComputeUnits;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::coded_bail;
 use crate::errors::ErrorCode;
@@ -472,14 +473,27 @@ fn classify_bridge_failure(
     })
 }
 
-/// FluidAudio phonemizes raw text itself, so English amounts must be words before the handoff; its G2P has no hook that could express a currency sign (the ONNX arm does this in `en::normalize_segments`).
-pub(crate) fn prepare_text<'a>(voice_id: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
-    let text = crate::tts::script::compatibility_normalize(text);
-    match lang_for_fluid_id(voice_id) {
-        Some(lang) if crate::tts::en::is_en(lang) => {
-            std::borrow::Cow::Owned(crate::tts::en::numbers::verbalize(&text).into_owned())
+/// NFKC but for the signs FluidAudio's English text normalizer, which every voice but the Mandarin ones goes through, reads itself: folded, `1½` is `11⁄2`. It drops the others (`㎏`, `①`, `₂`) unless they are folded.
+fn fold_signs_fluid_cannot_read(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if matches!(c, '¼'..='¾' | '⅐'..='⅞' | '…') {
+            out.push(c);
+        } else {
+            out.extend(std::iter::once(c).nfkc());
         }
-        _ => text,
+    }
+    out.nfc().collect()
+}
+
+/// FluidAudio phonemizes raw text itself, so English amounts must be words before the handoff; its G2P has no hook that could express a currency sign (the ONNX arm does this in `en::normalize_segments`).
+pub(crate) fn prepare_text(voice_id: &str, text: &str) -> String {
+    match lang_for_fluid_id(voice_id) {
+        Some("zh") => crate::tts::script::compatibility_normalize(text).into_owned(),
+        Some(lang) if crate::tts::en::is_en(lang) => {
+            crate::tts::en::numbers::verbalize(&fold_signs_fluid_cannot_read(text)).into_owned()
+        }
+        _ => fold_signs_fluid_cannot_read(text),
     }
 }
 
@@ -599,6 +613,28 @@ mod tests {
         assert_eq!(prepare_text("em_alex", "Cuesta $5"), "Cuesta $5");
         assert_eq!(prepare_text("nonexistent", "$5"), "$5");
     }
+
+    #[test]
+    #[ignore = "needs the system_kokoro build; run through just ane-tests"]
+    fn fractions_reach_the_g2p_as_written_and_signs_it_drops_are_folded() {
+        for (voice, text, want) in [
+            ("am_michael", "Add 1½ cups", "Add 1½ cups"),
+            ("am_michael", "¼ ¾ ⅐ ⅞ wait…", "¼ ¾ ⅐ ⅞ wait…"),
+            ("am_michael", "It cost $1½", "It cost one dollar ½"),
+            ("am_michael", "5㎏ of H₂O, № ①", "5kg of H2O, No 1"),
+            ("am_michael", "5\u{202F}kg", "5 kg"),
+            ("em_alex", "Añade 1½ x²", "Añade 1½ x2"),
+            ("ff_siwis", "Cafe\u{301} a\u{300} 1½", "Café à 1½"),
+            ("hm_omega", "Namaste\u{304} ½", "Namastē ½"),
+            ("im_nicola", "Citta\u{300} ½", "Città ½"),
+            ("jm_kumo", "To\u{304}kyo\u{304} ｶﾞ ½", "Tōkyō ガ ½"),
+            ("pm_alex", "Corac\u{327}a\u{303}o ½", "Coração ½"),
+            ("zm_050", "重５㎏…", "重5kg..."),
+        ] {
+            assert_eq!(prepare_text(voice, text), want, "{voice} {text:?}");
+        }
+    }
+
     #[test]
     fn an_unmapped_fluid_id_is_never_gated() {
         ensure_script_supported("nonexistent", "日本語").expect("unknown id passes through");

@@ -33,6 +33,9 @@ pub fn ensure_transcribable(samples: &[f32]) -> Result<()> {
     Ok(())
 }
 
+/// A transcribe call that two threads may make at once.
+pub type SharedTranscribe<'a> = dyn Fn(&[f32]) -> Result<String> + Sync + 'a;
+
 pub trait TranscribeBackend {
     fn transcribe(&mut self, audio_path: &Path) -> Result<String>;
     /// Transcribe a pre-decoded 16 kHz mono f32 waveform without re-reading
@@ -40,6 +43,8 @@ pub trait TranscribeBackend {
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String>;
     /// Called before the first pass on audio over 30 s; GigaAM on a Mac then loads the GPU.
     fn expect_long_audio(&mut self) {}
+    /// Runs `work` once on a backend two threads may call at a time; the others leave it unrun.
+    fn with_shared(&mut self, _work: &mut dyn FnMut(&SharedTranscribe)) {}
 }
 
 /// The model invents "Thank you." in some lengths of pure zeros (#1578).
@@ -62,6 +67,17 @@ impl TranscribeBackend for SilenceGuard {
 
     fn expect_long_audio(&mut self) {
         self.0.expect_long_audio();
+    }
+
+    fn with_shared(&mut self, work: &mut dyn FnMut(&SharedTranscribe)) {
+        self.0.with_shared(&mut |transcribe| {
+            work(&|samples| {
+                if crate::audio::samples_are_digital_silence(samples) {
+                    return Ok(String::new());
+                }
+                transcribe(samples)
+            })
+        });
     }
 }
 
@@ -156,6 +172,10 @@ mod tests {
         fn transcribe_samples(&mut self, _samples: &[f32]) -> Result<String> {
             Ok("Thank you.".to_string())
         }
+
+        fn with_shared(&mut self, work: &mut dyn FnMut(&SharedTranscribe)) {
+            work(&|_| Ok("Thank you.".to_string()));
+        }
     }
 
     #[test]
@@ -180,6 +200,17 @@ mod tests {
         let mut speech = vec![0.0; 3_200];
         speech[100] = 0.2;
         assert_eq!(be.transcribe_samples(&speech).unwrap(), "Thank you.");
+
+        // As `kesha serve` holds it.
+        let kept = std::rc::Rc::new(std::cell::RefCell::new(
+            Box::new(InventsThanks) as Box<dyn TranscribeBackend>
+        ));
+        let mut heard = vec![];
+        SilenceGuard(Box::new(resident::Shared(kept))).with_shared(&mut |transcribe| {
+            heard.push(transcribe(&[0.0; 3_200]).unwrap());
+            heard.push(transcribe(&speech).unwrap());
+        });
+        assert_eq!(heard, ["", "Thank you."]);
     }
 
     // Guards a revert to `&str`; a generic `AsRef<Path>` signature would also satisfy this, and that's fine (#958).

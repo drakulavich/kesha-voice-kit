@@ -712,6 +712,25 @@ Sequoia.
 - THEN the CLI prints a warning with manual `codesign` and `xattr` commands to stderr
 - AND the install itself does not fail (the binary is still on disk)
 
+#### Scenario: Signing fails after the download and works on the next install
+
+- GIVEN `codesign` failed when Maks installed the pinned Engine
+- WHEN he runs `kesha install` again and `codesign` signs the cached Engine and Sidecars
+- THEN `<file>.signed-sha256` holds the pin and the hash of each file after signing
+- AND the install after that downloads none of them again
+
+#### Scenario: The record of a cached file cannot be written
+
+- GIVEN `<file>.signed-sha256` of a verified cached Engine or Sidecar cannot be replaced
+- WHEN Maks runs `kesha install`
+- THEN a warning names the file, which stays in place, and the install goes on
+
+#### Scenario: Signing a cached file that was not verified
+
+- GIVEN `KESHA_ENGINE_BIN` names Maks's own build, or the Engine came from `--engine-version`
+- WHEN `kesha install` signs the cached file
+- THEN `<file>.signed-sha256` is neither written nor changed
+
 > *Technical Note — sources: `src/engine-install.ts::darwinTrustBinary`. Two
 > independent fixes run in sequence: `codesign --force --sign - --identifier <file name> <path>`
 > re-applies the ad-hoc signature (`--preserve-metadata=identifier` for a cached file, whose
@@ -1168,7 +1187,7 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 
 ### Requirement: `kesha uninstall` removes the entries Kesha created, wherever they landed
 
-`kesha uninstall` SHALL remove every entry Kesha creates under its name in the four state locations the state-directories precedence resolves, and every FluidAudio subsystem directory Kesha reads or used to read, inside or outside the Model cache. It SHALL remove a directory itself only when nothing is left in it, and keep stdout empty.
+`kesha uninstall` SHALL remove every entry Kesha creates under its name in the four state locations the state-directories precedence resolves, every FluidAudio subsystem directory Kesha reads or used to read, inside or outside the Model cache, and on macOS what the system cached for the Engine in `~/Library/Caches/kesha-engine`. It SHALL remove a directory itself only when nothing is left in it, and keep stdout empty.
 
 #### Scenario: Maks removes a default macOS install
 
@@ -1178,6 +1197,13 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 - AND the Silero VAD and Kokoro G2P directories under the shared FluidAudio roots are gone, and so is every subsystem directory a pre-#688 install left there
 - AND stdout is empty and the process exits 0
 - AND `kesha status --disk` lists no Kesha component and no Kesha subsystem under an external root
+
+#### Scenario: Maks gets back the space of the compiled models
+
+- GIVEN `~/Library/Caches/kesha-engine` on Maks's Mac holds `com.apple.e5rt.e5bundlecache`, `Cache.db`, `Cache.db-wal`, `Cache.db-shm` and `fsCachedData`
+- WHEN Maks runs `kesha uninstall --yes`
+- THEN the plan lists each of the five with its size, and they and the directory are gone
+- AND `~/Library/Caches/kesha-engine-main`, the cache of an Engine under another file name, remains
 
 #### Scenario: Ira removes a relocated install with a live Stats journal
 
@@ -1199,11 +1225,13 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 > Kesha's names: logs `kesha.ndjson`, `kesha.<n>.ndjson` and `diagnostic-logs.json`
 > (`src/diagnostic-log.ts::ACTIVE_LOG_FILE`, `STATE_FILE`, `listRotatedLogFiles`), MCP audio `<uuid>.<ext>`
 > (`src/mcp/audio-output.ts::allocAudioPath`). The ownership table in
-> [design.md](../../changes/archive/2026-11-02-add-uninstall/design.md) is the one list of what is removed.*
+> [design.md](../../changes/archive/2026-11-02-add-uninstall/design.md) lists what is removed, except the
+> macOS cache, whose names are in `src/engine-macos-cache.ts` (#1934). macOS names that directory after the
+> executable, so all installs of one user share it: after an uninstall the others compile their models again.*
 
 ### Requirement: Uninstall keeps what Kesha did not create and names it
 
-`kesha uninstall` SHALL NOT remove an entry Kesha did not create: an unknown entry in any of the four state locations, an entry of a shared FluidAudio root that is not a Kesha subsystem directory, an Engine that `KESHA_ENGINE_BIN` points at outside the Model cache, or the CLI package. It SHALL list each kept entry with its size on stderr and print how to remove the CLI package.
+`kesha uninstall` SHALL NOT remove an entry Kesha did not create: an unknown entry in any of the four state locations, an entry of a shared FluidAudio root that is not a Kesha subsystem directory, any other entry of `~/Library/Caches/kesha-engine`, an Engine that `KESHA_ENGINE_BIN` points at outside the Model cache, or the CLI package. It SHALL list each kept entry with its size on stderr and print how to remove the CLI package.
 
 #### Scenario: A log variable points at a shared directory
 
@@ -1218,6 +1246,13 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 - WHEN Maks runs `kesha uninstall --yes`
 - THEN Kesha's subsystem directories in that root are gone
 - AND `other-model` and the root remain, and stderr names `other-model` as kept
+
+#### Scenario: An unknown file in the Engine's macOS cache
+
+- GIVEN `~/Library/Caches/kesha-engine` holds `com.apple.e5rt.e5bundlecache` and Maks's `notes.txt`
+- WHEN Maks runs `kesha uninstall --yes`
+- THEN `com.apple.e5rt.e5bundlecache` is gone
+- AND `notes.txt` and the directory remain, and stderr names `notes.txt` as kept
 
 #### Scenario: A planted file survives, a recovery recording does not
 

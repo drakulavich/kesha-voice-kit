@@ -1021,6 +1021,39 @@ exit 2
     }
   });
 
+  test.skipIf(process.platform !== "darwin")("the Engine's macOS cache counts its known entries only, once (darwin-only location)", async () => {
+    const { dir, fluidHome } = stage("kesha-status-macos-cache-");
+    const caches = join(fluidHome, "Library", "Caches");
+    const engineCache = join(caches, "kesha-engine");
+    write(join(engineCache, "com.apple.e5rt.e5bundlecache", "26C62", "a.e5"), 500);
+    write(join(engineCache, "Cache.db"), 40);
+    write(join(engineCache, "notes.txt"), 7);
+
+    try {
+      const report = await collectStatus({ disk: true, homeDir: fluidHome });
+      const disk = report.disk!;
+
+      expect(disk.externalRoots).toEqual([
+        {
+          path: engineCache,
+          sizeBytes: 540,
+          subsystems: [
+            { label: "com.apple.e5rt.e5bundlecache", path: join(engineCache, "com.apple.e5rt.e5bundlecache"), sizeBytes: 500 },
+            { label: "Cache.db", path: join(engineCache, "Cache.db"), sizeBytes: 40 },
+          ],
+          otherBytes: 0,
+        },
+      ]);
+      expect(disk.grandTotalBytes).toBe(disk.totalBytes + 540);
+
+      process.env.KESHA_CACHE_DIR = caches;
+      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.externalRoots).toEqual([]);
+    } finally {
+      removeTempDir(dir);
+      removeTempDir(fluidHome);
+    }
+  });
+
   test("an install predating #688 puts all three legacy roots in the total", async () => {
     const { dir, fluidHome, binPath } = stage("kesha-status-fluid-legacy-");
     const support = join(fluidHome, "Library", "Application Support");

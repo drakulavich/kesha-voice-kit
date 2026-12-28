@@ -3,6 +3,7 @@ import { isEngineInstalled, getEngineBinPath, getDescribe, engineModelStates, EN
 import { KeshaError, replaceEngineHint } from "./engine/events";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, type EngineFunctionalHealth } from "./engine-health";
 import { cacheComponents, cacheTotalBytes } from "./cache-layout";
+import { engineMacosCacheRoots } from "./engine-macos-cache";
 import { humanBytes } from "./format";
 import { filesCached, OLDER_ENGINE_ASR_FILES } from "./install-plan";
 import { installHint } from "./install-hint";
@@ -205,7 +206,7 @@ function logDiskRows(rows: StatusDiskComponent[], total: number, componentTotal:
 function logExternalRoots(disk: StatusDiskUsage): void {
   if (disk.externalRoots.length === 0) return;
   log.info("");
-  log.info("FluidAudio caches outside the Kesha cache:");
+  log.info("Caches outside the Kesha cache:");
   for (const root of disk.externalRoots) {
     log.info(`  ${root.path}: ${humanBytes(root.sizeBytes)}`);
     for (const s of root.subsystems) {
@@ -224,7 +225,7 @@ function collectDiskUsage(binPath: string, backend?: string, homeDir?: string): 
     .filter((c) => c.sizeBytes > 0)
     .map((c) => ({ label: c.label, sizeBytes: c.sizeBytes }));
   const totalBytes = cacheTotalBytes(cache, binPath);
-  const externalRoots = fluidExternalRoots({ homeDir, cacheRoot: cache });
+  const externalRoots = [...fluidExternalRoots({ homeDir, cacheRoot: cache }), ...engineMacosCacheRoots(cache, homeDir)];
   const externalTotalBytes = fluidExternalTotalBytes(externalRoots);
 
   return {

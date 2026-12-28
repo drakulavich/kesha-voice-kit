@@ -516,11 +516,21 @@ export async function detectAudioLanguageEngine(audioPath: string, opts: RunEngi
   return parseLangResult(run.stdout);
 }
 
+/** `MAX_STDIN_BYTES` in rust/src/cli/detect_text_lang.rs: the Engine refuses a longer text. */
+const TEXT_LANG_MAX_BYTES = 20_000;
+
+function textLangSample(text: string): string {
+  if (Buffer.byteLength(text) <= TEXT_LANG_MAX_BYTES) return text;
+  const words = text.trimStart();
+  const { read } = new TextEncoder().encodeInto(words, new Uint8Array(TEXT_LANG_MAX_BYTES));
+  return words.slice(0, read);
+}
+
 export async function detectTextLanguageEngine(text: string, opts: RunEngineOptions = {}, fallback = "the default voice"): Promise<LangDetectResult | null> {
   if (text.trim().length === 0) return null;
   if (!isEngineInstalled()) return null;
   if (!(await getDescribe()).features.includes("detect-text-lang")) return null;
-  const run = await runEngine(["detect-text-lang"], { ...opts, stdin: text });
+  const run = await runEngine(["detect-text-lang"], { ...opts, stdin: textLangSample(text) });
   if (reportedFailure(run)) {
     const warning = textLangFailureWarning(run.stderr, process.platform, fallback);
     if (warning) (opts.onWarning ?? log.warn)(warning);

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use anyhow::Result;
 
-use super::TranscribeBackend;
+use super::{SharedTranscribe, TranscribeBackend};
 use crate::transcribe::AsrChoice;
 
 #[derive(Default)]
@@ -141,7 +141,7 @@ fn kept<T>(
 }
 
 /// Parakeet keeps no state between calls (`fluidaudio.rs`'s second-call test), so requests share it as it is.
-struct Shared(Rc<RefCell<Box<dyn TranscribeBackend>>>);
+pub(super) struct Shared(pub(super) Rc<RefCell<Box<dyn TranscribeBackend>>>);
 
 impl TranscribeBackend for Shared {
     fn transcribe(&mut self, audio_path: &Path) -> Result<String> {
@@ -150,5 +150,9 @@ impl TranscribeBackend for Shared {
 
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
         self.0.borrow_mut().transcribe_samples(samples)
+    }
+
+    fn with_shared(&mut self, work: &mut dyn FnMut(&SharedTranscribe)) {
+        self.0.borrow_mut().with_shared(work);
     }
 }

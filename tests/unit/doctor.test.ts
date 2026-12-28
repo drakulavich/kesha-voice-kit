@@ -531,13 +531,13 @@ describe("the human report states what each component is doing (#770)", () => {
         }),
       }),
     );
-    expect(output).toContain("FluidAudio caches outside the Kesha cache:");
+    expect(output).toContain("\nCaches outside the Kesha cache:");
     expect(output).toContain("/home/Library/Application Support/FluidAudio: 4.1 KB");
     expect(output).toContain("ASR (Parakeet): 3.1 KB");
     expect(output).toContain("1.0 KB not attributed to any subsystem above");
     expect(output).toContain("Grand total: 12.3 KB");
 
-    expect(formatDoctorReport(doctorReport())).not.toContain("FluidAudio caches outside");
+    expect(formatDoctorReport(doctorReport())).not.toContain("Caches outside the Kesha cache");
   });
 
   test("stats report either their counters or the error that hid them", () => {
@@ -1278,6 +1278,9 @@ exit 2
     for (const file of ["Preprocessor.mlmodelc", "Encoder_v2.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
       writeFileSync(join(asr, file), "x".repeat(10));
     }
+    const engineCache = join(fluidHome, "Library", "Caches", "kesha-engine");
+    mkdirSync(engineCache, { recursive: true });
+    writeFileSync(join(engineCache, "Cache.db"), "x".repeat(5));
 
     process.env.HOME = dir;
     process.env.KESHA_ENGINE_BIN = binPath;
@@ -1291,7 +1294,7 @@ exit 2
       expect(doctor.externalRoots[0]?.subsystems[0]?.path).toBe(asr);
       expect(doctor.totalBytes).toBe(disk.totalBytes);
       expect(doctor.grandTotalBytes).toBe(disk.grandTotalBytes);
-      expect(doctor.grandTotalBytes).toBe(doctor.totalBytes + 50);
+      expect(doctor.grandTotalBytes).toBe(doctor.totalBytes + (process.platform === "darwin" ? 55 : 50));
     } finally {
       removeTempDir(dir);
       removeTempDir(fluidHome);

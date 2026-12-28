@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { buildUninstallPlan } from "../../src/uninstall-plan";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -179,6 +179,70 @@ describe("buildUninstallPlan", () => {
 
     expect(p.engineBin).toBe(engine);
     expect(p.entries).toEqual([{ path: engine, label: "Not Kesha's", bytes: 3, action: "keep", reason: "KESHA_ENGINE_BIN outside the Model cache" }]);
+  });
+
+  function putEngineMacosCache(home: string): string {
+    const dir = join(home, "Library", "Caches", "kesha-engine");
+    put(join(dir, "com.apple.e5rt.e5bundlecache", "26C62", "0BFB", "H17C.e5"), 50);
+    put(join(dir, "Cache.db"), 11);
+    put(join(dir, "Cache.db-wal"), 12);
+    put(join(dir, "Cache.db-shm"), 13);
+    put(join(dir, "fsCachedData", "blob"), 14);
+    put(join(dir, "notes.txt"), 6);
+    put(join(home, "Library", "Caches", "kesha-engine-main", "Cache.db"), 7);
+    return dir;
+  }
+
+  test.skipIf(process.platform === "win32")(
+    "on macOS the Engine's cache loses its five known entries and keeps a file Kesha cannot name (the darwin layout needs POSIX paths)",
+    () => {
+      const home = tempHome("macos-cache");
+      const dir = putEngineMacosCache(home);
+
+      const p = plan(home, {}, "darwin");
+
+      expect(p.entries.map((e) => [e.action, e.path, e.bytes])).toEqual([
+        ["remove", join(dir, "com.apple.e5rt.e5bundlecache"), 50],
+        ["remove", join(dir, "Cache.db"), 11],
+        ["remove", join(dir, "Cache.db-wal"), 12],
+        ["remove", join(dir, "Cache.db-shm"), 13],
+        ["remove", join(dir, "fsCachedData"), 14],
+        ["keep", join(dir, "notes.txt"), 6],
+      ]);
+      expect(p.emptyDirs).toContain(dir);
+    },
+  );
+
+  test.each(["linux", "win32"])("on %s a directory of that name is not in the plan", (platform) => {
+    const home = tempHome("no-macos-cache");
+    const dir = putEngineMacosCache(home);
+
+    const p = plan(home, {}, platform);
+
+    expect(p.entries.filter((e) => e.path.startsWith(join(home, "Library")))).toEqual([]);
+    expect(p.emptyDirs).not.toContain(dir);
+  });
+
+  test("an empty HOME counts as unset, so no path is taken from the working directory (#1957)", () => {
+    const home = tempHome("empty-home");
+    const script = `
+      import { buildUninstallPlan } from ${JSON.stringify(join(import.meta.dir, "..", "..", "src", "uninstall-plan"))};
+      const p = buildUninstallPlan({ env: { HOME: "" } });
+      console.log(JSON.stringify([p.engineBin, ...p.emptyDirs]));`;
+    // homedir() reads HOME only at start, so a temporary account home needs its own process.
+    const child = Bun.spawnSync([process.execPath, "-e", script], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home } });
+    const paths: string[] = JSON.parse(child.stdout.toString());
+
+    expect(dirname(dirname(paths[0]!))).toBe(join(home, ".cache", "kesha", "engine"));
+    expect(paths.filter((path) => !isAbsolute(path))).toEqual([]);
+  });
+
+  test("the plan follows HOME from the given environment, and homeDir over it", () => {
+    const [fromEnv, explicit] = [tempHome("env"), tempHome("explicit")];
+    const engineDir = (homeDir?: string) => dirname(dirname(buildUninstallPlan({ env: { HOME: fromEnv }, homeDir }).engineBin));
+
+    expect(engineDir()).toBe(join(fromEnv, ".cache", "kesha", "engine"));
+    expect(engineDir(explicit)).toBe(join(explicit, ".cache", "kesha", "engine"));
   });
 
   test("nothing installed yields an empty plan", () => {

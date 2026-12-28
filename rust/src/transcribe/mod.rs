@@ -1,7 +1,9 @@
 mod itn;
 
 use anyhow::{Context, Result};
+use std::ops::Range;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use crate::audio;
@@ -89,6 +91,10 @@ const SEAM_WORDS_PER_SECOND: f32 = 3.0;
 /// with no left context mangles its first token or two, but anything deeper is
 /// a later phrase recurring — anchoring there deletes the real speech before it.
 const SEAM_MAX_ANCHOR_SKIP_WORDS: usize = 3;
+
+/// How many last words of the previous chunk may give way to the new chunk, which heard the same
+/// audio with what follows it. More than that is a phrase that merely recurs.
+const SEAM_MAX_REPLACED_WORDS: usize = 8;
 
 const OPENING_MIN_SECONDS: f32 = 5.0;
 const OPENING_MAX_SECONDS: f32 = 60.0;
@@ -432,7 +438,7 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
         GIGAAM_VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
     );
-    let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS);
+    let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS, 0.0);
     let mut be = backend()?;
     if too_long {
         be.expect_long_audio();
@@ -542,31 +548,95 @@ fn transcribe_via_vad(
         return be.transcribe(Path::new(audio_path));
     }
 
-    let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    transcribe_spans(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
-        be.transcribe_samples(slice)
+    transcribe_speech(&spans, &samples, be.as_mut())
+}
+
+fn transcribe_speech(
+    speech: &[(f32, f32)],
+    samples: &(impl Samples + Sync + ?Sized),
+    be: &mut dyn backend::TranscribeBackend,
+) -> Result<String> {
+    let mut windows =
+        pack_vad_windows(speech, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
+    // FluidAudio cuts long audio itself.
+    if cfg!(portable) {
+        windows = split_into_equal_parts(
+            &windows,
+            FULL_FILE_SINGLE_PASS_MAX_SECONDS,
+            FIXED_CHUNK_OVERLAP_SECONDS,
+        );
+    }
+    let sr = VAD_SAMPLE_RATE as f32;
+    let mut text = None;
+    if windows.len() > 1 {
+        be.with_shared(&mut |transcribe| {
+            text = Some(transcribe_spans_two_at_once(
+                &windows, samples, sr, transcribe,
+            ));
+        });
+    }
+    text.unwrap_or_else(|| {
+        transcribe_spans(&windows, samples, sr, |slice| be.transcribe_samples(slice))
     })
 }
 
 /// The texts of the VAD spans in order, joined with a space.
 /// Pure function: takes the spans + a transcribe callback so unit tests can
 /// drive it without spinning up an ONNX model. Empty / failed spans are
-/// dropped (with a stderr warning on failure).
+/// dropped (with a stderr warning on failure), but a run with no span transcribed fails.
 fn transcribe_spans<F>(
     spans: &[(f32, f32)],
     samples: &(impl Samples + ?Sized),
     sr: f32,
-    mut transcribe_span: F,
+    transcribe_span: F,
 ) -> Result<String>
 where
     F: FnMut(&[f32]) -> Result<String>,
 {
-    let mut out: Vec<String> = Vec::with_capacity(spans.len());
-    let total = spans.len();
-    for (index, &(start_s, end_s)) in spans.iter().enumerate() {
+    let queue = Mutex::new((0..spans.len(), samples));
+    join_spans(
+        transcribe_queued(&queue, spans, sr, transcribe_span)?,
+        spans,
+    )
+}
+
+/// As [`transcribe_spans`], on this thread and one more.
+fn transcribe_spans_two_at_once(
+    spans: &[(f32, f32)],
+    samples: &(impl Samples + Sync + ?Sized),
+    sr: f32,
+    transcribe: &backend::SharedTranscribe,
+) -> Result<String> {
+    let queue = Mutex::new((0..spans.len(), samples));
+    let work = || transcribe_queued(&queue, spans, sr, transcribe);
+    let (here, there) = std::thread::scope(|scope| {
+        let there = scope.spawn(work);
+        (work(), there.join())
+    });
+    let mut texts = here?;
+    texts.extend(there.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?);
+    join_spans(texts, spans)
+}
+
+/// Takes spans off `queue` until it is empty; each text comes with the index of its span.
+/// The samples share the lock because a `Recording` seeks one file for every read.
+fn transcribe_queued<S: Samples + ?Sized>(
+    queue: &Mutex<(Range<usize>, &S)>,
+    spans: &[(f32, f32)],
+    sr: f32,
+    mut transcribe_span: impl FnMut(&[f32]) -> Result<String>,
+) -> Result<Vec<(usize, Result<String>)>> {
+    let mut texts = Vec::new();
+    loop {
+        let mut queued = queue.lock().unwrap();
+        let samples = queued.1;
+        let Some(index) = queued.0.next() else {
+            return Ok(texts);
+        };
+        let (start_s, end_s) = spans[index];
         events::progress(
             Some("transcribe"),
-            format!("transcribing segment {} of {total}", index + 1),
+            format!("transcribing segment {} of {}", index + 1, spans.len()),
         );
         let start = (start_s * sr) as usize;
         let end = ((end_s * sr) as usize).min(samples.len());
@@ -574,8 +644,10 @@ where
             continue;
         }
         let slice = samples.read(start..end)?;
+        drop(queued);
         let t = Instant::now();
-        match transcribe_span(&slice) {
+        let text = transcribe_span(&slice);
+        match &text {
             Ok(text) => {
                 dtrace!(
                     "vad::segment dt={}ms range={:.2}-{:.2}s chars={}",
@@ -584,10 +656,6 @@ where
                     end_s,
                     text.chars().count()
                 );
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    out.push(trimmed.to_string());
-                }
             }
             Err(e) => {
                 // One failing segment shouldn't kill the whole transcript.
@@ -597,24 +665,53 @@ where
                 );
             }
         }
+        texts.push((index, text));
     }
-    Ok(out.join(" "))
 }
 
-fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
+fn join_spans(mut texts: Vec<(usize, Result<String>)>, spans: &[(f32, f32)]) -> Result<String> {
+    texts.sort_by_key(|(index, _)| *index);
+    let mut out: Vec<String> = Vec::with_capacity(texts.len());
+    let mut any_transcribed = false;
+    let mut last_failure = None;
+    let mut heard_until = f32::NEG_INFINITY;
+    for (index, text) in texts {
+        match text {
+            Ok(text) => {
+                any_transcribed = true;
+                push_after_seam(&mut out, &mut heard_until, &text, spans[index]);
+            }
+            Err(e) => last_failure = Some(e),
+        }
+    }
+    match last_failure {
+        Some(e) if !any_transcribed => Err(e)
+            .context("transcribing every VAD segment failed")
+            .coded(ErrorCode::TranscribeFailed),
+        _ => Ok(out.join(" ")),
+    }
+}
+
+/// Each part but the last ends `overlap_s` after the next one starts.
+fn split_into_equal_parts(
+    windows: &[(f32, f32)],
+    max_part_s: f32,
+    overlap_s: f32,
+) -> Vec<(f32, f32)> {
     windows
         .iter()
         .flat_map(|&(start, end)| {
-            let count = ((end - start) / max_part_s).ceil().max(1.0) as usize;
-            let part = (end - start) / count as f32;
-            let edge = move |k: usize| {
-                if k == count {
+            let new_audio = end - start - overlap_s;
+            let count = (new_audio / (max_part_s - overlap_s)).ceil().max(1.0) as usize;
+            let step = new_audio / count as f32;
+            (0..count).map(move |k| {
+                let part_end = if k + 1 == count {
                     end
                 } else {
-                    start + part * k as f32
-                }
-            };
-            (0..count).map(move |k| (edge(k), edge(k + 1)))
+                    start + step * (k + 1) as f32 + overlap_s
+                };
+                (start + step * k as f32, part_end)
+            })
         })
         .collect()
 }
@@ -692,7 +789,7 @@ where
 {
     let windows = fixed_chunk_windows(samples.len(), sr, chunk_seconds, overlap_seconds);
     let mut out: Vec<String> = Vec::with_capacity(windows.len());
-    let seam_budget = seam_word_budget(overlap_seconds);
+    let mut heard_until = f32::NEG_INFINITY;
 
     for window in windows {
         let slice = samples.read(window.input_start..window.input_end)?;
@@ -712,14 +809,8 @@ where
             window.output_end_s,
             text.chars().count()
         );
-        // Only the previous emitted segment physically overlaps this
-        // window, and it was already trimmed back to the seam — so its
-        // tail is exactly the pre-seam text this chunk re-transcribes.
-        let previous = out.last().map(String::as_str).unwrap_or("");
-        let trimmed = trim_repeated_prefix(previous, text.trim(), seam_budget);
-        if !trimmed.is_empty() {
-            out.push(trimmed.to_string());
-        }
+        let heard = (window.input_start as f32 / sr, window.output_end_s);
+        push_after_seam(&mut out, &mut heard_until, &text, heard);
     }
 
     Ok(out)
@@ -773,6 +864,30 @@ fn fixed_chunk_windows(
     windows
 }
 
+/// Adds `text`, heard from `start_s` to `end_s`, to `out`, whose last text was heard until
+/// `heard_until`; the words both heard are kept once.
+fn push_after_seam(
+    out: &mut Vec<String>,
+    heard_until: &mut f32,
+    text: &str,
+    (start_s, end_s): (f32, f32),
+) {
+    let mut text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let overlap_s = *heard_until - start_s;
+    if let Some(previous) = out.last_mut().filter(|_| overlap_s > 0.0) {
+        let (kept, rest) = splice_seam(previous, text, seam_word_budget(overlap_s));
+        previous.truncate(kept);
+        text = rest;
+    }
+    if !text.is_empty() {
+        out.push(text.to_string());
+    }
+    *heard_until = end_s;
+}
+
 /// How many words on either side of a seam may take part in a splice.
 fn seam_word_budget(overlap_seconds: f32) -> usize {
     ((overlap_seconds.max(0.0) * SEAM_WORDS_PER_SECOND * 2.0).ceil() as usize)
@@ -814,45 +929,43 @@ fn seam_words(text: &str) -> Vec<SeamWord> {
     out
 }
 
-/// Drop the leading part of `current` that re-transcribes audio `previous`
-/// already covered, returning the rest of `current` verbatim.
+/// Where to cut two texts that both heard the audio around a seam: how many bytes of `previous`
+/// to keep and the rest of `current`, verbatim. The cut is at the end of the longest run of words
+/// they share. `previous` may lose a few words after it, since its audio stops there, often
+/// mid-word ("…for the new author" where `current` has "authentication").
 ///
 /// Matching is word-granular on purpose. A byte-granular cut splits words at
 /// the seam ("operational" spliced onto "…the operation" leaves "al") and can
 /// swallow a whole word whose spelling merely ends the previous chunk
 /// ("…the cooperation" eats the "operation" that follows) — the two failure
 /// shapes upstream FluidAudio fixed in its own seam merge (#683/#688/#759).
-/// When nothing anchors, `current` is returned untouched: a duplicated seam
+/// When nothing anchors, both are kept whole: a duplicated seam
 /// phrase is recoverable by a reader, a dropped one is not.
-fn trim_repeated_prefix<'a>(previous: &str, current: &'a str, budget: usize) -> &'a str {
-    let current = current.trim_start();
+fn splice_seam<'a>(previous: &str, current: &'a str, budget: usize) -> (usize, &'a str) {
     let all_prev = seam_words(previous);
     let prev = &all_prev[all_prev.len().saturating_sub(budget)..];
     let cur = seam_words(current);
 
-    if let Some(rest) = splice_after_anchor(prev, &cur, current, budget) {
-        return rest;
+    let longest = (0..=SEAM_MAX_REPLACED_WORDS.min(prev.len()))
+        .rev()
+        .filter_map(|replaced| {
+            let kept = &prev[..prev.len() - replaced];
+            let (words, cur_end) = find_anchor(kept, &cur, budget)?;
+            Some((words, kept[kept.len() - 1].end, cur_end))
+        })
+        .max_by_key(|&(words, ..)| words);
+    match longest {
+        Some((_, kept, cur_end)) => match current[cur_end..].trim_start() {
+            "" => (previous.len(), ""),
+            rest => (kept, rest),
+        },
+        None => (previous.len(), current),
     }
-    // A window boundary can cut the previous chunk off mid-word ("…for the new
-    // author" where the audio says "authentication"), which makes every anchor
-    // ending in that fragment unmatchable. Retry without it rather than emit
-    // the whole overlap twice; the fragment itself stays in the transcript.
-    if prev.len() > SEAM_MIN_ANCHOR_WORDS {
-        if let Some(rest) = splice_after_anchor(&prev[..prev.len() - 1], &cur, current, budget) {
-            return rest;
-        }
-    }
-    current
 }
 
 /// Find the longest run of words that both ends `prev` and starts within the
-/// first few words of `cur`, and return `current` from just past it.
-fn splice_after_anchor<'a>(
-    prev: &[SeamWord],
-    cur: &[SeamWord],
-    current: &'a str,
-    budget: usize,
-) -> Option<&'a str> {
+/// first few words of `cur`: its length and the byte where it ends in `cur`.
+fn find_anchor(prev: &[SeamWord], cur: &[SeamWord], budget: usize) -> Option<(usize, usize)> {
     let limit = budget.min(cur.len());
     let max_n = prev.len().min(limit);
     if max_n < SEAM_MIN_ANCHOR_WORDS {
@@ -871,7 +984,7 @@ fn splice_after_anchor<'a>(
                 .map(|w| &w.key)
                 .eq(anchor.iter().map(|w| &w.key))
             {
-                return Some(current[cur[j + n - 1].end..].trim_start());
+                return Some((n, cur[j + n - 1].end));
             }
         }
     }
@@ -1182,6 +1295,24 @@ mod tests {
     }
 
     #[test]
+    fn a_window_after_an_empty_one_is_not_joined_to_the_window_before_it() {
+        let mut heard = [
+            "we say it again today please",
+            "",
+            "we say it again tomorrow",
+        ]
+        .into_iter();
+        let samples = vec![0.0; 26 * 16_000];
+        let texts = build_chunked_output_segments(&samples, 16_000.0, 12.0, 5.0, |_| {
+            Ok(heard.next().unwrap().to_string())
+        });
+        assert_eq!(
+            texts.unwrap(),
+            ["we say it again today please", "we say it again tomorrow"]
+        );
+    }
+
+    #[test]
     fn chunked_segments_handle_multibyte_transcripts_without_panicking() {
         let samples = vec![0.0_f32; 30];
         let long_ru = "я".repeat(300);
@@ -1263,6 +1394,41 @@ mod tests {
         let samples = vec![0.0_f32; 16_000];
         let text = transcribe_spans(&spans, &samples, 16_000.0, |_| Ok(String::from("ignore")));
         assert_eq!(text.unwrap(), "");
+    }
+
+    #[test]
+    fn a_run_whose_every_span_fails_is_an_error() {
+        let samples = vec![0.0_f32; 16_000 * 6];
+        for spans in [&[(0.5, 1.5)][..], &[(0.5, 1.5), (2.0, 3.5)]] {
+            let error = transcribe_spans(spans, &samples, 16_000.0, |_| {
+                Err(anyhow::anyhow!("encoder broke"))
+            })
+            .expect_err("no span was transcribed");
+            assert_eq!(
+                crate::errors::code_of(&error),
+                ErrorCode::TranscribeFailed,
+                "{error:#}"
+            );
+            assert!(format!("{error:#}").contains("encoder broke"), "{error:#}");
+        }
+    }
+
+    #[test]
+    fn a_run_keeps_the_text_of_the_spans_that_did_not_fail() {
+        let samples = seconds_as_samples(16_000 * 6);
+        let spans = [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0)];
+        for (heard, expected) in [(0.0, "from 0"), (2.0, "from 2"), (4.0, "from 4")] {
+            let text = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
+                anyhow::ensure!(slice[0] == heard, "encoder broke");
+                Ok(format!("from {}", slice[0]))
+            });
+            assert_eq!(text.unwrap(), expected);
+        }
+        let silent_or_failed = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
+            anyhow::ensure!(slice[0] == 2.0, "encoder broke");
+            Ok(String::new())
+        });
+        assert_eq!(silent_or_failed.unwrap(), "");
     }
 
     fn assert_windows(actual: Vec<(f32, f32)>, expected: &[(f32, f32)]) {
@@ -1504,6 +1670,143 @@ mod tests {
         Ok((text, passes))
     }
 
+    #[test]
+    fn speech_without_a_pause_reaches_the_onnx_encoder_in_parts_of_at_most_5_minutes() {
+        // FluidAudio cuts long audio itself, so CoreML gets even 25 minutes whole.
+        let cases: &[(f32, &[usize], &str)] = if cfg!(portable) {
+            &[
+                (300.0, &[4_800_000], "from 0"),
+                (301.0, &[2_448_000, 2_448_000], "from 0 from 148"),
+            ]
+        } else {
+            &[(1500.0, &[24_000_000], "from 0")]
+        };
+        for &(seconds, expected, heard) in cases {
+            let passes = std::rc::Rc::default();
+            let text = transcribe_speech(
+                &[(0.0, seconds)],
+                &seconds_as_samples(seconds as usize * 16_000),
+                &mut RecordsPasses(std::rc::Rc::clone(&passes)),
+            );
+            assert_eq!(*passes.borrow(), expected, "{seconds} s");
+            assert_eq!(text.unwrap(), heard, "{seconds} s");
+        }
+    }
+
+    /// Two threads may call it at once.
+    struct TwoAtOnce<F>(F, Asked);
+    type Asked = bool;
+
+    impl<F: Fn(&[f32]) -> Result<String> + Sync> backend::TranscribeBackend for TwoAtOnce<F> {
+        fn transcribe(&mut self, _: &Path) -> Result<String> {
+            panic!("the audio is already decoded")
+        }
+
+        fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
+            (self.0)(samples)
+        }
+
+        fn with_shared(&mut self, work: &mut dyn FnMut(&backend::SharedTranscribe)) {
+            self.1 = true;
+            work(&self.0);
+        }
+    }
+
+    /// The transcript where speech starts at each of `seconds`, one window each, and whether two at once was asked for.
+    fn on_two_at_once(
+        seconds: &[f32],
+        transcribe: impl Fn(&[f32]) -> Result<String> + Sync,
+    ) -> (Result<String>, Asked) {
+        let speech: Vec<_> = seconds.iter().map(|s| (s + 0.5, s + 9.0)).collect();
+        let samples = seconds_as_samples(70 * 16_000);
+        let mut be = TwoAtOnce(transcribe, false);
+        (transcribe_speech(&speech, &samples, &mut be), be.1)
+    }
+
+    #[test]
+    fn two_windows_overlap_and_keep_their_order_when_the_later_ends_first() {
+        let (started, change) = (Mutex::new(vec![]), std::sync::Condvar::new());
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0, 60.0], |samples| {
+            let mut started = started.lock().unwrap();
+            started.push(samples[0]);
+            change.notify_all();
+            // One thread gets 0 and 60, the other 20 and 40: neither has a run of the text.
+            let awaited = match samples[0] {
+                0.0 => 40.0,
+                40.0 => 60.0,
+                _ => samples[0],
+            };
+            let limit = std::time::Duration::from_secs(5);
+            let (_started, wait) = change
+                .wait_timeout_while(started, limit, |s| !s.contains(&awaited))
+                .unwrap();
+            anyhow::ensure!(!wait.timed_out(), "{awaited} did not start beside this one");
+            Ok(format!("from {}", samples[0]))
+        });
+        assert_eq!(text.unwrap(), "from 0 from 20 from 40 from 60");
+    }
+
+    /// Holds each read until another joins it or the time is up; keeps the readers inside and if two ever met.
+    struct SlowReads(Vec<f32>, Mutex<(usize, bool)>, std::sync::Condvar);
+
+    impl Samples for SlowReads {
+        fn len(&self) -> usize {
+            self.0.len()
+        }
+
+        fn read(&self, range: Range<usize>) -> Result<std::borrow::Cow<'_, [f32]>> {
+            let mut readers = self.1.lock().unwrap();
+            readers.0 += 1;
+            readers.1 |= readers.0 > 1;
+            self.2.notify_all();
+            let limit = std::time::Duration::from_millis(500);
+            let (mut readers, _) = self
+                .2
+                .wait_timeout_while(readers, limit, |readers| !readers.1)
+                .unwrap();
+            readers.0 -= 1;
+            self.0.read(range)
+        }
+    }
+
+    #[test]
+    fn two_windows_never_read_the_recording_at_the_same_time() {
+        let samples = seconds_as_samples(30 * 16_000);
+        let samples = SlowReads(samples, Mutex::default(), std::sync::Condvar::new());
+        let mut be = TwoAtOnce(|s: &[f32]| Ok(format!("from {}", s[0])), false);
+        let text = transcribe_speech(&[(0.5, 9.0), (20.5, 29.0)], &samples, &mut be);
+        assert_eq!((text.unwrap().as_str(), be.1), ("from 0 from 20", true));
+        assert!(!samples.1.lock().unwrap().1, "two reads overlapped");
+    }
+
+    #[test]
+    fn a_failure_beside_another_window_costs_its_own_text_and_failures_only_are_an_error() {
+        events::capture_warnings();
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
+            anyhow::ensure!(samples[0] != 20.0, "encoder broke");
+            Ok(format!("from {}", samples[0]))
+        });
+        let warnings = events::take_warnings();
+        assert_eq!(text.unwrap(), "from 0 from 40");
+        let failed = "warning: VAD segment 20.00-29.50s failed: encoder broke";
+        assert_eq!(warnings, [("W_GENERIC".into(), failed.into())]);
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
+            anyhow::bail!("encoder broke at {}", samples[0])
+        });
+        let error = text.expect_err("no window was transcribed");
+        assert_eq!(crate::errors::code_of(&error), ErrorCode::TranscribeFailed);
+        assert!(
+            format!("{error:#}").contains("broke at 40"),
+            "the last failure is named: {error:#}"
+        );
+    }
+
+    #[test]
+    fn a_single_window_does_not_ask_for_two_at_once() {
+        let (text, asked) = on_two_at_once(&[20.0], |samples| Ok(format!("from {}", samples[0])));
+        assert_eq!((text.unwrap().as_str(), asked), ("from 20", false));
+    }
+
     const THIRTY_SECONDS: usize = 30 * 16_000;
 
     #[test]
@@ -1611,6 +1914,56 @@ mod tests {
             [17.5, 9.0, 17.5, 17.5],
             "two spans, one span, no pause"
         );
+    }
+
+    /// Hears one word per second of `seconds_as_samples`, and only a piece of one cut short.
+    fn one_word_a_second(samples: &[f32]) -> Result<String> {
+        let words = samples
+            .chunk_by(|a, b| a == b)
+            .map(|second| match second.len() {
+                16_000 => format!("w{}", second[0]),
+                _ => format!("piece{}", second[0]),
+            });
+        Ok(words.collect::<Vec<_>>().join(" "))
+    }
+
+    #[test]
+    fn a_word_on_the_cut_of_long_speech_is_heard_whole_and_once() {
+        // Cuts inside words 148 and 153, which the other part has whole.
+        let parts = split_into_equal_parts(&[(0.0, 302.0)], 300.0, 5.0);
+        assert_eq!(parts, [(0.0, 153.5), (148.5, 302.0)]);
+        let samples = seconds_as_samples(302 * 16_000);
+        let text = transcribe_spans(&parts, &samples, 16_000.0, one_word_a_second).unwrap();
+        let every_word: Vec<String> = (0..302).map(|n| format!("w{n}")).collect();
+        assert_eq!(text, every_word.join(" "));
+    }
+
+    #[test]
+    fn words_repeated_across_parts_that_only_touch_are_kept() {
+        let parts = split_into_equal_parts(&[(0.0, 40.0)], 30.0, 0.0);
+        assert_eq!(parts, [(0.0, 20.0), (20.0, 40.0)]);
+        let samples = seconds_as_samples(40 * 16_000);
+        let text = transcribe_spans(&parts, &samples, 16_000.0, |slice| match slice[0] {
+            0.0 => Ok("we say it again".into()),
+            _ => Ok("we say it again tomorrow".into()),
+        });
+        assert_eq!(text.unwrap(), "we say it again we say it again tomorrow");
+    }
+
+    #[test]
+    fn a_part_after_a_failed_or_empty_one_is_not_joined_to_the_part_before_it() {
+        let parts = split_into_equal_parts(&[(0.0, 26.0)], 12.0, 5.0);
+        assert_eq!(parts, [(0.0, 12.0), (7.0, 19.0), (14.0, 26.0)]);
+        let samples = seconds_as_samples(26 * 16_000);
+        for fails in [true, false] {
+            let text = transcribe_spans(&parts, &samples, 16_000.0, |slice| match slice[0] {
+                7.0 if fails => anyhow::bail!("one part fails"),
+                7.0 => Ok(String::new()),
+                0.0 => Ok("so we say it again".into()),
+                _ => Ok("we say it again and go".into()),
+            });
+            assert_eq!(text.unwrap(), "so we say it again we say it again and go");
+        }
     }
 
     #[test]
@@ -1775,6 +2128,13 @@ mod tests {
 
     // ── seam splice: one test per failure shape upstream FluidAudio hit ─────
 
+    /// The rest of `curr`, where the seam takes nothing off `prev`.
+    fn trim_repeated_prefix<'a>(prev: &str, curr: &'a str, budget: usize) -> &'a str {
+        let (kept, rest) = splice_seam(prev, curr, budget);
+        assert_eq!(&prev[..kept], prev);
+        rest
+    }
+
     /// Budget for a 5 s overlap, matching the production chunker.
     fn budget() -> usize {
         seam_word_budget(FIXED_CHUNK_OVERLAP_SECONDS)
@@ -1814,10 +2174,49 @@ mod tests {
         // ending in that fragment is unmatchable.
         let prev = "we should schedule a code review session for the new author";
         let curr = "schedule a code review session for the new authentication module next week";
+        let (kept, rest) = splice_seam(prev, curr, budget());
         assert_eq!(
-            trim_repeated_prefix(prev, curr, budget()),
-            "authentication module next week"
+            &prev[..kept],
+            "we should schedule a code review session for the new"
         );
+        assert_eq!(rest, "authentication module next week");
+    }
+
+    #[test]
+    fn seam_splice_takes_the_later_window_where_the_two_heard_the_overlap_differently() {
+        // Heard by Parakeet at a cut of tests/fixtures/benchmark (#1955).
+        let prev = "можно только гадать, что станет клавиатуры с появлением";
+        let curr =
+            "Можно только гадать, что станет с клавиатурой с появлением более новых технологий.";
+        let (kept, rest) = splice_seam(prev, curr, budget());
+        assert_eq!(&prev[..kept], "можно только гадать, что станет");
+        assert_eq!(rest, "с клавиатурой с появлением более новых технологий.");
+    }
+
+    #[test]
+    fn seam_splice_prefers_the_longest_shared_run_to_the_last_one() {
+        let prev = "we can do this today we can do this";
+        let curr = "we can do this today together";
+        let (kept, rest) = splice_seam(prev, curr, budget());
+        assert_eq!((&prev[..kept], rest), ("we can do this today", "together"));
+    }
+
+    #[test]
+    fn seam_splice_replaces_at_most_eight_words() {
+        let run = "the budget is approved";
+        let curr = "the budget is approved so we start";
+        let tail = " one two three four five six seven eight";
+        let (kept, rest) = splice_seam(&format!("{run}{tail}"), curr, budget());
+        assert_eq!((kept, rest), (run.len(), "so we start"));
+        let prev = format!("{run}{tail} nine");
+        assert_eq!(splice_seam(&prev, curr, budget()), (prev.len(), curr));
+    }
+
+    #[test]
+    fn seam_splice_keeps_the_previous_tail_when_the_new_window_adds_nothing() {
+        let prev = "we can merge it into the main branch today";
+        let curr = "merge it into the main branch";
+        assert_eq!(splice_seam(prev, curr, budget()), (prev.len(), ""));
     }
 
     #[test]

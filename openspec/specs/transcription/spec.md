@@ -227,6 +227,27 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 - WHEN the speech model fails on one window of Maks's 60-minute file
 - THEN the run fails with `E_TRANSCRIBE_FAILED`, naming the part that was lost
 
+#### Scenario: Speech with no pause for over 5 minutes on ONNX
+
+- GIVEN VAD finds one piece of speech 10 minutes long in a recording that runs on Parakeet
+- WHEN Maks transcribes the recording on Linux or Windows
+- THEN the piece is transcribed in equal parts of at most 5 minutes that overlap by 5 seconds, and the text of every part is in the transcript
+- AND the words both parts heard appear once, and a word on a cut is taken from the part that heard it whole
+- AND the process exits 0
+
+#### Scenario: Every piece of speech fails
+
+- GIVEN the Silero VAD model is installed
+- WHEN the speech model fails on every piece of speech in Maks's recording
+- THEN the run fails with `E_TRANSCRIBE_FAILED` instead of printing an empty transcript
+
+#### Scenario: Some pieces of speech fail
+
+- GIVEN the Silero VAD model is installed
+- WHEN the speech model fails on some pieces of speech in Maks's recording but not on all
+- THEN the transcript holds the text of the others, and stderr names each failed piece by its times
+- AND the process exits 0
+
 #### Scenario: A minute of Russian with GigaAM installed
 
 - GIVEN GigaAM is installed
@@ -274,8 +295,9 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
 > >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
 > on CoreML, 5 min on ONNX, whose encoder fails above 400 s, 30 s for GigaAM, where a piece of speech longer than that goes in equal parts (design.md D7 of gigaam-on-coreml);
+> on ONNX, Parakeet's piece longer than its ceiling goes in equal parts with 5-second overlap, while FluidAudio cuts long audio itself;
 > fixed-window fallback uses windows of 10 minutes (CoreML) or 5 (ONNX) with 5-second overlap and
-> ≥8-char boundary dedup. `validate_plain_transcribe_safety` (Parakeet's
+> the same splice at the longest run of 4 or more words both sides share (`splice_seam`). `validate_plain_transcribe_safety` (Parakeet's
 > ceiling) runs before `ensure_asr_installed` and codes its refusal `ErrorCode::InvalidArg`. Sources:
 > `rust/src/transcribe/mod.rs`, `rust/src/vad.rs`, `src/cli/main.ts` (VAD flag
 > plumbing).*
