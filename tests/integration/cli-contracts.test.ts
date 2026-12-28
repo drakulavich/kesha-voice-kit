@@ -1915,6 +1915,35 @@ process.exit(99);
       expect(existsSync(env.KESHA_STATS_DB)).toBe(false);
     });
 
+    test.skipIf(process.platform !== "darwin")(
+      "the Engine's macOS cache goes with its directory, and stays with a file Kesha did not create (darwin-only location)",
+      async () => {
+        const env = isolatedEnv();
+        const dir = join(env.HOME, "Library", "Caches", "kesha-engine");
+        const compiled = join(dir, "com.apple.e5rt.e5bundlecache");
+        const stage = () => {
+          mkdirSync(join(compiled, "26C62"), { recursive: true });
+          writeFileSync(join(compiled, "26C62", "a.e5"), "x");
+        };
+        stage();
+        writeFileSync(join(dir, "notes.txt"), "mine");
+
+        const refused = await runCli(["uninstall"], { env });
+        const planned = refused.stderr.split("\n").filter((line) => /^ {2}(remove|keep) /.test(line));
+        expect(planned).toHaveLength(2);
+        for (const line of planned) expect(line).toContain(env.HOME);
+
+        const kept = await runCli(["uninstall", "--yes"], { env });
+        expectContract(kept, { exitCode: 0, stdoutEmpty: true, stderrContains: [`${join(dir, "notes.txt")} (not created by Kesha)`, "Removed 1 entry."] });
+        expect(readdirSync(dir)).toEqual(["notes.txt"]);
+
+        renameSync(join(dir, "notes.txt"), join(env.HOME, "notes.txt"));
+        stage();
+        expectContract(await runCli(["uninstall", "--yes"], { env }), { exitCode: 0, stdoutEmpty: true, stderrContains: ["Removed 1 entry."] });
+        expect(existsSync(dir)).toBe(false);
+      },
+    );
+
     test("without a terminal and without --yes it prints the plan, refuses with exit 2 and removes nothing", async () => {
       const env = isolatedEnv();
       const files = installedState(env);

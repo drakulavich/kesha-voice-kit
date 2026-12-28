@@ -371,7 +371,9 @@ disk.
 
 `kesha status --disk` SHALL additionally print a per-component disk-usage table
 (Engine, ASR, Language ID, VAD, TTS Kokoro, TTS GigaEdge) and the grand total, and SHALL
-report the FluidAudio Kokoro external cache separately when it exists.
+report the FluidAudio Kokoro external cache separately when it exists. On macOS it SHALL
+report what the system cached for the Engine in `~/Library/Caches/kesha-engine` the same way
+and count it in the grand total.
 
 #### Scenario: Maks checks usage after a full install
 
@@ -379,6 +381,13 @@ report the FluidAudio Kokoro external cache separately when it exists.
 - WHEN Maks runs `kesha status --disk`
 - THEN each component has its own row with a size, followed by the grand total
 - AND the process exits 0
+
+#### Scenario: Maks sees the compiled models
+
+- GIVEN `~/Library/Caches/kesha-engine` holds 5 GB of compiled Core ML models
+- WHEN Maks runs `kesha status --disk`
+- THEN that directory is listed outside the Kesha cache with 5 GB, and the grand total includes it
+- AND `kesha doctor` reports the same grand total
 
 #### Scenario: No FluidAudio Kokoro cache exists
 
@@ -390,7 +399,7 @@ report the FluidAudio Kokoro external cache separately when it exists.
 > *Technical Note — the FluidAudio Kokoro cache is reported apart because it lives
 > outside Kesha's Model cache. Sources: `src/status.ts::showDiskUsage` and
 > `collectDiskUsage`; rows come from `src/cache-layout.ts::cacheComponents`, external
-> roots from `fluidExternalRoots`.*
+> roots from `fluidExternalRoots` and `src/engine-macos-cache.ts::engineMacosCacheRoots`.*
 
 ### Requirement: The Engine row sizes only what Kesha owns
 
