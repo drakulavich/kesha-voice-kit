@@ -133,7 +133,7 @@ FLEURS `ru_ru` (775 clips) and `en_us` (647 clips), 2 threads, same runners for 
 | s/clip, fleurs-ru | 3.67 | **2.52** |
 | Peak memory, fleurs-ru | 2552 MB | **1118 MB** |
 
-On CPUs without VNNI ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50478233387), 273 Russian clips) the int8 encoder scores 5.38% against 5.27%, with no empty transcripts. kesha ships the int8 encoder.
+On CPUs without VNNI ([run](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50478233387), 273 Russian clips) the int8 encoder scores 5.38% against 5.27%, with no empty transcripts. This is the encoder with unsigned weights; [#1907](https://github.com/drakulavich/kesha-voice-kit/issues/1907) replaces it with signed 7-bit ones.
 
 #### macOS: the CoreML encoder build (Parakeet TDT v3)
 
