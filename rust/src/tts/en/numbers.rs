@@ -1,4 +1,4 @@
-//! English currency and comma-grouped amounts, verbalized before any English engine sees them: both Kokoro G2Ps drop the sign and lose `$1,234.56` entirely, while bare integers, years and ordinals round-trip today and are deliberately left alone.
+//! English currency, comma-grouped amounts, fraction signs and powers, verbalized before any English engine sees them: both Kokoro G2Ps drop the sign and lose `$1,234.56` entirely, the ONNX one drops `½` and both drop `²`, while bare integers, years and ordinals round-trip today and are deliberately left alone.
 
 use std::borrow::Cow;
 
@@ -44,6 +44,28 @@ const CURRENCIES: [(char, &str, &str, &str, &str); 3] = [
     ('$', "dollar", "dollars", "cent", "cents"),
     ('€', "euro", "euros", "cent", "cents"),
     ('£', "pound", "pounds", "penny", "pence"),
+];
+
+/// `(sign, count, part)`.
+const FRACTIONS: [(char, u64, &str); 18] = [
+    ('½', 1, "half"),
+    ('¼', 1, "quarter"),
+    ('¾', 3, "quarters"),
+    ('⅓', 1, "third"),
+    ('⅔', 2, "thirds"),
+    ('⅕', 1, "fifth"),
+    ('⅖', 2, "fifths"),
+    ('⅗', 3, "fifths"),
+    ('⅘', 4, "fifths"),
+    ('⅙', 1, "sixth"),
+    ('⅚', 5, "sixths"),
+    ('⅐', 1, "seventh"),
+    ('⅛', 1, "eighth"),
+    ('⅜', 3, "eighths"),
+    ('⅝', 5, "eighths"),
+    ('⅞', 7, "eighths"),
+    ('⅑', 1, "ninth"),
+    ('⅒', 1, "tenth"),
 ];
 
 fn under_hundred(n: u64) -> String {
@@ -196,14 +218,65 @@ fn plain_words(amount: &Amount) -> String {
     }
 }
 
+fn fraction_at(s: &str) -> Option<(u64, &'static str, usize)> {
+    let c = s.chars().next()?;
+    let (_, count, part) = FRACTIONS.iter().find(|(sign, ..)| *sign == c)?;
+    Some((*count, part, c.len_utf8()))
+}
+
+/// `1½` as "one and a half", with the bytes it took.
+fn mixed_words(s: &str) -> Option<(String, usize)> {
+    let whole = read_amount(s).filter(|a| a.fraction.is_none())?;
+    let (count, part, len) = fraction_at(&s[whole.len..])?;
+    let count = if count == 1 {
+        "a"
+    } else {
+        ONES[count as usize]
+    };
+    let words = format!("{} and {count} {part}", cardinal(whole.whole));
+    Some((words, whole.len + len))
+}
+
+fn fraction_words(s: &str) -> Option<(String, usize)> {
+    fraction_at(s).map(|(count, part, len)| (format!("{} {part}", ONES[count as usize]), len))
+}
+
+/// A currency amount after its sign.
+fn money(s: &str, units: (&str, &str, &str, &str)) -> Option<(String, usize)> {
+    let (major_one, major_many, ..) = units;
+    mixed_words(s)
+        .map(|(words, len)| (format!("{words} {major_many}"), len))
+        .or_else(|| {
+            fraction_words(s).map(|(words, len)| (format!("{words} of a {major_one}"), len))
+        })
+        .or_else(|| read_amount(s).map(|a| (money_words(&a, units), a.len)))
+}
+
+/// `²` and `³` are powers after a number, a bracket, or a symbol or unit of one or two letters; after a longer word they mark a footnote, and beside another raised digit they are part of a longer exponent.
+fn power_word(before: &str, rest: &str) -> Option<&'static str> {
+    let (word, after) = rest
+        .strip_prefix('²')
+        .map(|after| ("squared", after))
+        .or_else(|| rest.strip_prefix('³').map(|after| ("cubed", after)))?;
+    let last = before.chars().next_back()?;
+    let letters = before
+        .chars()
+        .rev()
+        .take_while(|c| c.is_alphabetic())
+        .count();
+    let has_base = last.is_ascii_digit() || last == ')' || (1..=2).contains(&letters);
+    let longer = after.starts_with(|c: char| c.is_numeric() && !c.is_ascii_digit());
+    (has_base && !longer).then_some(word)
+}
+
 fn continues_dotted(s: &str) -> bool {
     s.strip_prefix('.')
         .is_some_and(|t| t.starts_with(|c: char| c.is_ascii_digit()))
 }
 
-/// Rewrite currency amounts, comma-grouped numbers and decimals in `text` to words.
+/// Rewrite currency amounts, comma-grouped numbers, decimals, fraction signs and powers in `text` to words.
 pub fn verbalize(text: &str) -> Cow<'_, str> {
-    if !text.bytes().any(|b| b.is_ascii_digit()) {
+    if !text.contains(|c: char| c.is_numeric()) {
         return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len() + 32);
@@ -213,11 +286,19 @@ pub fn verbalize(text: &str) -> Cow<'_, str> {
     while let Some(c) = rest.chars().next() {
         let mut claimed = None;
         if let Some((_, m1, mn, n1, nn)) = CURRENCIES.iter().find(|(sign, ..)| *sign == c) {
-            if let Some(a) = read_amount(&rest[c.len_utf8()..]) {
-                claimed = Some((money_words(&a, (m1, mn, n1, nn)), c.len_utf8() + a.len));
-            }
+            claimed = money(&rest[c.len_utf8()..], (m1, mn, n1, nn))
+                .map(|(words, len)| (words, c.len_utf8() + len));
         }
         let glued = matches!(prev, Some(p) if p.is_alphanumeric() || p == '_' || p == '.');
+        if claimed.is_none() {
+            claimed = fraction_words(rest).or_else(|| {
+                let before = &text[..text.len() - rest.len()];
+                power_word(before, rest).map(|word| (word.to_string(), c.len_utf8()))
+            });
+            if claimed.is_some() && out.ends_with(|c: char| c.is_alphanumeric() || c == ')') {
+                out.push(' ');
+            }
+        }
         if claimed.is_none() && c == '.' && !glued {
             let tail = &rest[1..];
             let n = tail
@@ -231,11 +312,16 @@ pub fn verbalize(text: &str) -> Cow<'_, str> {
             && c.is_ascii_digit()
             && !matches!(prev, Some(p) if p.is_ascii_digit() || p == '.');
         if at_number_start {
-            let read = read_amount(rest).filter(|a| {
-                a.grouped || (a.fraction.is_some() && !glued && !continues_dotted(&rest[a.len..]))
+            let read = mixed_words(rest).filter(|_| !glued).or_else(|| {
+                read_amount(rest)
+                    .filter(|a| {
+                        a.grouped
+                            || (a.fraction.is_some() && !glued && !continues_dotted(&rest[a.len..]))
+                    })
+                    .map(|a| (plain_words(&a), a.len))
             });
             match read {
-                Some(a) => claimed = Some((plain_words(&a), a.len)),
+                Some(words) => claimed = Some(words),
                 None => {
                     let len = rest
                         .find(|ch: char| !ch.is_ascii_digit() && ch != ',' && ch != '.')
@@ -291,6 +377,37 @@ mod tests {
         assert_eq!(verbalize("£3.50"), "three pounds and fifty pence");
         assert_eq!(verbalize("$0.99"), "ninety nine cents");
         assert_eq!(verbalize("$7.00"), "seven dollars");
+    }
+
+    #[test]
+    fn a_fraction_sign_is_written_out_with_its_whole_and_its_currency() {
+        for (text, want) in [
+            ("Add 1½ cups", "Add one and a half cups"),
+            (
+                "2¾ and 1,234⅔",
+                "two and three quarters and one thousand two hundred thirty four and two thirds",
+            ),
+            ("½ cup, ⅞", "one half cup, seven eighths"),
+            ("$½", "one half of a dollar"),
+            ("€¾", "three quarters of a euro"),
+            ("It cost £1½.", "It cost one and a half pounds."),
+            ("v1½", "v1 one half"),
+        ] {
+            assert_eq!(verbalize(text), want, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_raised_two_or_three_is_a_power_after_a_number_a_symbol_or_a_unit() {
+        for (text, want) in [
+            ("10² and x²", "10 squared and x squared"),
+            ("5.5² is (a+b)³", "five point five squared is (a+b) cubed"),
+            ("5 km², x²y", "5 km squared, x squared y"),
+            ("as noted² here", "as noted² here"),
+            ("10²³", "10²³"),
+        ] {
+            assert_eq!(verbalize(text), want, "{text:?}");
+        }
     }
 
     #[test]
