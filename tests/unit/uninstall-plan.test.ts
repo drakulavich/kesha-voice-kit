@@ -181,6 +181,48 @@ describe("buildUninstallPlan", () => {
     expect(p.entries).toEqual([{ path: engine, label: "Not Kesha's", bytes: 3, action: "keep", reason: "KESHA_ENGINE_BIN outside the Model cache" }]);
   });
 
+  function putEngineMacosCache(home: string): string {
+    const dir = join(home, "Library", "Caches", "kesha-engine");
+    put(join(dir, "com.apple.e5rt.e5bundlecache", "26C62", "0BFB", "H17C.e5"), 50);
+    put(join(dir, "Cache.db"), 11);
+    put(join(dir, "Cache.db-wal"), 12);
+    put(join(dir, "Cache.db-shm"), 13);
+    put(join(dir, "fsCachedData", "blob"), 14);
+    put(join(dir, "notes.txt"), 6);
+    put(join(home, "Library", "Caches", "kesha-engine-main", "Cache.db"), 7);
+    return dir;
+  }
+
+  test.skipIf(process.platform === "win32")(
+    "on macOS the Engine's cache loses its five known entries and keeps a file Kesha cannot name (the darwin layout needs POSIX paths)",
+    () => {
+      const home = tempHome("macos-cache");
+      const dir = putEngineMacosCache(home);
+
+      const p = plan(home, {}, "darwin");
+
+      expect(p.entries.map((e) => [e.action, e.path, e.bytes])).toEqual([
+        ["remove", join(dir, "com.apple.e5rt.e5bundlecache"), 50],
+        ["remove", join(dir, "Cache.db"), 11],
+        ["remove", join(dir, "Cache.db-wal"), 12],
+        ["remove", join(dir, "Cache.db-shm"), 13],
+        ["remove", join(dir, "fsCachedData"), 14],
+        ["keep", join(dir, "notes.txt"), 6],
+      ]);
+      expect(p.emptyDirs).toContain(dir);
+    },
+  );
+
+  test.each(["linux", "win32"])("on %s a directory of that name is not in the plan", (platform) => {
+    const home = tempHome("no-macos-cache");
+    const dir = putEngineMacosCache(home);
+
+    const p = plan(home, {}, platform);
+
+    expect(p.entries.filter((e) => e.path.startsWith(join(home, "Library")))).toEqual([]);
+    expect(p.emptyDirs).not.toContain(dir);
+  });
+
   test("nothing installed yields an empty plan", () => {
     const home = tempHome("empty");
 

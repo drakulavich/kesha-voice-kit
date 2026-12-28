@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isInsideDir } from "./cache-layout";
 import { dirSizeBytes } from "./diagnostic-paths";
+import { engineMacosCache } from "./engine-macos-cache";
 import { fluidLegacyRootPaths, fluidLegacySubsystemDirs } from "./fluid-roots";
 import { resolveStatePaths } from "./state-paths";
 
@@ -47,6 +48,8 @@ export function buildUninstallPlan(options: UninstallPlanOptions = {}): Uninstal
   const statsDb = state.statsDbPath.path;
   const engineBin = env.KESHA_ENGINE_BIN || join(cacheDir, "engine", "bin", platform === "win32" ? "kesha-engine.exe" : "kesha-engine");
 
+  const macosCache = engineMacosCache(homeDir, platform);
+
   const list = (dir: string): string[] => {
     try {
       return readdirSync(dir);
@@ -67,6 +70,7 @@ export function buildUninstallPlan(options: UninstallPlanOptions = {}): Uninstal
     ...fluidLegacySubsystemDirs(homeDir)
       .filter((s) => !isInsideDir(s.path, cacheDir))
       .map((s) => ({ path: s.path, label: `FluidAudio ${s.label}` })),
+    ...(macosCache?.entries ?? []).map((path) => ({ path, label: "Engine's macOS cache" })),
   ];
   const entries: UninstallEntry[] = [];
   for (const r of removals) {
@@ -78,7 +82,7 @@ export function buildUninstallPlan(options: UninstallPlanOptions = {}): Uninstal
   const statsParent = state.statsDbPath.source === "KESHA_STATS_DB" ? undefined : dirname(statsDb);
   // Outside darwin the default log directory is `<state>/kesha/logs`.
   const logParent = state.logDir.source === "default" && platform !== "darwin" ? dirname(logDir) : undefined;
-  const stateDirs = [cacheDir, logDir, mcpDir, statsParent, logParent, keshaHome].filter((d): d is string => d !== undefined);
+  const stateDirs = [cacheDir, logDir, mcpDir, statsParent, logParent, keshaHome, macosCache?.dir].filter((d): d is string => d !== undefined);
   const claimed = new Set([...removals.map((r) => r.path), ...stateDirs]);
 
   const keep = (path: string, reason = NOT_KESHA): void => {

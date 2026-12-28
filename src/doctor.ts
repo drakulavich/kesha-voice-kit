@@ -15,6 +15,7 @@ import { getStatsStatus, type StatsStatus } from "./stats";
 import { kokoroAneComponents, kokoroTtsLanguages } from "./kokoro-ane";
 import { isCoremlBackend } from "./fluid-asr-cache";
 import { isDarwinArm64 } from "./engine-targets";
+import { engineMacosCacheRoots } from "./engine-macos-cache";
 import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { collectStatusPaths, type StatusPaths } from "./status";
@@ -283,7 +284,7 @@ function collectCache(redact: boolean, backend?: string, homeDir?: string): Doct
   const binPath = getEngineBinPath();
   const components: CacheComponent[] = cacheComponents(cache, binPath, isCoremlBackend(backend));
   const totalBytes = cacheTotalBytes(cache, binPath);
-  const externalRoots = fluidExternalRoots({ homeDir, cacheRoot: cache });
+  const externalRoots = [...fluidExternalRoots({ homeDir, cacheRoot: cache }), ...engineMacosCacheRoots(cache, homeDir)];
   const externalTotalBytes = fluidExternalTotalBytes(externalRoots);
 
   return {
@@ -516,10 +517,9 @@ function formatCacheSection(cache: DoctorReport["cache"]): string[] {
   return [header, ...rows, ...formatExternalRootsSection(cache)];
 }
 
-/** Roots FluidAudio keeps for itself. Named with full paths because there is no `kesha uninstall`. */
 function formatExternalRootsSection(cache: DoctorReport["cache"]): string[] {
   if (cache.externalRoots.length === 0) return [];
-  const lines = ["", "FluidAudio caches outside the Kesha cache:"];
+  const lines = ["", "Caches outside the Kesha cache:"];
   for (const root of cache.externalRoots) {
     lines.push(`  ${root.path}: ${humanBytes(root.sizeBytes)}`);
     for (const s of root.subsystems) {
