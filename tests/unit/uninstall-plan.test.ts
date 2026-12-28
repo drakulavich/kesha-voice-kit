@@ -231,6 +231,14 @@ describe("buildUninstallPlan", () => {
     expect([...p.entries.map((e) => e.path), ...p.emptyDirs].filter((path) => !isAbsolute(path))).toEqual([]);
   });
 
+  test("the plan follows HOME from the given environment, and homeDir over it", () => {
+    const [fromEnv, explicit] = [tempHome("env"), tempHome("explicit")];
+    const engineDir = (homeDir?: string) => dirname(dirname(buildUninstallPlan({ env: { HOME: fromEnv }, homeDir }).engineBin));
+
+    expect(engineDir()).toBe(join(fromEnv, ".cache", "kesha", "engine"));
+    expect(engineDir(explicit)).toBe(join(explicit, ".cache", "kesha", "engine"));
+  });
+
   test("nothing installed yields an empty plan", () => {
     const home = tempHome("empty");
 
