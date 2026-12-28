@@ -24,6 +24,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **Kokoro on a Mac reads `1½` as "one and a half", not "eleven two".** The other fraction signs, `¼` to `⅞`, are read the same way in every Kokoro voice there except the Chinese one ([#1947](https://github.com/drakulavich/kesha-voice-kit/issues/1947)).
 - **GigaAM on a Mac waits less when macOS has dropped its model from memory.** A 4 s note takes 1.3 s instead of 9 s on an M2 with 16 GB; with the model still in memory nothing changes ([#1904](https://github.com/drakulavich/kesha-voice-kit/issues/1904)).
 - **`kesha install` goes on with a model download that broke off.** An install that was killed or lost its connection used to fetch the whole file again (655 MB for the speech model on Linux and Windows); the next one now asks for the missing part only. A connection that drops every 100 MB no longer fails the install. `--no-cache` starts from zero.
 - **Updating Kesha on a Mac no longer compiles unchanged speech models again.** macOS took each new Engine for another program, so the first run after an update waited for Core ML. On an Apple M5 Max `kesha install` after an update takes about 5 s instead of 12 s, and the first `kesha say` 1.7 s instead of 6 s. The first update to this version still compiles them once.
