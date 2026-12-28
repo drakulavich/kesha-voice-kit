@@ -146,7 +146,7 @@ async function rejectMismatchedDownload(path: string, what: string, version: str
   );
 }
 
-/** `<pin> <sha256 after codesign>` for a download that matched its pin before `darwinTrustBinary` rewrote it. */
+/** `<pin> <sha256 after codesign>` for a file that was verified before `darwinTrustBinary` rewrote it. */
 function signedShaPath(path: string): string {
   return `${path}.signed-sha256`;
 }
@@ -159,21 +159,41 @@ function readSignedSha(path: string): string | null {
   }
 }
 
-async function trustVerifiedDownload(path: string, displayName: string, pinnedSha: string): Promise<void> {
-  darwinTrustBinary(path, displayName, ["--identifier", basename(path)]);
-  if (process.platform !== "darwin") return;
+/** A record for such a file would whitelist bytes nobody verified. */
+const UNPINNED = Symbol("unpinned");
+/** The pin this install verified the file against. */
+type Verification = string | typeof UNPINNED;
+
+async function trustAsset(path: string, displayName: string, verified: Verification, identity?: string[]): Promise<void> {
+  darwinTrustBinary(path, displayName, identity);
+  if (process.platform !== "darwin" || verified === UNPINNED) return;
+  const record = `${verified} ${await sha256OfFile(path)}`;
+  if (readSignedSha(path) === record) return;
   rmSync(signedShaPath(path), { recursive: true, force: true });
-  writeFileSync(signedShaPath(path), `${pinnedSha} ${await sha256OfFile(path)}\n`);
+  writeFileSync(signedShaPath(path), `${record}\n`);
+}
+
+function trustVerifiedDownload(path: string, displayName: string, pin: string): Promise<void> {
+  return trustAsset(path, displayName, pin, ["--identifier", basename(path)]);
+}
+
+/** A record that cannot be written costs at most one repeated download, so it never stops the install. */
+async function retrustCachedAsset(path: string, displayName: string, verified: Verification): Promise<void> {
+  try {
+    await trustAsset(path, displayName, verified);
+  } catch (e) {
+    log.warn(`Could not update the signing record of ${displayName} (${errorMessage(e)}); the next \`kesha install\` may download it again.`);
+  }
 }
 
 /**
- * Whether a cached asset of the pinned release still hashes to its pin; one that does not is
- * deleted so the verified download replaces it, or refused when its directory is read-only.
+ * Holds a cached asset of the pinned release to its pin or signing record; one that matches neither is
+ * deleted so the verified download replaces it (null), or refused when its directory is read-only.
  * `--engine-version` caches are not re-hashed.
  */
-async function cachedAssetMatchesPin(path: string, assetName: string, what: string, version: string, canRepair: boolean): Promise<boolean> {
+async function verifyCachedAsset(path: string, assetName: string, what: string, version: string, canRepair: boolean): Promise<Verification | null> {
   // KESHA_ENGINE_BIN names the user's own build, which no release pin describes.
-  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return true;
+  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return UNPINNED;
   const expected = await engineChecksums.forRelease(version)(assetName);
   let actual: string;
   try {
@@ -181,7 +201,7 @@ async function cachedAssetMatchesPin(path: string, assetName: string, what: stri
   } catch (e) {
     throw canRepair ? e : unreadableInReadOnlyDir(path, e);
   }
-  if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return true;
+  if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return expected.sha256;
   const mismatch = `Installed ${what} ${assetName} at ${path} does not match ${expected.source} ` + `(expected sha256 ${expected.sha256}, got ${actual})`;
   if (!canRepair) {
     const dir = dirname(path);
@@ -193,7 +213,7 @@ async function cachedAssetMatchesPin(path: string, assetName: string, what: stri
   }
   log.warn(`${mismatch}; deleting it and downloading a verified copy.`);
   rmSync(path, { force: true });
-  return false;
+  return null;
 }
 
 export function getEngineBinaryName(platform: string = process.platform, arch: string = process.arch): string {
@@ -467,7 +487,7 @@ async function sidecarNeedsDownload(spec: SidecarSpec, engineDir: string): Promi
  * Cache-valid path: the binary at binPath already matches the requested version.
  * Re-trusts it and re-fetches any sidecar the cached install is missing or cannot run.
  */
-async function refreshCachedEngine(binPath: string, canWriteEngineDir: boolean, noCache: boolean, version: string): Promise<void> {
+async function refreshCachedEngine(binPath: string, verified: Verification, canWriteEngineDir: boolean, noCache: boolean, version: string): Promise<void> {
   const engineDir = dirname(binPath);
   if (noCache && !canWriteEngineDir) {
     log.warn(`Engine binary at v${version} is on a read-only filesystem; --no-cache skipped for engine (still forwarded to model installs).`);
@@ -477,7 +497,7 @@ async function refreshCachedEngine(binPath: string, canWriteEngineDir: boolean, 
   // Re-trust on cache hit: a user who upgraded to Sequoia after install would still have
   // com.apple.provenance attached; idempotent (~10ms no-op if already correct).
   if (canWriteEngineDir && existsSync(binPath)) {
-    darwinTrustBinary(binPath, "kesha-engine binary");
+    await retrustCachedAsset(binPath, "kesha-engine binary", verified);
   }
   // Top up missing or broken sidecars (pre-#141/#199 cached binaries never had them).
   if (canWriteEngineDir) {
@@ -487,14 +507,14 @@ async function refreshCachedEngine(binPath: string, canWriteEngineDir: boolean, 
         const path = join(engineDir, spec.fileBasename);
         // Re-trust before probing, for the Sequoia upgrade scenario: a provenance-blocked
         // sidecar is SIGKILLed on spawn, and re-downloading it would not lift the block.
-        let pinned = false;
+        let sidecar: Verification | null = null;
         try {
-          pinned = existsSync(path) && (await cachedAssetMatchesPin(path, spec.assetName, spec.displayName, version, true));
+          if (existsSync(path)) sidecar = await verifyCachedAsset(path, spec.assetName, spec.displayName, version, true);
         } catch (e) {
           log.warn(`Could not read ${spec.displayName} at ${path} (${errorMessage(e)}); removing it and downloading it again.`);
           rmSync(path, { force: true });
         }
-        if (pinned) darwinTrustBinary(path, spec.displayName);
+        if (sidecar) await retrustCachedAsset(path, spec.displayName, sidecar);
         if (await sidecarNeedsDownload(spec, engineDir)) {
           await downloadSidecar(spec, binPath, version, checksums);
         }
@@ -502,7 +522,7 @@ async function refreshCachedEngine(binPath: string, canWriteEngineDir: boolean, 
     );
   } else {
     for (const spec of SIDECARS) {
-      await cachedAssetMatchesPin(join(engineDir, spec.fileBasename), spec.assetName, spec.displayName, version, false);
+      await verifyCachedAsset(join(engineDir, spec.fileBasename), spec.assetName, spec.displayName, version, false);
     }
   }
 }
@@ -957,15 +977,13 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   // engine dir: nothing there can be repaired, so a failed probe would only turn a usable Nix
   // install into a hard error.
   // Hashed before the health probe, so an altered binary is never run.
-  const versionMatches =
-    markerMatches &&
-    (await cachedAssetMatchesPin(binPath, getEngineBinaryName(), "kesha-engine binary", version, canWriteEngineDir)) &&
-    (!canWriteEngineDir || (await engineWorks(binPath)));
+  const verified = markerMatches ? await verifyCachedAsset(binPath, getEngineBinaryName(), "kesha-engine binary", version, canWriteEngineDir) : null;
+  const versionMatches = verified !== null && (!canWriteEngineDir || (await engineWorks(binPath)));
   // On read-only fs, --no-cache can't re-download; treat as cache-valid and forward flag to model install.
   const cacheValid = versionMatches && (!noCache || !canWriteEngineDir);
 
   if (cacheValid) {
-    await refreshCachedEngine(binPath, canWriteEngineDir, noCache, version);
+    await refreshCachedEngine(binPath, verified, canWriteEngineDir, noCache, version);
   } else {
     if (!canWriteEngineDir) {
       // The sibling of the engine dir that cannot be *created* — #998 coded both the same way.
