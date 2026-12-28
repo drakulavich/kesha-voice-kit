@@ -5,16 +5,20 @@
 
 pub(super) mod letter_table;
 
+use unicode_normalization::UnicodeNormalization;
+
 use crate::tts::ssml::Segment;
 
-/// Fullwidth Latin, digits and marks as their ASCII twins, which the voice reads. The rest of NFKC
-/// would take `№`, `²` and `½` from the model's own rules.
-fn fold_fullwidth(text: &str) -> String {
+/// Fullwidth Latin, digits and marks as their ASCII twins, and `й` and `ё` written as a letter and
+/// a mark as one letter, which the voice reads. The rest of NFKC would take `№`, `²` and `½` from
+/// the model's own rules.
+fn fold_forms(text: &str) -> String {
     text.chars()
         .map(|c| match c {
             '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
             other => other,
         })
+        .nfc()
         .collect()
 }
 
@@ -26,10 +30,10 @@ fn fold_fullwidth(text: &str) -> String {
 pub fn normalize_segments(segs: Vec<Segment>) -> Vec<Segment> {
     segs.into_iter()
         .map(|s| match s {
-            Segment::Text(t) => Segment::Text(fold_fullwidth(&t)),
-            Segment::Spell(t) => Segment::Text(letter_table::expand_chars(&fold_fullwidth(&t))),
+            Segment::Text(t) => Segment::Text(fold_forms(&t)),
+            Segment::Spell(t) => Segment::Text(letter_table::expand_chars(&fold_forms(&t))),
             Segment::Emphasis { content, suppress } => {
-                let content = fold_fullwidth(&content);
+                let content = fold_forms(&content);
                 if suppress {
                     let stripped = crate::tts::strip_emphasis_markers(content);
                     Segment::Text(stripped)
@@ -75,6 +79,26 @@ mod tests {
                 Segment::Text("Room　!~ № ² ½".to_string()),
                 Segment::Text("A один".to_string()),
                 Segment::Text("R+oom".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn letters_written_with_a_separate_mark_become_one_letter() {
+        let segments = vec![
+            Segment::Text("Мои\u{306} е\u{308}жик, за\u{301}мок".to_string()),
+            Segment::Spell("И\u{306}".to_string()),
+            Segment::Emphasis {
+                content: "и\u{306}+од".to_string(),
+                suppress: false,
+            },
+        ];
+        assert_eq!(
+            normalize_segments(segments),
+            vec![
+                Segment::Text("Мой ёжик, за\u{301}мок".to_string()),
+                normalize_segments(vec![Segment::Spell("Й".to_string())]).remove(0),
+                Segment::Text("й+од".to_string()),
             ]
         );
     }
