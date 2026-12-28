@@ -24,6 +24,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **On Linux and Windows Parakeet no longer loses speech without pauses when VAD is installed.** A piece of speech over 400 s failed, and the transcript came back empty with exit code 0. Kesha now cuts it into equal parts of at most 5 minutes, and a run where every VAD segment fails ends with an error on every platform ([#1938](https://github.com/drakulavich/kesha-voice-kit/issues/1938)).
 - **Kokoro on a Mac reads `1½` as "one and a half", not "eleven two".** The other fraction signs, `¼` to `⅞`, are read the same way in every Kokoro voice there except the Chinese one ([#1947](https://github.com/drakulavich/kesha-voice-kit/issues/1947)).
 - **GigaAM on a Mac waits less when macOS has dropped its model from memory.** A 4 s note takes 1.3 s instead of 9 s on an M2 with 16 GB; with the model still in memory nothing changes ([#1904](https://github.com/drakulavich/kesha-voice-kit/issues/1904)).
 - **`kesha install` goes on with a model download that broke off.** An install that was killed or lost its connection used to fetch the whole file again (655 MB for the speech model on Linux and Windows); the next one now asks for the missing part only. A connection that drops every 100 MB no longer fails the install. `--no-cache` starts from zero.

@@ -542,8 +542,21 @@ fn transcribe_via_vad(
         return be.transcribe(Path::new(audio_path));
     }
 
-    let windows = pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
-    transcribe_spans(&windows, &samples, VAD_SAMPLE_RATE as f32, |slice| {
+    transcribe_speech(&spans, &samples, be.as_mut())
+}
+
+fn transcribe_speech(
+    speech: &[(f32, f32)],
+    samples: &(impl Samples + ?Sized),
+    be: &mut dyn backend::TranscribeBackend,
+) -> Result<String> {
+    let mut windows =
+        pack_vad_windows(speech, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
+    // FluidAudio cuts long audio itself.
+    if cfg!(portable) {
+        windows = split_into_equal_parts(&windows, FULL_FILE_SINGLE_PASS_MAX_SECONDS);
+    }
+    transcribe_spans(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
         be.transcribe_samples(slice)
     })
 }
@@ -551,7 +564,7 @@ fn transcribe_via_vad(
 /// The texts of the VAD spans in order, joined with a space.
 /// Pure function: takes the spans + a transcribe callback so unit tests can
 /// drive it without spinning up an ONNX model. Empty / failed spans are
-/// dropped (with a stderr warning on failure).
+/// dropped (with a stderr warning on failure), but a run with no span transcribed fails.
 fn transcribe_spans<F>(
     spans: &[(f32, f32)],
     samples: &(impl Samples + ?Sized),
@@ -563,6 +576,8 @@ where
 {
     let mut out: Vec<String> = Vec::with_capacity(spans.len());
     let total = spans.len();
+    let mut any_transcribed = false;
+    let mut last_failure = None;
     for (index, &(start_s, end_s)) in spans.iter().enumerate() {
         events::progress(
             Some("transcribe"),
@@ -584,6 +599,7 @@ where
                     end_s,
                     text.chars().count()
                 );
+                any_transcribed = true;
                 let trimmed = text.trim();
                 if !trimmed.is_empty() {
                     out.push(trimmed.to_string());
@@ -595,10 +611,16 @@ where
                     events::W_GENERIC,
                     format!("warning: VAD segment {start_s:.2}-{end_s:.2}s failed: {e}"),
                 );
+                last_failure = Some(e);
             }
         }
     }
-    Ok(out.join(" "))
+    match last_failure {
+        Some(e) if !any_transcribed => Err(e)
+            .context("transcribing every VAD segment failed")
+            .coded(ErrorCode::TranscribeFailed),
+        _ => Ok(out.join(" ")),
+    }
 }
 
 fn split_into_equal_parts(windows: &[(f32, f32)], max_part_s: f32) -> Vec<(f32, f32)> {
@@ -1265,6 +1287,41 @@ mod tests {
         assert_eq!(text.unwrap(), "");
     }
 
+    #[test]
+    fn a_run_whose_every_span_fails_is_an_error() {
+        let samples = vec![0.0_f32; 16_000 * 6];
+        for spans in [&[(0.5, 1.5)][..], &[(0.5, 1.5), (2.0, 3.5)]] {
+            let error = transcribe_spans(spans, &samples, 16_000.0, |_| {
+                Err(anyhow::anyhow!("encoder broke"))
+            })
+            .expect_err("no span was transcribed");
+            assert_eq!(
+                crate::errors::code_of(&error),
+                ErrorCode::TranscribeFailed,
+                "{error:#}"
+            );
+            assert!(format!("{error:#}").contains("encoder broke"), "{error:#}");
+        }
+    }
+
+    #[test]
+    fn a_run_keeps_the_text_of_the_spans_that_did_not_fail() {
+        let samples = seconds_as_samples(16_000 * 6);
+        let spans = [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0)];
+        for (heard, expected) in [(0.0, "from 0"), (2.0, "from 2"), (4.0, "from 4")] {
+            let text = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
+                anyhow::ensure!(slice[0] == heard, "encoder broke");
+                Ok(format!("from {}", slice[0]))
+            });
+            assert_eq!(text.unwrap(), expected);
+        }
+        let silent_or_failed = transcribe_spans(&spans, &samples, 16_000.0, |slice| {
+            anyhow::ensure!(slice[0] == 2.0, "encoder broke");
+            Ok(String::new())
+        });
+        assert_eq!(silent_or_failed.unwrap(), "");
+    }
+
     fn assert_windows(actual: Vec<(f32, f32)>, expected: &[(f32, f32)]) {
         assert_eq!(actual.len(), expected.len(), "{actual:?} vs {expected:?}");
         for (a, e) in actual.iter().zip(expected) {
@@ -1502,6 +1559,29 @@ mod tests {
         )?;
         let passes = passes.borrow().clone();
         Ok((text, passes))
+    }
+
+    #[test]
+    fn speech_without_a_pause_reaches_the_onnx_encoder_in_parts_of_at_most_5_minutes() {
+        // FluidAudio cuts long audio itself, so CoreML gets even 25 minutes whole.
+        let cases: &[(f32, &[usize], &str)] = if cfg!(portable) {
+            &[
+                (300.0, &[4_800_000], "from 0"),
+                (301.0, &[2_408_000, 2_408_000], "from 0 from 150"),
+            ]
+        } else {
+            &[(1500.0, &[24_000_000], "from 0")]
+        };
+        for &(seconds, expected, heard) in cases {
+            let passes = std::rc::Rc::default();
+            let text = transcribe_speech(
+                &[(0.0, seconds)],
+                &seconds_as_samples(seconds as usize * 16_000),
+                &mut RecordsPasses(std::rc::Rc::clone(&passes)),
+            );
+            assert_eq!(*passes.borrow(), expected, "{seconds} s");
+            assert_eq!(text.unwrap(), heard, "{seconds} s");
+        }
     }
 
     const THIRTY_SECONDS: usize = 30 * 16_000;
