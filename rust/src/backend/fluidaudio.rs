@@ -6,7 +6,7 @@ use fluidaudio_rs::FluidAudio;
 use crate::errors::{CodedContext, ErrorCode};
 use crate::fluid_stdout::with_silenced_stdout;
 
-use super::TranscribeBackend;
+use super::{SharedTranscribe, TranscribeBackend};
 
 /// FluidAudio's CoreML ASR rejects clips shorter than ~0.25 s (returns
 /// `invalidAudioData` and prints the error to stdout — #259, measured in #995).
@@ -67,15 +67,28 @@ impl TranscribeBackend for FluidAudioBackend {
     /// stdout is silenced for the call: even with padding, upstream prints
     /// would corrupt the transcript (#259).
     fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
-        let padded = pad_to_min(samples, MIN_SAMPLES);
         let result =
-            with_silenced_stdout(self.sink.fd(), || self.audio.transcribe_samples(&padded));
+            with_silenced_stdout(self.sink.fd(), || transcribe_padded(&self.audio, samples));
         self.sink.settle();
-        Ok(result
-            .context("FluidAudio sample transcription failed")
-            .coded(ErrorCode::TranscribeFailed)?
-            .text)
+        result
     }
+
+    /// One guard around all the calls: a guard per call takes a process-wide lock, so no two would overlap.
+    fn with_shared(&mut self, work: &mut dyn FnMut(&SharedTranscribe)) {
+        let audio = &self.audio;
+        with_silenced_stdout(self.sink.fd(), || {
+            work(&|samples| transcribe_padded(audio, samples))
+        });
+        self.sink.settle();
+    }
+}
+
+fn transcribe_padded(audio: &FluidAudio, samples: &[f32]) -> Result<String> {
+    Ok(audio
+        .transcribe_samples(&pad_to_min(samples, MIN_SAMPLES))
+        .context("FluidAudio sample transcription failed")
+        .coded(ErrorCode::TranscribeFailed)?
+        .text)
 }
 
 /// Returns a borrowed `Cow` so already-long-enough inputs don't allocate.
@@ -474,5 +487,46 @@ mod tests {
             !second.trim().trim_matches('.').trim().is_empty(),
             "second call collapsed to a degenerate prefix: {second:?}"
         );
+    }
+
+    #[test]
+    #[ignore = "needs cached CoreML Parakeet models + an Apple Neural Engine, which no CI runner has; run with `just ane-tests`"]
+    fn clips_two_at_once_read_the_same_as_one_at_a_time() {
+        if skip_without_ane("clips_two_at_once_read_the_same_as_one_at_a_time") {
+            return;
+        }
+        let clips = [
+            "01-check-email",
+            "05-database-migration",
+            "10-load-balancer-config",
+        ]
+        .map(|name| {
+            let dir = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../tests/fixtures/benchmark-en"
+            );
+            crate::audio::load_audio(&Path::new(dir).join(name).with_extension("ogg"))
+                .expect("decode a fixture")
+        });
+        let mut be = FluidAudioBackend::new().expect("init FluidAudio CoreML backend");
+        let expected = clips
+            .each_ref()
+            .map(|clip| be.transcribe_samples(clip).expect("one at a time"));
+        assert!(
+            expected.iter().all(|text| text.contains(' ')),
+            "{expected:?}"
+        );
+        be.with_shared(&mut |transcribe| {
+            let all = || {
+                for _ in 0..5 {
+                    let heard = clips.each_ref().map(|clip| transcribe(clip).unwrap());
+                    assert_eq!(heard, expected);
+                }
+            };
+            std::thread::scope(|scope| {
+                scope.spawn(all);
+                all();
+            });
+        });
     }
 }

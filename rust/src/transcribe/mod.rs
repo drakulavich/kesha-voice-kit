@@ -1,7 +1,9 @@
 mod itn;
 
 use anyhow::{Context, Result};
+use std::ops::Range;
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use crate::audio;
@@ -547,7 +549,7 @@ fn transcribe_via_vad(
 
 fn transcribe_speech(
     speech: &[(f32, f32)],
-    samples: &(impl Samples + ?Sized),
+    samples: &(impl Samples + Sync + ?Sized),
     be: &mut dyn backend::TranscribeBackend,
 ) -> Result<String> {
     let mut windows =
@@ -556,8 +558,17 @@ fn transcribe_speech(
     if cfg!(portable) {
         windows = split_into_equal_parts(&windows, FULL_FILE_SINGLE_PASS_MAX_SECONDS);
     }
-    transcribe_spans(&windows, samples, VAD_SAMPLE_RATE as f32, |slice| {
-        be.transcribe_samples(slice)
+    let sr = VAD_SAMPLE_RATE as f32;
+    let mut text = None;
+    if windows.len() > 1 {
+        be.with_shared(&mut |transcribe| {
+            text = Some(transcribe_spans_two_at_once(
+                &windows, samples, sr, transcribe,
+            ));
+        });
+    }
+    text.unwrap_or_else(|| {
+        transcribe_spans(&windows, samples, sr, |slice| be.transcribe_samples(slice))
     })
 }
 
@@ -569,19 +580,52 @@ fn transcribe_spans<F>(
     spans: &[(f32, f32)],
     samples: &(impl Samples + ?Sized),
     sr: f32,
-    mut transcribe_span: F,
+    transcribe_span: F,
 ) -> Result<String>
 where
     F: FnMut(&[f32]) -> Result<String>,
 {
-    let mut out: Vec<String> = Vec::with_capacity(spans.len());
-    let total = spans.len();
-    let mut any_transcribed = false;
-    let mut last_failure = None;
-    for (index, &(start_s, end_s)) in spans.iter().enumerate() {
+    let queue = Mutex::new((0..spans.len(), samples));
+    join_spans(transcribe_queued(&queue, spans, sr, transcribe_span)?)
+}
+
+/// As [`transcribe_spans`], on this thread and one more.
+fn transcribe_spans_two_at_once(
+    spans: &[(f32, f32)],
+    samples: &(impl Samples + Sync + ?Sized),
+    sr: f32,
+    transcribe: &backend::SharedTranscribe,
+) -> Result<String> {
+    let queue = Mutex::new((0..spans.len(), samples));
+    let work = || transcribe_queued(&queue, spans, sr, transcribe);
+    let (here, there) = std::thread::scope(|scope| {
+        let there = scope.spawn(work);
+        (work(), there.join())
+    });
+    let mut texts = here?;
+    texts.extend(there.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?);
+    join_spans(texts)
+}
+
+/// Takes spans off `queue` until it is empty; each text comes with the index of its span.
+/// The samples share the lock because a `Recording` seeks one file for every read.
+fn transcribe_queued<S: Samples + ?Sized>(
+    queue: &Mutex<(Range<usize>, &S)>,
+    spans: &[(f32, f32)],
+    sr: f32,
+    mut transcribe_span: impl FnMut(&[f32]) -> Result<String>,
+) -> Result<Vec<(usize, Result<String>)>> {
+    let mut texts = Vec::new();
+    loop {
+        let mut queued = queue.lock().unwrap();
+        let samples = queued.1;
+        let Some(index) = queued.0.next() else {
+            return Ok(texts);
+        };
+        let (start_s, end_s) = spans[index];
         events::progress(
             Some("transcribe"),
-            format!("transcribing segment {} of {total}", index + 1),
+            format!("transcribing segment {} of {}", index + 1, spans.len()),
         );
         let start = (start_s * sr) as usize;
         let end = ((end_s * sr) as usize).min(samples.len());
@@ -589,8 +633,10 @@ where
             continue;
         }
         let slice = samples.read(start..end)?;
+        drop(queued);
         let t = Instant::now();
-        match transcribe_span(&slice) {
+        let text = transcribe_span(&slice);
+        match &text {
             Ok(text) => {
                 dtrace!(
                     "vad::segment dt={}ms range={:.2}-{:.2}s chars={}",
@@ -599,11 +645,6 @@ where
                     end_s,
                     text.chars().count()
                 );
-                any_transcribed = true;
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    out.push(trimmed.to_string());
-                }
             }
             Err(e) => {
                 // One failing segment shouldn't kill the whole transcript.
@@ -611,8 +652,27 @@ where
                     events::W_GENERIC,
                     format!("warning: VAD segment {start_s:.2}-{end_s:.2}s failed: {e}"),
                 );
-                last_failure = Some(e);
             }
+        }
+        texts.push((index, text));
+    }
+}
+
+fn join_spans(mut texts: Vec<(usize, Result<String>)>) -> Result<String> {
+    texts.sort_by_key(|(index, _)| *index);
+    let mut out: Vec<String> = Vec::with_capacity(texts.len());
+    let mut any_transcribed = false;
+    let mut last_failure = None;
+    for (_, text) in texts {
+        match text {
+            Ok(text) => {
+                any_transcribed = true;
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    out.push(trimmed.to_string());
+                }
+            }
+            Err(e) => last_failure = Some(e),
         }
     }
     match last_failure {
@@ -1582,6 +1642,120 @@ mod tests {
             assert_eq!(*passes.borrow(), expected, "{seconds} s");
             assert_eq!(text.unwrap(), heard, "{seconds} s");
         }
+    }
+
+    /// Two threads may call it at once.
+    struct TwoAtOnce<F>(F, Asked);
+    type Asked = bool;
+
+    impl<F: Fn(&[f32]) -> Result<String> + Sync> backend::TranscribeBackend for TwoAtOnce<F> {
+        fn transcribe(&mut self, _: &Path) -> Result<String> {
+            panic!("the audio is already decoded")
+        }
+
+        fn transcribe_samples(&mut self, samples: &[f32]) -> Result<String> {
+            (self.0)(samples)
+        }
+
+        fn with_shared(&mut self, work: &mut dyn FnMut(&backend::SharedTranscribe)) {
+            self.1 = true;
+            work(&self.0);
+        }
+    }
+
+    /// The transcript where speech starts at each of `seconds`, one window each, and whether two at once was asked for.
+    fn on_two_at_once(
+        seconds: &[f32],
+        transcribe: impl Fn(&[f32]) -> Result<String> + Sync,
+    ) -> (Result<String>, Asked) {
+        let speech: Vec<_> = seconds.iter().map(|s| (s + 0.5, s + 9.0)).collect();
+        let samples = seconds_as_samples(70 * 16_000);
+        let mut be = TwoAtOnce(transcribe, false);
+        (transcribe_speech(&speech, &samples, &mut be), be.1)
+    }
+
+    #[test]
+    fn two_windows_overlap_and_keep_their_order_when_the_later_ends_first() {
+        let (started, change) = (Mutex::new(vec![]), std::sync::Condvar::new());
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0, 60.0], |samples| {
+            let mut started = started.lock().unwrap();
+            started.push(samples[0]);
+            change.notify_all();
+            // One thread gets 0 and 60, the other 20 and 40: neither has a run of the text.
+            let awaited = match samples[0] {
+                0.0 => 40.0,
+                40.0 => 60.0,
+                _ => samples[0],
+            };
+            let limit = std::time::Duration::from_secs(5);
+            let (_started, wait) = change
+                .wait_timeout_while(started, limit, |s| !s.contains(&awaited))
+                .unwrap();
+            anyhow::ensure!(!wait.timed_out(), "{awaited} did not start beside this one");
+            Ok(format!("from {}", samples[0]))
+        });
+        assert_eq!(text.unwrap(), "from 0 from 20 from 40 from 60");
+    }
+
+    /// Holds each read until another joins it or the time is up; keeps the readers inside and if two ever met.
+    struct SlowReads(Vec<f32>, Mutex<(usize, bool)>, std::sync::Condvar);
+
+    impl Samples for SlowReads {
+        fn len(&self) -> usize {
+            self.0.len()
+        }
+
+        fn read(&self, range: Range<usize>) -> Result<std::borrow::Cow<'_, [f32]>> {
+            let mut readers = self.1.lock().unwrap();
+            readers.0 += 1;
+            readers.1 |= readers.0 > 1;
+            self.2.notify_all();
+            let limit = std::time::Duration::from_millis(500);
+            let (mut readers, _) = self
+                .2
+                .wait_timeout_while(readers, limit, |readers| !readers.1)
+                .unwrap();
+            readers.0 -= 1;
+            self.0.read(range)
+        }
+    }
+
+    #[test]
+    fn two_windows_never_read_the_recording_at_the_same_time() {
+        let samples = seconds_as_samples(30 * 16_000);
+        let samples = SlowReads(samples, Mutex::default(), std::sync::Condvar::new());
+        let mut be = TwoAtOnce(|s: &[f32]| Ok(format!("from {}", s[0])), false);
+        let text = transcribe_speech(&[(0.5, 9.0), (20.5, 29.0)], &samples, &mut be);
+        assert_eq!((text.unwrap().as_str(), be.1), ("from 0 from 20", true));
+        assert!(!samples.1.lock().unwrap().1, "two reads overlapped");
+    }
+
+    #[test]
+    fn a_failure_beside_another_window_costs_its_own_text_and_failures_only_are_an_error() {
+        events::capture_warnings();
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
+            anyhow::ensure!(samples[0] != 20.0, "encoder broke");
+            Ok(format!("from {}", samples[0]))
+        });
+        let warnings = events::take_warnings();
+        assert_eq!(text.unwrap(), "from 0 from 40");
+        let failed = "warning: VAD segment 20.00-29.50s failed: encoder broke";
+        assert_eq!(warnings, [("W_GENERIC".into(), failed.into())]);
+        let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
+            anyhow::bail!("encoder broke at {}", samples[0])
+        });
+        let error = text.expect_err("no window was transcribed");
+        assert_eq!(crate::errors::code_of(&error), ErrorCode::TranscribeFailed);
+        assert!(
+            format!("{error:#}").contains("broke at 40"),
+            "the last failure is named: {error:#}"
+        );
+    }
+
+    #[test]
+    fn a_single_window_does_not_ask_for_two_at_once() {
+        let (text, asked) = on_two_at_once(&[20.0], |samples| Ok(format!("from {}", samples[0])));
+        assert_eq!((text.unwrap().as_str(), asked), ("from 20", false));
     }
 
     const THIRTY_SECONDS: usize = 30 * 16_000;

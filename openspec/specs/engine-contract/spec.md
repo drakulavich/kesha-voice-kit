@@ -356,10 +356,11 @@ The Engine's `transcribe` command SHALL emit protocol-4 `progress` events while 
 
 - GIVEN a file long enough to be split into speech segments
 - WHEN it is transcribed
-- THEN a `progress` event is emitted for each segment as it is processed
+- THEN a `progress` event is emitted for each segment as it starts, in the order of the audio
+- AND the transcript keeps that order, though Parakeet on Core ML transcribes two segments at once
 
 > *Technical Note — `rust/src/transcribe/mod.rs::create_timed_backend` emits the model-load
-> event on every backend-loading path (plain, chunked, VAD), and `transcribe_spans`
+> event on every backend-loading path (plain, chunked, VAD), and `transcribe_queued`
 > emits `transcribing segment N of M`; both go through `protocol::events::progress`.*
 
 ### Requirement: The CLI validates flags against the describe document before a spawn
