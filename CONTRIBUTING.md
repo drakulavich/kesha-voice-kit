@@ -83,9 +83,11 @@ opening small CLI-only PRs. It avoids the engine-backed E2E lanes while still
 covering command routing, stdout/stderr contracts, help goldens, and wrapper
 validation.
 
-Rust engine work happens in `rust/`:
+Rust engine work happens in `rust/`. On x86_64 Linux and Windows run the first line once per
+checkout: it downloads ONNX Runtime 1.32, which `ort` does not ship yet, and points cargo at it.
 
 ```bash
+python3 rust/ci/onnxruntime.py
 cd rust
 cargo nextest run --lib
 cargo clippy --all-targets -- -D warnings

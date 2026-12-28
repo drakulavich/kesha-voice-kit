@@ -5,6 +5,8 @@ tests/fixtures/corrupt.bin
 swift/.build/
 swift/*/.build/
 rust/target/
+# Written by rust/ci/onnxruntime.py
+/.cargo/
 .worktrees/
 tmp-lang-id-output/
 .venv/

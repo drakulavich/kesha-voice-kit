@@ -80,8 +80,10 @@ Ten clips of the Russian test set, by Google. CC BY 4.0. Source: [google/fleurs]
 
 ### ONNX Runtime (`ort` / `ort-sys` crates)
 
-MIT. Microsoft. The engine dynamically links a vendored `onnxruntime` shared
-library downloaded to `~/Library/Caches/ort.pyke.io/` on first build.
+MIT. [Microsoft](https://github.com/microsoft/onnxruntime). Linked statically. On macOS the `ort-sys`
+crate downloads it; on Linux and Windows it is version 1.32.0 as built by
+[pykeio/ort-artifacts](https://github.com/pykeio/ort-artifacts), from
+[drakulavich/onnxruntime-1.32.0-static](https://huggingface.co/drakulavich/onnxruntime-1.32.0-static).
 
 ### FluidAudio (`fluidaudio-rs` crate, CoreML backend only)
 
