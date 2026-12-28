@@ -2,8 +2,8 @@ import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export function diagnosticHomeDir(): string {
-  return process.env.HOME ?? homedir();
+export function diagnosticHomeDir(env: Record<string, string | undefined> = process.env): string {
+  return env.HOME || homedir();
 }
 
 /** Size in bytes, 0 when the file is missing or unreadable. */

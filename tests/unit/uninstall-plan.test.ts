@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
 import { buildUninstallPlan } from "../../src/uninstall-plan";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -221,6 +222,13 @@ describe("buildUninstallPlan", () => {
 
     expect(p.entries.filter((e) => e.path.startsWith(join(home, "Library")))).toEqual([]);
     expect(p.emptyDirs).not.toContain(dir);
+  });
+
+  test("an empty HOME counts as unset, so no path is taken from the working directory (#1957)", () => {
+    const p = buildUninstallPlan({ env: { HOME: "" } });
+
+    expect(dirname(dirname(p.engineBin))).toBe(join(homedir(), ".cache", "kesha", "engine"));
+    expect([...p.entries.map((e) => e.path), ...p.emptyDirs].filter((path) => !isAbsolute(path))).toEqual([]);
   });
 
   test("nothing installed yields an empty plan", () => {

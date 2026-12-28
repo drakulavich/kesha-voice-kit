@@ -52,6 +52,7 @@ The CLI SHALL resolve each of its four mutable-state locations (Model cache, Dia
 - GIVEN `KESHA_HOME=""` is exported by a script that meant to unset it
 - WHEN Maks runs `kesha status`
 - THEN every location resolves exactly as if `KESHA_HOME` were absent
+- AND the same holds for an empty `HOME`: no path is taken from the working directory
 - AND the process exits 0 without reporting an empty or unwritable directory
 
 #### Scenario: A relative umbrella is anchored once
