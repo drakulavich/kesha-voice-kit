@@ -2090,7 +2090,6 @@ mod tests {
 
     // ── seam splice: one test per failure shape upstream FluidAudio hit ─────
 
-    /// Budget for a 5 s overlap, matching the production chunker.
     /// The rest of `curr`, where the seam takes nothing off `prev`.
     fn trim_repeated_prefix<'a>(prev: &str, curr: &'a str, budget: usize) -> &'a str {
         let (kept, rest) = splice_seam(prev, curr, budget);
@@ -2098,6 +2097,7 @@ mod tests {
         rest
     }
 
+    /// Budget for a 5 s overlap, matching the production chunker.
     fn budget() -> usize {
         seam_word_budget(FIXED_CHUNK_OVERLAP_SECONDS)
     }
