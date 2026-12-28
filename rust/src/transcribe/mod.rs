@@ -1697,13 +1697,50 @@ mod tests {
         assert_eq!(text.unwrap(), "from 0 from 20 from 40 from 60");
     }
 
+    /// Holds each read until another joins it or the time is up; keeps the readers inside and if two ever met.
+    struct SlowReads(Vec<f32>, Mutex<(usize, bool)>, std::sync::Condvar);
+
+    impl Samples for SlowReads {
+        fn len(&self) -> usize {
+            self.0.len()
+        }
+
+        fn read(&self, range: Range<usize>) -> Result<std::borrow::Cow<'_, [f32]>> {
+            let mut readers = self.1.lock().unwrap();
+            readers.0 += 1;
+            readers.1 |= readers.0 > 1;
+            self.2.notify_all();
+            let limit = std::time::Duration::from_millis(500);
+            let (mut readers, _) = self
+                .2
+                .wait_timeout_while(readers, limit, |readers| !readers.1)
+                .unwrap();
+            readers.0 -= 1;
+            self.0.read(range)
+        }
+    }
+
+    #[test]
+    fn two_windows_never_read_the_recording_at_the_same_time() {
+        let samples = seconds_as_samples(30 * 16_000);
+        let samples = SlowReads(samples, Mutex::default(), std::sync::Condvar::new());
+        let mut be = TwoAtOnce(|s: &[f32]| Ok(format!("from {}", s[0])), false);
+        let text = transcribe_speech(&[(0.5, 9.0), (20.5, 29.0)], &samples, &mut be);
+        assert_eq!((text.unwrap().as_str(), be.1), ("from 0 from 20", true));
+        assert!(!samples.1.lock().unwrap().1, "two reads overlapped");
+    }
+
     #[test]
     fn a_failure_beside_another_window_costs_its_own_text_and_failures_only_are_an_error() {
+        events::capture_warnings();
         let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
             anyhow::ensure!(samples[0] != 20.0, "encoder broke");
             Ok(format!("from {}", samples[0]))
         });
+        let warnings = events::take_warnings();
         assert_eq!(text.unwrap(), "from 0 from 40");
+        let failed = "warning: VAD segment 20.00-29.50s failed: encoder broke";
+        assert_eq!(warnings, [("W_GENERIC".into(), failed.into())]);
         let (text, _) = on_two_at_once(&[0.0, 20.0, 40.0], |samples| {
             anyhow::bail!("encoder broke at {}", samples[0])
         });
