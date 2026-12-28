@@ -51,6 +51,10 @@ pub fn normalize_segments(segs: Vec<Segment>) -> Vec<Segment> {
                 rate,
                 content: normalize_segments(content),
             },
+            Segment::Ipa { ph, text } => Segment::Ipa {
+                ph,
+                text: fold_fullwidth(&text),
+            },
             other => other,
         })
         .collect()
@@ -90,6 +94,10 @@ mod tests {
                 content: "и\u{306}+од".to_string(),
                 suppress: false,
             },
+            Segment::Ipa {
+                ph: "moi\u{306}".to_string(),
+                text: "Мои\u{306}".to_string(),
+            },
         ];
         assert_eq!(
             normalize_segments(segments),
@@ -97,6 +105,10 @@ mod tests {
                 Segment::Text("Мо\u{439} \u{451}жик ½".to_string()),
                 Segment::Text("ий \u{451}".to_string()),
                 Segment::Text("\u{439}+од".to_string()),
+                Segment::Ipa {
+                    ph: "moi\u{306}".to_string(),
+                    text: "Мо\u{439}".to_string(),
+                },
             ]
         );
     }
