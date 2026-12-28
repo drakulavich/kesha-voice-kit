@@ -473,11 +473,19 @@ fn classify_bridge_failure(
     })
 }
 
+fn is_fraction_sign(c: char) -> bool {
+    matches!(c, '¼'..='¾' | '⅐'..='⅞')
+}
+
 /// NFKC but for the signs FluidAudio's English text normalizer, which every voice but the Mandarin ones goes through, reads itself: folded, `1½` is `11⁄2`. It drops the others (`㎏`, `①`, `₂`) unless they are folded.
 fn fold_signs_fluid_cannot_read(text: &str) -> String {
+    fold_signs_but(text, |_| false)
+}
+
+fn fold_signs_but(text: &str, keep: impl Fn(char) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if matches!(c, '¼'..='¾' | '⅐'..='⅞' | '…') {
+        if is_fraction_sign(c) || c == '…' || keep(c) {
             out.push(c);
         } else {
             out.extend(std::iter::once(c).nfkc());
@@ -490,7 +498,7 @@ fn fold_signs_fluid_cannot_read(text: &str) -> String {
 fn fractions_for_mandarin(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if matches!(c, '¼'..='¾' | '⅐'..='⅞') {
+        if is_fraction_sign(c) {
             if out.ends_with(|p: char| p.is_numeric()) {
                 out.push('又');
             }
@@ -512,10 +520,12 @@ pub(crate) fn prepare_text(voice_id: &str, text: &str) -> String {
         Some("zh") => {
             crate::tts::script::compatibility_normalize(&fractions_for_mandarin(text)).into_owned()
         }
-        // Verbalized first: folded, a power is a plain digit.
-        Some(lang) if crate::tts::en::is_en(lang) => fold_signs_fluid_cannot_read(
-            &crate::tts::en::numbers::verbalize(&crate::tts::script::fold_letters(text)),
-        ),
+        Some(lang) if crate::tts::en::is_en(lang) => {
+            // Folded at once, a power is a plain digit; those verbalize leaves are folded after it.
+            let raised = |c| matches!(c, '²' | '³' | '¹' | '⁰' | '⁴'..='⁹');
+            let folded = fold_signs_but(text, raised);
+            fold_signs_fluid_cannot_read(&crate::tts::en::numbers::verbalize(&folded))
+        }
         _ => fold_signs_fluid_cannot_read(text),
     }
 }
@@ -648,7 +658,7 @@ mod tests {
                 "It cost one and a half dollars…",
             ),
             ("am_michael", "10² and x²", "10 squared and x squared"),
-            ("am_michael", "noted² 10²³", "noted2 1023"),
+            ("am_michael", "noted² 10²³ 10¹²", "noted2 1023 1012"),
             ("am_michael", "1.5㎏ $５", "one point five kg five dollars"),
             ("am_michael", "5㎏ of H₂O, № ①", "5kg of H2O, No 1"),
             ("am_michael", "5\u{202F}kg", "5 kg"),
