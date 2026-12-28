@@ -228,10 +228,10 @@ fn fraction_at(s: &str) -> Option<(u64, &'static str, usize)> {
 fn mixed_words(s: &str) -> Option<(String, usize)> {
     let whole = read_amount(s).filter(|a| a.fraction.is_none())?;
     let (count, part, len) = fraction_at(&s[whole.len..])?;
-    let count = if count == 1 {
-        "a"
-    } else {
-        ONES[count as usize]
+    let count = match (count, part) {
+        (1, "eighth") => "an",
+        (1, _) => "a",
+        _ => ONES[count as usize],
     };
     let words = format!("{} and {count} {part}", cardinal(whole.whole));
     Some((words, whole.len + len))
@@ -388,6 +388,7 @@ mod tests {
                 "two and three quarters and one thousand two hundred thirty four and two thirds",
             ),
             ("½ cup, ⅞", "one half cup, seven eighths"),
+            ("2⅛ in", "two and an eighth in"),
             ("$½", "one half of a dollar"),
             ("€¾", "three quarters of a euro"),
             ("It cost £1½.", "It cost one and a half pounds."),

@@ -663,6 +663,7 @@ mod tests {
             ("am_michael", "5㎏ of H₂O, № ①", "5kg of H2O, No 1"),
             ("am_michael", "5\u{202F}kg", "5 kg"),
             ("em_alex", "Añade 1½ x²", "Añade 1½ x2"),
+            ("em_alex", "¼ ¾ ⅐ ⅞…", "¼ ¾ ⅐ ⅞…"),
             ("ff_siwis", "Cafe\u{301} a\u{300} 1½", "Café à 1½"),
             ("hm_omega", "Namaste\u{304} ½", "Namastē ½"),
             ("im_nicola", "Citta\u{300} ½", "Città ½"),
