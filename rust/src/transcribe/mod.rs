@@ -679,11 +679,7 @@ fn join_spans(mut texts: Vec<(usize, Result<String>)>, spans: &[(f32, f32)]) -> 
         match text {
             Ok(text) => {
                 any_transcribed = true;
-                if !text.trim().is_empty() {
-                    let (start_s, end_s) = spans[index];
-                    push_after_seam(&mut out, &text, heard_until - start_s);
-                    heard_until = end_s;
-                }
+                push_after_seam(&mut out, &mut heard_until, &text, spans[index]);
             }
             Err(e) => last_failure = Some(e),
         }
@@ -793,6 +789,7 @@ where
 {
     let windows = fixed_chunk_windows(samples.len(), sr, chunk_seconds, overlap_seconds);
     let mut out: Vec<String> = Vec::with_capacity(windows.len());
+    let mut heard_until = f32::NEG_INFINITY;
 
     for window in windows {
         let slice = samples.read(window.input_start..window.input_end)?;
@@ -812,7 +809,8 @@ where
             window.output_end_s,
             text.chars().count()
         );
-        push_after_seam(&mut out, &text, overlap_seconds);
+        let heard = (window.input_start as f32 / sr, window.output_end_s);
+        push_after_seam(&mut out, &mut heard_until, &text, heard);
     }
 
     Ok(out)
@@ -866,10 +864,19 @@ fn fixed_chunk_windows(
     windows
 }
 
-/// Adds `text` to `out`, whose last text ends `overlap_s` after the audio of `text` starts; the
-/// words both heard are kept once.
-fn push_after_seam(out: &mut Vec<String>, text: &str, overlap_s: f32) {
+/// Adds `text`, heard from `start_s` to `end_s`, to `out`, whose last text was heard until
+/// `heard_until`; the words both heard are kept once.
+fn push_after_seam(
+    out: &mut Vec<String>,
+    heard_until: &mut f32,
+    text: &str,
+    (start_s, end_s): (f32, f32),
+) {
     let mut text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let overlap_s = *heard_until - start_s;
     if let Some(previous) = out.last_mut().filter(|_| overlap_s > 0.0) {
         let (kept, rest) = splice_seam(previous, text, seam_word_budget(overlap_s));
         previous.truncate(kept);
@@ -878,6 +885,7 @@ fn push_after_seam(out: &mut Vec<String>, text: &str, overlap_s: f32) {
     if !text.is_empty() {
         out.push(text.to_string());
     }
+    *heard_until = end_s;
 }
 
 /// How many words on either side of a seam may take part in a splice.
@@ -1284,6 +1292,24 @@ mod tests {
         })
         .unwrap();
         assert_eq!(segs, ["spoken tail"]);
+    }
+
+    #[test]
+    fn a_window_after_an_empty_one_is_not_joined_to_the_window_before_it() {
+        let mut heard = [
+            "we say it again today please",
+            "",
+            "we say it again tomorrow",
+        ]
+        .into_iter();
+        let samples = vec![0.0; 26 * 16_000];
+        let texts = build_chunked_output_segments(&samples, 16_000.0, 12.0, 5.0, |_| {
+            Ok(heard.next().unwrap().to_string())
+        });
+        assert_eq!(
+            texts.unwrap(),
+            ["we say it again today please", "we say it again tomorrow"]
+        );
     }
 
     #[test]
@@ -1913,6 +1939,18 @@ mod tests {
     }
 
     #[test]
+    fn words_repeated_across_parts_that_only_touch_are_kept() {
+        let parts = split_into_equal_parts(&[(0.0, 40.0)], 30.0, 0.0);
+        assert_eq!(parts, [(0.0, 20.0), (20.0, 40.0)]);
+        let samples = seconds_as_samples(40 * 16_000);
+        let text = transcribe_spans(&parts, &samples, 16_000.0, |slice| match slice[0] {
+            0.0 => Ok("we say it again".into()),
+            _ => Ok("we say it again tomorrow".into()),
+        });
+        assert_eq!(text.unwrap(), "we say it again we say it again tomorrow");
+    }
+
+    #[test]
     fn a_part_after_a_failed_or_empty_one_is_not_joined_to_the_part_before_it() {
         let parts = split_into_equal_parts(&[(0.0, 26.0)], 12.0, 5.0);
         assert_eq!(parts, [(0.0, 12.0), (7.0, 19.0), (14.0, 26.0)]);
@@ -2153,6 +2191,14 @@ mod tests {
         let (kept, rest) = splice_seam(prev, curr, budget());
         assert_eq!(&prev[..kept], "можно только гадать, что станет");
         assert_eq!(rest, "с клавиатурой с появлением более новых технологий.");
+    }
+
+    #[test]
+    fn seam_splice_prefers_the_longest_shared_run_to_the_last_one() {
+        let prev = "we can do this today we can do this";
+        let curr = "we can do this today together";
+        let (kept, rest) = splice_seam(prev, curr, budget());
+        assert_eq!((&prev[..kept], rest), ("we can do this today", "together"));
     }
 
     #[test]
