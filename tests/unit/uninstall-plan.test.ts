@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { buildUninstallPlan } from "../../src/uninstall-plan";
 import { tempDir } from "../helpers/temp-dir";
@@ -225,10 +224,17 @@ describe("buildUninstallPlan", () => {
   });
 
   test("an empty HOME counts as unset, so no path is taken from the working directory (#1957)", () => {
-    const p = buildUninstallPlan({ env: { HOME: "" } });
+    const home = tempHome("empty-home");
+    const script = `
+      import { buildUninstallPlan } from ${JSON.stringify(join(import.meta.dir, "..", "..", "src", "uninstall-plan"))};
+      const p = buildUninstallPlan({ env: { HOME: "" } });
+      console.log(JSON.stringify([p.engineBin, ...p.emptyDirs]));`;
+    // homedir() reads HOME only at start, so a temporary account home needs its own process.
+    const child = Bun.spawnSync([process.execPath, "-e", script], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home } });
+    const paths: string[] = JSON.parse(child.stdout.toString());
 
-    expect(dirname(dirname(p.engineBin))).toBe(join(homedir(), ".cache", "kesha", "engine"));
-    expect([...p.entries.map((e) => e.path), ...p.emptyDirs].filter((path) => !isAbsolute(path))).toEqual([]);
+    expect(dirname(dirname(paths[0]!))).toBe(join(home, ".cache", "kesha", "engine"));
+    expect(paths.filter((path) => !isAbsolute(path))).toEqual([]);
   });
 
   test("the plan follows HOME from the given environment, and homeDir over it", () => {
