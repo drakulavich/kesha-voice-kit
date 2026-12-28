@@ -739,6 +739,7 @@ describe("audio language from the transcribing Engine (asr-languages-from-engine
     engine: { features: string[]; asr?: { models: AsrModelCapability[] } },
     asrEvent = BE_EVENT,
     extra: Record<string, string> = {},
+    transcript = "dobry dzien",
   ) {
     const dir = tempDir("kesha-lang-id-");
     const log = join(dir, "argv.log");
@@ -754,9 +755,14 @@ case "$1" in
       *" --lang-id "*) printf '%s\\n' '${asrEvent}' >&2 ;;
       *" --asr gigaam "*) printf '%s\\n' '{"kind":"asr","model":"gigaam","cohere":"unsupported","reason":"asked"}' >&2 ;;
     esac
-    printf 'dobry dzien\\n' ;;
+    printf '%s\\n' '${transcript}' ;;
   detect-lang) printf '%s\\n' '{"code":"be","confidence":0.99}' ;;
-  detect-text-lang) cat > /dev/null; printf '%s\\n' '{"code":"ru","confidence":0.4}' ;;
+  detect-text-lang)
+    if [ "$(wc -c)" -gt 20000 ]; then
+      printf '%s\\n' '{"kind":"error","code":"E_TEXT_TOO_LONG","message":"detect-text-lang: stdin exceeds 20000 bytes (5000 characters at most)"}' >&2
+      exit 1
+    fi
+    printf '%s\\n' '{"code":"ru","confidence":0.4}' ;;
   *) exit 2 ;;
 esac
 `,
@@ -852,6 +858,16 @@ esac
     expect(run.exitCode).toBe(0);
     expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
     expect(JSON.parse(run.stdout)[0].audioLanguage).toBeUndefined();
+  });
+
+  test("a transcript over the Engine's 20,000-byte limit still gets its language from the Engine, with no warning (#1933)", async () => {
+    const transcript = "This is a long meeting transcript in English. ".repeat(1_000).trim();
+    const run = await runKesha(["--json"], { features: ["transcribe"], asr: parakeet(["en", "ru"]) }, BE_EVENT, {}, transcript);
+    expect(run.exitCode).toBe(0);
+    expect(run.stderr).not.toContain("Text language detection failed");
+    const [result] = JSON.parse(run.stdout);
+    expect(result.textLanguage).toEqual({ code: "ru", confidence: 0.4, source: "engine" });
+    expect(result.text.length).toBe(45_999);
   });
 
   test("a language the Engine's describe adds gets no unsupported-language warning", async () => {
