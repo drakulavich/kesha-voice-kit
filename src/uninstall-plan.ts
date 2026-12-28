@@ -1,8 +1,8 @@
 import { readdirSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { isInsideDir } from "./cache-layout";
-import { dirSizeBytes } from "./diagnostic-paths";
+import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { engineMacosCache } from "./engine-macos-cache";
 import { fluidLegacyRootPaths, fluidLegacySubsystemDirs } from "./fluid-roots";
 import { resolveStatePaths } from "./state-paths";
@@ -40,7 +40,7 @@ const NOT_KESHA = "not created by Kesha";
 export function buildUninstallPlan(options: UninstallPlanOptions = {}): UninstallPlan {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
-  const homeDir = options.homeDir ?? env.HOME ?? homedir();
+  const homeDir = options.homeDir ?? diagnosticHomeDir(env);
   const state = resolveStatePaths(env, platform, homeDir, options.tmpDir ?? tmpdir(), options.cwd ?? process.cwd());
   const cacheDir = state.cacheDir.path;
   const logDir = state.logDir.path;

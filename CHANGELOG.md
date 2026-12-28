@@ -24,6 +24,7 @@ were CLI-only releases that reused the previous engine binary.
 - **`kesha --json`, `--toon`, `--verbose` and the Core API name the speech model that ran and why** (`"asr": {"model": "gigaam", "reason": "audio"}`; [#1784](https://github.com/drakulavich/kesha-voice-kit/issues/1784)).
 
 ### Fixed
+- **An empty `HOME` counts as unset in `kesha uninstall`, `status` and `doctor`.** They looked for some files under the current directory, and `uninstall --yes` could remove Kesha's files from a copy of a home folder there ([#1957](https://github.com/drakulavich/kesha-voice-kit/issues/1957)).
 - **`kesha uninstall` on a Mac also removes the speech models macOS compiled for the Engine.** They stayed in `~/Library/Caches/kesha-engine`, 5 GB on one Mac with GigaAM. `kesha status --disk` and `kesha doctor` now count them ([#1934](https://github.com/drakulavich/kesha-voice-kit/issues/1934)).
 - **On Linux and Windows Parakeet no longer loses speech without pauses when VAD is installed.** A piece of speech over 400 s failed, and the transcript came back empty with exit code 0. Kesha now cuts it into equal parts of at most 5 minutes, and a run where every VAD segment fails ends with an error on every platform ([#1938](https://github.com/drakulavich/kesha-voice-kit/issues/1938)).
 - **Kokoro on a Mac reads `1½` as "one and a half", not "eleven two".** The other fraction signs, `¼` to `⅞`, are read the same way in every Kokoro voice there except the Chinese one ([#1947](https://github.com/drakulavich/kesha-voice-kit/issues/1947)).
