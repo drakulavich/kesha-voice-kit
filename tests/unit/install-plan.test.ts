@@ -688,8 +688,8 @@ describe("Engine model state", () => {
         /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
       expect({ before: await bytes("2.10.0"), beta: await bytes("2.11.0-beta.1"), after: await bytes("2.11.0") }).toEqual({
         before: "2549945622",
-        beta: "728003112",
-        after: "728003112",
+        beta: "727917837",
+        after: "727917837",
       });
     } finally {
       removeTempDir(dir);
