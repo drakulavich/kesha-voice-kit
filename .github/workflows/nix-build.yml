@@ -74,6 +74,10 @@ jobs:
       - name: 🚬 Smoke
         run: ./result/bin/kesha-engine --version
 
+      # `--version` never touches ONNX Runtime; the committed stand-in opens a real session with no download (#1968).
+      - name: 🚬 Smoke an ONNX Runtime session
+        run: ./result/bin/kesha-engine say --model tests/fixtures/mini-models/kokoro/model.onnx --voice-file tests/fixtures/mini-models/kokoro/am_michael.bin --out "$RUNNER_TEMP/smoke.wav" hello
+
       - name: 🍞 Build kesha
         run: nix build .#kesha --no-update-lock-file -L
 
