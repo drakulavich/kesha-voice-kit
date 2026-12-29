@@ -34,6 +34,8 @@ on:
       - .github/scripts/release-install-smoke.sh
       - .github/scripts/smoke-engine-binary.sh
       - .github/scripts/check-glibc-floor.sh
+      - .github/scripts/check-onnxruntime.ts
+      - rust/ci/onnxruntime.py
       - .github/scripts/smoke-synthesis.ts
       - .github/scripts/stage-darwin-sidecar.sh
       - .github/scripts/kokoro-to-legacy-layout.sh
@@ -247,6 +249,12 @@ jobs:
           ENGINE_BINARY: ${{ matrix.binary }}
           RUNNER_IMAGE: ${{ matrix.os }}
         run: bash .github/scripts/smoke-engine-binary.sh
+      - name: 🍞 Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+      - name: Check the ONNX Runtime in the engine
+        env:
+          ENGINE_BINARY: ${{ matrix.binary }}
+        run: bun .github/scripts/check-onnxruntime.ts "$ENGINE_BINARY"
       - name: Check the glibc the Linux engine needs
         if: runner.os == 'Linux'
         env:
@@ -254,9 +262,6 @@ jobs:
         run: .github/scripts/check-glibc-floor.sh "$ENGINE_BINARY"
 
       # darwin synthesises in `darwin-synthesis-smoke` instead (#678).
-      - name: 🍞 Setup Bun workspace
-        if: matrix.os != 'macos-15'
-        uses: ./.github/actions/setup-bun
       - name: Apply the release version to the CLI
         if: matrix.os != 'macos-15'
         env:

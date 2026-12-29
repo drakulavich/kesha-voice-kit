@@ -5,6 +5,8 @@
 //! No position-dependence (unlike Russian's С). No `phrase_override` table —
 //! YAGNI per spec Q2 (closes #244, mirror of #232).
 
+use unicode_normalization::UnicodeNormalization;
+
 const LETTERS: &[(char, &str)] = &[
     ('a', "ay"),
     ('b', "bee"),
@@ -34,14 +36,14 @@ const LETTERS: &[(char, &str)] = &[
     ('z', "zee"),
 ];
 
-/// Expand `input` to space-separated English letter names. Non-`[a-zA-Z]`
+/// Expand `input` to space-separated English letter names, an accented letter by its base one. Other
 /// characters pass through verbatim (defensive — the matcher upstream
 /// filters them out, but `<say-as>` of mixed input must stay safe).
 pub(super) fn expand_chars(input: &str) -> String {
     let mut out = String::with_capacity(input.len() * 4);
     let mut last_was_letter = false;
     for c in input.chars() {
-        let lc = c.to_ascii_lowercase();
+        let lc = c.nfd().next().unwrap_or(c).to_ascii_lowercase();
         let name = LETTERS.iter().find(|(k, _)| *k == lc).map(|(_, v)| *v);
         match name {
             Some(s) => {

@@ -65,6 +65,17 @@ issue/PR that drove it). Newest concerns first within each section.
   on a 3 s clip on the same M5 Max (2026-12-20). The two were not measured on the same clips.
 - **Status:** active, confirmed 2026-12-21 ([#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767)).
 
+### ONNX Runtime 1.32 on Linux and Windows before `ort` ships it
+- **Decision:** x86_64 Linux and Windows link our copy of the static ONNX Runtime 1.32.0 that `ort`'s author built;
+  `rust/ci/onnxruntime.py` checks its hash and points cargo at it. A build without it fails. macOS keeps 1.31 from `ort`.
+- **Context:** `ort` 2.0.0-rc.15 downloads 1.31, which on some AMX machines silently returns wrong numbers for signed
+  weights, so the faster encoder of [#1907](https://github.com/drakulavich/kesha-voice-kit/issues/1907) cannot ship on it.
+- **Rationale:** with this build every text matched 1.31, 20 fixtures and 178 FLEURS clips, and nothing was slower.
+- **Alternatives:** waiting for an `ort` release with 1.32; the build of onnxruntime-libs, which changed 2 of 20 texts and was
+  30% slower on a long file.
+- **Status:** active until an `ort` release has ONNX Runtime 1.32; then the script goes and `Cargo.toml` takes that release
+  ([#1909](https://github.com/drakulavich/kesha-voice-kit/issues/1909)).
+
 ### GigaAM next to Parakeet for Russian and eleven more languages
 - **Decision:** `kesha install --gigaam` adds GigaAM Multilingual v2 (int8 ONNX, 804 MB) as a second speech
   model on Linux and Windows. The language picks the model; audio over 30 s always goes through VAD.

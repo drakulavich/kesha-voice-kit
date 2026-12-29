@@ -1,5 +1,5 @@
 name: Setup Rust
-description: Install the pinned Rust toolchain, restore the cargo cache, and install what the engine links against (Opus; MSVC on Windows)
+description: Install the pinned Rust toolchain, restore the cargo cache, and install what the engine links against (Opus; ONNX Runtime on Linux and Windows; MSVC on Windows)
 
 inputs:
   extra-components:
@@ -45,6 +45,18 @@ runs:
         shared-key: ${{ inputs.shared-key }}
         key: ${{ inputs.key }}
         save-if: ${{ inputs.save-if }}
+
+    # Hugging Face limits anonymous downloads per address, so the archive is cached; the script checks its hash either way.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: runner.os != 'macOS'
+      with:
+        path: .cargo/onnxruntime/*.tar.lzma2
+        key: onnxruntime-${{ runner.os }}-${{ hashFiles('rust/ci/onnxruntime.py') }}
+
+    - name: Point cargo at ONNX Runtime 1.32 (Linux, Windows)
+      if: runner.os != 'macOS'
+      shell: bash
+      run: python rust/ci/onnxruntime.py
 
     - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
       if: runner.os == 'Windows'

@@ -1,5 +1,6 @@
 fn main() {
     emit_cfg_aliases();
+    require_onnxruntime_1_32();
 
     // The `coreml` and `system_kokoro` features both pull in
     // fluidaudio-rs, which links against the macOS Swift runtime
@@ -82,4 +83,18 @@ fn emit_cfg_aliases() {
             println!("cargo:rustc-cfg={name}");
         }
     }
+}
+
+// ort 2.0.0-rc.15 downloads ONNX Runtime 1.31 and links any version without a word; 1.31 misreads signed weights on some AMX machines (#1909).
+fn require_onnxruntime_1_32() {
+    let target = std::env::var("TARGET").unwrap();
+    println!("cargo:rerun-if-env-changed=ORT_LIB_PATH");
+    println!("cargo:rerun-if-env-changed=ORT_LIB_LOCATION");
+    let given = ["ORT_LIB_PATH", "ORT_LIB_LOCATION"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    assert!(
+        given || !target.starts_with("x86_64") || target.contains("apple"),
+        "{target} links ONNX Runtime 1.32, which ort does not download yet: run `python3 rust/ci/onnxruntime.py` once in this checkout"
+    );
 }

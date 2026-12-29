@@ -473,11 +473,19 @@ fn classify_bridge_failure(
     })
 }
 
+fn is_fraction_sign(c: char) -> bool {
+    matches!(c, '¼'..='¾' | '⅐'..='⅞')
+}
+
 /// NFKC but for the signs FluidAudio's English text normalizer, which every voice but the Mandarin ones goes through, reads itself: folded, `1½` is `11⁄2`. It drops the others (`㎏`, `①`, `₂`) unless they are folded.
 fn fold_signs_fluid_cannot_read(text: &str) -> String {
+    fold_signs_but(text, |_| false)
+}
+
+fn fold_signs_but(text: &str, keep: impl Fn(char) -> bool) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if matches!(c, '¼'..='¾' | '⅐'..='⅞' | '…') {
+        if is_fraction_sign(c) || c == '…' || keep(c) {
             out.push(c);
         } else {
             out.extend(std::iter::once(c).nfkc());
@@ -486,12 +494,37 @@ fn fold_signs_fluid_cannot_read(text: &str) -> String {
     out.nfc().collect()
 }
 
+/// `1½` as `1又1/2`: FluidAudio's Mandarin normalizer reads `1/2`, and neither `½` nor the `11⁄2` of NFKC.
+fn fractions_for_mandarin(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_fraction_sign(c) {
+            if out.ends_with(|p: char| p.is_numeric()) {
+                out.push('又');
+            }
+            out.extend(
+                std::iter::once(c)
+                    .nfkc()
+                    .map(|d| if d == '⁄' { '/' } else { d }),
+            );
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// FluidAudio phonemizes raw text itself, so English amounts must be words before the handoff; its G2P has no hook that could express a currency sign (the ONNX arm does this in `en::normalize_segments`).
 pub(crate) fn prepare_text(voice_id: &str, text: &str) -> String {
     match lang_for_fluid_id(voice_id) {
-        Some("zh") => crate::tts::script::compatibility_normalize(text).into_owned(),
+        Some("zh") => {
+            crate::tts::script::compatibility_normalize(&fractions_for_mandarin(text)).into_owned()
+        }
         Some(lang) if crate::tts::en::is_en(lang) => {
-            crate::tts::en::numbers::verbalize(&fold_signs_fluid_cannot_read(text)).into_owned()
+            // Folded at once, a power is a plain digit; those verbalize leaves are folded after it.
+            let raised = |c| matches!(c, '²' | '³' | '¹' | '⁰' | '⁴'..='⁹');
+            let folded = fold_signs_but(text, raised);
+            fold_signs_fluid_cannot_read(&crate::tts::en::numbers::verbalize(&folded))
         }
         _ => fold_signs_fluid_cannot_read(text),
     }
@@ -616,20 +649,28 @@ mod tests {
 
     #[test]
     #[ignore = "needs the system_kokoro build; run through just ane-tests"]
-    fn fractions_reach_the_g2p_as_written_and_signs_it_drops_are_folded() {
+    fn fractions_and_powers_reach_the_g2p_readable_and_signs_it_drops_are_folded() {
         for (voice, text, want) in [
-            ("am_michael", "Add 1½ cups", "Add 1½ cups"),
-            ("am_michael", "¼ ¾ ⅐ ⅞ wait…", "¼ ¾ ⅐ ⅞ wait…"),
-            ("am_michael", "It cost $1½", "It cost one dollar ½"),
+            ("am_michael", "Add 1½ cups", "Add one and a half cups"),
+            (
+                "am_michael",
+                "It cost $1½…",
+                "It cost one and a half dollars…",
+            ),
+            ("am_michael", "10² and x²", "10 squared and x squared"),
+            ("am_michael", "noted² 10²³ 10¹²", "noted2 1023 1012"),
+            ("am_michael", "1.5㎏ $５", "one point five kg five dollars"),
             ("am_michael", "5㎏ of H₂O, № ①", "5kg of H2O, No 1"),
             ("am_michael", "5\u{202F}kg", "5 kg"),
             ("em_alex", "Añade 1½ x²", "Añade 1½ x2"),
+            ("em_alex", "¼ ¾ ⅐ ⅞…", "¼ ¾ ⅐ ⅞…"),
             ("ff_siwis", "Cafe\u{301} a\u{300} 1½", "Café à 1½"),
             ("hm_omega", "Namaste\u{304} ½", "Namastē ½"),
             ("im_nicola", "Citta\u{300} ½", "Città ½"),
             ("jm_kumo", "To\u{304}kyo\u{304} ｶﾞ ½", "Tōkyō ガ ½"),
             ("pm_alex", "Corac\u{327}a\u{303}o ½", "Coração ½"),
             ("zm_050", "重５㎏…", "重5kg..."),
+            ("zm_050", "加1½杯, ¾, ５⅔", "加1又1/2杯, 3/4, 5又2/3"),
         ] {
             assert_eq!(prepare_text(voice, text), want, "{voice} {text:?}");
         }
