@@ -63,6 +63,7 @@ were CLI-only releases that reused the previous engine binary.
 - **ONNX Kokoro voices read `ﬁ`, `Ｒｏｏｍ` and other compatibility letters as plain ones.** Kesha accepted such words as Latin, then spelled out or dropped them ([#1896](https://github.com/drakulavich/kesha-voice-kit/issues/1896)).
 
 ### Changed
+- **On Linux and Windows the Engine runs ONNX Runtime 1.32 instead of 1.31.** On a 4-core Xeon a Russian sentence is spoken in 1.2 s instead of 1.7 s and a short GigaAM transcription takes 2.3 s instead of 3.4 s; transcripts are the same. ONNX Runtime's telemetry events are off; the Engine never held an address to send them to ([#1909](https://github.com/drakulavich/kesha-voice-kit/issues/1909)).
 - **On a Mac a long recording is transcribed about 1.4 times faster.** With VAD installed, Parakeet takes two speech windows at once instead of one. On an Apple M5 Max 10 minutes of speech take 4.2 s instead of 6.1 s and an hour 23 s instead of 33 s, with the same text and about 5 MB more memory ([#1939](https://github.com/drakulavich/kesha-voice-kit/issues/1939)).
 - **Kokoro voices on an Apple Silicon Mac load their models once per `kesha say`, not once per piece of text.** On an Apple M5 Max an English script of 4921 characters takes 23.7 s instead of 30.7 s, and English SSML with ten `<break>` tags 1.5 s instead of 8.0 s ([#1895](https://github.com/drakulavich/kesha-voice-kit/issues/1895)).
 - **Loading a long recording takes about a third of the memory it did.** The Engine kept the sound three times over while mixing and resampling it.
