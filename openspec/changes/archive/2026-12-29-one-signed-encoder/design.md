@@ -31,6 +31,8 @@ One 10 s recording with speech on Linux x64, read by Parakeet. The flags the pro
 
 The user accepted the lost capital on 28 December 2026.
 
+The [acceptance run](https://github.com/drakulavich/kesha-voice-kit/issues/1907#issuecomment-8178581008) of 29 December, through the Engine, also changed `станет` → `останется` and `энтомологами` → `ентомологами` on machines without VNNI and on Windows. The user accepted both.
+
 ## Risks
 
 - Two kinds of processor were not measured, since GitHub has none on demand: AVX-VNNI without AVX-512 (Intel N100) rests on the bound in D1, and AMX that loses its registers rests on the fix in ONNX Runtime 1.32.
