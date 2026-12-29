@@ -15,6 +15,10 @@ describe("check-onnxruntime", () => {
     expect(checkOnnxRuntime(build("1.31.0"), "macOS")).toEqual(["ORT Build Info: git-branch=rel-1.31.0"]);
   });
 
+  test("refuses an engine that holds 1.31 next to 1.32", () => {
+    expect(() => checkOnnxRuntime(`${build("1.32.0")}\0${build("1.31.0")}`, "Linux")).toThrow("the engine needs ONNX Runtime 1.32");
+  });
+
   test("refuses an engine that names no ONNX Runtime", () => {
     expect(() => checkOnnxRuntime("nothing", "macOS")).toThrow("the engine names no ONNX Runtime build");
   });
