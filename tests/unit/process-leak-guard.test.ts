@@ -155,16 +155,18 @@ describe("process leak guard", () => {
 });
 
 describe("a fake Engine that waits on purpose", () => {
-  test("ends once the run that wrote it is killed", async () => {
-    const run = Bun.spawn([process.execPath, repoPath("tests/helpers/held-engine.fixture.ts")], { stdout: "pipe", stderr: "inherit" });
-    const engine = trackPid(Number(new TextDecoder().decode((await run.stdout.getReader().read()).value)));
+  /** The test is the Engine's parent and lives on, as the `kesha` between a killed run and its Engine does (#1966). */
+  test("ends once the process that wrote it is killed, though its parent lives", async () => {
+    const writer = Bun.spawn([process.execPath, repoPath("tests/helpers/engine-writer.fixture.ts")], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+    const script = new TextDecoder().decode((await writer.stdout.getReader().read()).value);
+    const engine = Bun.spawn([process.execPath, "-e", script, "kesha-held-engine"], { stdout: "ignore", stderr: "inherit" });
+    trackPid(engine.pid);
     await Bun.sleep(300);
-    expect(pidIsAlive(engine)).toBe(true);
+    expect(engine.exitCode).toBeNull();
 
-    run.kill("SIGKILL");
-    await run.exited;
+    writer.kill("SIGKILL");
 
-    expect(await waitForPidExit(engine)).toBe(true);
+    expect(await engine.exited).toBe(1);
   });
 });
 
