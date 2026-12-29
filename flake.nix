@@ -110,7 +110,11 @@
         ortLibName = if isDarwin then "libonnxruntime.dylib" else "libonnxruntime.so";
         ortEnv = {
           ORT_STRATEGY = "system";
-          ORT_LIB_LOCATION = "${pkgs.onnxruntime}/lib";
+          # rust/build.rs accepts any library given here, and ort links it without a word (#1909).
+          ORT_LIB_LOCATION =
+            assert lib.assertMsg (lib.versions.majorMinor pkgs.onnxruntime.version == "1.32")
+              "kesha-engine needs ONNX Runtime 1.32, nixpkgs has ${pkgs.onnxruntime.version}";
+            "${pkgs.onnxruntime}/lib";
           ORT_DYLIB_PATH = "${pkgs.onnxruntime}/lib/${ortLibName}";
           ORT_PREFER_DYNAMIC_LINK = "1";
         };
