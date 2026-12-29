@@ -51,6 +51,7 @@ A dispatched beta's `X.Y.Z` must equal `package.json#version`. An alpha version 
 | --- | --- |
 | Failed before `github-release` | Nothing is public. Fix on `main`, then tag the next patch: the tag name is spent once pushed. |
 | `github-release` succeeded, a later job failed | Re-run the failed jobs: `npm-publish` no-ops on a version already on npm, and the downstream jobs are idempotent. |
+| `github-release` of a dispatched run failed with 403, and its log names changed workflow files | A PR that changes `.github/workflows/` was merged during the run (#1971). Nothing is public and the tag does not exist. Dispatch again from the current `main` with the same inputs; a re-run publishes the same commit and fails again. |
 | The fix lives in `release.yml` itself | A re-run uses the workflow stored at the tag, so the fix ships under the next patch. |
 | A per-merge alpha failed after `reserve-tag` | Re-run failed jobs only. Re-running all jobs derives the next number and leaves a gap, which is harmless. |
 
