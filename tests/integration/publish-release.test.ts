@@ -55,6 +55,12 @@ describe.skipIf(process.platform === "win32")("publish-release.sh (#1971)", () =
   test.each([
     ["a 403 while main changed no workflow file", "src/a.ts", REFUSED, "branch"],
     ["a 403 of a run that started from a tag", ".github/workflows/ci.yml", REFUSED, "tag"],
+    [
+      "a 403 of an asset upload",
+      ".github/workflows/ci.yml",
+      "HTTP 403: Resource not accessible by integration (https://uploads.github.com/repos/drakulavich/kesha-voice-kit/releases/1/assets?name=engine)",
+      "branch",
+    ],
     ["another 403", ".github/workflows/ci.yml", "HTTP 403: API rate limit exceeded for installation", "branch"],
     ["another error", ".github/workflows/ci.yml", "HTTP 502: Bad Gateway", "branch"],
   ])("%s fails with GitHub's error alone", async (_name, mergedPath, ghError, refType) => {

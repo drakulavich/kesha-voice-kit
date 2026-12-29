@@ -12,7 +12,7 @@ latest=(--latest)
 
 # Source: https://docs.github.com/en/rest/releases/releases#create-a-release
 explain_changed_workflows() {
-  grep -q 'HTTP 403: Resource not accessible by integration' "$1" || return 0
+  grep -Eq 'HTTP 403: Resource not accessible by integration \(https://[^)]*/releases\)' "$1" || return 0
   [ "$GITHUB_REF_TYPE" = branch ] || return 0
   git fetch --quiet --depth=1 origin main || return 0
   local changed
