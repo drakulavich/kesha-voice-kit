@@ -3,7 +3,7 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { holdWhile, trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
 
@@ -21,7 +21,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe" || (args[0] === "say" && args[1] === "--list-voices")) {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);

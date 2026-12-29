@@ -154,6 +154,20 @@ describe("process leak guard", () => {
   });
 });
 
+describe("a fake Engine that waits on purpose", () => {
+  test("ends once the run that wrote it is killed", async () => {
+    const run = Bun.spawn([process.execPath, repoPath("tests/helpers/held-engine.fixture.ts")], { stdout: "pipe", stderr: "inherit" });
+    const engine = trackPid(Number(new TextDecoder().decode((await run.stdout.getReader().read()).value)));
+    await Bun.sleep(300);
+    expect(pidIsAlive(engine)).toBe(true);
+
+    run.kill("SIGKILL");
+    await run.exited;
+
+    expect(await waitForPidExit(engine)).toBe(true);
+  });
+});
+
 describe("the per-test pass while other tests run", () => {
   posix("leaves a running test's stub alone and names the one leaked", () => {
     const run = Bun.spawnSync(["bun", "test", "--max-concurrency=2", "./tests/helpers/concurrent-leak.fixture.ts"], {
@@ -195,7 +209,7 @@ const SCAN_ROOTS = [
   { dir: "rust/src", ext: ".rs" },
 ];
 
-const IMMORTAL_FIXTURE = /trap ''.*while\s+(?::|true)/;
+const IMMORTAL_FIXTURE = /trap ''.*while\s+(?::|true)|Bun\.sleep\(2 \*\* 31/;
 
 function immortalFixtures(): string[] {
   return SCAN_ROOTS.flatMap(({ dir, ext }) =>
@@ -213,20 +227,21 @@ function immortalFixtures(): string[] {
 /** The shape #1131 forbids, rebuilt from its replacement so this file is not its own offender. */
 const UNBOUNDED = stubbornShell("TERM INT", 1).replace(/n=0;.*/, "while :; do sleep 1; done");
 
-describe("signal-immune fixtures", () => {
+describe("fixtures that wait", () => {
   test("are told apart from bounded ones, or the scan below passes by seeing nothing", () => {
     expect(IMMORTAL_FIXTURE.test(UNBOUNDED)).toBe(true);
+    expect(IMMORTAL_FIXTURE.test(`await Bun.sleep(${"2 ** 31"} - 1);`)).toBe(true);
     expect(IMMORTAL_FIXTURE.test(stubbornShell("TERM INT", 1))).toBe(false);
   });
 
-  test("all carry a clock, so an interrupted run cannot strand one at PPID=1", () => {
+  test("all end by themselves, so an interrupted run cannot strand one at PPID=1", () => {
     const offenders = immortalFixtures();
     if (offenders.length === 0) return;
 
     throw new Error(
-      `these fixtures block a signal and then loop forever, so a run killed mid-test leaves them ` +
-        `at PPID=1 until someone finds them in \`ps\` (#1131):\n  ${offenders.join("\n  ")}\n` +
-        `Build the command with stubbornShell() from tests/helpers/process.ts, or bound the loop by ` +
+      `these fixtures wait forever, so a run killed mid-test leaves them ` +
+        `at PPID=1 until someone finds them in \`ps\` (#1131, #1966):\n  ${offenders.join("\n  ")}\n` +
+        `Build the command with stubbornShell(), or the wait with holdWhile(), from tests/helpers/process.ts, or bound the loop by ` +
         `hand where that helper cannot reach. Convention: tests/integration/README.md.`,
     );
   });

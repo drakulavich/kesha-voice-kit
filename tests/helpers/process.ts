@@ -171,6 +171,14 @@ export function installInterruptReaper(): void {
   }
 }
 
+/**
+ * Source for a fake Engine's script: waits while `condition` holds, and exits once the process that wrote the script is gone.
+ * It watches that process, not its own parent: the `kesha` in between outlives a killed run (#1966).
+ */
+export function holdWhile(condition = "true"): string {
+  return `while (${condition}) { try { process.kill(${process.pid}, 0); } catch { process.exit(1); } await Bun.sleep(10); }`;
+}
+
 const STUBBORN_FIXTURE_TTL_S = 300;
 
 /** TERM-immune so the reaper's escalation stays exercised, clock-bounded so an interrupted run cannot strand it at PPID=1 (#1131). */

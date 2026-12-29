@@ -2,7 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { chmodSync, existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { holdWhile, pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeJson, envEchoEngine, saveEngineEnv, writeOutParsingEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { applyColorEnv } from "../../src/cli/context";
 import {
@@ -86,7 +86,7 @@ if (args[0] === "transcribe") {
     stderr: "ignore",
   });
   await Bun.write(${JSON.stringify(helperPidFile)}, String(child.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected args: " + JSON.stringify(args));
 process.exit(2);
@@ -1094,7 +1094,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
 
   test("a binary replaced after missing the deadline is probed again even when its mtime is restored", async () => {
     const path = join(tempDir("kesha-engine-replaced-"), "kesha-engine");
-    writeExecutable(path, "#!/bin/sh\nwhile :; do sleep 1; done\n");
+    writeExecutable(path, "#!/bin/sh\nexec sleep 30\n");
     const stamp = 1_700_000_000;
     utimesSync(path, stamp, stamp);
     await withEngineEnv(path, async () => {
