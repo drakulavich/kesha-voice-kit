@@ -22,7 +22,8 @@ pub struct ModelFile {
 /// `drakulavich/parakeet-tdt-0.6b-ultra-onnx`, a byte-identical copy of
 /// `Masterx/parakeet-tdt-0.6b-ultra-onnx` at 99b09f0. Ultra keeps v3's tokenizer and
 /// preprocessor, so `nemo128.onnx` and `vocab.txt` come from the v3 copy. The encoder is
-/// int8, quantized from that copy's fp32 one (#1767; recipe in its model card). The files
+/// int8 with signed 7-bit weights, quantized from that copy's fp32 one (#1907; recipe in its
+/// model card), and needs ONNX Runtime 1.32: older ones misread it on some AMX machines. The files
 /// keep the `parakeet-tdt-v3` directory: `kesha install` hash-verifies and replaces them.
 ///
 /// Absent on `coreml` builds: that backend transcribes through FluidAudio's own
@@ -32,8 +33,8 @@ pub struct ModelFile {
 pub(super) const ASR_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/2358d15a9854003c81547067b9f619c64c2696cd/encoder-model.int8.onnx",
-        sha256: "8124da5362adb8d340a02c0a7a4d5f02946592401651a3f3e75beb6f245181f1",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/049ef100045f0481b19d720232876ccdb284b64a/encoder-model.int8.onnx",
+        sha256: "b6a6d8a4b60986530d6c6612d6cb376402d1b5f3b137bf7b5af8ec5990e217a4",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
@@ -1558,9 +1559,9 @@ mod manifest_tests {
         assert_eq!(
             pin("/encoder-model.onnx"),
             (
-                format!("{ultra}/2358d15a9854003c81547067b9f619c64c2696cd/encoder-model.int8.onnx")
+                format!("{ultra}/049ef100045f0481b19d720232876ccdb284b64a/encoder-model.int8.onnx")
                     .as_str(),
-                "8124da5362adb8d340a02c0a7a4d5f02946592401651a3f3e75beb6f245181f1"
+                "b6a6d8a4b60986530d6c6612d6cb376402d1b5f3b137bf7b5af8ec5990e217a4"
             )
         );
         assert_eq!(
