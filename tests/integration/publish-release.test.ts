@@ -11,7 +11,7 @@ const SCRIPT = repoPath(".github/scripts/publish-release.sh");
 const REFUSED = "HTTP 403: Resource not accessible by integration (https://api.github.com/repos/drakulavich/kesha-voice-kit/releases)";
 
 /** Publishes from a checkout of a commit after which `mergedPath` changed on `main`; `gh` fails with `ghError`. */
-async function publish(mergedPath: string, ghError: string | null, refType = "branch") {
+async function publish(mergedPath: string, ghError: string | null, ref = "refs/heads/main") {
   const work = await gitRepoWithRemote();
   await git(work, "push", "-q", "origin", "HEAD:main");
   const sha = await git(work, "rev-parse", "HEAD");
@@ -29,7 +29,7 @@ async function publish(mergedPath: string, ghError: string | null, refType = "br
   writeExecutable(join(bin, "gh"), `#!/bin/sh\n${ghError === null ? "exit 0" : `echo '${ghError}' >&2\nexit 1`}\n`);
   const proc = Bun.spawn(["bash", SCRIPT, "assets", "notes.md"], {
     cwd: work,
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TAG_NAME: "v9.9.9-beta.1", PRERELEASE: "true", GITHUB_SHA: sha, GITHUB_REF_TYPE: refType },
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TAG_NAME: "v9.9.9-beta.1", PRERELEASE: "true", GITHUB_SHA: sha, GITHUB_REF: ref },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -53,18 +53,19 @@ describe.skipIf(process.platform === "win32")("publish-release.sh (#1971)", () =
   });
 
   test.each([
-    ["a 403 while main changed no workflow file", "src/a.ts", REFUSED, "branch"],
-    ["a 403 of a run that started from a tag", ".github/workflows/ci.yml", REFUSED, "tag"],
+    ["a 403 while main changed no workflow file", "src/a.ts", REFUSED, "refs/heads/main"],
+    ["a 403 of a run that started from a tag", ".github/workflows/ci.yml", REFUSED, "refs/tags/v9.9.9-beta.1"],
+    ["a 403 of a run dispatched from another branch", ".github/workflows/ci.yml", REFUSED, "refs/heads/fix"],
     [
       "a 403 of an asset upload",
       ".github/workflows/ci.yml",
       "HTTP 403: Resource not accessible by integration (https://uploads.github.com/repos/drakulavich/kesha-voice-kit/releases/1/assets?name=engine)",
-      "branch",
+      "refs/heads/main",
     ],
-    ["another 403", ".github/workflows/ci.yml", "HTTP 403: API rate limit exceeded for installation", "branch"],
-    ["another error", ".github/workflows/ci.yml", "HTTP 502: Bad Gateway", "branch"],
-  ])("%s fails with GitHub's error alone", async (_name, mergedPath, ghError, refType) => {
-    expect(await publish(mergedPath, ghError, refType)).toEqual({ code: 1, out: "", err: `${ghError}\n` });
+    ["another 403", ".github/workflows/ci.yml", "HTTP 403: API rate limit exceeded for installation", "refs/heads/main"],
+    ["another error", ".github/workflows/ci.yml", "HTTP 502: Bad Gateway", "refs/heads/main"],
+  ])("%s fails with GitHub's error alone", async (_name, mergedPath, ghError, ref) => {
+    expect(await publish(mergedPath, ghError, ref)).toEqual({ code: 1, out: "", err: `${ghError}\n` });
   });
 
   test("a release that is created says so", async () => {

@@ -5,7 +5,7 @@ set -euo pipefail
 
 dir=${1:?usage: publish-release.sh <asset-dir> <notes-file>}
 notes=${2:?usage: publish-release.sh <asset-dir> <notes-file>}
-: "${TAG_NAME:?}" "${PRERELEASE:?}" "${GITHUB_SHA:?}" "${GITHUB_REF_TYPE:?}"
+: "${TAG_NAME:?}" "${PRERELEASE:?}" "${GITHUB_SHA:?}" "${GITHUB_REF:?}"
 
 latest=(--latest)
 [ "$PRERELEASE" = "true" ] && latest=(--prerelease --latest=false)
@@ -13,7 +13,7 @@ latest=(--latest)
 # Source: https://docs.github.com/en/rest/releases/releases#create-a-release
 explain_changed_workflows() {
   grep -Eq 'HTTP 403: Resource not accessible by integration \(https://[^)]*/releases\)' "$1" || return 0
-  [ "$GITHUB_REF_TYPE" = branch ] || return 0
+  [ "$GITHUB_REF" = refs/heads/main ] || return 0
   git fetch --quiet --depth=1 origin main || return 0
   local changed
   changed=$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD -- .github/workflows) || return 0
@@ -22,6 +22,7 @@ explain_changed_workflows() {
 }
 
 err=$(mktemp)
+trap 'rm -f "$err"' EXIT
 if ! gh release create "$TAG_NAME" "$dir"/* --target "$GITHUB_SHA" --title "$TAG_NAME" --notes-file "$notes" "${latest[@]}" 2>"$err"; then
   cat "$err" >&2
   explain_changed_workflows "$err"
