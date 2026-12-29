@@ -678,7 +678,7 @@ describe("Engine model state", () => {
     }
   });
 
-  test("an ONNX plan for an engine before v2.11 counts the fp32 encoder", async () => {
+  test("an ONNX plan counts the encoder of the engine it installs", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-fp32-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
@@ -686,10 +686,15 @@ describe("Engine model state", () => {
     try {
       const bytes = async (engineVersion: string) =>
         /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
-      expect({ before: await bytes("2.10.0"), beta: await bytes("2.11.0-beta.1"), after: await bytes("2.11.0") }).toEqual({
-        before: "2549945622",
-        beta: "727917837",
-        after: "727917837",
+      const plans = Object.fromEntries(
+        await Promise.all(["2.10.0", "2.11.0-beta.1", "2.13.0", "2.14.0-alpha.1", "2.14.0"].map(async (v) => [v, await bytes(v)])),
+      );
+      expect(plans).toEqual({
+        "2.10.0": "2549945622",
+        "2.11.0-beta.1": "728003112",
+        "2.13.0": "728003112",
+        "2.14.0-alpha.1": "727917837",
+        "2.14.0": "727917837",
       });
     } finally {
       removeTempDir(dir);

@@ -36,8 +36,18 @@ export function writeInstalledEngineVersion(binPath: string, version: string): v
   writeFileSync(getVersionMarkerPath(binPath), `${version}\n`);
 }
 
-/** Engines before v2.11 speak Russian with Vosk and load the fp32 ONNX encoder; an unparsable version is taken as current. */
-export function predatesV211(version: string): boolean {
+/** An unparsable version is taken as current. */
+function predates(version: string, floor: string): boolean {
   const parsed = tryParseSemver(version);
-  return parsed !== null && cmp(parsed, parseSemver("2.11.0-0", "v2.11")) < 0;
+  return parsed !== null && cmp(parsed, parseSemver(floor, "floor")) < 0;
+}
+
+/** Engines before v2.11 speak Russian with Vosk and load the fp32 ONNX encoder. */
+export function predatesV211(version: string): boolean {
+  return predates(version, "2.11.0-0");
+}
+
+/** Engines before v2.14 load the ONNX encoder with unsigned weights (#1907). */
+export function predatesV214(version: string): boolean {
+  return predates(version, "2.14.0-0");
 }

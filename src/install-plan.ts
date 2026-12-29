@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { checkEngineWritable, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { predatesV211, readInstalledEngineVersion } from "./engine-version-marker";
+import { predatesV211, predatesV214, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
@@ -134,8 +134,13 @@ export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
   ...ASR_FILES.filter((file) => !file.relPath.endsWith("/encoder-model.onnx")),
 ];
 
+const UNSIGNED_ENCODER_ASR_FILES: PlanFile[] = ASR_FILES.map((file) =>
+  file.relPath.endsWith("/encoder-model.onnx") ? { ...file, sizeBytes: 655248516 } : file,
+);
+
 function onnxAsrFilesFor(version: string): PlanFile[] {
-  return predatesV211(version) ? OLDER_ENGINE_ASR_FILES : ASR_FILES;
+  if (predatesV211(version)) return OLDER_ENGINE_ASR_FILES;
+  return predatesV214(version) ? UNSIGNED_ENCODER_ASR_FILES : ASR_FILES;
 }
 
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
