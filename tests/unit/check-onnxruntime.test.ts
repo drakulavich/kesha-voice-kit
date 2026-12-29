@@ -24,8 +24,10 @@ describe("check-onnxruntime", () => {
   });
 
   test("refuses an engine with a telemetry upload", () => {
-    for (const trace of ["ORT_DISABLE_TELEMETRY", "https://eu-mobile.events.data.microsoft.com/OneCollector"]) {
-      expect(() => checkOnnxRuntime(`${build("1.32.0")}\0${trace}`, "Linux")).toThrow("telemetry upload");
+    for (const [os, version] of [["Linux", "1.32.0"], ["Windows", "1.32.0"], ["macOS", "1.31.0"]] as const) {
+      for (const trace of ["ORT_DISABLE_TELEMETRY", "https://eu-mobile.events.data.microsoft.com/OneCollector"]) {
+        expect(() => checkOnnxRuntime(`${build(version)}\0${trace}`, os)).toThrow("telemetry upload");
+      }
     }
   });
 });

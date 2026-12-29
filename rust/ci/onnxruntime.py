@@ -58,8 +58,6 @@ def main() -> None:
     target, sha256 = build
     cargo = Path(__file__).resolve().parents[2] / ".cargo"
     config = cargo / "config.toml"
-    if config.exists() and not config.read_text(encoding="utf-8").startswith(MARKER):
-        raise SystemExit(f"{config} is not this script's: move your settings to ~/.cargo/config.toml and run it again")
     lib = cargo / "onnxruntime" / sha256[:12]
     if not lib.exists():
         archive = cargo / "onnxruntime" / f"{target}.tar.lzma2"
@@ -76,6 +74,8 @@ def main() -> None:
         with lzma.open(archive, format=lzma.FORMAT_RAW, filters=filters) as raw, tarfile.open(fileobj=raw, mode="r|") as tar:
             tar.extractall(partial, filter="data")
         partial.rename(lib)
+    if config.exists() and not config.read_text(encoding="utf-8").startswith(MARKER):
+        raise SystemExit(f"{config} is not this script's: move your settings to ~/.cargo/config.toml and run it again")
     # Repository root, not rust/: cargo reads the config from its working directory up, and some callers pass --manifest-path.
     config.write_text(f"{MARKER}\n[env]\nORT_LIB_PATH = {json.dumps(lib.as_posix(), ensure_ascii=False)}\n", encoding="utf-8")
     print(f"ORT_LIB_PATH = {lib}")
