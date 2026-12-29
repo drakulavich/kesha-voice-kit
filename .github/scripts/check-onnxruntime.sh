@@ -3,7 +3,10 @@
 set -euo pipefail
 
 engine=${1:?usage: check-onnxruntime.sh <engine>}
-build=$(grep -aoE 'ORT Build Info: git-branch=[^,]+' "$engine" | sort -u)
+build=$(grep -aoE 'ORT Build Info: git-branch=[^,]+' "$engine" | sort -u) || {
+  echo "the engine names no ONNX Runtime build" >&2
+  exit 1
+}
 echo "$build"
 # macOS keeps the ONNX Runtime that ort downloads: the AMX defect of 1.31 is x86 only.
 if [ "${RUNNER_OS:-Linux}" != macOS ] && [[ "$build" != *git-branch=rel-1.32.* ]]; then

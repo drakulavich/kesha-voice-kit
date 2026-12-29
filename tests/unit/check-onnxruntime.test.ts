@@ -27,7 +27,7 @@ describe.skipIf(process.platform === "win32")("check-onnxruntime", () => {
   });
 
   test("refuses an engine that names no ONNX Runtime", () => {
-    expect(check("nothing", "macOS").exitCode).toBe(1);
+    expect(check("nothing", "macOS")).toEqual({ exitCode: 1, stderr: "the engine names no ONNX Runtime build\n" });
   });
 
   test("refuses an engine with a telemetry upload", () => {

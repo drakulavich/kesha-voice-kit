@@ -6,6 +6,8 @@ ort's author, https://github.com/pykeio/ort-artifacts/actions/runs/52262019730. 
 """
 
 import hashlib
+import http.client
+import json
 import lzma
 import platform
 import re
@@ -22,22 +24,26 @@ BUILDS = {
     "Windows": ("x86_64-pc-windows-msvc", "2c7a29164fd38f469c27a8c64371fddc44e349cadab313c0f6dc731b5c4db881"),
 }
 ATTEMPTS = 5
+WAIT_BUDGET = 310  # seconds over all attempts: one full rate-limit window, inside a 15-minute CI job
+MARKER = "# Written by rust/ci/onnxruntime.py"
 
 
 def download(url: str) -> bytes:
+    budget = WAIT_BUDGET
     for attempt in range(1, ATTEMPTS + 1):
         try:
             with urllib.request.urlopen(url, timeout=60) as response:
                 return response.read()
-        except OSError as error:
+        except (OSError, http.client.HTTPException) as error:
             wait = 5 * attempt
             if isinstance(error, urllib.error.HTTPError):
                 if error.code < 500 and error.code != 429:
                     raise
                 # Hugging Face answers a 429 with `RateLimit: "resolvers";r=0;t=<seconds>`, at most five minutes.
                 limit = re.search(r"\bt=(\d+)", error.headers.get("RateLimit", ""))
-                wait = min(int(limit[1]) + 1, 301) if limit else wait
-            if attempt == ATTEMPTS:
+                wait = int(limit[1]) + 1 if limit else wait
+            budget -= wait
+            if attempt == ATTEMPTS or budget < 0:
                 raise
             print(f"{error}; attempt {attempt} of {ATTEMPTS}, next in {wait} s", flush=True)
             time.sleep(wait)
@@ -51,6 +57,9 @@ def main() -> None:
         return
     target, sha256 = build
     cargo = Path(__file__).resolve().parents[2] / ".cargo"
+    config = cargo / "config.toml"
+    if config.exists() and not config.read_text(encoding="utf-8").startswith(MARKER):
+        raise SystemExit(f"{config} is not this script's: move your settings to ~/.cargo/config.toml and run it again")
     lib = cargo / "onnxruntime" / sha256[:12]
     if not lib.exists():
         archive = cargo / "onnxruntime" / f"{target}.tar.lzma2"
@@ -68,7 +77,7 @@ def main() -> None:
             tar.extractall(partial, filter="data")
         partial.rename(lib)
     # Repository root, not rust/: cargo reads the config from its working directory up, and some callers pass --manifest-path.
-    (cargo / "config.toml").write_text(f"[env]\nORT_LIB_PATH = '{lib.as_posix()}'\n", encoding="utf-8")
+    config.write_text(f"{MARKER}\n[env]\nORT_LIB_PATH = {json.dumps(lib.as_posix(), ensure_ascii=False)}\n", encoding="utf-8")
     print(f"ORT_LIB_PATH = {lib}")
 
 
