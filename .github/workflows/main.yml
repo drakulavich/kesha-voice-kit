@@ -56,7 +56,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           shared-key: linux
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest
       - name: Check formatting
@@ -109,7 +109,7 @@ jobs:
         with:
           xcode-version: "16.2"
       - uses: ./.github/actions/setup-rust
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest
 
