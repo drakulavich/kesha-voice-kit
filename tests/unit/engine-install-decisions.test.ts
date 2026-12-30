@@ -440,6 +440,7 @@ describe("Kokoro warmup follows the languages asked for", () => {
         const says = engineInvocations().filter((a) => a.startsWith("say"));
         expect(says).toHaveLength(1);
         expect(says[0]).toStartWith(`say --voice auto --lang ${lang} --out `);
+        expect(says[0]).toEndWith(".wav Kesha warmup.");
       },
       60_000,
     );
