@@ -1,10 +1,15 @@
 # Product positioning
 
-**Kesha is the ears and the voice of an agent.** The agent gets a voice message, Kesha turns it into text on your machine, and speaks the agent's reply. It needs no API keys and uploads no audio.
+**Kesha is the ears and the voice of an agent, and dictation for the person at the keyboard.** An agent gets a voice message, Kesha turns it into text on your machine and speaks the agent's reply. You talk into Raycast or Orca and get your words as text. It needs no API keys and uploads no audio.
 
 ## Who this is for
 
-You run an agent, such as Hermes Agent or Claude Code, and want it to hear and speak. In exchange for keeping the audio local, you download the models yourself and give them disk space.
+Two people, equally:
+
+- **You run an agent**, such as Hermes Agent or Claude Code, and want it to hear and speak.
+- **You dictate** through Raycast or Orca and want your words as text.
+
+In exchange for keeping the audio local, you download the models yourself and give them disk space.
 
 ## Hear and speak
 
@@ -24,6 +29,11 @@ Progress and errors go to stderr, so the agent reads only the transcript. Models
 
 For faster transcription, leave `kesha serve` running. It keeps the speech models loaded for 5 minutes after the last request. On macOS and Linux, `kesha voice.ogg` then uses the loaded models for files up to 2 MB. Apps that speak OpenAI's transcription API can call the server directly: [serve.md](serve.md).
 
+## Dictate
+
+- **Raycast**, on Apple Silicon: the extension records the microphone and puts the transcript on the clipboard: [raycast/README.md](../raycast/README.md).
+- **Orca**, or another app that dictates through an OpenAI-compatible server: leave `kesha serve` running and point the app at it: [serve.md](serve.md).
+
 ## Tune what it hears and says
 
 - `--json` and `--toon` add the detected language, the speech model that ran and any warnings. TOON takes fewer tokens than JSON.
@@ -34,10 +44,9 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 ## Also in the package
 
 - `kesha record` records the microphone to a WAV file on macOS. With `--live`, on Apple Silicon, it prints the transcript as you dictate.
-- The Raycast extension dictates to the clipboard on macOS.
 - The OpenClaw plugin makes Kesha discoverable in OpenClaw, which transcribes incoming voice messages through a CLI model entry you configure: [openclaw.md](openclaw.md).
 - `kesha stats`, `kesha logs` and `kesha support-bundle` are local diagnostics. Stats are off until you enable them, and by default logs are kept only when a command fails.
-- The Nix flake builds the engine from source, without the CLI.
+- The Nix flake builds the CLI and the engine from source.
 - On Apple Silicon, Kokoro also has Hindi, Japanese and Chinese voices. The Hindi and Japanese ones read Latin letters only.
 
 ## Primary workflows
@@ -52,7 +61,8 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | Integrate with OpenClaw as a local voice model | Stable integration surface, user-configured route | `docs/openclaw.md` |
 | Integrate with Hermes Agent as local STT/TTS commands | Stable CLI surface, user-configured route | `docs/hermes.md` |
 | Dictate to the clipboard from Raycast | Beta, macOS only | `raycast/` extension |
-| Build the engine through Nix | Engine only, selected systems; the CLI still installs with Bun/npm ([#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820)) | `docs/distribution.md#nix` |
+| Dictate in Orca through the local server | Beta | `kesha serve` |
+| Install the CLI and the engine through Nix | `aarch64-darwin` and `x86_64-linux`; not a release gate | `docs/distribution.md#nix` |
 
 ## Non-goals
 
@@ -74,14 +84,15 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | VAD preprocessing | Beta | Useful for long or silence-heavy audio; short voice messages stay on the fast path. |
 | Kokoro and GigaEdge TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
 | SSML subset | Preview | `<prosody rate>`, Russian stress markers, and IPA support are engine-specific. |
-| Raycast extension | Beta | Convenience UI over the CLI; macOS-only. |
+| Raycast extension | Beta | Dictation to the clipboard; macOS-only. |
+| `kesha serve` | Beta | Dictation in Orca and other apps that call OpenAI's transcription endpoint. |
 | OpenClaw plugin | Stable integration surface | Discovery is packaged; actual audio route remains explicit user config. |
 | Hermes Agent command provider | Stable CLI surface | Hermes owns the command-provider lifecycle; Kesha supplies the local STT/TTS commands. |
-| Nix flake | Engine only | Builds the engine only; the CLI package does not build yet ([#1820](https://github.com/drakulavich/kesha-voice-kit/issues/1820)), so install the CLI with Bun/npm. |
+| Nix flake | Secondary | Builds the CLI and the engine from source; releases are tested against the Bun install. |
 
 ## Platform matrix
 
-| Capability | macOS arm64 | macOS x64 | Linux x64 | Windows x64 | Nix path (engine only) |
+| Capability | macOS arm64 | macOS x64 | Linux x64 | Windows x64 | Nix path |
 |---|---|---|---|---|---|
 | STT | Supported, CoreML path | Not shipped | Supported, ONNX CPU path | Supported, ONNX CPU path | `aarch64-darwin`, `x86_64-linux` |
 | STT: GigaAM | Supported | Not shipped | Supported | Supported | Supported where the flake builds |
