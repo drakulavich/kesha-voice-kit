@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { engineVersion } from "../../src/package-info";
 import { engineTarget } from "../../src/engine-targets";
 import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
-import { pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { holdWhile, pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
 import { wav } from "../helpers/loop-engine";
 import { tempDir as makeTempDir } from "../helpers/temp-dir";
@@ -217,11 +217,11 @@ if (args[0] === "transcribe") {
     stderr: "ignore",
   });
   await Bun.write(${JSON.stringify(helperPidPath)}, String(child.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 if (args[0] === "detect-lang") {
   await Bun.write(${JSON.stringify(helperPidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -243,7 +243,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "detect-lang") {
   await Bun.write(${JSON.stringify(langPidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 if (args[0] === "transcribe") {
   await Bun.sleep(100);
@@ -274,7 +274,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -298,7 +298,7 @@ if (args[0] === "transcribe") {
   process.on("SIGINT", () => {});
   process.on("SIGTERM", () => {});
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -322,7 +322,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe") {
   appendFileSync(${JSON.stringify(enginePidsPath)}, process.pid + "\\n");
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -351,7 +351,7 @@ if (args[0] === "transcribe") {
     process.exit(0);
   });
 }
-await Bun.sleep(2 ** 31 - 1);
+${holdWhile()}
 `,
   );
   chmodSync(enginePath, 0o755);
@@ -370,7 +370,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "record") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -387,7 +387,7 @@ function createLifecycleEngine(dir: string, enginePidPath: string, hangsDuring: 
     hangsDuring === "probe" ? "" : `console.log(${JSON.stringify(describeJson({ backend: "fake", features: hangsDuring === "warmup" ? ["tts"] : [] }))});`;
   const hang = `
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 `;
   writeFileSync(
     enginePath,
@@ -456,7 +456,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "say" && args[1] === "--list-voices") {
   await Bun.write(${JSON.stringify(enginePidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -1793,7 +1793,7 @@ process.exit(99);
     const dir = makeTempDir("kesha-cli-contract-mute-engine-");
     const enginePath = join(dir, "kesha-engine");
     const pidFile = join(dir, "engine.pid");
-    writeFileSync(enginePath, `#!/bin/sh\necho $$ > "${pidFile}"\nwhile :; do sleep 1; done\n`);
+    writeFileSync(enginePath, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`);
     chmodSync(enginePath, 0o755);
     const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath };
 

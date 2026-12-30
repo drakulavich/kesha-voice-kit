@@ -72,6 +72,9 @@ them accumulated at `PPID=1` over two days, the oldest at 45 hours, and only `ki
 against and adds a five-minute clock. `tests/unit/process-leak-guard.test.ts` scans `tests/` and
 `rust/src/` for the unbounded shape and fails naming the file and line.
 
+A fake engine that waits on purpose builds the wait with `holdWhile()` from the same file: it exits
+once the test process that wrote it is gone, however that process died (#1966).
+
 ## No suite may leave a temp directory behind
 
 The same preload reaps temp directories, quietly — a stray directory harms nobody the way a stray

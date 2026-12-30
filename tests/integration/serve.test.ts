@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { AsrEvent, EngineEvent, ErrorEvent } from "../../src/engine/events";
 import { describeJson } from "../helpers/fake-engine";
 import { wav } from "../helpers/loop-engine";
-import { trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
+import { holdWhile, trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -56,7 +56,7 @@ if (audio.toString("latin1", 0, 4) !== "RIFF") {
 }
 const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
 if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + tag + ".pid", String(process.pid));
-if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
+if (tag === "hang") ${holdWhile()}
 if (tag === "slow") await Bun.sleep(400);
 console.error(${JSON.stringify(JSON.stringify(ENGINE_WARNING))});
 console.error(${JSON.stringify(JSON.stringify(RUSSIAN_PICK))});

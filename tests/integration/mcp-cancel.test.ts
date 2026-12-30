@@ -5,7 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
 import { describeJson, saveEngineEnv } from "../helpers/fake-engine";
-import { waitForPidExit, waitForPidFile } from "../helpers/process";
+import { holdWhile, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
 /** Answers `describe`, then hangs on `transcribe` and `say` after writing its pid, so the test can see whether anything stops it. */
@@ -21,7 +21,7 @@ if (args[0] === "describe") {
 }
 if (args[0] === "transcribe" || args[0] === "say") {
   await Bun.write(${JSON.stringify(pidPath)}, String(process.pid));
-  await Bun.sleep(2 ** 31 - 1);
+  ${holdWhile()}
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);

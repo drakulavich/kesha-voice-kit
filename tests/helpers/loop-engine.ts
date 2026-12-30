@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { writeExecutable } from "./executable";
 import { describeJson } from "./fake-engine";
+import { holdWhile } from "./process";
 
 /**
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
@@ -13,6 +14,7 @@ import { describeJson } from "./fake-engine";
 export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.itn", "transcribe.stdin_loop"]): string {
   const path = join(dir, "kesha-engine");
   const calls = join(dir, "calls.log");
+  const heldUntilRelease = holdWhile(`existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")`);
   writeExecutable(
     path,
     `#!${process.execPath}
@@ -34,8 +36,8 @@ if (args[1] !== "--stdin-loop") {
   const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
   appendFileSync(${JSON.stringify(calls)}, "cold " + tag + "\\n");
   if (["stuck", "held"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
-  if (tag === "stuck") await Bun.sleep(2 ** 31 - 1);
-  if (tag === "held") while (existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
+  if (tag === "stuck") ${holdWhile()}
+  if (tag === "held") ${heldUntilRelease}
   if (audio.toString("latin1", 0, 4) !== "RIFF") {
     console.error(JSON.stringify({ kind: "error", code: "E_BAD_AUDIO", message: "unsupported audio format" }));
     process.exit(1);
@@ -63,14 +65,16 @@ for await (const chunk of Bun.stdin.stream()) {
     console.error(JSON.stringify({ kind: "debug", t_ms: 7, message: "loop " + tag }));
     console.error(JSON.stringify({ kind: "warn", code: "W_GENERIC", message: "library " + tag }));
     if (["hang", "slow", "held", "parting"].includes(tag)) writeFileSync(${JSON.stringify(dir)} + "/" + process.pid + "." + tag, String(process.pid));
-    if (tag === "hang") await Bun.sleep(2 ** 31 - 1);
+    if (tag === "hang") ${holdWhile()}
     if (tag === "slow") {
       console.error(JSON.stringify({ kind: "progress", phase: "transcribe", message: "loading the speech model" }));
       await Bun.sleep(400);
     }
-    if (tag === "held") while (existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")) await Bun.sleep(10);
+    if (tag === "held") ${heldUntilRelease}
     if (tag === "parting") {
-      await new Promise((resolve) => process.on("SIGTERM", resolve));
+      let asked = false;
+      process.on("SIGTERM", () => (asked = true));
+      ${holdWhile("!asked")}
       setTimeout(() => process.exit(0), 300);
     }
     if (tag === "stray") console.log(JSON.stringify({ stray: true }));
