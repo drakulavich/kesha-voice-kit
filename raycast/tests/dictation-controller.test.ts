@@ -670,6 +670,228 @@ describe("dictation controller", () => {
     expect(deps.cleanupTempDir).not.toHaveBeenCalled();
   });
 
+  it.each<
+    [
+      name: string,
+      overrides: (
+        session: () => DictationSession,
+      ) => Partial<DictationControllerDeps>,
+      fate: "kept" | "deleted",
+      hint: "hint" | "no hint",
+    ]
+  >([
+    [
+      "the recorder fails",
+      () => ({
+        startRecorder: () => resolvedTask(Promise.reject(new Error("mic"))),
+      }),
+      "deleted",
+      "no hint",
+    ],
+    [
+      "transcription is cancelled before capture ends",
+      (session) => ({
+        startRecorder: () =>
+          resolvedTask(after(() => session().cancelTranscription())),
+      }),
+      "deleted",
+      "no hint",
+    ],
+    [
+      "the view is dismissed before capture ends",
+      (session) => ({
+        startRecorder: () => resolvedTask(after(() => session().cancel())),
+      }),
+      "deleted",
+      "no hint",
+    ],
+    [
+      "the recording is silent",
+      () => ({ isSilentAudio: async () => true }),
+      "deleted",
+      "no hint",
+    ],
+    [
+      "the silence read fails",
+      () => ({ isSilentAudio: () => Promise.reject(new Error("EIO")) }),
+      "kept",
+      "hint",
+    ],
+    [
+      "transcription is cancelled during the silence read",
+      (session) => ({
+        isSilentAudio: () =>
+          after(() => {
+            session().cancelTranscription();
+            return false;
+          }),
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the view is dismissed during a read that finds silence",
+      (session) => ({
+        isSilentAudio: () =>
+          after(() => {
+            session().cancel();
+            return true;
+          }),
+      }),
+      "kept",
+      "no hint",
+    ],
+    [
+      "the view is dismissed while the silence failure is announced",
+      (session) => ({
+        isSilentAudio: async () => true,
+        showToast: async ({ title }) => {
+          if (title === "Dictation failed") session().cancel();
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "transcription is cancelled while the silence failure is announced",
+      (session) => ({
+        isSilentAudio: async () => true,
+        showToast: async ({ title }) => {
+          if (title === "Dictation failed") session().cancelTranscription();
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the transcript is empty",
+      () => ({ startTranscriber: () => resolvedTask(Promise.resolve(" \n")) }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the view is dismissed as the transcript arrives",
+      (session) => ({
+        startTranscriber: () =>
+          resolvedTask(
+            after(() => {
+              session().cancel();
+              return "late words";
+            }),
+          ),
+      }),
+      "kept",
+      "no hint",
+    ],
+    [
+      "transcription is cancelled as the transcript arrives",
+      (session) => ({
+        startTranscriber: () =>
+          resolvedTask(
+            after(() => {
+              session().cancelTranscription();
+              return "late words";
+            }),
+          ),
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the copy fails",
+      () => ({
+        copyToClipboard: () => Promise.reject(new Error("clipboard")),
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "transcription is cancelled during the copy",
+      (session) => ({
+        copyToClipboard: async () => session().cancelTranscription(),
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the view is dismissed during the copy",
+      (session) => ({ copyToClipboard: async () => session().cancel() }),
+      "kept",
+      "no hint",
+    ],
+    [
+      "the view is dismissed during the success toast",
+      (session) => ({
+        showToast: async ({ title }) => {
+          if (title === "Copied transcript") session().cancel();
+        },
+      }),
+      "kept",
+      "no hint",
+    ],
+    [
+      "transcription is cancelled during the success toast",
+      (session) => ({
+        showToast: async ({ title }) => {
+          if (title === "Copied transcript") session().cancelTranscription();
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the success toast fails",
+      () => ({
+        showToast: async ({ title }) => {
+          if (title === "Copied transcript") throw new Error("toast");
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    ["the transcript is delivered", () => ({}), "deleted", "no hint"],
+  ])(
+    "when %s, the recording is settled (#944)",
+    async (_, overrides, fate, hint) => {
+      let session: DictationSession;
+      const deps = createDeps(overrides(() => session));
+
+      session = startDictationSession({}, deps.setState, deps);
+      await session.done;
+
+      expect(vi.mocked(deps.cleanupTempDir).mock.calls).toEqual(
+        fate === "deleted" ? [["/tmp/session"]] : [],
+      );
+      const hints = deps.states.flatMap((state) =>
+        state.status === "error" && state.hint ? [state.hint] : [],
+      );
+      expect([...new Set(hints)]).toEqual(
+        hint === "hint"
+          ? [expect.stringContaining("kept at /tmp/session/dictation.wav")]
+          : [],
+      );
+    },
+  );
+
+  it("copies nothing when the view is dismissed as the transcript arrives", async () => {
+    let session: DictationSession;
+    const deps = createDeps({
+      startTranscriber: () =>
+        resolvedTask(
+          after(() => {
+            session.cancel();
+            return "late words";
+          }),
+        ),
+    });
+
+    session = startDictationSession({}, deps.setState, deps);
+    await session.done;
+
+    expect(deps.copyToClipboard).not.toHaveBeenCalled();
+    expect(deps.states.some((state) => state.status === "ok")).toBe(false);
+  });
+
   it("does not warn about no signal once a meter sample has been seen", async () => {
     let clock = 0;
     let emit!: (patch: RecordingPatch) => void;
@@ -1461,6 +1683,11 @@ function livePreflight() {
     cliVersion: "1.29.1",
     features: ["transcribe", "record.live"],
   }));
+}
+
+async function after<T>(act: () => T): Promise<T> {
+  await flushPromises();
+  return act();
 }
 
 function resolvedTask<T>(done: Promise<T>): RunningTask<T> {

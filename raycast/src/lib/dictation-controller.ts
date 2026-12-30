@@ -46,15 +46,9 @@ export function startDictationSession(
   let cancelled = false;
   let stopRequested = false;
   let tempDir: string | null = null;
-  let audioPath: string | null = null;
+  // spent: proven silent or delivered, so nothing in it is left to recover (#944).
+  let recording: { path: string; spent: boolean } | null = null;
   let recordedSeconds = 0;
-  // captureComplete latches when recordPhase returns — the WAV exists on disk
-  // from that instant, before the multi-second silence read — so a dismiss or
-  // failure during that read still keeps it. confirmedSilent is the separate
-  // decision that a recording proven silent may be deleted (#944).
-  let captureComplete = false;
-  let confirmedSilent = false;
-  let keepAudio = false;
   let stopMonitoring: (() => void) | null = null;
   let recorder: RunningTask<unknown> | null = null;
   let liveRecorder: LiveRecorderTask | null = null;
@@ -71,22 +65,14 @@ export function startDictationSession(
       cancelled = true;
       transcriber?.stop();
       stopTranscribeTimer?.();
-      // A deliberate cancel of transcription must not cost the recording once
-      // it has been captured — keep it and name it, same as a failure (#944).
-      if (captureComplete && audioPath) {
-        keepAudio = true;
-        setState({
-          status: "error",
-          message: "Transcription cancelled.",
-          hint: keptAudioHint(audioPath),
-        });
-      } else {
-        setState({ status: "error", message: "Transcription cancelled." });
-      }
+      setState({
+        status: "error",
+        message: "Transcription cancelled.",
+        hint: keptHint(),
+      });
     },
     cancel: () => {
       cancelled = true;
-      if (captureComplete) keepAudio = true;
       // A dismissed live session discards its transcript, so nothing waits on the stop ladder (#947).
       if (liveRecorder) liveRecorder.abort();
       else recorder?.stop();
@@ -99,6 +85,18 @@ export function startDictationSession(
 
   session.done = run();
   return session;
+
+  // A cancelled session keeps whatever it captured, even a spent recording (#944).
+  function keptPath(): string | undefined {
+    return recording && (cancelled || !recording.spent)
+      ? recording.path
+      : undefined;
+  }
+
+  function keptHint(): string | undefined {
+    const path = keptPath();
+    return path && keptAudioHint(path);
+  }
 
   async function run() {
     // Best-effort sweep of recordings kept by earlier failed sessions (#944);
@@ -136,7 +134,6 @@ export function startDictationSession(
 
       tempDir = await deps.createTempDir();
       const file = join(tempDir, "dictation.wav");
-      audioPath = file;
 
       const captured = await recordPhase(
         () => deps.startRecorder(kesha, file, maxSeconds),
@@ -146,38 +143,31 @@ export function startDictationSession(
 
       // The WAV is on disk now; a dismiss or failure past this point — even
       // during the silence read below — must not discard it (#944).
-      captureComplete = true;
+      recording = { path: file, spent: false };
 
-      if (await deps.isSilentAudio(audioPath)) {
-        confirmedSilent = true;
+      if (await deps.isSilentAudio(file)) {
+        recording = { path: file, spent: true };
         throw new Error(
           "Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device.",
         );
       }
 
-      const result = await transcribePhase(kesha, audioPath);
+      const result = await transcribePhase(kesha, file);
       if (!result || cancelled) return;
 
       await deliverTranscript(result);
+      recording = { path: file, spent: true };
     } catch (err: unknown) {
-      if (cancelled) {
-        if (captureComplete) keepAudio = true;
-        return;
-      }
-      // A recording proven silent is worthless — delete it; any other
-      // post-capture failure keeps the recording for recovery (#944).
-      keepAudio = captureComplete && !confirmedSilent;
+      if (cancelled) return;
       await deps.showToast({ style: "failure", title: "Dictation failed" });
       setState({
         status: "error",
         message: err instanceof Error ? err.message : String(err),
-        hint: keepAudio && audioPath ? keptAudioHint(audioPath) : undefined,
+        hint: keptHint(),
       });
     } finally {
       releaseResources();
-      // Keep the recording when transcription failed so it can be recovered
-      // from the CLI; otherwise the private temp dir is cleaned up (#944).
-      if (tempDir && !keepAudio) await deps.cleanupTempDir(tempDir);
+      if (tempDir && !keptPath()) await deps.cleanupTempDir(tempDir);
     }
   }
 

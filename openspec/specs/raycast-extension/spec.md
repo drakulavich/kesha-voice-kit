@@ -688,8 +688,8 @@ user-visible location and SHALL never leave the machine.
 > `mkdtemp` under the OS temp dir, prefix `raycast-kesha-dictate-`); the WAV
 > path is `join(tempDir, "dictation.wav")` inside `run()`. Removal in the
 > session's `finally` via `cleanupTempDir`
-> (`rm(dir, { recursive: true, force: true })`), skipped when `keepAudio` is set
-> (`captureComplete && !confirmedSilent` on failure, `captureComplete` on cancel; #944).*
+> (`rm(dir, { recursive: true, force: true })`), skipped when `keptPath`
+> names a recording (captured and not yet spent, or any captured one on cancel; #944).*
 
 ### Requirement: Not-found guidance works for users without bun
 When the kesha CLI cannot be resolved, the extension's guidance SHALL present a Homebrew-first install path, mention the bun alternative, include the mandatory `kesha install` follow-up step, and demote the probed-paths listing to a secondary troubleshooting line.
