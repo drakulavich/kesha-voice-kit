@@ -759,7 +759,8 @@ identifier it has.
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
 cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
 printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
-up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
+up Kokoro TTS with a voice this install brought: that of the first requested language other than Russian.
+With only `--tts ru` it SHALL NOT warm up Kokoro.
 
 #### Scenario: First install on Apple Silicon
 
@@ -767,6 +768,13 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 - WHEN Maks runs `kesha install`
 - THEN the ASR warm-up runs and the Engine prints `ASR backend warmed up (dt=<n>ms).`
 - AND subsequent `kesha audio.ogg` invocations start without the ANE compile delay
+
+#### Scenario: Ira installs only the Portuguese voice on Apple Silicon
+
+- GIVEN no English voice is installed
+- WHEN Ira runs `kesha install --tts pt`
+- THEN Kokoro is warmed up with the Portuguese voice
+- AND the install ends without a warning about a missing voice
 
 #### Scenario: Warm-up failure does not block install
 
@@ -785,7 +793,7 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > *Technical Note — cold-start costs: CoreML ANE compile ~20–30 s on darwin-arm64, ORT
 > session init ~500 ms on ONNX. The ASR
 > warm-up instantiates the Backend once. `--no-warmup` is an Engine-level flag the CLI
-> forwards. The Kokoro warm-up calls `kesha-engine say` to prime the FluidAudio CoreML
+> forwards. The Kokoro warm-up calls `kesha-engine say --voice auto --lang <language>` to prime the FluidAudio CoreML
 > cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`

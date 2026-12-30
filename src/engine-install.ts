@@ -18,7 +18,6 @@ import { PATH_ERRNOS } from "./path-errnos";
 import { keshaCacheDir } from "./paths";
 import { createLiveStatus, streamResponseToFile, sweepStagingFiles } from "./progress";
 import { interruptedRun } from "./process-tree";
-import { DEFAULT_VOICE_ID } from "./voice-routing";
 import { getVersionMarkerPath, readInstalledEngineVersion, writeInstalledEngineVersion } from "./engine-version-marker";
 
 export { SIDECARS } from "./engine-targets";
@@ -395,7 +394,7 @@ async function downloadSidecar(spec: SidecarSpec, binPath: string, version: stri
 }
 
 /** `timeoutMs` exists for tests; install always uses the default. */
-export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Promise<void> {
+export async function warmDarwinKokoro(binPath: string, lang: string, timeoutMs = 180_000): Promise<void> {
   if (!isDarwinArm64()) return;
   // Kokoro now runs in-engine (FluidAudio CoreML, system_kokoro) — warm it by
   // exercising the engine's own `say`, not a sidecar. The first synthesis
@@ -405,11 +404,11 @@ export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Pr
   const outPath = join(tmpdir(), `kesha-kokoro-warmup-${process.pid}.wav`);
   let args: string[];
   try {
-    const validated = validateArgv(["say", "--voice", DEFAULT_VOICE_ID, "--out", outPath, "Kesha warmup."], await getDescribe());
+    const validated = validateArgv(["say", "--voice", "auto", "--lang", lang, "--out", outPath, "Kesha warmup."], await getDescribe());
     for (const warning of validated.warnings) log.warn(warning);
     args = validated.argv;
   } catch (e) {
-    log.warn(`FluidAudio Kokoro warmup skipped (${errorMessage(e)}); first \`kesha say en-*\` may still be slow.`);
+    log.warn(`FluidAudio Kokoro warmup skipped (${errorMessage(e)}); the first \`kesha say\` may still be slow.`);
     return;
   }
   log.progress("Warming FluidAudio Kokoro CoreML cache...");
@@ -425,12 +424,12 @@ export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Pr
     const interrupted = interruptedRun(exitCode);
     if (interrupted) throw interrupted;
     if (aborted) {
-      log.warn("FluidAudio Kokoro warmup timed out; first `kesha say en-*` may still be slow.");
+      log.warn("FluidAudio Kokoro warmup timed out; the first `kesha say` may still be slow.");
       return;
     }
     if (exitCode !== 0 || events.invalid.length > 0 || events.error) {
       const err = engineFailure("say", events, exitCode);
-      log.warn(`FluidAudio Kokoro warmup failed (${errorMessage(err)}); first \`kesha say en-*\` may still be slow.`);
+      log.warn(`FluidAudio Kokoro warmup failed (${errorMessage(err)}); the first \`kesha say\` may still be slow.`);
       return;
     }
 
@@ -438,7 +437,7 @@ export async function warmDarwinKokoro(binPath: string, timeoutMs = 180_000): Pr
   } catch (e) {
     // A launch failure was never the warmup's to swallow, and an interrupt is the user's.
     if (e instanceof KeshaError && (e.code === "E_INTERRUPTED" || e.code === "E_ENGINE_SPAWN")) throw e;
-    log.warn(`FluidAudio Kokoro warmup failed (${errorMessage(e)}); first \`kesha say en-*\` may still be slow.`);
+    log.warn(`FluidAudio Kokoro warmup failed (${errorMessage(e)}); the first \`kesha say\` may still be slow.`);
   } finally {
     try {
       rmSync(outPath, { force: true });
@@ -994,9 +993,9 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   // Warm the FluidAudio Kokoro CoreML cache only when a Kokoro language is
   // requested. Russian (`ru`) routes through GigaEdge, not Kokoro, so a
   // Russian-only install has nothing to warm.
-  const wantsKokoro = (options.ttsLangs ?? []).some((l) => l !== "ru");
-  if (wantsKokoro) {
-    await warmDarwinKokoro(binPath);
+  const kokoroLang = options.ttsLangs?.find((l) => l !== "ru");
+  if (kokoroLang) {
+    await warmDarwinKokoro(binPath, kokoroLang);
   }
 
   if (canWriteEngineDir) {
