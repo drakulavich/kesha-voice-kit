@@ -91,6 +91,16 @@ describe("lanes folded into ci.yml", () => {
     expect((ci as unknown as { on: { pull_request: { types: string[] } } }).on.pull_request.types).toContain("ready_for_review");
   });
 
+  test("🧪 CI fails on a draft, so no green stays on the commit when it becomes ready (#1987)", () => {
+    const { steps } = ci.jobs.ci as unknown as { steps: { if?: string; run?: string }[] };
+    expect(steps).toEqual([
+      expect.objectContaining({
+        if: "github.event.pull_request.draft || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')",
+        run: "exit 1",
+      }),
+    ]);
+  });
+
   // A pull request that changes only the Dockerfile skips the unit tests.
   test("docker-rehearsal does not wait for the unit tests", () => {
     expect(ci.jobs["docker-rehearsal"]).toMatchObject({
