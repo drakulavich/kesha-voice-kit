@@ -51,3 +51,8 @@ export function predatesV211(version: string): boolean {
 export function predatesV214(version: string): boolean {
   return predates(version, "2.14.0-0");
 }
+
+/** Engines before v2.15 load the ONNX encoder from one file (#1976). */
+export function predatesV215(version: string): boolean {
+  return predates(version, "2.15.0-0");
+}

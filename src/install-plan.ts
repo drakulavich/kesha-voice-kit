@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { checkEngineWritable, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { predatesV211, predatesV214, readInstalledEngineVersion } from "./engine-version-marker";
+import { predatesV211, predatesV214, predatesV215, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
@@ -127,20 +127,21 @@ function russianVoiceFor(version: string): { name: string; files: PlanFile[]; in
     : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
 }
 
+const withoutEncoder = ASR_FILES.filter((file) => !file.relPath.includes("/encoder-model."));
+
 /** Engines before v2.11 load the fp32 encoder: a graph and its 2.4 GB of weights. */
 export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
   { relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes: 41770866 },
   { relPath: "models/parakeet-tdt-v3/encoder-model.onnx.data", sizeBytes: 2435420160 },
-  ...ASR_FILES.filter((file) => !file.relPath.endsWith("/encoder-model.onnx")),
+  ...withoutEncoder,
 ];
 
-const UNSIGNED_ENCODER_ASR_FILES: PlanFile[] = ASR_FILES.map((file) =>
-  file.relPath.endsWith("/encoder-model.onnx") ? { ...file, sizeBytes: 655248516 } : file,
-);
+const oneFileEncoder = (sizeBytes: number): PlanFile[] => [{ relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes }, ...withoutEncoder];
 
 function onnxAsrFilesFor(version: string): PlanFile[] {
   if (predatesV211(version)) return OLDER_ENGINE_ASR_FILES;
-  return predatesV214(version) ? UNSIGNED_ENCODER_ASR_FILES : ASR_FILES;
+  if (predatesV214(version)) return oneFileEncoder(655248516);
+  return predatesV215(version) ? oneFileEncoder(655163241) : ASR_FILES;
 }
 
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {

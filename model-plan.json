@@ -1,6 +1,7 @@
 {
   "asr": [
-    { "relPath": "models/parakeet-tdt-v3/encoder-model.onnx", "sizeBytes": 655163241 },
+    { "relPath": "models/parakeet-tdt-v3/encoder-model.onnx", "sizeBytes": 982381 },
+    { "relPath": "models/parakeet-tdt-v3/encoder-model.level2.onnx.data", "sizeBytes": 654221312 },
     { "relPath": "models/parakeet-tdt-v3/decoder_joint-model.onnx", "sizeBytes": 72520893 },
     { "relPath": "models/parakeet-tdt-v3/nemo128.onnx", "sizeBytes": 139764 },
     { "relPath": "models/parakeet-tdt-v3/vocab.txt", "sizeBytes": 93939 }

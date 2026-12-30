@@ -105,6 +105,20 @@ issue/PR that drove it). Newest concerns first within each section.
 - **Status:** active ([#1907](https://github.com/drakulavich/kesha-voice-kit/issues/1907)); replaces the unsigned
   weights of [#1767](https://github.com/drakulavich/kesha-voice-kit/issues/1767), which has the comparison with fp32.
 
+### The ONNX encoder ships already optimised, its weights in a second file
+- **Decision:** `ASR_FILES` has that int8 encoder after ONNX Runtime's level 2 graph optimisations, as a 1 MB graph and
+  654 MB of weights. The Engine loads it with graph optimisation off.
+- **Context:** ONNX Runtime repeated the optimisation at every start. On 4-core Linux runners the encoder now loads in
+  0.57 to 0.64 s instead of 1.39 to 1.81 s, on Windows in 0.70 to 0.90 s instead of 1.51 to 1.76 s. Peak memory on Linux
+  falls from 1180 to 760 MB.
+- **Rationale:** word error rates on FLEURS `ru_ru` and `en_us` moved by −0.028 to +0.014 points, with AVX-512 and without, and no
+  text was empty ([measurements](https://github.com/drakulavich/kesha-voice-kit/issues/1976#issuecomment-8212920424)).
+- **Alternatives:** one file with the weights inside gives the same output but loads in 1.0 to 1.4 s on Linux, since the weights are
+  read instead of mapped. Level 3 depends on the processor: a file made with it gave wrong text without an error on another one.
+  A copy saved on the user's machine: 1.19 GB more on disk
+  ([#1908](https://github.com/drakulavich/kesha-voice-kit/issues/1908#issuecomment-8191831926)).
+- **Status:** active ([#1976](https://github.com/drakulavich/kesha-voice-kit/issues/1976)).
+
 ### Russian accuracy on FLEURS (ONNX, Linux x64)
 
 Measured in GitHub Actions on `ubuntu-latest` with a source-built portable engine, ONNX fp32, December 2026 ([#1705](https://github.com/drakulavich/kesha-voice-kit/issues/1705)). Sets: FLEURS `ru_ru` test (775 clips, 15 098 reference words) and the ten English TTS clips of `tests/fixtures/benchmark-en`. WER is word-level after lowercasing, `ё` → `е` and stripping everything but letters and digits.
