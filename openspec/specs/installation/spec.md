@@ -668,6 +668,17 @@ bytes is not counted, though the install replaces it.
 > command does not name are not listed, though `rust/src/models/mod.rs::install` replaces those of their files a new
 > release pins differently.*
 
+### Requirement: The Install plan counts nothing for models another release's Engine reports installed
+
+When `--engine-version` names a release other than the one this CLI pins, and the installed Engine reports a
+component installed, the plan SHALL count nothing for it, though the install may still fetch a missing or changed file.
+
+#### Scenario: Maks plans the installed Engine of another release
+
+- GIVEN Engine 2.15.0 is installed, reports the audio language model installed, and its `config.json` is missing
+- WHEN Maks runs `kesha install --plan --engine-version 2.15.0` from a CLI that pins 2.16.0
+- THEN the audio language model is marked `cached` and counts 0 B
+
 ### Requirement: The Install plan sizes the Engine only from the release the CLI pins
 
 The Install plan SHALL take Engine and Sidecar sizes from the Engine pin injected into

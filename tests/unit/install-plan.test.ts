@@ -254,6 +254,10 @@ describe("the plan's download economics", () => {
     await withCache("cached", async (cacheRoot) => {
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
 
+      seed(cacheRoot, "models/lang-id-ecapa", 1);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
+      unlinkSync(join(cacheRoot, "models/lang-id-ecapa"));
+
       for (const file of modelPlan.langId) seed(cacheRoot, file.relPath, file.sizeBytes);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
 
@@ -719,6 +723,7 @@ describe("Engine model state", () => {
       seedLangId(cache, (pinned) => (pinned === 174 ? 173 : pinned));
       const plan = await renderInstallPlan({ backend: "coreml" });
       expect({ status: status(plan, "Audio language ID ECAPA"), network: network(plan) }).toEqual({ status: "cached", network: "174 B" });
+      expect(plan).toContain("(86088506 bytes, cached, model cache)\n    this run downloads 174 B of it\n");
     } finally {
       removeTempDir(dir);
     }
@@ -729,6 +734,8 @@ describe("Engine model state", () => {
     try {
       seedLangId(cache, (pinned) => pinned + 1);
       expect(network(await renderInstallPlan({ backend: "coreml", engineVersion: "2.15.0" }))).toBe("0 B");
+      writeModelStateEngine(join(dir, "engine", "bin"), { asr: false, langId: false, vad: false });
+      expect(network(await renderInstallPlan({ backend: "coreml", engineVersion: "2.15.0" }))).toBe("86.1 MB");
     } finally {
       removeTempDir(dir);
     }

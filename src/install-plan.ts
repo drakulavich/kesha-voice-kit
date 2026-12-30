@@ -117,7 +117,10 @@ function releaseAssetSize(assetName: string, version: string): number | null {
 
 /** By size: a hash would read hundreds of MB for one figure. */
 function filesToDownload(root: string, files: PlanFile[]): PlanFile[] {
-  return files.filter((file) => statSync(join(root, file.relPath), { throwIfNoEntry: false })?.size !== file.sizeBytes);
+  return files.filter((file) => {
+    const path = join(root, file.relPath);
+    return !existsSync(path) || statSync(path).size !== file.sizeBytes;
+  });
 }
 
 function runBytes(c: PlanComponent): number {
