@@ -144,6 +144,11 @@ function onnxAsrFilesFor(version: string): PlanFile[] {
   return predatesV215(version) ? oneFileEncoder(655163241) : ASR_FILES;
 }
 
+/** Engines before v2.15 do not fetch the language ID model's config.json (#1978). */
+function langIdFilesFor(version: string): PlanFile[] {
+  return predatesV215(version) ? LANG_ID_FILES.filter((file) => !file.relPath.endsWith("/config.json")) : LANG_ID_FILES;
+}
+
 export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
   return files.every((file) => {
     const path = join(cacheRoot, file.relPath);
@@ -429,7 +434,7 @@ function assembleComponents(input: {
       : modelBundle("ASR Parakeet TDT Ultra", onnxAsrFilesFor(input.version), "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
-      LANG_ID_FILES,
+      langIdFilesFor(input.version),
       "required for --json, --toon, --format transcript, --lang, and --verbose language metadata",
       "langId",
     ),

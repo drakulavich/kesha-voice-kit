@@ -309,6 +309,14 @@ pub(super) const LANG_ID_FILES: &[ModelFile] = &[
     },
 ];
 
+/// Hugging Face counts a repository's downloads by requests for this file. Outside
+/// `LANG_ID_FILES`, or a cache without it would read as a missing model (#1978).
+pub(super) const LANG_ID_CONFIG: ModelFile = ModelFile {
+    rel_path: "models/lang-id-ecapa/config.json",
+    url: "https://huggingface.co/drakulavich/SpeechBrain-coreml/resolve/f5acab2cd0dda56ad6a9ee4f753edcb49817c93b/config.json",
+    sha256: "9c16d8a0a456f17fbbebbb1c646936f923a4c0093cea5ab829f52de6e98a1378",
+};
+
 /// Parakeet TDT v3's languages, the `asr.models` row `describe` publishes for it.
 pub fn asr_languages() -> &'static [&'static str] {
     &[
@@ -1493,7 +1501,11 @@ mod manifest_tests {
 
         #[cfg(not(feature = "coreml"))]
         assert_plan_paths(&plan, "asr", ASR_FILES);
-        assert_plan_paths(&plan, "langId", LANG_ID_FILES);
+        assert_plan_paths(
+            &plan,
+            "langId",
+            &[LANG_ID_FILES, &[LANG_ID_CONFIG]].concat(),
+        );
         assert_plan_paths(&plan, "vad", VAD_FILES);
 
         assert_plan_paths(&plan, "cohere", COHERE_FILES);
@@ -1911,6 +1923,7 @@ mod manifest_tests {
         for f in LANG_ID_FILES {
             assert_pins_immutable_revision(f);
         }
+        assert_pins_immutable_revision(&LANG_ID_CONFIG);
         #[cfg(feature = "tts")]
         for f in GIGAEDGE_RU_FILES {
             assert_pins_immutable_revision(f);

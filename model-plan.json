@@ -9,7 +9,8 @@
   "langId": [
     { "relPath": "models/lang-id-ecapa/lang-id-ecapa.onnx", "sizeBytes": 759814 },
     { "relPath": "models/lang-id-ecapa/lang-id-ecapa.onnx.data", "sizeBytes": 85327872 },
-    { "relPath": "models/lang-id-ecapa/labels.json", "sizeBytes": 646 }
+    { "relPath": "models/lang-id-ecapa/labels.json", "sizeBytes": 646 },
+    { "relPath": "models/lang-id-ecapa/config.json", "sizeBytes": 174 }
   ],
   "vad": [{ "relPath": "models/silero-vad/silero_vad.onnx", "sizeBytes": 2327524 }],
   "g2pCharsiu": [

@@ -60,11 +60,7 @@ pub fn install(no_cache: bool) -> Result<()> {
 
     // Always hash-verify even on cache hits — catches silent corruption (#174).
     // 4-worker pool (#178) overlaps ASR + lang-id round-trips within HF's per-IP tolerance.
-    #[cfg(not(feature = "coreml"))]
-    let manifest: Vec<&ModelFile> = ASR_FILES.iter().chain(LANG_ID_FILES.iter()).collect();
-    #[cfg(feature = "coreml")]
-    let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
-    install_required(&cache, &manifest, no_cache)?;
+    install_required(&cache, &required_files(), no_cache)?;
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
         let ane = fluidaudio_ane_kokoro_dir()?;
@@ -79,6 +75,16 @@ pub fn install(no_cache: bool) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// The model files every install of this build fetches.
+fn required_files() -> Vec<&'static ModelFile> {
+    let mut files: Vec<&ModelFile> = Vec::new();
+    #[cfg(not(feature = "coreml"))]
+    files.extend(ASR_FILES);
+    files.extend(LANG_ID_FILES);
+    files.push(&LANG_ID_CONFIG);
+    files
 }
 
 /// Every opt-in model file this build keeps in the Kesha cache.
@@ -124,6 +130,19 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("weights.bin"), b"weights").unwrap();
         }
+    }
+
+    #[test]
+    fn every_install_fetches_the_file_hugging_face_counts() {
+        let counted = required_files()
+            .into_iter()
+            .find(|f| f.rel_path == "models/lang-id-ecapa/config.json")
+            .expect("config.json is not in the install");
+        assert_eq!(counted.url, "https://huggingface.co/drakulavich/SpeechBrain-coreml/resolve/f5acab2cd0dda56ad6a9ee4f753edcb49817c93b/config.json");
+        assert_eq!(
+            counted.sha256,
+            "9c16d8a0a456f17fbbebbb1c646936f923a4c0093cea5ab829f52de6e98a1378"
+        );
     }
 
     #[test]

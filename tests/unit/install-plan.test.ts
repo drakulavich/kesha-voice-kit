@@ -706,6 +706,20 @@ describe("Engine model state", () => {
     }
   });
 
+  test("the language ID size counts config.json only for engines that fetch it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-langid-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
+    try {
+      const bytes = async (engineVersion: string) =>
+        /Audio language ID ECAPA: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
+      expect({ before: await bytes("2.14.0"), after: await bytes("2.15.0") }).toEqual({ before: "86088332", after: "86088506" });
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
   test("a Russian plan for an engine before v2.11 counts the Vosk files", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-vosk-"));
     process.env.HOME = dir;
