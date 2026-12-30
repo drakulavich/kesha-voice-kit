@@ -191,7 +191,7 @@ A platform pre-check that runs before anything is downloaded SHALL report `E_UNS
 
 ### Requirement: An Engine older than the oldest supported version is refused
 
-Every command that needs the Engine SHALL refuse one older than 2.15.0 with `E_ENGINE_PROTOCOL` and a hint that names `kesha install`. The version is the Recorded Engine version; when none is recorded, the CLI SHALL ask the Engine for it with `--version`, once per process. An Engine that names no version SHALL be used.
+Every command that needs the Engine SHALL refuse one older than 2.15.0 with `E_ENGINE_PROTOCOL` and a hint that names `kesha install`. The version is the Recorded Engine version; when none is recorded, the CLI SHALL ask the Engine for it with `--version`, and SHALL NOT ask an accepted Engine again in the same process. An Engine that names no version SHALL be used.
 
 #### Scenario: Maks points the CLI at an old Engine without a recorded version
 
