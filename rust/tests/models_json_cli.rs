@@ -31,6 +31,15 @@ fn models_json_on_an_empty_cache_prints_every_component_not_installed() {
             "{key} reads installed on an empty cache: {state}"
         );
     }
+    if cfg!(feature = "coreml") {
+        let asr = format!(
+            "{}/cache/fluidaudio/parakeet-tdt-0.6b-v3",
+            tmp.path().display()
+        );
+        assert_eq!(v["roots"]["asr"], asr, "{v}");
+    } else {
+        assert_eq!(v["roots"], serde_json::json!({}), "{v}");
+    }
 }
 
 #[test]

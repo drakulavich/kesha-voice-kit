@@ -1039,6 +1039,7 @@ Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed 
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.
 When the install would replace that Engine with another version, the plan SHALL compare the files on disk with the planned ones instead.
+The Engine's `models --json` SHALL also name, under `roots`, the directory the Engine checks for each model it reads from FluidAudio's trees: `asr`, `aneEn`, `aneZh` and `kokoroG2p`, or none on a build that reads no such tree.
 
 #### Scenario: Maks checks status on a working install
 
@@ -1078,8 +1079,20 @@ When the install would replace that Engine with another version, the plan SHALL 
 - WHEN Ira runs `kesha install --plan --cohere`
 - THEN Cohere is marked `needed` and its size is in the expected network total
 
+#### Scenario: The Engine still reads Maks's legacy ASR bundle
+
+- GIVEN Maks's Apple Silicon Mac with a complete Parakeet bundle in `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3`
+- WHEN the Engine answers `models --json`
+- THEN `roots.asr` is the absolute path of that directory
+
+#### Scenario: A fresh install reads every FluidAudio model from the cache
+
+- GIVEN an Apple Silicon Mac with no FluidAudio directory outside the Model cache
+- WHEN the Engine answers `models --json`
+- THEN every path in `roots` is under `fluidaudio/` in the Model cache
+
 > *Technical Note — Engine: `rust/src/cli/models.rs` over
-> `rust/src/models/paths.rs::is_cached_in`; CLI readers: `src/status.ts`,
+> `rust/src/models/paths.rs::is_cached_in` and `ModelRoots::fluid_dirs`; CLI readers: `src/status.ts`,
 > `src/doctor.ts::collectOptionalComponents` and `src/doctor.ts::collectTts`, `src/install-plan.ts`. The command
 > is separate from `describe` because `getDescribe` (`src/engine.ts`) caches by
 > binary mtime.*

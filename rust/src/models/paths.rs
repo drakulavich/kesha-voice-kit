@@ -503,6 +503,23 @@ impl ModelRoots {
             kokoro_g2p: fluidaudio_kokoro_g2p_dir()?,
         })
     }
+
+    /// The directories in FluidAudio's trees, keyed like the components read from them.
+    pub fn fluid_dirs(&self) -> serde_json::Map<String, serde_json::Value> {
+        let dirs: &[(&str, &Path)] = &[
+            #[cfg(feature = "coreml")]
+            ("asr", &self.fluid_asr),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ("aneEn", &self.ane),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ("aneZh", &self.ane_zh),
+            #[cfg(all(system_kokoro, target_arch = "aarch64"))]
+            ("kokoroG2p", &self.kokoro_g2p),
+        ];
+        dirs.iter()
+            .map(|(key, dir)| (key.to_string(), dir.display().to_string().into()))
+            .collect()
+    }
 }
 
 /// Install state of every `model-plan.json` component this build uses, keyed the same way,
@@ -935,5 +952,53 @@ mod models_json_tests {
         let voices = &component_states(&at)["aneVoices"];
         assert_eq!(voices["en"], Value::Bool(true));
         assert_eq!(voices["es"], Value::Bool(false));
+    }
+
+    #[cfg(all(feature = "coreml", system_kokoro, target_arch = "aarch64"))]
+    fn fluid_dirs_with_home(home: &str) -> Value {
+        use crate::util::test_env::{lock, EnvGuard};
+        let lock = lock();
+        let _home = EnvGuard::set(&lock, "HOME", home);
+        let _cache = EnvGuard::set(&lock, "KESHA_CACHE_DIR", &format!("{home}/cache"));
+        Value::Object(ModelRoots::resolve().unwrap().fluid_dirs())
+    }
+
+    #[cfg(all(feature = "coreml", system_kokoro, target_arch = "aarch64"))]
+    #[test]
+    fn models_json_names_a_legacy_asr_bundle_and_the_cache_for_kokoro() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().to_str().unwrap();
+        let legacy =
+            format!("{home}/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3");
+        for name in FLUID_ASR_REQUIRED {
+            fs::create_dir_all(Path::new(&legacy).join(name)).unwrap();
+        }
+        assert_eq!(
+            fluid_dirs_with_home(home),
+            serde_json::json!({
+                "asr": legacy,
+                "aneEn": format!("{home}/cache/fluidaudio/kokoro-82m-coreml/ANE"),
+                "aneZh": format!("{home}/cache/fluidaudio/kokoro-82m-coreml/ANE-zh"),
+                "kokoroG2p": format!("{home}/cache/fluidaudio/kokoro"),
+            })
+        );
+    }
+
+    #[cfg(all(feature = "coreml", system_kokoro, target_arch = "aarch64"))]
+    #[test]
+    fn models_json_names_a_legacy_kokoro_tree_and_the_cache_for_asr() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().to_str().unwrap();
+        let legacy = format!("{home}/.cache/fluidaudio/Models/kokoro-82m-coreml");
+        fs::create_dir_all(format!("{legacy}/ANE")).unwrap();
+        assert_eq!(
+            fluid_dirs_with_home(home),
+            serde_json::json!({
+                "asr": format!("{home}/cache/fluidaudio/parakeet-tdt-0.6b-v3"),
+                "aneEn": format!("{legacy}/ANE"),
+                "aneZh": format!("{legacy}/ANE-zh"),
+                "kokoroG2p": format!("{home}/.cache/fluidaudio/Models/kokoro"),
+            })
+        );
     }
 }

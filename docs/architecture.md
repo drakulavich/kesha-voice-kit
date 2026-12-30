@@ -191,7 +191,8 @@ SKILL.md              OpenClaw skill manifest (shipped in the npm package)
    - `getEngineCapabilities` is a thin view over the describe document, used by
      `init`, `install` and the install plan. Model install state comes from
      `kesha-engine models --json` (`engineModelStates` in `src/engine.ts`), which
-     `status`, `doctor` and `install --plan` read.
+     `status`, `doctor` and `install --plan` read. Its `roots` names the FluidAudio
+     directories the Engine checks.
    - `detect-lang` and `detect-text-lang` are internal engine spawns, not `kesha`
      subcommands; `transcribe --lang-id` runs audio language ID inside the
      transcribing Engine process.
