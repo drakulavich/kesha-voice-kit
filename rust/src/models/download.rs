@@ -3069,13 +3069,22 @@ mod retry_tests {
     #[test]
     fn a_core_ml_file_put_in_place_removes_the_compiled_copies() {
         let new = b"new weights";
-        for (case, old, no_cache) in [
-            ("--no-cache over the same bytes", Some(&new[..]), true),
-            ("a deleted file", None, false),
-            ("a corrupt file", Some(&b"corrupt"[..]), false),
+        let model = "models/a/stage-00.mlmodelc/model.mil";
+        let nested = "models/a/stage-00.mlmodelc/analytics/coremldata.bin";
+        for (case, rel_path, old, no_cache) in [
+            (
+                "--no-cache over the same bytes",
+                CORE_ML_FILE,
+                Some(&new[..]),
+                true,
+            ),
+            ("a deleted file", CORE_ML_FILE, None, false),
+            ("a corrupt file", CORE_ML_FILE, Some(&b"corrupt"[..]), false),
+            ("another model.mil", model, Some(&b"old"[..]), false),
+            ("another analytics file", nested, Some(&b"old"[..]), false),
         ] {
             let (kept, result, bytes) =
-                compiled_copies_after(CORE_ML_FILE, old, vec![ok_response(new)], |root, file| {
+                compiled_copies_after(rel_path, old, vec![ok_response(new)], |root, file| {
                     download_verified(root, file, no_cache)
                 });
             result.expect(case);
@@ -3106,15 +3115,21 @@ mod retry_tests {
         assert_eq!(bytes, new);
         assert!(kept, "an ONNX file");
 
-        let (kept, result, bytes) = compiled_copies_after(
-            CORE_ML_FILE,
-            Some(b"old"),
-            vec![header_only_response("HTTP/1.1 404 Not Found")],
-            |root, file| refresh_present(root, std::slice::from_ref(file), false),
-        );
-        result.expect_err("a failed download");
-        assert_eq!(bytes, b"old");
-        assert!(kept, "a failed download");
+        for (case, response) in [
+            (
+                "a failed download",
+                header_only_response("HTTP/1.1 404 Not Found"),
+            ),
+            ("wrong bytes", ok_response(b"wrong bytes")),
+        ] {
+            let (kept, result, bytes) =
+                compiled_copies_after(CORE_ML_FILE, Some(b"old"), vec![response], |root, file| {
+                    refresh_present(root, std::slice::from_ref(file), false)
+                });
+            result.expect_err(case);
+            assert_eq!(bytes, b"old", "{case}");
+            assert!(kept, "{case}: the compiled copies went");
+        }
     }
 
     /// Another process can compile the files not replaced yet while they download.
