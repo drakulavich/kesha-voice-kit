@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { alive, cleanEnv, installed, interpreter, run, timeResident, type Answer, type Resident } from "../../scripts/benchmark-run";
+import { waitForPidExit } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
 // The benchmark runs on macOS; Windows has no process groups to kill.
@@ -14,7 +15,7 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
   });
 
   test("a timeout asks first, so the CLI can stop an Engine in a group of its own", async () => {
-    const done = await run(["sh", "-c", "trap 'echo engine stopped; exit 143' TERM; sleep 4 & wait"], {}, 200);
+    const done = await run(["sh", "-c", "trap 'sleep 1.2; echo engine stopped; exit 143' TERM; sleep 4 & wait"], {}, 200);
 
     expect([done.code, done.stdout]).toEqual([143, "engine stopped\n"]);
   });
@@ -24,6 +25,12 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
 
     expect(done.code).not.toBe(0);
     expect(done.seconds).toBeLessThan(4);
+  });
+
+  test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
+    const done = await run(["sh", "-c", "(trap '' TERM; exec sleep 30 >/dev/null 2>&1) & echo $!; wait"], {}, 200);
+
+    expect(await waitForPidExit(Number(done.stdout))).toBe(true);
   });
 
   test("the shell's KESHA_ preferences stay out of a measured program", () => {
@@ -51,7 +58,7 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
 });
 
 /** Answers in turn, one list for each start; a start beyond the lists is an error. */
-function residents(...answers: Answer[][]) {
+function residents(...answers: (Answer | Error)[][]) {
   const log: string[] = [];
   const start = async (): Promise<Resident> => {
     const own = answers.shift()!;
@@ -62,7 +69,9 @@ function residents(...answers: Answer[][]) {
       stop: async () => void log.push(`${name} stop`),
       transcribe: async (path) => {
         log.push(`${name} ${path}`);
-        return own.shift()!;
+        const answer = own.shift()!;
+        if (answer instanceof Error) throw answer;
+        return answer;
       },
     };
   };
@@ -84,11 +93,11 @@ describe("resident timing", () => {
   });
 
   test("a process that ends after its answer is replaced by a warm one", async () => {
-    const { log, start } = residents([{ text: "warm" }, { text: "a" }], [{ text: "warm" }]);
+    const { log, start } = residents([{ text: "warm" }, { text: "a" }], [{ text: "warm" }, { text: "b" }]);
 
-    await timeResident(async () => ({ ...(await start()), alive: () => false }), [clip("a")]);
+    await timeResident(async () => ({ ...(await start()), alive: () => false }), [clip("a"), clip("b")]);
 
-    expect(log).toEqual(["p1 start", "p1 a", "p1 a", "p1 stop", "p2 start", "p2 a", "p2 stop"]);
+    expect(log).toEqual(["p1 start", "p1 a", "p1 a", "p1 stop", "p2 start", "p2 a", "p2 b", "p2 stop"]);
   });
 
   test("a failed warm-up stops the process before it voids the run", async () => {
@@ -96,6 +105,16 @@ describe("resident timing", () => {
 
     await expect(timeResident(start, [clip("a")])).rejects.toThrow("warm-up failed on a: no model");
     expect(log).toEqual(["p1 start", "p1 a", "p1 stop"]);
+  });
+
+  test("a request that throws stops the process, in the warm-up and after it", async () => {
+    const warming = residents([new Error("EPIPE")]);
+    const timing = residents([{ text: "warm" }, new Error("EPIPE")]);
+
+    await expect(timeResident(warming.start, [clip("a")])).rejects.toThrow("EPIPE");
+    await expect(timeResident(timing.start, [clip("a")])).rejects.toThrow("EPIPE");
+
+    expect([warming.log.at(-1), timing.log.at(-1)]).toEqual(["p1 stop", "p1 stop"]);
   });
 });
 

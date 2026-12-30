@@ -21,12 +21,22 @@ export async function run(command: string[], env: Record<string, string>, timeou
   const started = performance.now();
   const child = Bun.spawn(command, { env: cleanEnv(env), stdout: "pipe", stderr: "pipe", detached: true });
   // The whole group: a grandchild left alive keeps the pipes open past the timeout.
-  let timer = setTimeout(() => {
-    process.kill(-child.pid, "SIGTERM");
-    timer = setTimeout(() => process.kill(-child.pid, "SIGKILL"), KILL_GRACE_MS);
+  const killGroup = (signal: "SIGTERM" | "SIGKILL") => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // Our own group refuses a signal only once it has ended: ESRCH, or EPERM while macOS still holds its zombies.
+    }
+  };
+  let force: Timer | undefined;
+  const timer = setTimeout(() => {
+    killGroup("SIGTERM");
+    force = setTimeout(killGroup, KILL_GRACE_MS, "SIGKILL");
   }, timeout);
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   clearTimeout(timer);
+  clearTimeout(force);
+  if (force) killGroup("SIGKILL");
   const seconds = (performance.now() - started) / 1000;
   const maxRss = Number(/(\d+)\s+maximum resident set size/.exec(stderr)?.[1] ?? 0);
   return { code, stdout, stderr, seconds, maxRss };
@@ -47,29 +57,35 @@ export async function installed(home: string): Promise<string[]> {
 /** A failed warm-up voids the run. */
 async function warmed(start: () => Promise<Resident>, first: SetClip): Promise<Resident> {
   const resident = await start();
-  const warmup = await resident.transcribe(first.path, timeoutMs(first));
-  if ("error" in warmup) {
+  try {
+    const warmup = await resident.transcribe(first.path, timeoutMs(first));
+    if ("error" in warmup) throw new Error(`warm-up failed on ${first.id}: ${warmup.error}`);
+    return resident;
+  } catch (error) {
     await resident.stop();
-    throw new Error(`warm-up failed on ${first.id}: ${warmup.error}`);
+    throw error;
   }
-  return resident;
 }
 
 export async function timeResident(start: () => Promise<Resident>, sample: SetClip[]) {
   const started = performance.now();
-  let resident = await warmed(start, sample[0]!);
+  let resident: Resident | undefined = await warmed(start, sample[0]!);
   const coldStart = (performance.now() - started) / 1000;
   const timings: { clip: SetClip; seconds: number; failed: boolean }[] = [];
-  for (const clip of sample) {
-    const at = performance.now();
-    const answer = await resident.transcribe(clip.path, timeoutMs(clip));
-    timings.push({ clip, seconds: (performance.now() - at) / 1000, failed: "error" in answer });
-    // A server that lives on after a failure may have lost its Engine, and the next clip would time a model load.
-    if ("error" in answer || !resident.alive()) {
-      await resident.stop();
-      resident = await warmed(start, sample[0]!);
+  try {
+    for (const clip of sample) {
+      resident ??= await warmed(start, sample[0]!);
+      const at = performance.now();
+      const answer = await resident.transcribe(clip.path, timeoutMs(clip));
+      timings.push({ clip, seconds: (performance.now() - at) / 1000, failed: "error" in answer });
+      // A server that lives on after a failure may have lost its Engine, and the next clip would time a model load.
+      if ("error" in answer || !resident.alive()) {
+        await resident.stop();
+        resident = undefined;
+      }
     }
+  } finally {
+    await resident?.stop();
   }
-  await resident.stop();
   return { coldStart, timings };
 }

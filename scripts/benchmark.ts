@@ -197,12 +197,15 @@ async function accuracy() {
       console.error(`accuracy: ${set}, ${name}, ${todo.length} clips`);
       // No warm-up: nothing is timed here, and a clip that fails counts against its system like any other.
       let resident = system.accuracy ? undefined : await system.resident();
-      for (const clip of todo) {
-        const answer = system.accuracy ? await system.accuracy(clip.path, timeoutMs(clip)) : await resident!.transcribe(clip.path, timeoutMs(clip));
-        appendFileSync(path, `${JSON.stringify({ system: name, set, id: clip.id, ...answer })}\n`);
-        if (resident && !resident.alive()) resident = await system.resident();
+      try {
+        for (const clip of todo) {
+          const answer = system.accuracy ? await system.accuracy(clip.path, timeoutMs(clip)) : await resident!.transcribe(clip.path, timeoutMs(clip));
+          appendFileSync(path, `${JSON.stringify({ system: name, set, id: clip.id, ...answer })}\n`);
+          if (resident && !resident.alive()) resident = await system.resident();
+        }
+      } finally {
+        await resident?.stop();
       }
-      await resident?.stop();
     }
   }
   const rows = jsonl<Row>(path);
