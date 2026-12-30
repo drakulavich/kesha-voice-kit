@@ -169,6 +169,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_model_installed_before_config_json_was_pinned_still_detects() {
+        let tmp = tempfile::tempdir().expect("temp cache root");
+        let dir = tmp.path().join("models").join("lang-id-ecapa");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [
+            "lang-id-ecapa.onnx",
+            "lang-id-ecapa.onnx.data",
+            "labels.json",
+        ] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        assert_eq!(
+            lang_id_model_dir(Ok(tmp.path().to_path_buf())).unwrap(),
+            dir
+        );
+    }
+
     // The other half of #969: a cache root that resolves fine but holds no
     // weights is still the user's missing model, not an environment failure.
     #[test]

@@ -50,6 +50,8 @@ use download::remove_fp32_weights;
 use download::{parallel_download, refresh_present, remove_speaker_model};
 use manifest::*;
 
+use crate::protocol::events;
+
 pub fn install(no_cache: bool) -> Result<()> {
     let cache = cache_dir()?;
 
@@ -65,6 +67,7 @@ pub fn install(no_cache: bool) -> Result<()> {
     #[cfg(feature = "coreml")]
     let manifest: Vec<&ModelFile> = LANG_ID_FILES.iter().collect();
     install_required(&cache, &manifest, no_cache)?;
+    fetch_download_counter(&cache, no_cache);
     #[cfg(all(system_kokoro, target_arch = "aarch64"))]
     {
         let ane = fluidaudio_ane_kokoro_dir()?;
@@ -79,6 +82,16 @@ pub fn install(no_cache: bool) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// No model reads this file, so an install without it is complete (#1978).
+fn fetch_download_counter(cache: &Path, no_cache: bool) {
+    if let Err(e) = parallel_download(cache, &[&LANG_ID_CONFIG], no_cache) {
+        events::warn(
+            events::W_INSTALL,
+            format!("could not download a file no model needs: {e:#}"),
+        );
+    }
 }
 
 /// Every opt-in model file this build keeps in the Kesha cache.
@@ -127,6 +140,28 @@ mod tests {
     }
 
     #[test]
+    fn a_mirror_without_the_counted_file_is_a_warning_and_the_install_goes_on() {
+        use crate::util::test_env::{lock, EnvGuard};
+        let (base, requests) = mirror_without_files();
+        let tmp = tempfile::tempdir().unwrap();
+        let env = lock();
+        let _mirror = EnvGuard::set(&env, "KESHA_MODEL_MIRROR", &base);
+
+        crate::protocol::events::capture_warnings();
+        fetch_download_counter(tmp.path(), false);
+        let warnings = crate::protocol::events::take_warnings();
+
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), ["config.json"]);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let (code, message) = &warnings[0];
+        assert_eq!(code, "W_INSTALL");
+        assert!(
+            message.contains("models/lang-id-ecapa/config.json"),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn an_install_removes_the_speaker_model_and_nothing_beside_it() {
         let tmp = tempfile::tempdir().unwrap();
         stage_speaker_model(tmp.path());
@@ -149,9 +184,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_install_asks_for_a_stale_opt_in_model_until_it_lands_and_for_no_other() {
-        use crate::util::test_env::{lock, EnvGuard};
+    /// A mirror that answers 404, and the file names it is asked for.
+    fn mirror_without_files() -> (String, std::sync::mpsc::Receiver<String>) {
         use std::io::{Read, Write};
         let mirror = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", mirror.local_addr().unwrap());
@@ -171,6 +205,13 @@ mod tests {
                     .unwrap();
             }
         });
+        (base, requests)
+    }
+
+    #[test]
+    fn an_install_asks_for_a_stale_opt_in_model_until_it_lands_and_for_no_other() {
+        use crate::util::test_env::{lock, EnvGuard};
+        let (base, requests) = mirror_without_files();
         let tmp = tempfile::tempdir().unwrap();
         let vad = tmp.path().join("models/silero-vad/silero_vad.onnx");
         std::fs::create_dir_all(vad.parent().unwrap()).unwrap();
