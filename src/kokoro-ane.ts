@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import modelPlan from "../model-plan.json" with { type: "json" };
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
@@ -14,25 +15,10 @@ export const KOKORO_ANE_NOTE =
   "staged and hash-verified by `kesha install --tts`, outside Kesha's pinned model cache " +
   "because FluidAudio resolves these paths and no other; the warm-up only compiles them";
 
-/**
- * Top level of `models/manifest.rs::ANE_EN_FILES`: the 7-stage ANE chain, its vocab, and the
- * `af_heart` pack the bundle counts as its own.
- */
-export const KOKORO_ANE_EN_REQUIRED = [
-  "KokoroAlbert.mlmodelc",
-  "KokoroAlignment.mlmodelc",
-  "KokoroNoise_v2.mlmodelc",
-  "KokoroPostAlbert.mlmodelc",
-  "KokoroProsody_v2.mlmodelc",
-  "KokoroTail_v2.mlmodelc",
-  "KokoroVocoder.mlmodelc",
-  "KokoroVocoder_v2.mlmodelc",
-  "af_heart.bin",
-  "vocab.json",
-];
-
-/** Top level of `models/manifest.rs::KOKORO_G2P_FILES` — the shared BART G2P and the Misaki lexicon. */
-export const KOKORO_G2P_REQUIRED = ["G2PDecoder.mlmodelc", "G2PEncoder.mlmodelc", "g2p_vocab.json", "us_lexicon_cache.json"];
+/** Top-level names of a plan component, in the order doctor lists them. */
+const topLevel = (files: { relPath: string }[]) => [...new Set(files.map((f) => f.relPath.split("/")[0]!))].sort();
+export const KOKORO_ANE_EN_REQUIRED = topLevel(modelPlan.aneEn);
+export const KOKORO_G2P_REQUIRED = topLevel(modelPlan.kokoroG2p);
 
 /** One staged asset set, as doctor reports it and `install --plan` previews it. */
 export interface KokoroAneComponent {
