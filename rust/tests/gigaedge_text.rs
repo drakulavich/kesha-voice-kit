@@ -85,18 +85,22 @@ fn latin_names_and_a_command_read_as_the_reference_reads_them() {
 }
 
 #[test]
-fn an_abbreviation_and_an_agreed_number_read_as_the_reference_reads_them() {
+fn an_abbreviation_is_spelled_or_read_as_a_word_and_a_number_agrees() {
     let Some(mut text) = open("the abbreviation") else {
         return;
     };
-    let sentences = text.prepare("В МВД сообщили о 21 нарушении.").unwrap();
+    let sentences = text.prepare("В МФЦ сообщили о 21 нарушении.").unwrap();
     assert_eq!(
         stages(&sentences),
         [[
-            "в эм-вэ-дэ сообщили о двадцат+и одн+ом нарушении.",
-            "в эм-вэ-д+э сообщ+или +о двадцат+и одн+ом наруш+ении.",
-            "в эм-вэ-дЭ сообщИли О двадцатИ однОм нарушЕнии.",
+            "в эм-эф-цэ сообщили о двадцат+и одн+ом нарушении.",
+            "в эм-эф-ц+э сообщ+или +о двадцат+и одн+ом наруш+ении.",
+            "в эм-эф-цЭ сообщИли О двадцатИ однОм нарушЕнии.",
         ]]
+    );
+    assert_eq!(
+        stages(&text.prepare("МРТ и ВОЗ").unwrap()),
+        [["эм-эр-тэ и воз.", "эм-эр-т+э +и в+оз.", "эм-эр-тЭ И вОз."]]
     );
 }
 

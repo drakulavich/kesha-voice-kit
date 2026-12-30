@@ -228,7 +228,7 @@ fn a_flag_or_tag_the_voice_ignores_warns_once_and_the_text_is_spoken() {
     };
     let phoneme = r#"<speak><phoneme alphabet="ipa" ph="ˈslovə">слово</phoneme></speak>"#;
     for (args, named) in [
-        (&["--no-expand-abbrev", "ФСБ"][..], "--no-expand-abbrev"),
+        (&["--no-expand-abbrev", "МРТ"][..], "--no-expand-abbrev"),
         (&["--ssml", phoneme], "<phoneme"),
     ] {
         let (_, events) = spoken(&speak(args, cache.path()));
@@ -331,7 +331,7 @@ fn say_as_characters_is_read_one_by_one() {
             "семь девять девять девять один два три четыре пять шесть семь.",
         ),
         ("abc", "эй би си."),
-        ("МВД", "эм вэ дэ."),
+        ("МФЦ", "эм эф цэ."),
     ] {
         let ssml =
             format!(r#"<speak><say-as interpret-as="characters">{characters}</say-as></speak>"#);

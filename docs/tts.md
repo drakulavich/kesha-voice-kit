@@ -106,8 +106,8 @@ Because the released macOS binary compiles `system_kokoro`, the same `kesha say 
 Give a `ru-giga-*` voice the text as it is written. The model's own text preparation reads numbers, dates, units, money, abbreviations, Latin words and links, and chooses the case of a number from its sentence. Kesha adds no rules of its own:
 
 ```bash
-kesha say --voice ru-giga-m01 'Звонили из ФСБ и ВОЗ, кабинет 405.'
-# audible: "…из эф-эс-бэ и воз, кабинет четыреста пять"
+kesha say --voice ru-giga-m01 'Звонили из МФЦ и ВОЗ, кабинет 405.'
+# audible: "…из эм-эф-цэ и воз, кабинет четыреста пять"
 kesha say --voice ru-giga-m01 'Код лежит на github.com, запусти npm install.'
 # audible: "…гитхаб точка ком, запусти эн-пи-эм инстол"
 kesha say --voice ru-giga-m01 '+7 999 123-45-67'

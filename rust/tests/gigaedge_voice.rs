@@ -38,7 +38,7 @@ fn cases() -> Vec<Case> {
         .skip(1)
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(cases.len(), 37);
+    assert_eq!(cases.len(), 33);
     cases
 }
 

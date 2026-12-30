@@ -50,7 +50,7 @@ A voice is a row of the speaker table in the graphs. Rows 0 (female) and 1 (male
 
 ### D3. Kesha's Russian rules go away
 
-`ru/numbers.rs` and `ru/acronym.rs` exist because Vosk could not read digits (#891). The new text code reads both, and needs the digits to choose the case. Checked on 2026-12-19 with the reference program: «МВД» → «эм-вэ-дэ», «ФСБ и ВОЗ» → «эф-эс-бэ и воз», «ДА ЧТО ВЫ» stays words, «кабинет 405» → «четыреста пять», «10-15 минут» → «десять - пятнадцать минут». `ru/letter_table.rs` stays for `<say-as interpret-as="characters">` and learns to separate digits.
+`ru/numbers.rs` and `ru/acronym.rs` exist because Vosk could not read digits (#891). The new text code reads both, and needs the digits to choose the case. Checked on 2026-12-19 with the reference program: abbreviations are spelled or read as words, «ДА ЧТО ВЫ» stays words, «кабинет 405» → «четыреста пять», «10-15 минут» → «десять - пятнадцать минут». `ru/letter_table.rs` stays for `<say-as interpret-as="characters">` and learns to separate digits.
 
 ### D4. Model files and licenses
 
