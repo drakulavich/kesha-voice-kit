@@ -331,7 +331,7 @@ fn say_as_characters_is_read_one_by_one() {
             "семь девять девять девять один два три четыре пять шесть семь.",
         ),
         ("abc", "эй би си."),
-        ("МФЦ", "эм эф цэ."),
+        ("ДВД", "дэ вэ дэ."),
     ] {
         let ssml =
             format!(r#"<speak><say-as interpret-as="characters">{characters}</say-as></speak>"#);
