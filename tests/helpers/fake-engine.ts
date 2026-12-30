@@ -124,7 +124,7 @@ const DESCRIBE_ROWS: Row[] = [
 ];
 const FLAGLESS_COMMANDS = ["describe", "detect-lang", "detect-text-lang"];
 
-/** What every Engine the CLI supports lists, as `tests/fixtures/capabilities` records. */
+/** In every document a fake Engine writes: speech features all supported Engines list, as `tests/fixtures/capabilities` records. */
 const EVERY_ENGINE = ["transcribe.gigaam", "transcribe.lang_id"];
 
 export interface DescribeOptions {
@@ -144,7 +144,6 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   for (const [command, flag, schema] of DESCRIBE_ROWS) {
     if ((command === "say" || (command === "install" && flag === "tts")) && !ttsBuild) continue;
     if (command === "install" && flag === "cohere" && !features.includes("transcribe.cohere")) continue;
-    if (command === "install" && flag === "gigaam" && !features.includes("transcribe.gigaam")) continue;
     if (command === "models" && !features.includes("models")) continue;
     commands[command] ??= { flags: {} };
     commands[command].flags[flag] = schema;
@@ -230,7 +229,7 @@ fi
 ${
   detectedLang === undefined
     ? ""
-    : `if [ "$1" = "detect-lang" ] || [ "$1" = "detect-text-lang" ]; then
+    : `if [ "$1" = "detect-text-lang" ]; then
   cat > /dev/null
   printf '%s\\n' '{"code":"${detectedLang}","confidence":0.9}'
   exit 0

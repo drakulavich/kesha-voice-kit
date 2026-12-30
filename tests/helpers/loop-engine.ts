@@ -11,7 +11,7 @@ import { holdWhile } from "./process";
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does, `held` included; `hang` it answers, and `stuck` is its own `hang`. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text, `long` 500,000 letters and `warns` a warning.
  */
-export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "transcribe.lang_id", "transcribe.itn", "transcribe.stdin_loop"]): string {
+export function writeLoopEngine(dir: string): string {
   const path = join(dir, "kesha-engine");
   const calls = join(dir, "calls.log");
   const heldUntilRelease = holdWhile(`existsSync(${JSON.stringify(dir)}) && !existsSync(${JSON.stringify(dir)} + "/release")`);
@@ -21,7 +21,7 @@ export function writeLoopEngine(dir: string, features = ["transcribe.gigaam", "t
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const args = Bun.argv.slice(2);
 if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ features }))});
+  console.log(${JSON.stringify(describeJson({ features: ["transcribe.itn", "transcribe.stdin_loop"] }))});
   process.exit(0);
 }
 if (args[0] !== "transcribe") process.exit(2);

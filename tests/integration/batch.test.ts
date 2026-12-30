@@ -14,12 +14,12 @@ interface Batch {
 }
 
 /** One WAV per tag; `text` is a file that is no audio. */
-async function batch(tags: string[], features?: string[]): Promise<Batch> {
+async function batch(tags: string[]): Promise<Batch> {
   const dir = tempDir("kesha-batch-");
   mkdirSync(join(dir, "cache"));
   const files = tags.map((tag) => join(dir, `${tag}.wav`));
   for (const [i, tag] of tags.entries()) writeFileSync(files[i]!, tag === "text" ? "just some notes" : Buffer.from(await wav(1, tag).arrayBuffer()));
-  return { dir, env: cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir, features) }), files };
+  return { dir, env: cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir) }), files };
 }
 
 const cold = (dir: string) => calls(dir).filter((line) => line.startsWith("cold "));
@@ -71,19 +71,14 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
   });
 
   test("a file that fails is reported as an Engine of its own reports it, once the shared one has freed its models", async () => {
-    const tags = ["one", "text", "three"];
-    const shared = await batch(tags);
-    const own = await batch(tags, ["transcribe.gigaam"]);
+    const shared = await batch(["one", "text", "three"]);
     writeFileSync(join(shared.dir, "linger"), "");
     const run = await runKesha(shared.files, shared.env);
-    const oracle = await runKesha(own.files, own.env);
-    expect(run.code).toBe(1);
-    expect(run.err).toContain("E_BAD_AUDIO");
-    expect({ ...run, out: run.out.replaceAll(shared.dir, ""), err: run.err.replaceAll(shared.dir, "") }).toEqual({
-      ...oracle,
-      out: oracle.out.replaceAll(own.dir, ""),
-      err: oracle.err.replaceAll(own.dir, ""),
+    expect({ code: run.code, out: run.out }).toEqual({
+      code: 1,
+      out: `=== ${shared.files[0]} ===\nтекст one\n\n=== ${shared.files[2]} ===\nтекст three`,
     });
+    expect(run.err.split("\n").filter((line) => line.includes("error"))).toEqual([`${shared.files[1]}: error [E_BAD_AUDIO]: unsupported audio format`]);
     const [first, second] = spawned(shared.dir);
     expect(calls(shared.dir)).toEqual([
       `spawn ${first}`,

@@ -347,8 +347,7 @@ function darwinTrustBinary(path: string, displayName: string, identity = ["--pre
 
 /**
  * Fetch a single Swift sidecar and place it next to the engine binary on
- * darwin-arm64. Best-effort: 404s (older engine versions predate this
- * sidecar) and network errors log a warning and return — the corresponding
+ * darwin-arm64. Best-effort: 404s and network errors log a warning and return — the corresponding
  * feature simply won't be available. The user keeps everything else.
  */
 async function downloadSidecar(spec: SidecarSpec, binPath: string, version: string, checksums: (assetName: string) => Promise<ExpectedSha256>): Promise<void> {
@@ -683,7 +682,7 @@ export function checkEngineWritable(engineDir: string): boolean {
  * document, then validates the built engine argv through it.
  *
  * A bare `install` (no backend, no flags) skips `getDescribe()` entirely: a read-only
- * engine dir never probes the cached binary's health, so a pre-protocol-4 engine there
+ * engine dir never probes the cached binary's health, so a broken engine there
  * would otherwise fail a plain `kesha install` on a describe call that argv has nothing
  * for `validateArgv` to check anyway.
  */

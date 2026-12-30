@@ -91,8 +91,7 @@ export interface TranscribeOptions {
   signal?: AbortSignal;
   /** Rewrite spoken-form numbers, money, dates and times in the transcript to
    * written form (#710). English-only in practice; other languages pass
-   * through unchanged. Throws when the engine doesn't advertise
-   * `transcribe.itn`. */
+   * through unchanged. */
   itn?: boolean;
   /** Receives the engine's progress lines as it writes them, rather than once the run
    * is over: a caller with no way to show a slow model load looks like it has hung (#1002). */
@@ -105,7 +104,7 @@ export interface TranscribeOptions {
   expectedLang?: string;
 }
 
-/** What ran, so the caller neither re-runs audio lang-id nor warns about a language Cohere or GigaAM transcribed. */
+/** What ran, so the caller does not warn about a language Cohere or GigaAM transcribed. */
 export interface RoutedTranscription {
   text: string;
   asr: RanAsr;

@@ -244,8 +244,7 @@ export type VadMode = "auto" | "on" | "off";
 export interface TranscribeEngineOptions {
   vad?: VadMode;
   signal?: AbortSignal;
-  /** Rewrite spoken-form numbers to written form. Requires the engine to
-   * advertise `transcribe.itn` (#710). */
+  /** Rewrite spoken-form numbers to written form (#710). */
   itn?: boolean;
   /** See {@link RunEngineOptions.onProgressLine}. */
   onProgressLine?: (line: string) => void;

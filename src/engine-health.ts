@@ -45,7 +45,7 @@ export async function probeExecutable(binPath: string, args: string[] = []): Pro
 
 /**
  * The version the binary claims for itself (`kesha-engine 1.24.9` → `1.24.9`), or null when it
- * names none — a stand-in engine, or a build predating `--version`.
+ * names none — a stand-in engine.
  *
  * The `.version` marker beside the binary is a claim any other writer can overwrite; the engine
  * is the only witness to which engine is actually on disk (#997).

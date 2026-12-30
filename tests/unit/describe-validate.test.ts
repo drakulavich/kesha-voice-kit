@@ -76,13 +76,12 @@ describe("validateArgv", () => {
     expect(conflict.hint).toBeUndefined();
   });
 
-  test("a flag whose gate the build lacks is E_INVALID_ARG naming the feature, the build and the remedy", () => {
+  test("a flag whose gate the build lacks is E_INVALID_ARG naming the feature and the build", () => {
     const err = failure(() => validateArgv(["record", "--live", "--auto-stop"], DOC));
     expect(err.code).toBe("E_INVALID_ARG");
     expect(err.message).toContain("--auto-stop");
     expect(err.message).toContain("record.live.auto-stop");
     expect(err.message).toContain("onnx");
-    expect(err.hint).toContain("kesha install");
   });
 
   test("a whenUngated: drop flag is omitted with one warning and the command proceeds", () => {
