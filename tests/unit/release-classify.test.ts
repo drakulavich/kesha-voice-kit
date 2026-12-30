@@ -44,9 +44,11 @@ describe("classifyRelease — tag pushes", () => {
     });
   }
 
-  test("a branch push, main included, starts nothing", () => {
-    expect(() => classifyRelease(input({ refType: "branch", refName: "main" }))).toThrow(/push to main starts no release/);
-  });
+  for (const branch of ["main", "v2.0.0"]) {
+    test(`a push to the branch ${branch} starts nothing`, () => {
+      expect(() => classifyRelease(input({ refType: "branch", refName: branch }))).toThrow(`a push to ${branch} starts no release`);
+    });
+  }
 });
 
 describe("classifyRelease — dispatches", () => {
