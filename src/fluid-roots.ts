@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isInsideDir } from "./cache-layout";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
-import { fluidAsrCacheReady, legacyFluidAsrCachePath } from "./fluid-asr-cache";
+import { fluidAsrCachePath, legacyFluidAsrCachePath } from "./fluid-asr-cache";
 import { keshaCacheDir } from "./paths";
 
 export interface FluidRootsOptions {
@@ -113,12 +113,11 @@ export function fluidLegacyRootPaths(homeDir = diagnosticHomeDir()): string[] {
 export function fluidSubsystemDirs(options: FluidRootsOptions = {}): FluidSubsystem[] {
   const homeDir = options.homeDir ?? diagnosticHomeDir();
   const cacheRoot = options.cacheRoot ?? keshaCacheDir();
-  const asrLegacy = legacyFluidAsrCachePath(homeDir);
 
   return [
     {
       label: "ASR (Parakeet)",
-      path: fluidAsrCacheReady(asrLegacy) ? asrLegacy : join(cacheRoot, "fluidaudio", "parakeet-tdt-0.6b-v3"),
+      path: fluidAsrCachePath(homeDir, cacheRoot),
     },
     { label: "VAD (Silero, FluidAudio)", path: fluidVadDir(homeDir) },
     { label: "TTS (Kokoro ANE)", path: kokoroBundleRoot({ homeDir, cacheRoot }) },
