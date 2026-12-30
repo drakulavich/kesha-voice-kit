@@ -153,11 +153,11 @@ describe("Rust/TS Kokoro ANE manifest agreement", () => {
   }
 
   test("the English ANE chain matches models/manifest.rs::ANE_EN_FILES", () => {
-    expect(stagedTopLevel("ANE_EN_FILES")).toEqual([...KOKORO_ANE_EN_REQUIRED].sort());
+    expect(stagedTopLevel("ANE_EN_FILES")).toEqual(KOKORO_ANE_EN_REQUIRED);
   });
 
   test("the shared G2P set matches models/manifest.rs::KOKORO_G2P_FILES", () => {
-    expect(stagedTopLevel("KOKORO_G2P_FILES")).toEqual([...KOKORO_G2P_REQUIRED].sort());
+    expect(stagedTopLevel("KOKORO_G2P_FILES")).toEqual(KOKORO_G2P_REQUIRED);
   });
 
   // Both groups are staged by the same call; a rename there would strand the probe.
