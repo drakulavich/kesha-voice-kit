@@ -138,7 +138,7 @@ kesha-voice-kit/
 ├── tests/{unit,integration}/   # bun:test
 ├── scripts/                    # benchmark.ts, smoke-test.ts
 ├── .github/workflows/
-│   ├── ci.yml                  # PR: unit + integration + tts-e2e + type check, and the Rust lanes (🧪 Rust Tests)
+│   ├── ci.yml                  # PR: unit + integration + tts-e2e + type check, and the Rust lanes
 │   └── release.yml             # every release: build, smoke and publish (stable tag, beta/alpha)
 ├── raycast/                    # Raycast extension (separate npm tree, vendored)
 ├── openclaw.plugin.json        # OpenClaw manifest
@@ -261,7 +261,7 @@ Handy loops:
   `.github/filters.yml`.
 - `main.yml` — nightly and on a push to main only: `rust-push-gate`, `windows-engine-smoke`
   and `coreml-regression`.
-- `ci.yml`'s Rust lanes (`🧪 Rust Tests`) — run on PRs touching `rust/**`: nextest plus fmt/clippy,
+- `ci.yml`'s Rust lanes — run on PRs touching `rust/**`: nextest plus fmt/clippy,
   and macos-15 also runs the CoreML `cargo check --all-targets` and
   `just verify-darwin-full` feature set.
 - `release.yml` — the only workflow that publishes. A stable `vX.Y.Z` tag,
