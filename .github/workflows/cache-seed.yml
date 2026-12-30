@@ -200,7 +200,6 @@ jobs:
       # stand-in and download nothing (#741). CharsiuG2P is platform-independent ONNX, covered once.
       - name: Probe TTS cache
         id: probe-tts
-        if: always()
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KOKORO_CACHE }}
@@ -210,14 +209,13 @@ jobs:
       # Restores through the prefix key (so a model-set change tops up the delta
       # instead of re-fetching ~340 MB) and downloads whatever is still missing.
       - name: Populate TTS models
-        if: always() && steps.probe-tts.outcome == 'success' && steps.probe-tts.outputs.cache-hit != 'true'
-        id: populate-tts
+        if: steps.probe-tts.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-kokoro-models
         with:
           cache-dir: ${{ env.KOKORO_CACHE }}
 
       - name: Save TTS models
-        if: always() && steps.populate-tts.outcome == 'success'
+        if: steps.probe-tts.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.KOKORO_CACHE }}
