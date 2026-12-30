@@ -337,7 +337,7 @@ describe("capabilities() resolves to the describe document", () => {
     await withEngine(bin, async () => {
       const first = await capabilities();
       first.features.push("transcribe.cohere");
-      expect((await capabilities()).features).not.toContain("transcribe.cohere");
+      expect((await capabilities()).features).toEqual(["tts", "transcribe.gigaam", "transcribe.lang_id"]);
     });
   });
 

@@ -74,11 +74,13 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
     const shared = await batch(["one", "text", "three"]);
     writeFileSync(join(shared.dir, "linger"), "");
     const run = await runKesha(shared.files, shared.env);
-    expect({ code: run.code, out: run.out }).toEqual({
+    const done = (file: string) => `Transcribing ${file}  [${"░".repeat(20)}] 0%\nTranscribed ${file}  [${"█".repeat(20)}] 100%\n`;
+    const [one, text, three] = shared.files as [string, string, string];
+    expect(run).toEqual({
       code: 1,
-      out: `=== ${shared.files[0]} ===\nтекст one\n\n=== ${shared.files[2]} ===\nтекст three`,
+      out: `=== ${one} ===\nтекст one\n\n=== ${three} ===\nтекст three`,
+      err: `${done(one)}Transcribing ${text}  [${"░".repeat(20)}] 0%\n${text}: error [E_BAD_AUDIO]: unsupported audio format\n${done(three)}`,
     });
-    expect(run.err.split("\n").filter((line) => line.includes("error"))).toEqual([`${shared.files[1]}: error [E_BAD_AUDIO]: unsupported audio format`]);
     const [first, second] = spawned(shared.dir);
     expect(calls(shared.dir)).toEqual([
       `spawn ${first}`,

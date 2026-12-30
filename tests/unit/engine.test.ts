@@ -1091,13 +1091,13 @@ describe("the capability probe stays in step with the installed binary", () => {
   test("an in-place reinstall is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-");
     await withEngineEnv(capsEngine(dir, ["transcribe"]), async () => {
-      expect((await getDescribe()).features).not.toContain("transcribe.itn");
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.gigaam", "transcribe.lang_id"]);
 
       const path = capsEngine(dir, ["transcribe", "transcribe.itn"]);
       const later = new Date(Date.now() + 2000);
       utimesSync(path, later, later);
 
-      expect((await getDescribe()).features).toContain("transcribe.itn");
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn", "transcribe.gigaam", "transcribe.lang_id"]);
     });
   });
 
@@ -1108,12 +1108,12 @@ describe("the capability probe stays in step with the installed binary", () => {
     const path = capsEngine(dir, ["transcribe"]);
     utimesSync(path, stamp, stamp);
     await withEngineEnv(path, async () => {
-      expect((await getDescribe()).features).not.toContain("transcribe.itn");
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.gigaam", "transcribe.lang_id"]);
 
       capsEngine(dir, ["transcribe", "transcribe.itn"]);
       utimesSync(path, stamp, stamp);
 
-      expect((await getDescribe()).features).toContain("transcribe.itn");
+      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn", "transcribe.gigaam", "transcribe.lang_id"]);
     });
   });
 

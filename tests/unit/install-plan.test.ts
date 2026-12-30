@@ -661,6 +661,20 @@ describe("Engine model state", () => {
     }
   });
 
+  test("an ONNX plan before any Engine exists counts every file of the speech, language ID and Russian voice models", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-sizes-"));
+    process.env.HOME = dir;
+    process.env.KESHA_CACHE_DIR = join(dir, "cache");
+    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
+    try {
+      const plan = await renderInstallPlan({ backend: "onnx", ttsLangs: ["ru"] });
+      const bytes = (name: string) => new RegExp(`${name}: [^(]+\\((\\d+) bytes, needed`).exec(plan)?.[1];
+      expect([bytes("ASR Parakeet TDT Ultra"), bytes("Audio language ID ECAPA"), bytes("TTS GigaEdge RU")]).toEqual(["727958289", "86088506", "279639309"]);
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
   test("the Engine's own answer decides whether the Russian voice is installed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-ru-state-"));
     process.env.HOME = dir;
