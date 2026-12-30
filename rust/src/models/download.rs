@@ -678,6 +678,13 @@ pub(super) fn write_verified<R: io::Read>(
             ),
         }));
     }
+    // Core ML compiles a re-created file again, so equal bytes keep the file they are in (#2002).
+    if verify_sha256(target, expected_sha).unwrap_or(false) {
+        let _ = fs::remove_file(&staging.path);
+        return Ok(());
+    }
+    #[cfg(any(darwin_native, all(test, unix)))]
+    remove_compiled_copies(target);
     // `fs::rename` replaces an existing destination on every supported
     // platform (POSIX rename; MoveFileExW + MOVEFILE_REPLACE_EXISTING on
     // Windows), so the pre-refresh copy survives until this single call.
@@ -689,6 +696,31 @@ pub(super) fn write_verified<R: io::Read>(
             ErrorCode::Internal,
         )
     })
+}
+
+/// Core ML never drops the copies it compiled from a file that is gone. Runs before the
+/// old file goes, so an install that dies in between leaves no copy behind (#2002).
+#[cfg(any(darwin_native, all(test, unix)))]
+fn remove_compiled_copies(replaced: &Path) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    let core_ml = replaced
+        .ancestors()
+        .any(|dir| dir.extension().is_some_and(|x| x == "mlmodelc"));
+    if !core_ml || !replaced.exists() {
+        return;
+    }
+    ONCE.call_once(|| {
+        // macOS names the directory after the executable.
+        let exe = std::env::current_exe().ok();
+        let name = exe.as_deref().and_then(Path::file_name);
+        let (Some(caches), Some(name)) = (dirs::cache_dir(), name) else {
+            return;
+        };
+        let dir = caches.join(name).join("com.apple.e5rt.e5bundlecache");
+        if let Some(event) = remove_unused(&dir, "compiled copies of the replaced models") {
+            event.emit();
+        }
+    });
 }
 
 /// The file a download fills before it is verified. Only the process that has it
