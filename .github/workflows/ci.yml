@@ -871,6 +871,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail if any required job failed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - name: Fail on a draft or if any required job failed
+        if: github.event.pull_request.draft || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
