@@ -2,7 +2,8 @@
 //! `audiocpp_cli` for macOS arm64 (SHA-256 297f3b07152a7816c7bac3b6d492e773b3c15e25c4dd2f203a383081fc7ab789) with
 //! `gigaedge-tts-f32.gguf` (SHA-256 ff250ee4c1ab6f22404e5d7ad2edf949c991bb1819bca7f1adef4bdf7e911ab1) and
 //! `--session-option gigaedge_tts.text_data_path` at `yo.dict` and `morph.dict` of the pinned model revision.
-//! The strings are its `gigaedge_tts.normalized`, `.stressed` and `.marked` lines under `--log`.
+//! The strings are its `gigaedge_tts.normalized`, `.stressed` and `.marked` lines under `--log`, but for the
+//! abbreviations: those are written by hand.
 #![cfg(feature = "tts")]
 
 mod common;

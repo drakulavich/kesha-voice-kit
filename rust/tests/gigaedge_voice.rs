@@ -1,5 +1,5 @@
 //! The GigaEdge voice against `fixtures/gigaedge/reference.jsonl`, which `reference.ts` beside it writes: audio.cpp's
-//! program with zero noise on the sentences of #1759, the Russian scenarios of the specs, a question and a pause.
+//! program with zero noise on the sentences of #1759, Russian scenarios of the specs, a question and a pause.
 #![cfg(feature = "tts")]
 
 mod common;
