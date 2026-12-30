@@ -850,20 +850,6 @@ jobs:
           path: coverage/rust
           retention-days: 30
 
-  # The second required status check, kept under its old name when rust-test.yml moved in
-  # (openspec unified-release D4). Always runs so the context reports on every PR (the heavy
-  # jobs above skip on non-rust PRs → success); the step fails the gate only if a real job
-  # failed. The lanes that run on main only live in main.yml.
-  rust-tests:
-    name: 🧪 Rust Tests
-    if: always()
-    needs: [changes, test, coverage]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Fail if any required job failed
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
   # Aggregator gate = the single required status check for branch protection.
   # Always runs so 🧪 CI reports on every PR; the path-gated jobs above skip on
   # unrelated PRs (→ success). The step fails the gate only if a real job failed.
@@ -880,6 +866,8 @@ jobs:
       - tts-e2e
       - docker-image
       - docker-rehearsal
+      - test
+      - coverage
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

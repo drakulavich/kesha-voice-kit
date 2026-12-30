@@ -1664,10 +1664,11 @@ describe("requireEveryJobInCiAggregator", () => {
     expect(errors[0]).toContain("`file-sizes`");
   });
 
-  // The Rust lanes report through their own required check, which is aggregation just the same.
-  test("a job the 🧪 Rust Tests aggregator needs counts as aggregated", () => {
-    const doc = { jobs: { coverage: {}, "rust-tests": { needs: ["coverage"] }, ci: { needs: [] } } };
-    expect(requireEveryJobInCiAggregator(CI, doc)).toEqual([]);
+  test("a second aggregator does not stand in for ci", () => {
+    const doc = { jobs: { coverage: {}, "rust-tests": { needs: ["coverage"] }, ci: { needs: ["rust-tests"] } } };
+    const errors = requireEveryJobInCiAggregator(CI, doc);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("`coverage`");
   });
 
   test("a single-string needs counts as a list of one", () => {

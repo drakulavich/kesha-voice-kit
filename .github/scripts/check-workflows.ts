@@ -1121,10 +1121,9 @@ export function forbidNixBuildInCiAggregator(path: string, document: unknown): s
 }
 
 /**
- * Fails when a job in ci.yml is missing from both required aggregators' `needs`: `ci` (🧪 CI) and
- * `rust-tests` (🧪 Rust Tests).
+ * Fails when a job in ci.yml is missing from the `needs` of `ci` (🧪 CI), the required aggregator.
  *
- * An aggregator is the required status, so a job neither needs can go red without blocking the
+ * The aggregator is the required status, so a job it does not need can go red without blocking the
  * merge — the `file-sizes` guard landed that way, always-on and never gating (#1240).
  */
 export function requireEveryJobInCiAggregator(path: string, document: unknown): string[] {
@@ -1132,11 +1131,10 @@ export function requireEveryJobInCiAggregator(path: string, document: unknown): 
 
   const jobs = (document as { jobs?: Record<string, { needs?: unknown }> } | undefined)?.jobs;
   if (!jobs || typeof jobs !== "object" || !("ci" in jobs)) return [];
-  const aggregators = ["ci", "rust-tests"];
-  const needs = new Set(aggregators.flatMap((a) => [jobs[a]?.needs].flat()).filter((need): need is string => typeof need === "string"));
+  const needs = [jobs.ci?.needs].flat();
 
   return Object.keys(jobs)
-    .filter((job) => !aggregators.includes(job) && !needs.has(job))
+    .filter((job) => job !== "ci" && !needs.includes(job))
     .map((job) => `${path}: \`${job}\` is not in the \`ci\` aggregator's needs, so its failure never fails the required status`);
 }
 

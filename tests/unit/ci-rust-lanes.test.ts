@@ -12,13 +12,12 @@ const filter = (name: string) => {
   return result.entries;
 };
 
-// rust-test.yml's lanes moved into ci.yml (openspec unified-release D4); the required check keeps its name.
 describe("the Rust lanes in ci.yml", () => {
-  test("🧪 Rust Tests aggregates every Rust lane, and always reports", () => {
-    const gate = ci.jobs["rust-tests"]!;
-    expect(gate.name).toBe("🧪 Rust Tests");
+  test("🧪 CI aggregates every Rust lane, and always reports", () => {
+    const gate = ci.jobs.ci!;
+    expect(gate.name).toBe("🧪 CI");
     expect(gate.if).toBe("always()");
-    expect([...gate.needs!].sort()).toEqual(["changes", "coverage", "test"]);
+    expect(gate.needs).toEqual(expect.arrayContaining(["changes", "coverage", "test"]));
   });
 
   test("the PR lanes run on a pull request that touches Rust, never on the schedule", () => {
@@ -53,7 +52,7 @@ describe("the Rust lanes in ci.yml", () => {
     expect(outputs.rust_matrix).toBe("${{ steps.filter.outputs.rust_matrix }}");
   });
 
-  test("the coverage lane runs fmt and Linux clippy, so 🧪 Rust Tests still gates both", () => {
+  test("the coverage lane runs fmt and Linux clippy, so 🧪 CI gates both", () => {
     const runs = (ci.jobs.coverage as Job & { steps: { run?: string }[] }).steps.map((s) => s.run ?? "");
     expect(runs).toContain("cd rust && cargo fmt -- --check");
     expect(runs).toContain("bash rust/ci/run-clippy.sh Linux");
