@@ -1109,6 +1109,8 @@ exit 2
       expect(err.code).toBe("E_ENGINE_PROTOCOL");
       expect(err.message).toBe(`kesha-engine at ${path} is v${version}; this CLI needs v2.15.0 or newer`);
       expect(err.hint).toContain("run `kesha install`");
+
+      expect((await failure(() => getDescribe())).code).toBe("E_ENGINE_PROTOCOL");
     });
   });
 
