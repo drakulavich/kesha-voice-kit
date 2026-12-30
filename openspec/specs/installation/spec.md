@@ -758,7 +758,7 @@ identifier it has.
 ### Requirement: Replacing a Core ML model removes the compiled copies of the old one
 
 When `kesha install` on a Mac replaces a file of an installed Core ML model with different bytes, the
-Engine SHALL first remove `com.apple.e5rt.e5bundlecache` from its own macOS cache, once per install. A
+Engine SHALL first remove `com.apple.e5rt.e5bundlecache` from its own macOS cache, before each such file. A
 cache that cannot be removed SHALL be a warning, and the install SHALL go on. A Parakeet bundle that
 FluidAudio downloads again by itself is not covered: its old copies stay until the next replacement or
 `kesha uninstall`.
@@ -767,7 +767,8 @@ FluidAudio downloads again by itself is not covered: its old copies stay until t
 
 - GIVEN GigaAM is installed and used, and the new Engine pins other bytes for five of its Core ML files
 - WHEN Maks runs `kesha install`
-- THEN `com.apple.e5rt.e5bundlecache` is removed once, before the first of the five is replaced
+- THEN `com.apple.e5rt.e5bundlecache` is removed before each of the five is replaced, so a copy another process
+  compiled from the old files during the download goes too
 - AND the warm-up compiles the models now installed
 
 #### Scenario: Only the weights of a model change

@@ -702,25 +702,22 @@ pub(super) fn write_verified<R: io::Read>(
 /// `model.mil`. Runs before the old file goes, so an install that dies in between leaves none (#2002).
 #[cfg(any(darwin_native, all(test, unix)))]
 fn remove_compiled_copies(replaced: &Path) {
-    static ONCE: std::sync::Once = std::sync::Once::new();
     let core_ml = replaced
         .ancestors()
         .any(|dir| dir.extension().is_some_and(|x| x == "mlmodelc"));
     if !core_ml || !replaced.exists() {
         return;
     }
-    ONCE.call_once(|| {
-        // macOS names the directory after the executable.
-        let exe = std::env::current_exe().ok();
-        let name = exe.as_deref().and_then(Path::file_name);
-        let (Some(caches), Some(name)) = (dirs::cache_dir(), name) else {
-            return;
-        };
-        let dir = caches.join(name).join("com.apple.e5rt.e5bundlecache");
-        if let Some(event) = remove_unused(&dir, "compiled copies of the replaced models") {
-            event.emit();
-        }
-    });
+    // macOS names the directory after the executable.
+    let exe = std::env::current_exe().ok();
+    let name = exe.as_deref().and_then(Path::file_name);
+    let (Some(caches), Some(name)) = (dirs::cache_dir(), name) else {
+        return;
+    };
+    let dir = caches.join(name).join("com.apple.e5rt.e5bundlecache");
+    if let Some(event) = remove_unused(&dir, "compiled copies of the replaced models") {
+        event.emit();
+    }
 }
 
 /// The file a download fills before it is verified. Only the process that has it
@@ -3091,9 +3088,10 @@ mod retry_tests {
         }
     }
 
+    /// Another process can compile the files not replaced yet while they download.
     #[cfg(unix)]
     #[test]
-    fn other_bytes_in_core_ml_files_remove_the_compiled_copies_once() {
+    fn compiled_copies_that_appear_between_two_replacements_go_too() {
         let home = tempfile::tempdir().expect("home");
         let env = test_env::lock();
         let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
@@ -3101,9 +3099,9 @@ mod retry_tests {
         let new = b"new weights";
         let (base, server) = stub_server(vec![ok_response(new), ok_response(new)]);
         let cache = TempCache::new("compiled-removed");
-        for (rel_path, left) in [
-            ("models/a/stage-00.mlmodelc/weights/weight.bin", false),
-            ("models/a/stage-01.mlmodelc/weights/weight.bin", true),
+        for rel_path in [
+            "models/a/stage-00.mlmodelc/weights/weight.bin",
+            "models/a/stage-01.mlmodelc/weights/weight.bin",
         ] {
             let compiled = stage_compiled_copy();
             let file = model_file(rel_path, format!("{base}/weight.bin"), new);
@@ -3114,7 +3112,7 @@ mod retry_tests {
             refresh_present(&cache.0, &[file], false).expect("the new pin installs");
 
             assert_eq!(fs::read(&target).expect("model file"), new);
-            assert_eq!(compiled.exists(), left, "{rel_path}");
+            assert!(!compiled.exists(), "{rel_path}");
         }
         server.join().expect("stub server");
     }
