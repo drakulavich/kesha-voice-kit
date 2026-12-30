@@ -398,7 +398,6 @@ async function placeSidecar(spec: SidecarSpec, binPath: string, download: Sideca
     await trustVerifiedDownload(sidecarPath, spec.displayName, download.sha256);
     log.progress(`${spec.displayName} installed (${spec.availableHint}).`);
   } catch (e) {
-    rmSync(download.stagingPath, { force: true });
     log.warn(`${spec.displayName} install failed (${errorMessage(e)}); ${spec.unavailableHint}.`);
   }
 }
