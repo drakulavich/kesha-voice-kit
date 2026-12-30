@@ -267,6 +267,20 @@ const rows: Row[] = [
     },
   ],
   [
+    "an Engine too old for this server replaces the binary",
+    async () => {
+      const serve = await startServe();
+      await post(serve, wav(1, "one"));
+      const bin = serve.env.KESHA_ENGINE_BIN!;
+      writeFileSync(`${bin}.version`, "2.14.0\n");
+      expect(await post(serve, wav(1, "next"))).toEqual({
+        status: 500,
+        json: { error: { code: "E_ENGINE_PROTOCOL", message: `kesha-engine at ${bin} is v2.14.0; this CLI needs v2.15.0 or newer` } },
+      });
+      expect(calls(serve.dir).filter((line) => line.endsWith(" next"))).toEqual([]);
+    },
+  ],
+  [
     "the binary is overwritten in place and its mtime restored, Engine idle",
     async () => {
       const serve = await startServe();

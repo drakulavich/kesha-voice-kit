@@ -2,7 +2,7 @@ import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { AsrModel } from "../asr-routing";
-import { installationIdentity, SERVER_FILE_ROUTE } from "../engine";
+import { getDescribe, installationIdentity, SERVER_FILE_ROUTE } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
@@ -83,8 +83,10 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   try {
     await Bun.write(path, file);
     audio = wavSeconds(path);
-    const out = await serving.inTurn(signal, () => {
+    const out = await serving.inTurn(signal, async () => {
       startedAt = performance.now();
+      // An install may have replaced the Engine with one this running server cannot speak to.
+      await getDescribe({ signal });
       return serving.resident.transcribe(path, signal, flags ?? uploadFlags(serving.asr));
     });
     const fields = [`model=${out.asr?.model ?? "parakeet"}`];
