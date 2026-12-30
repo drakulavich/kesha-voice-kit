@@ -83,6 +83,14 @@ describe("resident timing", () => {
     expect(log).toEqual(["p1 start", "p1 a", "p1 a", "p1 stop", "p2 start", "p2 a", "p2 b", "p2 stop"]);
   });
 
+  test("a process that ends after its answer is replaced by a warm one", async () => {
+    const { log, start } = residents([{ text: "warm" }, { text: "a" }], [{ text: "warm" }]);
+
+    await timeResident(async () => ({ ...(await start()), alive: () => false }), [clip("a")]);
+
+    expect(log).toEqual(["p1 start", "p1 a", "p1 a", "p1 stop", "p2 start", "p2 a", "p2 stop"]);
+  });
+
   test("a failed warm-up stops the process before it voids the run", async () => {
     const { log, start } = residents([{ error: "no model" }]);
 
