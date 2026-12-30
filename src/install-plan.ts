@@ -116,9 +116,10 @@ function releaseAssetSize(assetName: string, version: string): number | null {
 }
 
 /** By size: a hash would read hundreds of MB for one figure. */
-function filesToDownload(root: string, files: PlanFile[]): PlanFile[] {
+function filesToDownload(root: string, files: PlanFile[], purged = false): PlanFile[] {
   return files.filter((file) => {
     const path = join(root, file.relPath);
+    if (purged && !existsSync(path.replace(/(\.mlmodelc)[\\/].*/, "$1/model.mil"))) return true;
     return !existsSync(path) || statSync(path).size !== file.sizeBytes;
   });
 }
@@ -160,10 +161,12 @@ function bundleComponent(input: {
   files: PlanFile[];
   states: ModelStates | null;
   installed: Verdict;
+  /** The install deletes a bundle without `model.mil` here and downloads it whole (`purge_incomplete_ane_bundles`). */
+  purged?: boolean;
   refresh: boolean;
   note?: string;
 }): PlanComponent {
-  const missing = filesToDownload(input.root, input.files);
+  const missing = filesToDownload(input.root, input.files, input.purged);
   const cached = (input.states ? input.installed(input.states) : undefined) ?? missing.length === 0;
   return {
     name: input.name,
@@ -282,6 +285,7 @@ function buildTtsComponents(
           files: ANE_EN_FILES,
           states,
           installed: whole("aneEn"),
+          purged: true,
           refresh: noCache,
           note: "the 7-stage CoreML chain every non-Mandarin ANE voice runs through",
         }),
@@ -323,6 +327,7 @@ function buildTtsComponents(
           files: [...ANE_ZH_FILES, ...ANE_ZH_G2P_FILES],
           states,
           installed: both(whole("aneZh"), whole("aneZhG2p")),
+          purged: true,
           refresh: noCache,
           note: "Mandarin runs its own CoreML chain and pinyin dictionaries",
         }),

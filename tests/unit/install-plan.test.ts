@@ -525,6 +525,12 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const both = await renderInstallPlan({ ttsLangs: ["en", "es"], backend: "onnx" });
       expect(both).toContain("  - TTS Kokoro ANE voice packs: 11.0 MB (10967040 bytes, needed, FluidAudio bundle)");
       expect(both).toContain("    this run downloads 522 KB of it\n");
+
+      unlinkSync(join(staged.ane, "KokoroVocoder.mlmodelc/model.mil"));
+      unlinkSync(join(staged.g2p, "G2PEncoder.mlmodelc/model.mil"));
+      const purged = await renderInstallPlan({ ttsLangs: ["en"] });
+      expect(purged).toContain("(132161156 bytes, needed, FluidAudio bundle)\n    this run downloads 49.2 MB of it\n");
+      expect(purged).toContain("(12015574 bytes, needed, FluidAudio bundle)\n    this run downloads 20.4 KB of it\n");
     } finally {
       removeTempDir(staged.home);
     }
@@ -542,6 +548,9 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const zhDir = join(staged.cache, "fluidaudio", "kokoro-82m-coreml", "ANE-zh");
       stageFiles(zhDir, [...modelPlan.aneZh, ...modelPlan.aneZhG2p]);
       expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain(`(${bundleBytes} bytes, cached,`);
+
+      unlinkSync(join(zhDir, "g2pw/g2pw.mlmodelc/model.mil"));
+      expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain("    this run downloads 160 MB of it\n");
     } finally {
       removeTempDir(staged.home);
     }

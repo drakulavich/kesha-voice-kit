@@ -664,6 +664,13 @@ bytes is not counted, though the install replaces it.
 - WHEN Ira runs `kesha install --plan --tts en es`
 - THEN the voice packs are listed at 11.0 MB, with `this run downloads 522 KB of it`
 
+#### Scenario: Ira plans after an English install that broke off
+
+- GIVEN darwin-arm64 with the Kokoro ANE chain complete except `KokoroVocoder.mlmodelc/model.mil`, 309 KB
+- WHEN Ira runs `kesha install --plan --tts en`
+- THEN the chain says `this run downloads 49.2 MB of it`, because the install deletes a bundle without `model.mil` and
+  downloads all of it
+
 > *Technical Note — sources: `src/install-plan.ts::filesToDownload` and `runBytes`. Models installed earlier that the
 > command does not name are not listed, though `rust/src/models/mod.rs::install` replaces those of their files a new
 > release pins differently.*
