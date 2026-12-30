@@ -471,11 +471,6 @@ as they were, byte for byte.
 - THEN the process exits 1, and the Engine and `kesha-textlang` are the same bytes as before
 - AND `kesha say "Hola, buenos días"` still detects Spanish
 
-#### Scenario: Ira names a release that does not exist
-
-- WHEN Ira runs `kesha install --engine-version 9.9.9`
-- THEN the process exits 1 and `kesha-textlang` is the same bytes as before
-
 #### Scenario: The Engine download breaks off after the Sidecar arrived
 
 - GIVEN the new `kesha-textlang` is downloaded and verified
@@ -1136,6 +1131,7 @@ A value that is not an exact SemVer 2.0 version, and a version older than the ol
 - WHEN Ira runs `kesha install --engine-version 9.9.9`
 - THEN the CLI prints an error naming release `v9.9.9` to stderr
 - AND the Pinned Engine version is not installed in its place
+- AND the installed Engine and `kesha-textlang` are the same bytes as before
 - AND the process exits 1
 
 #### Scenario: Ira names something that is not a version
