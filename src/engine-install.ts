@@ -393,7 +393,7 @@ async function downloadSidecar(spec: SidecarSpec, binPath: string, version: stri
   }
 }
 
-/** `timeoutMs` exists for tests; install always uses the default. */
+/** The Engine turns `lang` into a voice (`tts::voices::stated_voice`). `timeoutMs` exists for tests; install always uses the default. */
 export async function warmDarwinKokoro(binPath: string, lang: string, timeoutMs = 180_000): Promise<void> {
   if (!isDarwinArm64()) return;
   // Kokoro now runs in-engine (FluidAudio CoreML, system_kokoro) — warm it by
