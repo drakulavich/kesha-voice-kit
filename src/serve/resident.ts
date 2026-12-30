@@ -162,13 +162,13 @@ class LoopProcess {
   }
 }
 
+type State =
+  | { kind: "idle"; engine: LoopProcess; keepAlive: { deadline: number; cancel: () => void } | null }
+  | { kind: "running"; engine: LoopProcess; stopAsked: boolean }
+  | { kind: "closing"; engine: LoopProcess };
+
 export class ResidentEngine {
-  private engine: LoopProcess | null = null;
-  private busy = false;
-  private stopAsked = false;
-  private deadline: number | null = null;
-  private cancelTimer: (() => void) | null = null;
-  private closing: Promise<void> | null = null;
+  private state: State | null = null;
 
   constructor(
     private readonly keepAliveMs: number,
@@ -183,15 +183,15 @@ export class ResidentEngine {
 
   /** Runs one request; the caller runs one at a time. */
   async transcribe(audioPath: string, signal: AbortSignal, flags: string[] = uploadFlags(), onProgress: (line: string) => void = () => {}): Promise<Answered> {
-    this.cancelTimer?.();
-    this.cancelTimer = null;
-    const expired = this.deadline !== null && this.clock.now() >= this.deadline;
-    if (this.engine && (this.closing || expired || this.engine.identity !== this.identity())) await this.shutdown();
-    this.deadline = null;
+    const keepAlive = this.state?.kind === "idle" ? this.state.keepAlive : null;
+    keepAlive?.cancel();
+    const expired = keepAlive !== null && this.clock.now() >= keepAlive.deadline;
+    if (this.state && (this.state.kind === "closing" || expired || this.state.engine.identity !== this.identity())) await this.shutdown();
+    if (this.state) this.state = { kind: "idle", engine: this.state.engine, keepAlive: null };
     if (signal.aborted) throw engineAbortError();
-    this.engine ??= this.spawn();
-    const engine = this.engine;
-    this.busy = true;
+    const engine = this.state?.engine ?? this.spawn();
+    const running: State = { kind: "running", engine, stopAsked: false };
+    this.state = running;
     try {
       const answer = await engine.ask([...flags, "--", audioPath], signal, onProgress);
       if (answer.loaded) engine.models = new Set(answer.loaded);
@@ -208,8 +208,10 @@ export class ResidentEngine {
       if (err instanceof KeshaError && (err.code === "E_INTERRUPTED" || err.code === "E_ENGINE_PROTOCOL" || this.engineGone(engine))) await this.shutdown();
       throw err;
     } finally {
-      this.busy = false;
-      if (this.stopAsked && this.engine === engine) await this.shutdown();
+      if (this.state === running) {
+        if (running.stopAsked) await this.shutdown();
+        else this.state = { kind: "idle", engine, keepAlive: null };
+      }
     }
   }
 
@@ -220,52 +222,56 @@ export class ResidentEngine {
   private spawn(): LoopProcess {
     const engine = new LoopProcess(this.binPath(), this.identity());
     void engine.exited.then(() => {
-      if (this.engine === engine && !this.busy) this.forget();
+      if (this.state?.kind !== "idle" || this.state.engine !== engine) return;
+      this.state.keepAlive?.cancel();
+      this.state = null;
     });
     return engine;
   }
 
   /** The queue is empty: the keep-alive starts now. */
   idle(): void {
-    if (!this.engine || this.busy || this.closing) return;
-    if (this.stopAsked || this.keepAliveMs === 0) return void this.shutdown();
+    if (this.state?.kind !== "idle") return;
+    if (this.keepAliveMs === 0) return void this.shutdown();
     if (this.keepAliveMs === Infinity) return;
-    this.cancelTimer?.();
-    this.deadline = this.clock.now() + this.keepAliveMs;
-    this.cancelTimer = this.clock.after(this.keepAliveMs, () => void this.shutdown());
+    this.state.keepAlive?.cancel();
+    this.state.keepAlive = { deadline: this.clock.now() + this.keepAliveMs, cancel: this.clock.after(this.keepAliveMs, () => void this.shutdown()) };
   }
 
   stop(): "stopped" | "no model loaded" {
-    if (!this.engine) return "no model loaded";
-    if (this.busy) this.stopAsked = true;
+    if (!this.state) return "no model loaded";
+    if (this.state.kind === "running") this.state.stopAsked = true;
     else void this.shutdown();
     return "stopped";
   }
 
   ps(): Ps | null {
-    const engine = this.engine;
-    if (!engine) return null;
-    const until =
-      this.closing || this.stopAsked ? "stopping" : this.busy ? "running" : this.keepAliveMs === Infinity ? "forever" : (this.deadline ?? this.clock.now());
-    return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until };
+    if (!this.state) return null;
+    const { engine } = this.state;
+    return { models: [...engine.models], memoryBytes: engine.memoryBytes(), until: this.until(this.state) };
   }
 
-  private forget(): void {
-    this.engine = null;
-    this.closing = null;
-    this.stopAsked = false;
-    this.deadline = null;
-    this.cancelTimer?.();
-    this.cancelTimer = null;
+  private until(state: State): Ps["until"] {
+    switch (state.kind) {
+      case "idle":
+        return this.keepAliveMs === Infinity ? "forever" : (state.keepAlive?.deadline ?? this.clock.now());
+      case "running":
+        return state.stopAsked ? "stopping" : "running";
+      case "closing":
+        return "stopping";
+    }
   }
 
-  /** The Engine stays `this.engine` until it exits, so `ps` shows it and no second one spawns beside it. */
+  /** The Engine stays in `this.state` until it exits, so `ps` shows it and no second one spawns beside it. */
   async shutdown(): Promise<void> {
-    const engine = this.engine;
-    if (!engine) return;
-    this.cancelTimer?.();
-    this.closing ??= engine.close();
-    await this.closing;
-    if (this.engine === engine) this.forget();
+    if (!this.state) return;
+    const { engine } = this.state;
+    if (this.state.kind === "idle") this.state.keepAlive?.cancel();
+    if (this.state.kind !== "closing") {
+      this.state = { kind: "closing", engine };
+      void engine.close();
+    }
+    await engine.exited;
+    if (this.state?.engine === engine) this.state = null;
   }
 }
