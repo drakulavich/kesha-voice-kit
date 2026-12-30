@@ -38,10 +38,6 @@ export type DictationStateSetter = (
   next: DictationState | ((current: DictationState) => DictationState),
 ) => void;
 
-// spent: proven silent or delivered, so nothing in it is left to recover (#944).
-type Recording =
-  { status: "none" } | { status: "captured" | "spent"; path: string };
-
 export function startDictationSession(
   prefs: DictationPrefs,
   setState: DictationStateSetter,
@@ -50,7 +46,8 @@ export function startDictationSession(
   let cancelled = false;
   let stopRequested = false;
   let tempDir: string | null = null;
-  let recording: Recording = { status: "none" };
+  // spent: proven silent or delivered, so nothing in it is left to recover (#944).
+  let recording: { path: string; spent: boolean } | null = null;
   let recordedSeconds = 0;
   let stopMonitoring: (() => void) | null = null;
   let recorder: RunningTask<unknown> | null = null;
@@ -91,9 +88,9 @@ export function startDictationSession(
 
   // A cancelled session keeps whatever it captured, even a spent recording (#944).
   function keptPath(): string | undefined {
-    if (recording.status === "none") return undefined;
-    if (recording.status === "spent" && !cancelled) return undefined;
-    return recording.path;
+    return recording && (cancelled || !recording.spent)
+      ? recording.path
+      : undefined;
   }
 
   function keptHint(): string | undefined {
@@ -146,10 +143,10 @@ export function startDictationSession(
 
       // The WAV is on disk now; a dismiss or failure past this point — even
       // during the silence read below — must not discard it (#944).
-      recording = { status: "captured", path: file };
+      recording = { path: file, spent: false };
 
       if (await deps.isSilentAudio(file)) {
-        recording = { status: "spent", path: file };
+        recording = { path: file, spent: true };
         throw new Error(
           "Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device.",
         );
@@ -159,7 +156,7 @@ export function startDictationSession(
       if (!result || cancelled) return;
 
       await deliverTranscript(result);
-      recording = { status: "spent", path: file };
+      recording = { path: file, spent: true };
     } catch (err: unknown) {
       if (cancelled) return;
       await deps.showToast({ style: "failure", title: "Dictation failed" });
