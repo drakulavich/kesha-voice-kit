@@ -678,7 +678,7 @@ pub(super) fn write_verified<R: io::Read>(
             ),
         }));
     }
-    // Core ML compiles a re-created file again, so equal bytes keep the file they are in (#2002).
+    // Core ML compiles a re-created `model.mil` again, so equal bytes keep the file they are in (#2002).
     if verify_sha256(target, expected_sha).unwrap_or(false) {
         let _ = fs::remove_file(&staging.path);
         return Ok(());
@@ -698,8 +698,8 @@ pub(super) fn write_verified<R: io::Read>(
     })
 }
 
-/// Core ML never drops the copies it compiled from a file that is gone. Runs before the
-/// old file goes, so an install that dies in between leaves no copy behind (#2002).
+/// Core ML never drops a compiled copy, and runs it in place of new weights beside an unchanged
+/// `model.mil`. Runs before the old file goes, so an install that dies in between leaves none (#2002).
 #[cfg(any(darwin_native, all(test, unix)))]
 fn remove_compiled_copies(replaced: &Path) {
     static ONCE: std::sync::Once = std::sync::Once::new();

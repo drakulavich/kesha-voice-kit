@@ -770,6 +770,12 @@ FluidAudio downloads again by itself is not covered: its old copies stay until t
 - THEN `com.apple.e5rt.e5bundlecache` is removed once, before the first of the five is replaced
 - AND the warm-up compiles the models now installed
 
+#### Scenario: Only the weights of a model change
+
+- GIVEN the new Engine pins another `weights/weight.bin` and the same `model.mil`
+- WHEN Maks runs `kesha install`
+- THEN the next transcription runs the new weights, where macOS would go on with the copy compiled from the old ones
+
 #### Scenario: Maks updates to a version with the same models
 
 - WHEN Maks runs `kesha install` from a CLI that pins a newer Engine and the same models
@@ -793,7 +799,7 @@ FluidAudio downloads again by itself is not covered: its old copies stay until t
 ### Requirement: Equal bytes leave a model file in place
 
 A model file whose bytes already match its Pinned hash SHALL stay in place when `--no-cache` downloads it
-again, because Core ML compiles a re-created file as a new model and keeps the copy of the old one.
+again, because Core ML compiles a re-created `model.mil` as a new model and keeps the copy of the old one.
 
 #### Scenario: Ira refreshes GigaAM with --no-cache
 
