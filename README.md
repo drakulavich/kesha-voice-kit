@@ -12,7 +12,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/drakulavich/kesha-voice-kit"><img src="https://api.scorecard.dev/projects/github.com/drakulavich/kesha-voice-kit/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
-<p align="center"><b>Kesha listens and talks back.</b><br>Your agent gets a voice message, Kesha turns it into text on your machine, and speaks the reply once you add <code>kesha install --tts</code> (<a href="docs/use-cases.md#sending-voice-replies">voice replies</a>). Fastest on Apple Silicon with CoreML, and it runs on Linux and Windows through ONNX.</p>
+<p align="center"><b>Kesha listens and talks back.</b><br>Your agent gets a voice message, Kesha turns it into text on your machine, and speaks the reply once you add <code>kesha install --tts</code> (<a href="docs/use-cases.md#sending-voice-replies">voice replies</a>). Or dictate yourself, through <a href="raycast/README.md">Raycast</a> or <a href="docs/serve.md#orca">Orca</a>. Fastest on Apple Silicon with CoreML, and it runs on Linux and Windows through ONNX.</p>
 
 - **Transcribe locally** — [25 languages out of the box](docs/languages.md#speech-to-text), 36 with [GigaAM](docs/languages.md#russian-and-eleven-more-languages) for Russian and eleven more, 41 on a Mac with [Cohere](docs/languages.md#arabic-chinese-japanese-korean-and-vietnamese-apple-silicon) for Arabic, Chinese, Japanese, Korean and Vietnamese; Kesha picks the model by the language it hears
 - **Speak back** — text-to-speech in [9 languages](docs/languages.md#text-to-speech) with Kesha's own voices (6 on Linux and Windows)

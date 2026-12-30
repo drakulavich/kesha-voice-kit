@@ -17,7 +17,7 @@ kesha audio.ogg
 | [Homebrew](#homebrew) | macOS, Linux | `drakulavich/tap`, stable releases |
 | [Linux packages](#linux-packages) | Linux x64 (glibc) | `.deb` / `.rpm` on stable GitHub releases |
 | [Docker](docker.md) | Linux x64 (`amd64`) | GHCR, stable releases and relevant `main` pushes |
-| [Nix](#nix) | `aarch64-darwin`, `x86_64-linux` | builds the engine from source; not a release artifact |
+| [Nix](#nix) | `aarch64-darwin`, `x86_64-linux` | the CLI, with the engine built from source; not a release artifact |
 
 ## Releases and channels
 

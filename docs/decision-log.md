@@ -300,8 +300,8 @@ Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra 
 
 ### Nix flake as an alternate reproducible build
 - **Decision:** a Nix flake builds the engine + wraps the Bun CLI (`aarch64-darwin`,
-  `x86_64-linux`); it is not a CI gate. The CLI wrapper cannot build until its Bun
-  dependency hash is populated ([#946]).
+  `x86_64-linux`); it is not a CI gate. The CLI wrapper builds since its Bun dependency
+  hash was populated ([#946], [#1820]).
 - **Rationale:** offer a hermetic build path without making it the canonical one — npm
   publish + `release.yml` remain authoritative.
 - **Status:** active, secondary ([#242], [#264]).
@@ -381,4 +381,5 @@ Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra 
 [#473]: https://github.com/drakulavich/kesha-voice-kit/issues/473
 [#509]: https://github.com/drakulavich/kesha-voice-kit/pull/509
 [#946]: https://github.com/drakulavich/kesha-voice-kit/issues/946
+[#1820]: https://github.com/drakulavich/kesha-voice-kit/issues/1820
 [#1105]: https://github.com/drakulavich/kesha-voice-kit/issues/1105
