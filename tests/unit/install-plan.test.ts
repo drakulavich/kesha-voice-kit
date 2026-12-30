@@ -687,7 +687,9 @@ describe("Engine model state", () => {
       const bytes = async (engineVersion: string) =>
         /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
       const plans = Object.fromEntries(
-        await Promise.all(["2.10.0", "2.11.0-beta.1", "2.11.0", "2.13.0", "2.14.0-alpha.1", "2.14.0", "2.15.0-alpha.1", "2.15.0"].map(async (v) => [v, await bytes(v)])),
+        await Promise.all(
+          ["2.10.0", "2.11.0-beta.1", "2.11.0", "2.13.0", "2.14.0-alpha.1", "2.14.0", "2.15.0-alpha.1", "2.15.0"].map(async (v) => [v, await bytes(v)]),
+        ),
       );
       expect(plans).toEqual({
         "2.10.0": "2549945622",
