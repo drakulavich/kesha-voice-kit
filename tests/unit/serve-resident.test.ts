@@ -88,6 +88,60 @@ describe("ResidentEngine on a clock the test sets", () => {
     await engine.shutdown();
   });
 
+  test("the keep-alive of a stopped Engine does not stop the next one", async () => {
+    const clock = testClock(0);
+    const { engine, audio } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    await engine.shutdown();
+    await engine.transcribe(audio, new AbortController().signal);
+    clock.at = 60_000;
+    clock.fire();
+    expect(engine.ps()?.until).toBe(60_000);
+    await engine.shutdown();
+  });
+
+  test("a request that starts in time cancels the keep-alive, so its Engine runs past the old deadline", async () => {
+    const clock = testClock(0);
+    const { engine, dir, audio, write, spawned } = await setup(60_000, clock);
+    const held = await write("held");
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    const request = engine.transcribe(held, new AbortController().signal);
+    clock.at = 60_000;
+    clock.fire();
+    expect(engine.ps()?.until).toBe("running");
+    writeFileSync(join(dir, "release"), "");
+    expect((await request).text).toBe("текст held");
+    expect(spawned()).toHaveLength(1);
+    await engine.shutdown();
+  });
+
+  test("a request refused because its client left drops the old deadline", async () => {
+    const clock = testClock(0);
+    const { engine, audio } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    await expect(engine.transcribe(audio, AbortSignal.abort())).rejects.toMatchObject({ code: "E_INTERRUPTED" });
+    clock.at = 5_000;
+    expect(engine.ps()?.until).toBe(5_000);
+    await engine.shutdown();
+  });
+
+  test.each([
+    ["stop", "shutdown"],
+    ["shutdown", "stop"],
+  ] as const)("a request that saw %s, then %s, settles after its Engine exits", async (first, second) => {
+    const { engine, dir, write } = await setup(60_000, testClock(0));
+    writeFileSync(join(dir, "linger"), "");
+    const request = engine.transcribe(await write("held"), new AbortController().signal);
+    void engine[first]();
+    void engine[second]();
+    writeFileSync(join(dir, "release"), "");
+    expect((await request).text).toBe("текст held");
+    expect(engine.ps()).toBeNull();
+  });
+
   test("a shutdown that waited for the old Engine leaves the new one running", async () => {
     const { engine, dir, audio, write, spawned } = await setup(60_000, testClock(0));
     writeFileSync(join(dir, "linger"), "");

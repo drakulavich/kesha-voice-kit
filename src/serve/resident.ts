@@ -164,8 +164,7 @@ class LoopProcess {
 
 type State =
   | { kind: "idle"; engine: LoopProcess; keepAlive: { deadline: number; cancel: () => void } | null }
-  | { kind: "running"; engine: LoopProcess; stopAsked: boolean }
-  | { kind: "closing"; engine: LoopProcess };
+  | { kind: "running" | "closing"; engine: LoopProcess; stopAsked: boolean };
 
 export class ResidentEngine {
   private state: State | null = null;
@@ -190,8 +189,7 @@ export class ResidentEngine {
     if (this.state?.kind === "idle") this.state.keepAlive = null;
     if (signal.aborted) throw engineAbortError();
     const engine = this.state?.engine ?? this.spawn();
-    const running: State = { kind: "running", engine, stopAsked: false };
-    this.state = running;
+    this.state = { kind: "running", engine, stopAsked: false };
     try {
       const answer = await engine.ask([...flags, "--", audioPath], signal, onProgress);
       if (answer.loaded) engine.models = new Set(answer.loaded);
@@ -208,10 +206,9 @@ export class ResidentEngine {
       if (err instanceof KeshaError && (err.code === "E_INTERRUPTED" || err.code === "E_ENGINE_PROTOCOL" || this.engineGone(engine))) await this.shutdown();
       throw err;
     } finally {
-      if (this.state === running) {
-        if (running.stopAsked) await this.shutdown();
-        else this.state = { kind: "idle", engine, keepAlive: null };
-      }
+      const state = this.state as State | null;
+      if (state?.kind !== "idle" && state?.stopAsked) await this.shutdown();
+      else if (state?.kind === "running") this.state = { kind: "idle", engine, keepAlive: null };
     }
   }
 
@@ -240,8 +237,8 @@ export class ResidentEngine {
 
   stop(): "stopped" | "no model loaded" {
     if (!this.state) return "no model loaded";
-    if (this.state.kind === "running") this.state.stopAsked = true;
-    else void this.shutdown();
+    if (this.state.kind === "idle") void this.shutdown();
+    else this.state.stopAsked = true;
     return "stopped";
   }
 
@@ -268,7 +265,7 @@ export class ResidentEngine {
     const { engine } = this.state;
     if (this.state.kind === "idle") this.state.keepAlive?.cancel();
     if (this.state.kind !== "closing") {
-      this.state = { kind: "closing", engine };
+      this.state = { kind: "closing", engine, stopAsked: this.state.kind === "running" && this.state.stopAsked };
       void engine.close();
     }
     await engine.exited;
