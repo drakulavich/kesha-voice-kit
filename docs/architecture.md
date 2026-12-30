@@ -294,11 +294,13 @@ a pre-#688 install left in `~/Library/Application Support/FluidAudio`,
 the logs, Stats DB and MCP audio. On macOS it also removes what the system cached
 for the Engine in `~/Library/Caches/kesha-engine`: the compiled Core ML models,
 several GB with GigaAM, and the URL cache of its downloads. All installs of one user
-share that directory, so another one compiles its models again on its next run.
-`kesha install` removes the compiled models too when it replaces a Core ML model
-with other bytes. Uninstall shows the plan first and keeps, by name,
+share that directory, so another one compiles its models again on its next run. It shows the plan first and keeps, by name,
 anything in those places that Kesha did not create; the CLI package stays for
 its package manager to remove.
+
+`kesha install` deletes the compiled copies of all models, not only of the one it
+installs, before it puts a Core ML model file in place. Another install of the
+same user then prepares its own again.
 
 ## Build, test & release
 

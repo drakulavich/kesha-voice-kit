@@ -202,17 +202,25 @@ pub(super) fn remove_speaker_model(cache: &Path) -> Vec<events::Event<'static>> 
 }
 
 fn remove_unused(dir: &Path, what: &str) -> Option<events::Event<'static>> {
-    let megabytes = dir_bytes(dir) as f64 / 1e6;
-    match fs::remove_dir_all(dir) {
-        Ok(()) => Some(events::Event::progress(
+    match remove_dir(dir) {
+        Ok(megabytes) => Some(events::Event::progress(
             None,
-            format!("Removed the {what}, freed {megabytes:.1} MB."),
+            format!("Removed the {what}, freed {:.1} MB.", megabytes?),
         )),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => Some(events::Event::warn(
             events::W_INSTALL,
             format!("could not remove the unused {}: {e}", dir.display()),
         )),
+    }
+}
+
+/// The megabytes freed; `None` when there was no such directory.
+fn remove_dir(dir: &Path) -> io::Result<Option<f64>> {
+    let megabytes = dir_bytes(dir) as f64 / 1e6;
+    match fs::remove_dir_all(dir) {
+        Ok(()) => Ok(Some(megabytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
@@ -678,13 +686,10 @@ pub(super) fn write_verified<R: io::Read>(
             ),
         }));
     }
-    // Core ML compiles a re-created `model.mil` again, so equal bytes keep the file they are in (#2002).
-    if verify_sha256(target, expected_sha).unwrap_or(false) {
-        let _ = fs::remove_file(&staging.path);
-        return Ok(());
-    }
     #[cfg(any(darwin_native, all(test, unix)))]
-    remove_compiled_copies(target);
+    if let Some(event) = remove_compiled_copies(target) {
+        event.emit();
+    }
     // `fs::rename` replaces an existing destination on every supported
     // platform (POSIX rename; MoveFileExW + MOVEFILE_REPLACE_EXISTING on
     // Windows), so the pre-refresh copy survives until this single call.
@@ -699,24 +704,34 @@ pub(super) fn write_verified<R: io::Read>(
 }
 
 /// Core ML never drops a compiled copy, and runs it in place of new weights beside an unchanged
-/// `model.mil`. Runs before the old file goes, so an install that dies in between leaves none (#2002).
+/// `model.mil`. Runs before the file goes in, so an install that dies in between leaves none (#2002).
 #[cfg(any(darwin_native, all(test, unix)))]
-fn remove_compiled_copies(replaced: &Path) {
-    let core_ml = replaced
-        .ancestors()
-        .any(|dir| dir.extension().is_some_and(|x| x == "mlmodelc"));
-    if !core_ml || !replaced.exists() {
-        return;
+fn remove_compiled_copies(installed: &Path) -> Option<events::Event<'static>> {
+    static WARNED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut parts = installed.ancestors();
+    if !parts.any(|dir| dir.extension().is_some_and(|x| x == "mlmodelc")) {
+        return None;
     }
     // macOS names the directory after the executable.
-    let exe = std::env::current_exe().ok();
-    let name = exe.as_deref().and_then(Path::file_name);
-    let (Some(caches), Some(name)) = (dirs::cache_dir(), name) else {
-        return;
-    };
-    let dir = caches.join(name).join("com.apple.e5rt.e5bundlecache");
-    if let Some(event) = remove_unused(&dir, "compiled copies of the replaced models") {
-        event.emit();
+    let exe = std::env::current_exe().ok()?;
+    let dir = dirs::cache_dir()?
+        .join(exe.file_name()?)
+        .join("com.apple.e5rt.e5bundlecache");
+    // Held over the removal: files install in parallel, and each would report the same cache.
+    let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
+    match remove_dir(&dir) {
+        Ok(megabytes) => Some(events::Event::progress(
+            None,
+            format!("Removed the copies macOS made of the speech models, freed {:.1} MB; it makes new ones on first use.", megabytes?),
+        )),
+        Err(_) if *warned => None,
+        Err(e) => {
+            *warned = true;
+            Some(events::Event::warn(
+                events::W_INSTALL,
+                format!("could not remove {}: {e}; a replaced model may go on running in its old version until you delete that folder", dir.display()),
+            ))
+        }
     }
 }
 
@@ -3020,72 +3035,86 @@ mod retry_tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn the_compiled_copies_stay_unless_a_core_ml_file_gets_other_bytes() {
-        use std::os::unix::fs::MetadataExt;
+    const CORE_ML_FILE: &str = "models/a/stage-00.mlmodelc/weights/weight.bin";
+
+    /// Runs one install of `rel_path` over `old` and says whether the compiled copies outlived it.
+    #[cfg(unix)]
+    fn compiled_copies_after(
+        rel_path: &'static str,
+        old: Option<&[u8]>,
+        responses: Vec<Vec<u8>>,
+        install: impl Fn(&Path, &ModelFile) -> Result<()>,
+    ) -> (bool, Result<()>, Vec<u8>) {
         let home = tempfile::tempdir().expect("home");
         let env = test_env::lock();
         let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
         let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
         let compiled = stage_compiled_copy();
-        let new = b"new weights";
-        let not_found = header_only_response("HTTP/1.1 404 Not Found");
-        const CORE_ML: &str = "models/a/stage-00.mlmodelc/weights/weight.bin";
-        for (case, rel_path, old, response, installed) in [
-            (
-                "--no-cache, same bytes",
-                CORE_ML,
-                Some(&new[..]),
-                ok_response(new),
-                true,
-            ),
-            ("first install", CORE_ML, None, ok_response(new), true),
-            (
-                "ONNX file",
-                "models/a/joint.onnx",
-                Some(&b"old"[..]),
-                ok_response(new),
-                true,
-            ),
-            (
-                "failed download",
-                CORE_ML,
-                Some(&b"old"[..]),
-                not_found,
-                false,
-            ),
-        ] {
-            let (base, server) = stub_server(vec![response]);
-            let cache = TempCache::new("compiled-kept");
-            let file = model_file(rel_path, format!("{base}/weight.bin"), new);
-            let target = cache.0.join(rel_path);
-            fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
-            if let Some(old) = old {
-                fs::write(&target, old).expect("installed file");
-            }
-            let inode = || fs::metadata(&target).ok().map(|m| m.ino());
-            let before = inode();
-
-            let result = if old == Some(&new[..]) || old.is_none() {
-                download_verified(&cache.0, &file, true)
-            } else {
-                refresh_present(&cache.0, &[file], false)
-            };
-
-            assert_eq!(result.is_ok(), installed, "{case}: {result:?}");
-            assert_eq!(server.join().expect("stub server").len(), 1, "{case}");
-            let expected = if installed { &new[..] } else { &b"old"[..] };
-            assert_eq!(fs::read(&target).expect("model file"), expected, "{case}");
-            if old == Some(expected) {
-                assert_eq!(inode(), before, "{case}: Core ML compiles a new file again");
-                let name = target.file_name().expect("name").to_string_lossy();
-                assert_eq!(files_in(&target), [name], "{case}");
-            }
-            assert!(
-                compiled.join("26C62").exists(),
-                "{case}: compiled copies are gone"
-            );
+        let requests = responses.len();
+        let (base, server) = stub_server(responses);
+        let cache = TempCache::new("compiled");
+        let file = model_file(rel_path, format!("{base}/weight.bin"), b"new weights");
+        let target = cache.0.join(rel_path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
+        if let Some(old) = old {
+            fs::write(&target, old).expect("installed file");
         }
+        let result = install(&cache.0, &file);
+        assert_eq!(server.join().expect("stub server").len(), requests);
+        let bytes = fs::read(&target).expect("model file");
+        (compiled.join("26C62").exists(), result, bytes)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_core_ml_file_put_in_place_removes_the_compiled_copies() {
+        let new = b"new weights";
+        for (case, old, no_cache) in [
+            ("--no-cache over the same bytes", Some(&new[..]), true),
+            ("a deleted file", None, false),
+            ("a corrupt file", Some(&b"corrupt"[..]), false),
+        ] {
+            let (kept, result, bytes) =
+                compiled_copies_after(CORE_ML_FILE, old, vec![ok_response(new)], |root, file| {
+                    download_verified(root, file, no_cache)
+                });
+            result.expect(case);
+            assert_eq!(bytes, new, "{case}");
+            assert!(!kept, "{case}: the compiled copies stayed");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_compiled_copies_stay_when_no_core_ml_file_is_put_in_place() {
+        let new = b"new weights";
+        let (kept, result, _) =
+            compiled_copies_after(CORE_ML_FILE, Some(new), vec![], |root, file| {
+                refresh_present(root, std::slice::from_ref(file), false)?;
+                download_verified(root, file, false)
+            });
+        result.expect("an unchanged install");
+        assert!(kept, "an unchanged install");
+
+        let (kept, result, bytes) = compiled_copies_after(
+            "models/a/joint.onnx",
+            Some(b"old"),
+            vec![ok_response(new)],
+            |root, file| refresh_present(root, std::slice::from_ref(file), false),
+        );
+        result.expect("an ONNX file");
+        assert_eq!(bytes, new);
+        assert!(kept, "an ONNX file");
+
+        let (kept, result, bytes) = compiled_copies_after(
+            CORE_ML_FILE,
+            Some(b"old"),
+            vec![header_only_response("HTTP/1.1 404 Not Found")],
+            |root, file| refresh_present(root, std::slice::from_ref(file), false),
+        );
+        result.expect_err("a failed download");
+        assert_eq!(bytes, b"old");
+        assert!(kept, "a failed download");
     }
 
     /// Another process can compile the files not replaced yet while they download.
@@ -3147,9 +3176,41 @@ mod retry_tests {
         assert!(!compiled.exists());
     }
 
+    /// Files install four at a time; each removal would count and report the same cache.
     #[cfg(unix)]
     #[test]
-    fn compiled_copies_that_cannot_be_removed_are_a_warning() {
+    fn files_installed_at_once_report_one_removal_with_the_whole_size() {
+        let home = tempfile::tempdir().expect("home");
+        let env = test_env::lock();
+        let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
+        let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
+        let compiled = stage_compiled_copy();
+        for i in 0..2000 {
+            fs::write(compiled.join(format!("26C62/{i}")), [0; 1000]).expect("compiled file");
+        }
+        let start = std::sync::Barrier::new(4);
+        let events: Vec<String> = std::thread::scope(|scope| {
+            let removals: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        remove_compiled_copies(Path::new(CORE_ML_FILE))
+                    })
+                })
+                .collect();
+            removals
+                .into_iter()
+                .filter_map(|removal| removal.join().expect("removal"))
+                .map(|event| event.render())
+                .collect()
+        });
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert!(events[0].contains("freed 2.0 MB"), "{events:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn compiled_copies_that_cannot_be_removed_are_one_warning() {
         use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().expect("home");
         let env = test_env::lock();
@@ -3158,25 +3219,30 @@ mod retry_tests {
         let compiled = stage_compiled_copy();
         fs::set_permissions(&compiled, fs::Permissions::from_mode(0o555)).expect("read-only");
         let new = b"new weights";
-        let (base, server) = stub_server(vec![ok_response(new)]);
+        let (base, server) = stub_server(vec![ok_response(new), ok_response(new)]);
         let cache = TempCache::new("compiled-stuck");
-        let rel_path = "models/a/stage-00.mlmodelc/weights/weight.bin";
-        let file = model_file(rel_path, format!("{base}/weight.bin"), new);
-        let target = cache.0.join(rel_path);
-        fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
-        fs::write(&target, b"old").expect("installed file");
+        let other = "models/a/stage-01.mlmodelc/weights/weight.bin";
+        let files = [CORE_ML_FILE, other].map(|p| model_file(p, format!("{base}/w.bin"), new));
 
         events::capture_warnings();
-        let result = refresh_present(&cache.0, &[file], false);
+        let result = parallel_download(&cache.0, &files.iter().collect::<Vec<_>>(), false);
         let warnings = events::take_warnings();
         fs::set_permissions(&compiled, fs::Permissions::from_mode(0o755)).expect("writable");
 
         result.expect("the install goes on");
-        assert_eq!(fs::read(&target).expect("model file"), new);
+        for path in [CORE_ML_FILE, other] {
+            assert_eq!(fs::read(cache.0.join(path)).expect("model file"), new);
+        }
         assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let (code, message) = &warnings[0];
+        assert_eq!(code, "W_INSTALL");
+        let expected = format!("could not remove {}: ", compiled.display());
+        assert!(message.starts_with(&expected), "{message}");
         assert!(
-            warnings[0].1.contains("com.apple.e5rt.e5bundlecache"),
-            "{warnings:?}"
+            message.ends_with(
+                "; a replaced model may go on running in its old version until you delete that folder"
+            ),
+            "{message}"
         );
         server.join().expect("stub server");
     }
