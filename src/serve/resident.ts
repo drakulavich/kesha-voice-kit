@@ -187,7 +187,7 @@ export class ResidentEngine {
     keepAlive?.cancel();
     const expired = keepAlive !== null && this.clock.now() >= keepAlive.deadline;
     if (this.state && (this.state.kind === "closing" || expired || this.state.engine.identity !== this.identity())) await this.shutdown();
-    if (this.state) this.state = { kind: "idle", engine: this.state.engine, keepAlive: null };
+    if (this.state?.kind === "idle") this.state.keepAlive = null;
     if (signal.aborted) throw engineAbortError();
     const engine = this.state?.engine ?? this.spawn();
     const running: State = { kind: "running", engine, stopAsked: false };
