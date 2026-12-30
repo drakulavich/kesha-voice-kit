@@ -309,8 +309,8 @@ pub(super) const LANG_ID_FILES: &[ModelFile] = &[
     },
 ];
 
-/// Hugging Face counts a repository's downloads by requests for this file. Outside
-/// `LANG_ID_FILES`, or a cache without it would read as a missing model (#1978).
+/// Hugging Face counts a repository's downloads by requests for this file. It is not in
+/// `LANG_ID_FILES` because a cache without it still holds an installed model (#1978).
 pub(super) const LANG_ID_CONFIG: ModelFile = ModelFile {
     rel_path: "models/lang-id-ecapa/config.json",
     url: "https://huggingface.co/drakulavich/SpeechBrain-coreml/resolve/f5acab2cd0dda56ad6a9ee4f753edcb49817c93b/config.json",
