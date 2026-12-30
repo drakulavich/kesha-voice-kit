@@ -814,7 +814,7 @@ When the compiled copies cannot be removed, the install SHALL go on with one war
 folder, say that a replaced model may go on running in its old version, and say that deleting the folder helps.
 
 A Parakeet bundle that FluidAudio downloads again by itself is not covered: its old copies stay until the
-next model file is installed or `kesha uninstall`.
+next Core ML model file is installed or `kesha uninstall`.
 
 #### Scenario: The folder is read-only
 
