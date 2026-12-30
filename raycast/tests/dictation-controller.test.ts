@@ -738,7 +738,7 @@ describe("dictation controller", () => {
             return true;
           }),
       }),
-      "kept",
+      "deleted",
       "no hint",
     ],
     [
@@ -749,8 +749,8 @@ describe("dictation controller", () => {
           if (title === "Dictation failed") session().cancel();
         },
       }),
-      "kept",
-      "hint",
+      "deleted",
+      "no hint",
     ],
     [
       "transcription is cancelled while the silence failure is announced",
@@ -760,8 +760,8 @@ describe("dictation controller", () => {
           if (title === "Dictation failed") session().cancelTranscription();
         },
       }),
-      "kept",
-      "hint",
+      "deleted",
+      "no hint",
     ],
     [
       "the transcript is empty",
@@ -826,7 +826,7 @@ describe("dictation controller", () => {
           if (title === "Copied transcript") session().cancel();
         },
       }),
-      "kept",
+      "deleted",
       "no hint",
     ],
     [
@@ -836,8 +836,8 @@ describe("dictation controller", () => {
           if (title === "Copied transcript") session().cancelTranscription();
         },
       }),
-      "kept",
-      "hint",
+      "deleted",
+      "no hint",
     ],
     [
       "the success toast fails",
@@ -846,8 +846,8 @@ describe("dictation controller", () => {
           if (title === "Copied transcript") throw new Error("toast");
         },
       }),
-      "kept",
-      "hint",
+      "deleted",
+      "no hint",
     ],
     ["the transcript is delivered", () => ({}), "deleted", "no hint"],
   ])(

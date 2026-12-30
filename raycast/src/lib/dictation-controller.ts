@@ -46,8 +46,7 @@ export function startDictationSession(
   let cancelled = false;
   let stopRequested = false;
   let tempDir: string | null = null;
-  // spent: proven silent or delivered, so nothing in it is left to recover (#944).
-  let recording: { path: string; spent: boolean } | null = null;
+  let recording: string | null = null;
   let recordedSeconds = 0;
   let stopMonitoring: (() => void) | null = null;
   let recorder: RunningTask<unknown> | null = null;
@@ -86,16 +85,8 @@ export function startDictationSession(
   session.done = run();
   return session;
 
-  // A cancelled session keeps whatever it captured, even a spent recording (#944).
-  function keptPath(): string | undefined {
-    return recording && (cancelled || !recording.spent)
-      ? recording.path
-      : undefined;
-  }
-
   function keptHint(): string | undefined {
-    const path = keptPath();
-    return path && keptAudioHint(path);
+    return recording ? keptAudioHint(recording) : undefined;
   }
 
   async function run() {
@@ -143,10 +134,10 @@ export function startDictationSession(
 
       // The WAV is on disk now; a dismiss or failure past this point — even
       // during the silence read below — must not discard it (#944).
-      recording = { path: file, spent: false };
+      recording = file;
 
       if (await deps.isSilentAudio(file)) {
-        recording = { path: file, spent: true };
+        recording = null;
         throw new Error(
           "Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device.",
         );
@@ -156,7 +147,6 @@ export function startDictationSession(
       if (!result || cancelled) return;
 
       await deliverTranscript(result);
-      recording = { path: file, spent: true };
     } catch (err: unknown) {
       if (cancelled) return;
       await deps.showToast({ style: "failure", title: "Dictation failed" });
@@ -167,7 +157,7 @@ export function startDictationSession(
       });
     } finally {
       releaseResources();
-      if (tempDir && !keptPath()) await deps.cleanupTempDir(tempDir);
+      if (tempDir && !recording) await deps.cleanupTempDir(tempDir);
     }
   }
 
@@ -299,6 +289,7 @@ export function startDictationSession(
     await deps.copyToClipboard(result.text);
     // A dismissal landing mid-copy must not resurrect the view or claim success (#947).
     if (cancelled) return;
+    recording = null;
     await deps.showToast({
       style: "success",
       title: "Copied transcript",
