@@ -30,8 +30,8 @@ describe("release tag grammar", () => {
 
 // An alpha tag is written by the run that published it; a push of one must not start a second run.
 describe("release trigger", () => {
-  test("a pushed version tag starts a release, an alpha tag does not", () => {
-    expect(RELEASE.on.push.tags).toEqual(["v*", "!v*-alpha.*"]);
+  test("a pushed version tag starts a release; an alpha tag or a merge to main does not", () => {
+    expect(RELEASE.on.push).toEqual({ tags: ["v*", "!v*-alpha.*"] });
   });
 });
 

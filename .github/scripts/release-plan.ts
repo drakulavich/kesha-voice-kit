@@ -8,10 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { cmp, isStableVersion, parseSemver } from "../../src/semver.mjs";
-import { newestStableRelease } from "./engine-pin";
 import type { Classification } from "./release-classify";
-
-type Release = { tagName: string; isDraft: boolean; isPrerelease: boolean };
 
 export type Plan = { version: string; tag: string; engineVersion: string; publish: boolean; previous: string };
 
@@ -19,9 +16,6 @@ export type PlanInput = {
   classification: Classification;
   pkgVersion: string;
   tags: string[];
-  releases: Release[];
-  /** The label and packed-path verdict of a per-merge alpha. */
-  publishable?: boolean;
   enginePrerelease?: string;
 };
 
@@ -59,11 +53,6 @@ export function deriveReleaseAlpha(base: string, tags: string[]): { version: str
 
 export function planRelease(input: PlanInput): Plan {
   const c = input.classification;
-  if (c.path === "cli-alpha") {
-    if (!input.publishable) return { version: "", tag: "", engineVersion: "", publish: false, previous: "" };
-    const alpha = deriveReleaseAlpha(input.pkgVersion, input.tags);
-    return { ...alpha, engineVersion: newestStableRelease(input.releases), publish: true };
-  }
   if (c.path === "alpha") {
     const alpha = deriveReleaseAlpha(input.pkgVersion, input.tags);
     const engineVersion = input.enginePrerelease ? input.enginePrerelease.replace(/^v/, "") : alpha.version;
@@ -78,23 +67,14 @@ function git(args: string[]): string {
   return run.stdout.toString();
 }
 
-function releases(): Release[] {
-  const run = Bun.spawnSync(["gh", "release", "list", "--limit", "200", "--json", "tagName,isDraft,isPrerelease"]);
-  if (run.exitCode !== 0) throw new Error(`gh release list failed: ${run.stderr.toString().trim()}`);
-  return JSON.parse(run.stdout.toString());
-}
-
 if (import.meta.main) {
   const env = process.env;
   try {
     const classification = JSON.parse(env.CLASSIFICATION ?? "") as Classification;
-    const alpha = classification.path === "cli-alpha" || classification.path === "alpha";
     const plan = planRelease({
       classification,
       pkgVersion: JSON.parse(readFileSync("package.json", "utf8")).version,
-      tags: alpha ? git(["tag", "--list"]).split("\n").filter(Boolean) : [],
-      releases: classification.path === "cli-alpha" && env.PUBLISHABLE === "true" ? releases() : [],
-      publishable: env.PUBLISHABLE === "true",
+      tags: classification.path === "alpha" ? git(["tag", "--list"]).split("\n").filter(Boolean) : [],
       enginePrerelease: env.ENGINE_PRERELEASE || undefined,
     });
     process.stdout.write(

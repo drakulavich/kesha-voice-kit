@@ -20,10 +20,9 @@ Cuts a release. **Never auto-runs**: the maintainer invokes `/release vX.Y.Z` (s
 | --- | --- | --- | --- |
 | stable | `just release-tag vX.Y.Z notes.md` | Engine, Linux packages, `SHA256SUMS`, manifest, SBOM, Sigstore bundles, npm, Homebrew tap, Docker image | `latest` |
 | beta | `gh workflow run release.yml -f channel=beta -f version=X.Y.Z-beta.N`, or a pushed `vX.Y.Z-beta.N` tag on a commit whose `package.json#version` is that beta | Engine Prerelease, npm | `beta` |
-| alpha, per merge | a merged PR labelled `alpha` that changed what npm packs | npm only, against the newest stable Engine; the tag records it | `alpha` |
-| alpha, dispatched | `gh workflow run release.yml -f channel=alpha [-f engine-prerelease=vX.Y.Z-beta.N]` | Without `engine-prerelease`: Engine Prerelease and npm. With it: npm only, pinned to the named Engine | `alpha` |
+| alpha | `gh workflow run release.yml -f channel=alpha [-f engine-prerelease=vX.Y.Z-beta.N]` | Without `engine-prerelease`: Engine Prerelease and npm. With it: npm only, pinned to the named Engine | `alpha` |
 
-A dispatched beta's `X.Y.Z` must equal `package.json#version`. An alpha version is derived from tags inside the publish queue and is never committed; a pushed `-alpha.N` tag starts nothing. The `alpha` label is read live from the merged PR, so removing it before `plan` runs skips the publish. Engine alpha Prereleases are pruned by `🌙 Nightly` after 30 days; their tags stay.
+A dispatched beta's `X.Y.Z` must equal `package.json#version`. An alpha version is derived from tags inside the publish queue and is never committed; a pushed `-alpha.N` tag starts nothing. A merge to `main` publishes nothing. Engine alpha Prereleases are pruned by `🌙 Nightly` after 30 days; their tags stay.
 
 ## Stable release
 
@@ -53,7 +52,7 @@ A dispatched beta's `X.Y.Z` must equal `package.json#version`. An alpha version 
 | `github-release` succeeded, a later job failed | Re-run the failed jobs: `npm-publish` no-ops on a version already on npm, and the downstream jobs are idempotent. |
 | `github-release` of a dispatched run failed with 403, and its log names changed workflow files | A PR that changes `.github/workflows/` was merged during the run (#1971). Nothing is public and the tag does not exist. Dispatch again from the current `main` with the same inputs; a re-run publishes the same commit and fails again. |
 | The fix lives in `release.yml` itself | A re-run uses the workflow stored at the tag, so the fix ships under the next patch. |
-| A per-merge alpha failed after `reserve-tag` | Re-run failed jobs only. Re-running all jobs derives the next number and leaves a gap, which is harmless. |
+| An alpha pinned to a named Engine failed after `reserve-tag` | Re-run failed jobs only. Re-running all jobs derives the next number and leaves a gap, which is harmless. |
 
 npm publish is effectively permanent (72 h unpublish window). Never publish from a laptop: it ships without provenance and outside the trusted publisher.
 

@@ -44,24 +44,14 @@ describe("classifyRelease — tag pushes", () => {
     });
   }
 
-  test("a branch push other than main starts nothing", () => {
-    expect(() => classifyRelease(input({ refType: "branch", refName: "feature" }))).toThrow(/main/);
-  });
+  for (const branch of ["main", "v2.0.0"]) {
+    test(`a push to the branch ${branch} starts nothing`, () => {
+      expect(() => classifyRelease(input({ refType: "branch", refName: branch }))).toThrow(`a push to ${branch} starts no release`);
+    });
+  }
 });
 
-describe("classifyRelease — main pushes and dispatches", () => {
-  test("a push to main is the per-merge CLI alpha: no Engine build, alpha dist-tag, version derived later", () => {
-    const out = classifyRelease(input({ refType: "branch", refName: "main" }));
-    expect(out).toMatchObject({
-      path: "cli-alpha",
-      channel: "alpha",
-      distTag: "alpha",
-      buildEngine: false,
-      prerelease: true,
-    });
-    expect(out.version).toBe("");
-  });
-
+describe("classifyRelease — dispatches", () => {
   test("a dispatched beta carries its version and must extend package.json#version", () => {
     const out = classifyRelease(
       input({
@@ -103,6 +93,9 @@ describe("classifyRelease — main pushes and dispatches", () => {
     expect(classifyRelease(input({ ...base, dispatch: { channel: "alpha" } }))).toMatchObject({
       path: "alpha",
       channel: "alpha",
+      version: "",
+      distTag: "alpha",
+      prerelease: true,
       buildEngine: true,
     });
     expect(classifyRelease(input({ ...base, dispatch: { channel: "alpha", enginePrerelease: "v2.0.0-beta.1" } }))).toMatchObject({
@@ -159,10 +152,10 @@ describe("classifyRelease — rehearsal", () => {
 describe("formatOutputs", () => {
   test("prints one GITHUB_OUTPUT line per field with booleans spelled out", () => {
     const text = formatOutputs(classifyRelease(input({})));
-    expect(text).toContain("path=stable\n");
+    expect(text).toContain("channel=stable\n");
     expect(text).toContain("build_engine=true\n");
     expect(text).toContain("dist_tag=latest\n");
-    expect(text.split("\n").filter(Boolean)).toHaveLength(9);
+    expect(text.split("\n").filter(Boolean)).toHaveLength(8);
   });
 
   test("carries the whole classification as one JSON line, booleans intact, for the plan job", () => {

@@ -6,7 +6,6 @@ on:
     tags:
       - "v*"
       - "!v*-alpha.*"
-    branches: [main]
   workflow_dispatch:
     inputs:
       channel:
@@ -50,10 +49,7 @@ on:
       - .github/scripts/npm-pack-verify.ts
       - .github/scripts/set-package-version.mjs
       - .github/scripts/release-plan.ts
-      - .github/scripts/alpha-publishable.ts
-      - .github/scripts/alpha-requested.sh
       - .github/scripts/alpha-tag.sh
-      - .github/scripts/changed-paths.sh
       - .github/actions/linux-packages/**
       - src/package-info.ts
       - src/engine-install.ts
@@ -81,7 +77,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      path: ${{ steps.classify.outputs.path }}
       channel: ${{ steps.classify.outputs.channel }}
       version: ${{ steps.classify.outputs.version }}
       tag: ${{ steps.classify.outputs.tag }}
@@ -106,15 +101,12 @@ jobs:
           INPUT_ENGINE_PRERELEASE: ${{ inputs.engine-prerelease }}
         run: bun .github/scripts/release-classify.ts >> "$GITHUB_OUTPUT"
 
-  # Every run passes through here; only an alpha consults the tags, the label and the published Engines.
+  # Every run passes through here; only an alpha consults the tags.
   plan:
     name: Plan the publish
     needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
@@ -128,32 +120,10 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - uses: ./.github/actions/setup-bun
-      - name: Changed paths
-        if: needs.classify.outputs.path == 'cli-alpha'
-        env:
-          BEFORE: ${{ github.event.before }}
-          AFTER: ${{ github.sha }}
-        run: .github/scripts/changed-paths.sh
-      - name: Is the change publishable
-        id: packed
-        if: needs.classify.outputs.path == 'cli-alpha'
-        run: bun .github/scripts/alpha-publishable.ts < changed-paths.txt >> "$GITHUB_OUTPUT"
-      # The `alpha` label is the intent, the packed-path check the safety net (#685).
-      - name: Did the merged PR ask for an alpha
-        id: requested
-        if: needs.classify.outputs.path == 'cli-alpha'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-          MANUAL: "false"
-          PACKED: ${{ steps.packed.outputs.publish }}
-        run: .github/scripts/alpha-requested.sh >> "$GITHUB_OUTPUT"
       - name: Plan
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
           CLASSIFICATION: ${{ needs.classify.outputs.json }}
-          PUBLISHABLE: ${{ steps.requested.outputs.publish }}
           ENGINE_PRERELEASE: ${{ inputs.engine-prerelease }}
         run: bun .github/scripts/release-plan.ts >> "$GITHUB_OUTPUT"
 
