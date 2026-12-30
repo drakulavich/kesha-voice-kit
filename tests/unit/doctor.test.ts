@@ -981,9 +981,9 @@ describe("engine version drift (#738)", () => {
   }
 
   test("classifies the marker against the pin without conflating a missing one", () => {
-    expect(engineVersionState("2.2.0", "2.2.0")).toBe("matches-pin");
-    expect(engineVersionState("2.2.1-alpha.1", "2.2.0")).toBe("differs-from-pin");
-    expect(engineVersionState(null, "2.2.0")).toBe("unrecorded");
+    expect(engineVersionState("2.16.0", "2.16.0")).toBe("matches-pin");
+    expect(engineVersionState("2.16.1-alpha.1", "2.16.0")).toBe("differs-from-pin");
+    expect(engineVersionState(null, "2.16.0")).toBe("unrecorded");
   });
 
   test("names both versions when an override is installed", async () => {
@@ -1005,13 +1005,13 @@ describe("engine version drift (#738)", () => {
   });
 
   test("calls an engine older than the CLI supports unsupported (#1365)", async () => {
-    const dir = stageEngine("kesha-doctor-too-old-", "1.25.0");
+    const dir = stageEngine("kesha-doctor-too-old-", "2.14.0");
     try {
       const report = await collectDoctorReport();
       expect(report.engine.versionState).toBe("unsupported");
 
       const output = formatDoctorReport(report);
-      expect(output).toContain("Version state: installed v1.25.0 is older than v1.26.0, the oldest engine this CLI supports; run `kesha install`");
+      expect(output).toContain("Version state: installed v2.14.0 is older than v2.15.0, the oldest engine this CLI supports; run `kesha install`");
       expect(output).not.toContain("differs from the pinned");
     } finally {
       removeTempDir(dir);

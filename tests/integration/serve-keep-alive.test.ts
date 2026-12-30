@@ -267,6 +267,20 @@ const rows: Row[] = [
     },
   ],
   [
+    "an Engine too old for this server replaces the binary",
+    async () => {
+      const serve = await startServe();
+      await post(serve, wav(1, "one"));
+      const bin = serve.env.KESHA_ENGINE_BIN!;
+      writeFileSync(`${bin}.version`, "2.14.0\n");
+      expect(await post(serve, wav(1, "next"))).toEqual({
+        status: 500,
+        json: { error: { code: "E_ENGINE_PROTOCOL", message: `kesha-engine at ${bin} is v2.14.0; this CLI needs v2.15.0 or newer` } },
+      });
+      expect(calls(serve.dir).filter((line) => line.endsWith(" next"))).toEqual([]);
+    },
+  ],
+  [
     "the binary is overwritten in place and its mtime restored, Engine idle",
     async () => {
       const serve = await startServe();
@@ -278,18 +292,6 @@ const rows: Row[] = [
       expect(statSync(bin)).toMatchObject({ ino: before.ino, size: before.size });
       expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
       expect(spawned(serve.dir)).toHaveLength(2);
-    },
-  ],
-  [
-    "an Engine without transcribe.stdin_loop replaces the binary under an idle Engine, --keep-alive -1",
-    async () => {
-      const serve = await startServe(["--keep-alive", "-1"]);
-      await post(serve, wav(1, "one"));
-      const [old] = spawned(serve.dir);
-      rmSync(serve.env.KESHA_ENGINE_BIN!);
-      writeLoopEngine(serve.dir, ["transcribe.gigaam", "transcribe.lang_id"]);
-      expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
-      expect(calls(serve.dir)).toEqual([`spawn ${old}`, `req ${old} one`, `exit ${old}`, "cold next"]);
     },
   ],
   [
@@ -381,18 +383,6 @@ const rows: Row[] = [
       const err = await new Response(proc.stderr).text();
       expect(err).toContain("E_INVALID_ARG");
       expect(err).toContain(join(home, "serve.sock"));
-    },
-  ],
-  [
-    "an Engine without transcribe.stdin_loop",
-    async () => {
-      const dir = tempDir("kesha-keep-old-");
-      const old = join(dir, "old");
-      mkdirSync(old);
-      const serve = await startServe([], { KESHA_ENGINE_BIN: writeLoopEngine(old, ["transcribe.gigaam", "transcribe.lang_id"]) }, dir);
-      expect(await post(serve, wav(1, "old"))).toEqual({ status: 200, json: { text: "текст old" } });
-      expect(calls(old)).toEqual(["cold old"]);
-      expect(await ps(serve)).toBe("no model loaded");
     },
   ],
   [

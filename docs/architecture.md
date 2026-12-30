@@ -192,8 +192,8 @@ SKILL.md              OpenClaw skill manifest (shipped in the npm package)
      `init`, `install` and the install plan. Model install state comes from
      `kesha-engine models --json` (`engineModelStates` in `src/engine.ts`), which
      `status`, `doctor` and `install --plan` read.
-   - `detect-lang` and `detect-text-lang` are internal engine spawns, not `kesha`
-     subcommands; `transcribe --lang-id` runs audio language ID inside the
+   - `detect-text-lang` is an internal engine spawn, not a `kesha`
+     subcommand; `transcribe --lang-id` runs audio language ID inside the
      transcribing Engine process.
 4. **stdout is the result** (transcript / JSON / WAV bytes); **stderr is
    progress + errors**. This keeps stdout pipe-friendly.

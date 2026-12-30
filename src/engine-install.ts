@@ -9,7 +9,7 @@ import { engineTarget, engineTargetEntries, isDarwinArm64, parseSha256Sums, SIDE
 import { validateArgv } from "./engine/describe";
 import { engineFailure, KeshaError, offProtocolLine, SUPPORT_BUNDLE_HINT } from "./engine/events";
 import { engineExitCause, runEngineProcess } from "./engine/spawn";
-import { FLUID_ASR_REQUIRED, fluidAsrRequiredFor, keshaFluidAsrCachePath } from "./fluid-asr-cache";
+import { keshaFluidAsrCachePath } from "./fluid-asr-cache";
 import { humanBytes } from "./format";
 import { acquireInstallLock } from "./install-lock";
 import { log } from "./log";
@@ -286,9 +286,8 @@ export function cleanupRetiredSidecars(engineDir: string): string[] {
   return removed;
 }
 
-/** Removes the 6-bit encoder only engines before v2.10 load, ahead of the Encoder_v2 download so the disk never holds both; best-effort. */
-export function removeUnusedAsrEncoder(version: string): void {
-  if (fluidAsrRequiredFor(version) !== FLUID_ASR_REQUIRED) return;
+/** Removes the 6-bit encoder no supported engine loads, ahead of the Encoder_v2 download so the disk never holds both; best-effort. */
+export function removeUnusedAsrEncoder(): void {
   // Never fluidAsrCachePath: it can be FluidAudio's own directory, which other apps share.
   const encoder = join(keshaFluidAsrCachePath(), "Encoder.mlmodelc");
   if (!existsSync(encoder)) return;
@@ -348,8 +347,7 @@ function darwinTrustBinary(path: string, displayName: string, identity = ["--pre
 
 /**
  * Fetch a single Swift sidecar and place it next to the engine binary on
- * darwin-arm64. Best-effort: 404s (older engine versions predate this
- * sidecar) and network errors log a warning and return — the corresponding
+ * darwin-arm64. Best-effort: 404s and network errors log a warning and return — the corresponding
  * feature simply won't be available. The user keeps everything else.
  */
 async function downloadSidecar(spec: SidecarSpec, binPath: string, version: string, checksums: (assetName: string) => Promise<ExpectedSha256>): Promise<void> {
@@ -684,7 +682,7 @@ export function checkEngineWritable(engineDir: string): boolean {
  * document, then validates the built engine argv through it.
  *
  * A bare `install` (no backend, no flags) skips `getDescribe()` entirely: a read-only
- * engine dir never probes the cached binary's health, so a pre-protocol-4 engine there
+ * engine dir never probes the cached binary's health, so a broken engine there
  * would otherwise fail a plain `kesha install` on a describe call that argv has nothing
  * for `validateArgv` to check anyway.
  */
@@ -708,18 +706,9 @@ async function validateInstallRequest(opts: { noCache: boolean; backend?: string
       },
     );
   }
-  try {
-    const { argv, warnings } = validateArgv(wanted, doc);
-    for (const warning of warnings) log.warn(warning);
-    return argv;
-  } catch (err) {
-    if (err instanceof KeshaError && err.message.includes("--gigaam")) {
-      throw new KeshaError("E_INVALID_ARG", "The installed engine has no GigaAM: engines carry it from v2.11.0 on.", {
-        hint: "run `kesha install --gigaam` without --engine-version",
-      });
-    }
-    throw err;
-  }
+  const { argv, warnings } = validateArgv(wanted, doc);
+  for (const warning of warnings) log.warn(warning);
+  return argv;
 }
 
 /** Runs `kesha-engine install` to download/verify models. */
@@ -999,7 +988,7 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
 
   const installArgs = await validateInstallRequest({ noCache, backend, ...options });
 
-  removeUnusedAsrEncoder(version);
+  removeUnusedAsrEncoder();
   await runEngineModelInstall(binPath, installArgs);
 
   // Warm the FluidAudio Kokoro CoreML cache only when a Kokoro language is

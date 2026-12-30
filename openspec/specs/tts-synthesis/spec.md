@@ -993,17 +993,9 @@ Engine process besides the cached `describe`.
 - WHEN Sona's agent calls `synthesize_speech` with `voice: "es-em_alex"`
 - THEN the reply's `voice` is `es-em_alex`
 
-#### Scenario: An older Engine without voice routing
-
-- GIVEN an Engine installed with `--engine-version` whose `describe` lacks `tts.voice_routing`
-- WHEN Maks runs `kesha say "Hola"`
-- THEN the CLI passes no `--voice` and the Engine speaks with `en-am_michael`
-- AND the process exits 0
-
 > *Technical Note — precedence and mapping: `rust/src/tts/voices.rs::route_voice`,
 > called by `rust/src/cli/say.rs::run` for `--voice auto`; the CLI passes `auto`
-> from `src/cli/say.ts` and `src/mcp/tools.ts` when `describe` lists
-> `tts.voice_routing`, and reads the `voice` event (`rust/src/protocol/events.rs`).
+> from `src/synth.ts::sayRouted` when no voice is named, and reads the `voice` event (`rust/src/protocol/events.rs`).
 > Mostly Cyrillic words send the text to the `ru` row before any detection
 > (#1387): Russian is the only Cyrillic voice, and macOS detection names
 > one- and two-word Russian Bulgarian. The map (confidence < 0.5 → none; base code is lowercased and

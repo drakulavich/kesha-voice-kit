@@ -14,12 +14,12 @@ interface Batch {
 }
 
 /** One WAV per tag; `text` is a file that is no audio. */
-async function batch(tags: string[], features?: string[]): Promise<Batch> {
+async function batch(tags: string[]): Promise<Batch> {
   const dir = tempDir("kesha-batch-");
   mkdirSync(join(dir, "cache"));
   const files = tags.map((tag) => join(dir, `${tag}.wav`));
   for (const [i, tag] of tags.entries()) writeFileSync(files[i]!, tag === "text" ? "just some notes" : Buffer.from(await wav(1, tag).arrayBuffer()));
-  return { dir, env: cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir, features) }), files };
+  return { dir, env: cliEnv(dir, { KESHA_ENGINE_BIN: writeLoopEngine(dir) }), files };
 }
 
 const cold = (dir: string) => calls(dir).filter((line) => line.startsWith("cold "));
@@ -71,18 +71,15 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
   });
 
   test("a file that fails is reported as an Engine of its own reports it, once the shared one has freed its models", async () => {
-    const tags = ["one", "text", "three"];
-    const shared = await batch(tags);
-    const own = await batch(tags, ["transcribe.gigaam"]);
+    const shared = await batch(["one", "text", "three"]);
     writeFileSync(join(shared.dir, "linger"), "");
     const run = await runKesha(shared.files, shared.env);
-    const oracle = await runKesha(own.files, own.env);
-    expect(run.code).toBe(1);
-    expect(run.err).toContain("E_BAD_AUDIO");
-    expect({ ...run, out: run.out.replaceAll(shared.dir, ""), err: run.err.replaceAll(shared.dir, "") }).toEqual({
-      ...oracle,
-      out: oracle.out.replaceAll(own.dir, ""),
-      err: oracle.err.replaceAll(own.dir, ""),
+    const done = (file: string) => `Transcribing ${file}  [${"░".repeat(20)}] 0%\nTranscribed ${file}  [${"█".repeat(20)}] 100%\n`;
+    const [one, text, three] = shared.files as [string, string, string];
+    expect(run).toEqual({
+      code: 1,
+      out: `=== ${one} ===\nтекст one\n\n=== ${three} ===\nтекст three`,
+      err: `${done(one)}Transcribing ${text}  [${"░".repeat(20)}] 0%\n${text}: error [E_BAD_AUDIO]: unsupported audio format\n${done(three)}`,
     });
     const [first, second] = spawned(shared.dir);
     expect(calls(shared.dir)).toEqual([
@@ -191,11 +188,10 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
   });
 
   test.each([
-    ["one file", ["one"], undefined, []],
-    ["--debug", ["one", "two"], undefined, ["--debug"]],
-    ["an Engine without transcribe.stdin_loop", ["one", "two"], ["transcribe.gigaam"], []],
-  ] as [string, string[], string[] | undefined, string[]][])("%s: an Engine per file", async (_name, tags, features, flags) => {
-    const { dir, env, files } = await batch(tags, features);
+    ["one file", ["one"], []],
+    ["--debug", ["one", "two"], ["--debug"]],
+  ] as [string, string[], string[]][])("%s: an Engine per file", async (_name, tags, flags) => {
+    const { dir, env, files } = await batch(tags);
     expect((await runKesha([...flags, ...files], env)).code).toBe(0);
     expect(calls(dir)).toEqual(tags.map((tag) => `cold ${tag}`));
   });

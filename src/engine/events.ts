@@ -34,7 +34,7 @@ export interface AsrEvent {
   /** Only when the Engine's own lang-id found a language. */
   language?: { code: string; confidence: number };
   cohere: "installed" | "missing" | "unsupported";
-  /** Absent from an Engine older than 2.12.0. */
+  /** Absent when the Engine gives one this CLI does not know. */
   reason?: AsrReason;
 }
 /** The voice `say --voice auto` spoke with, written once after a successful synthesis. */

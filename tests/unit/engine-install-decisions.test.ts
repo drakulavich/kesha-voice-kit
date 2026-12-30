@@ -3,7 +3,6 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { dirname, join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { assertNotRealCacheUnderTest, getEngineBinaryName, installEngine, removeUnusedAsrEncoder, SIDECARS, warmDarwinKokoro } from "../../src/engine-install";
-import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { log } from "../../src/log";
 import { stubbornShell } from "../helpers/process";
 import { isDarwinArm64 } from "../../src/engine-targets";
@@ -300,18 +299,6 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
     expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
   }, 30_000);
 
-  test("--gigaam with an engine released before it fails before any model download", async () => {
-    stageInstalledEngine("kesha-gigaam-v2.10.0-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.cohere"] }) });
-    stubRelease();
-
-    const err = await failure(() => installEngine({ gigaam: true }, "linux", "x64"));
-    expect(err.code).toBe("E_INVALID_ARG");
-    expect(err.message).toBe("The installed engine has no GigaAM: engines carry it from v2.11.0 on.");
-    expect(err.hint).toBe("run `kesha install --gigaam` without --engine-version");
-
-    expect(engineInvocations().filter((a) => a.startsWith("install"))).toEqual([]);
-  }, 30_000);
-
   test("--gigaam reaches an engine that has GigaAM", async () => {
     stageInstalledEngine("kesha-gigaam-argv-", { caps: describeJson({ backend: "onnx", features: ["tts", "transcribe.gigaam"] }) });
     stubRelease();
@@ -333,7 +320,8 @@ describe("capabilities gate the flags forwarded to the engine (#772)", () => {
     const binPath = stageInstalledEngine("kesha-caps-mute-cache-", { caps: null });
     const urls = stubRelease();
 
-    await expect(installEngine({ gigaam: true }, "linux", "x64")).rejects.toThrow(/has no GigaAM/);
+    await installEngine({ gigaam: true }, "linux", "x64");
+    expect(engineInvocations().find((a) => a.startsWith("install"))).toBe("install --gigaam");
 
     expect(engineDownloads(urls)).toHaveLength(1);
     expect(readFileSync(binPath, "utf8")).toContain("describe");
@@ -545,7 +533,7 @@ describe("sidecar failures cannot fail the engine install", () => {
 describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
   /** A bundle fetched before v2.10, plus the files in `added`. */
   function seedBundle(bundle: string, added: string[] = []): string {
-    for (const name of [...OLDER_ENGINE_FLUID_ASR_REQUIRED, ...added]) {
+    for (const name of [...["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"], ...added]) {
       mkdirSync(join(bundle, name), { recursive: true });
       writeFileSync(join(bundle, name, "weight.bin"), name);
     }
@@ -609,21 +597,11 @@ describe("the 6-bit encoder an upgrade leaves behind (#1750)", () => {
     30_000,
   );
 
-  test("installing an engine before v2.10, which still loads it, keeps it", async () => {
-    stageInstalledEngine("kesha-old-encoder-downgrade-");
-    stubRelease();
-    const old = seedBundle(cacheBundle);
-
-    await installEngine({ version: "2.9.0" });
-
-    expect(existsSync(old)).toBe(true);
-  }, 30_000);
-
   test("it stays in FluidAudio's own directory, which other apps may load from", () => {
     const shared = seedBundle(legacyBundle, ["Encoder_v2.mlmodelc"]);
     const old = seedBundle(cacheBundle);
 
-    removeUnusedAsrEncoder("2.10.0");
+    removeUnusedAsrEncoder();
 
     expect([existsSync(shared), existsSync(old)]).toEqual([true, false]);
   });

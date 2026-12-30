@@ -14,7 +14,7 @@ import type { Answered, ResidentEngine } from "./serve/resident";
 import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
-import { engineFailure, KeshaError, renderError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent, type AsrEvent } from "./engine/events";
+import { engineFailure, KeshaError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent, type AsrEvent } from "./engine/events";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { describeToCapabilities, parseDescribe, protocolMismatch, validateArgv, type DescribeDocument, type EngineCapabilities } from "./engine/describe";
 
@@ -157,17 +157,14 @@ export async function getDescribe(opts: RunEngineOptions = {}): Promise<Describe
   return doc;
 }
 
-const MODELS_FEATURE = "models";
-
 /** One component's install state; voice packs report each language on its own. */
 type ModelState = boolean | Record<string, boolean>;
 
 /** Keyed like `model-plan.json`, holding only the components the Engine's build uses. */
 export type ModelStates = Record<string, ModelState>;
 
-/** Install state from the Engine's own checks (#1677); null when `features` lacks `models`. */
-export async function engineModelStates(features: string[], timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<ModelStates | null> {
-  if (!features.includes(MODELS_FEATURE)) return null;
+/** Install state from the Engine's own checks (#1677). */
+export async function engineModelStates(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<ModelStates> {
   const signal = AbortSignal.timeout(timeoutMs);
   let run: EngineRun;
   try {
@@ -247,8 +244,7 @@ export type VadMode = "auto" | "on" | "off";
 export interface TranscribeEngineOptions {
   vad?: VadMode;
   signal?: AbortSignal;
-  /** Rewrite spoken-form numbers to written form. Requires the engine to
-   * advertise `transcribe.itn` (#710). */
+  /** Rewrite spoken-form numbers to written form (#710). */
   itn?: boolean;
   /** See {@link RunEngineOptions.onProgressLine}. */
   onProgressLine?: (line: string) => void;
@@ -256,9 +252,9 @@ export interface TranscribeEngineOptions {
   onWarning?: (message: string) => void;
   /** The speech model; `auto` picks it by language. */
   asr?: "auto" | AsrModel;
-  /** The audio's language; it picks the model, and Cohere and GigaAM are told it. Only for an Engine with `transcribe.cohere` or `transcribe.gigaam`. */
+  /** The audio's language; it picks the model, and Cohere and GigaAM are told it. */
   lang?: string;
-  /** Ask the Engine for the audio language in its `asr` event. Only for an Engine with `transcribe.lang_id`. */
+  /** Ask the Engine for the audio language in its `asr` event. */
   langId?: boolean;
   /** Receives the model the Engine picked. */
   onAsr?: (event: AsrEvent) => void;
@@ -312,7 +308,6 @@ function transcribeFailure(command: string, run: EngineRun): KeshaError {
   });
 }
 
-export const STDIN_LOOP_FEATURE = "transcribe.stdin_loop";
 export const SERVER_FILE_ROUTE = "/api/transcribe";
 /** A dictation that arrives while a file runs waits for it. */
 const MAX_SERVER_FILE_BYTES = 2 * 1024 * 1024;
@@ -336,7 +331,6 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
   const socket = serveSocketPath();
   const audio = Bun.file(audioPath);
   if (!opts.server || !socket || log.isDebugEnabled() || audio.size > MAX_SERVER_FILE_BYTES) return null;
-  if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
   const form = new FormData();
   form.append("file", audio, basename(audioPath));
   form.append("args", JSON.stringify(requestFlags(args)));
@@ -348,7 +342,6 @@ async function runOnServer(args: string[], audioPath: string, opts: TranscribeEn
 /** The run the batch's shared Engine made of the file; null for anything but a success. */
 async function runOnResident(args: string[], audioPath: string, opts: TranscribeEngineOptions): Promise<EngineRun | null> {
   if (!opts.resident || log.isDebugEnabled()) return null;
-  if (!(await getDescribe()).features.includes(STDIN_LOOP_FEATURE)) return null;
   try {
     const signal = opts.signal ?? new AbortController().signal;
     return answeredRun(await opts.resident.transcribe(audioPath, signal, requestFlags(args), opts.onProgressLine), opts);
@@ -500,20 +493,6 @@ export function parseLangResult(stdout: string): LangDetectResult | null {
   } catch {
     return null;
   }
-}
-
-export async function detectAudioLanguageEngine(audioPath: string, opts: RunEngineOptions = {}): Promise<LangDetectResult | null> {
-  if (!isEngineInstalled()) return null;
-  const run = await runEngine(["detect-lang", "--", audioPath], opts);
-  // The tolerant form: a noisy onnxruntime warning must not blind a best-effort guess.
-  if (reportedFailure(run)) {
-    const crashed = !run.error && engineSignal(run.exitCode, run.signalCode) !== null;
-    const cause = run.error ? renderError(run.error) : engineExitCause("detect-lang", run.exitCode, run.signalCode);
-    const fix = crashed ? SUPPORT_BUNDLE_HINT : "run `kesha install` to reinstall the engine and its language-ID model.";
-    (opts.onWarning ?? log.warn)(`Audio language detection failed: ${cause}\n  Fix: ${fix}`);
-    return null;
-  }
-  return parseLangResult(run.stdout);
 }
 
 /** `MAX_STDIN_BYTES` in rust/src/cli/detect_text_lang.rs: the Engine refuses a longer text. */

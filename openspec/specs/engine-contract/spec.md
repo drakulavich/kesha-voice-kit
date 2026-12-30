@@ -662,7 +662,7 @@ Every Engine binary published on a release SHALL have been built from exactly on
 - THEN it fails with `E_INVALID_ARG`, `kesha-engine transcribe does not accept --json`, and no Transcription starts
 - AND `kesha --json note.ogg` works
 
-> *Technical Note — `rust/src/cli/args.rs::Commands::Transcribe`, `rust/src/capabilities.rs`. The protocol version stays 4 and `MIN_ENGINE_VERSION` stays 1.26.0: `describe` lists what an Engine takes.*
+> *Technical Note — `rust/src/cli/args.rs::Commands::Transcribe`, `rust/src/capabilities.rs`. The protocol version stays 4: `describe` lists what an Engine takes.*
 
 ## Open Issues
 

@@ -162,29 +162,29 @@ function engineRecordedAs(version: string): void {
 }
 
 describe("kesha say refuses an engine older than the CLI supports (#1365)", () => {
-  test("an engine recorded as 1.25.0 is refused before detection or synthesis, naming both versions", async () => {
-    engineRecordedAs("1.25.0");
+  test("an engine recorded as 2.14.0 is refused before detection or synthesis, naming both versions", async () => {
+    engineRecordedAs("2.14.0");
     const { exitCode, stderr, stdout } = await runSay({ text: "Привет, как дела", rate: "1.0" });
     expect(exitCode).toBe(1);
     expect(stderr).toContain("error [E_ENGINE_PROTOCOL]:");
-    expect(stderr).toContain("v1.25.0");
-    expect(stderr).toContain("v1.26.0");
+    expect(stderr).toContain("v2.14.0");
+    expect(stderr).toContain("v2.15.0");
     expect(stderr).toContain("kesha install");
     expect(stderr).not.toContain("Text language detection failed");
     expect(stdout).toBe("");
   });
 
-  test("with an explicit voice, an engine recorded as 1.25.0 is still refused before synthesis", async () => {
-    engineRecordedAs("1.25.0");
+  test("with an explicit voice, an engine recorded as 2.14.0 is still refused before synthesis", async () => {
+    engineRecordedAs("2.14.0");
     const { exitCode, stderr, stdout } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
     expect(exitCode).toBe(1);
     expect(stderr).toContain("error [E_ENGINE_PROTOCOL]:");
-    expect(stderr).toContain("v1.26.0 or newer");
+    expect(stderr).toContain("v2.15.0 or newer");
     expect(stdout).toBe("");
   });
 
-  test("an engine recorded as 1.26.0 is not refused", async () => {
-    engineRecordedAs("1.26.0");
+  test("an engine recorded as 2.15.0 is not refused", async () => {
+    engineRecordedAs("2.15.0");
     const { exitCode, stderr } = await runSay({ text: "Hello", voice: "en-am_michael", rate: "1.0" });
     expect(stderr).not.toContain("E_ENGINE_PROTOCOL");
     expect(exitCode).toBe(0);
@@ -511,14 +511,6 @@ describe("kesha say leaves the voice to the Engine (#1676)", () => {
     const { exitCode } = await runSay({ text: "Привет", voice: "ru-giga-f01", rate: "1.0" });
     expect(exitCode).toBe(0);
     expect(engine.calls()).toEqual(["say --voice ru-giga-f01"]);
-  });
-
-  test("older Engine: without tts.voice_routing the CLI passes no --voice and the run exits 0", async () => {
-    const engine = routingEngine(["tts"]);
-    const { exitCode, stderr } = await runSay({ text: "Hola", rate: "1.0" });
-    expect(stderr).toBe("");
-    expect(exitCode).toBe(0);
-    expect(engine.calls()).toEqual(["say"]);
   });
 
   test("--verbose names the voice the Engine's voice event reported", async () => {

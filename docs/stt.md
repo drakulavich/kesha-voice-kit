@@ -24,7 +24,7 @@ JSON and TOON results include `textLanguage` with a language code, confidence, a
 
 ## The speech model in JSON and TOON
 
-In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that ran (`parakeet`, `gigaam` or `cohere`) and the `reason`, such as `"asr": {"model": "gigaam", "reason": "audio"}`. `--verbose` prints the same pair. An engine older than 2.12.0 gives no `reason`.
+In `--json` and `--toon` output, a file's entry carries `asr`: the `model` that ran (`parakeet`, `gigaam` or `cohere`) and the `reason`, such as `"asr": {"model": "gigaam", "reason": "audio"}`. `--verbose` prints the same pair.
 
 | `reason` | What picked the model |
 |---|---|

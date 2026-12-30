@@ -12,7 +12,7 @@ import {
 } from "../transcribe";
 
 export { isDirectoryPath };
-import { detectAudioLanguageEngine, detectTextLanguageEngine, isEngineInstalled } from "../engine";
+import { detectTextLanguageEngine, isEngineInstalled } from "../engine";
 import { renderInstallPlan } from "../install-plan";
 import { promptConfirm } from "./init";
 import { performInstall } from "./install";
@@ -177,40 +177,20 @@ async function detectLanguages(
   text: string,
   options: {
     wantsLangId: boolean;
-    wantsAudioLangId: boolean;
     warn: (message: string) => void;
     stats: StatsRecorder;
-    /** Lang-id the routing already ran before the Transcription; reused, never run twice. */
-    preDetected?: LangDetectResult;
-    /** The transcribing Engine ran lang-id (`--lang-id`): no `detect-lang` process, whatever it found. */
-    engineRanLangId: boolean;
+    audioLanguage?: LangDetectResult;
     asrModel: AsrModel;
     cohere?: CohereState;
     asrModels?: AsrModelCapability[];
   },
 ): Promise<{
-  audioLanguage: LangDetectResult | undefined;
   textLanguage: TextLangDetectResult | undefined;
   lang: string;
-  ranAudioLangId: boolean;
   transcribable: ReadonlySet<string> | undefined;
 }> {
-  const { wantsLangId, wantsAudioLangId, warn, stats, preDetected, engineRanLangId, asrModel, cohere, asrModels } = options;
+  const { wantsLangId, warn, stats, audioLanguage, asrModel, cohere, asrModels } = options;
   const transcribable = transcribableLanguages(asrModels, asrModel);
-
-  let audioResult: LangDetectResult | null = null;
-  if (preDetected) {
-    audioResult = preDetected;
-  } else if (engineRanLangId) {
-    audioResult = null;
-  } else if (wantsAudioLangId) {
-    audioResult = await stats.timeStage("lang_id_audio", () => detectAudioLanguageEngine(file, { onWarning: warn }));
-  }
-
-  let audioLanguage: LangDetectResult | undefined;
-  if (audioResult?.code) {
-    audioLanguage = audioResult;
-  }
 
   let textLanguage: TextLangDetectResult | undefined;
 
@@ -228,10 +208,8 @@ async function detectLanguages(
   const { lang } = routeLanguage({ audioLanguage, textLanguage, transcribable });
 
   return {
-    audioLanguage,
     textLanguage,
     lang,
-    ranAudioLangId: audioResult !== null,
     transcribable,
   };
 }
@@ -370,15 +348,13 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
         onWarning: warn,
       }),
     );
-    const { text } = transcript;
+    const { text, audioLanguage } = transcript;
 
-    const { audioLanguage, textLanguage, lang, ranAudioLangId, transcribable } = await detectLanguages(file, text, {
+    const { textLanguage, lang, transcribable } = await detectLanguages(file, text, {
       wantsLangId,
-      wantsAudioLangId,
       warn,
       stats,
-      preDetected: transcript.audioLanguage,
-      engineRanLangId: transcript.langIdRan,
+      audioLanguage,
       asrModel: transcript.asr.model,
       cohere: transcript.cohere,
       asrModels: transcript.asrModels,
@@ -400,7 +376,7 @@ async function processFile(file: string, options: ProcessFileOptions, recorders:
       command: "transcribe",
       status: "success",
       durationMs: sttTimeMs,
-      ranAudioLangId,
+      ranAudioLangId: audioLanguage !== undefined,
       ranTxtLangId: textLanguage !== undefined,
       asrModel: transcript.asr.model,
       asrReason: transcript.asr.reason ?? null,

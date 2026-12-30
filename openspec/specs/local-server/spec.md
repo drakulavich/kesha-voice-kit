@@ -178,7 +178,7 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 
 ### Requirement: The Resident Engine stays for the keep-alive after the last request
 
-`kesha serve` SHALL keep its Resident Engine for `--keep-alive` after the queue empties: `KESHA_KEEP_ALIVE` when the flag is absent, `5m` when both are. Then the Engine SHALL exit while the server keeps listening. `0` SHALL stop it as soon as the queue empties, and a negative value SHALL keep it until the server stops. A request in time SHALL reuse it. An Engine without `transcribe.stdin_loop` SHALL get a cold Engine per request. An invalid duration SHALL exit 2 with `E_INVALID_ARG`.
+`kesha serve` SHALL keep its Resident Engine for `--keep-alive` after the queue empties: `KESHA_KEEP_ALIVE` when the flag is absent, `5m` when both are. Then the Engine SHALL exit while the server keeps listening. `0` SHALL stop it as soon as the queue empties, and a negative value SHALL keep it until the server stops. A request in time SHALL reuse it. An invalid duration SHALL exit 2 with `E_INVALID_ARG`.
 
 #### Scenario: Maks dictates twice in a minute
 
@@ -204,12 +204,6 @@ The server SHALL write one line to stderr per upload that reaches the Engine que
 - GIVEN Ira runs `kesha serve --keep-alive 0`
 - WHEN a second upload arrives while the first runs
 - THEN both are answered by the same Engine process, which exits after the second
-
-#### Scenario: An Engine without the loop
-
-- GIVEN `KESHA_ENGINE_BIN` points at an Engine whose describe does not list `transcribe.stdin_loop`
-- WHEN Ira runs `kesha serve` and posts an upload
-- THEN the upload gets its text from a cold Engine, and `kesha ps` prints `no model loaded` after it
 
 #### Scenario: The flag outranks the variable
 
@@ -282,12 +276,6 @@ A request that fails in the Resident Engine with an Error code SHALL get that co
 - GIVEN `kesha serve` answered a short Russian upload whose language detection was unsure, so Parakeet read its opening and GigaAM transcribed it
 - WHEN Maks runs `kesha ps`
 - THEN the row shows `parakeet, gigaam, lang-id`
-
-#### Scenario: An Engine that does not name its models
-
-- GIVEN the Resident Engine's answers have no `loaded` field
-- WHEN Maks runs `kesha ps` after a Russian upload
-- THEN the row shows `gigaam, lang-id`, taken from the answer's `asr` event
 
 #### Scenario: Maks frees the memory
 

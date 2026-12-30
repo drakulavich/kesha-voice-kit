@@ -23,6 +23,7 @@ if (args[0] !== "say") {
 }
 const out = args.find((a) => a.startsWith("--out="))?.slice(6);
 await new Response(Bun.stdin.stream()).text();
+if (args.join(" ").includes("--voice auto")) console.error(JSON.stringify({ kind: "voice", voice: "ru-giga-m01" }));
 if (out !== undefined) {
   await Bun.write(out, new Uint8Array([82, 73, 70, 70, 0, 0, 0, 0]));
 } else {

@@ -52,7 +52,6 @@ const UPGRADE_CLI = "bun add -g @drakulavich/kesha-voice-kit@latest";
 const GATE_HINTS: Record<string, string> = {
   "record --live":
     "live transcription needs the CoreML engine on Apple Silicon; elsewhere record to a file, then transcribe it: `kesha record --out note.wav` and `kesha note.wav`",
-  "record --auto-stop": "live auto-stop needs a newer CoreML engine with Silero VAD endpointing; run `kesha install`",
 };
 
 function isStringArray(value: unknown): value is string[] {

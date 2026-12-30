@@ -810,7 +810,6 @@ esac
   test.each([
     ["--asr gigaam", ["--json", "--asr", "gigaam"], {}, optional, "--asr gigaam"],
     ["KESHA_ASR=gigaam", ["--json"], { KESHA_ASR: "gigaam" }, optional, "--asr gigaam"],
-    ["--asr gigaam on an Engine without transcribe.lang_id", ["--json", "--asr", "gigaam"], {}, optional.slice(0, 2), "--asr gigaam"],
   ])("%s runs no audio language detection", async (_, args, env, features, sent) => {
     const run = await runKesha(args, { features, asr: parakeet(["en", "ru"]) }, BE_EVENT, env);
     expect(run.exitCode).toBe(0);
@@ -885,7 +884,7 @@ esac
     });
     const run = await runKesha(["--json", "--verbose"], { features: ["transcribe", "transcribe.lang_id"], asr: parakeet(["en", "ru"]) }, warning);
     expect(run.exitCode).toBe(0);
-    expect(run.stderr).toContain("Audio language detection failed: lang-id model not installed");
+    expect(run.stderr.split("Audio language detection failed: lang-id model not installed")).toHaveLength(2);
     expect(JSON.parse(run.stdout)[0].warnings).toContain(
       "Audio language detection failed: lang-id model not installed\n  Fix: run `kesha install` to reinstall the engine and its language-ID model.",
     );
@@ -932,14 +931,5 @@ esac
     const installed = await onGigaam("gigaam", "installed");
     expect(installed.exitCode).toBe(0);
     expect(installed.stderr).not.toContain("is not one kesha can transcribe");
-  });
-
-  test("--verbose on an Engine without transcribe.lang_id keeps the detect-lang process, and --json alone starts none", async () => {
-    const run = await runKesha(["--json", "--verbose"], { features: ["transcribe"] });
-    expect(run.exitCode).toBe(0);
-    expect(run.spawns.filter((argv) => argv.startsWith("transcribe"))).toEqual([expect.not.stringContaining("--lang-id")]);
-    expect(run.spawns.filter((argv) => argv.startsWith("detect-lang"))).toHaveLength(1);
-    const plain = await runKesha(["--json"], { features: ["transcribe"] });
-    expect(plain.spawns.filter((argv) => argv.startsWith("detect-lang"))).toEqual([]);
   });
 });

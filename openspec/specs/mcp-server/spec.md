@@ -142,7 +142,7 @@ throwing when the file does not exist. On success it returns
 
 ### Requirement: `transcribe_audio` keeps one Resident Engine
 
-The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. Each transcript SHALL equal the one a cold Engine gives, and the warnings of its answer SHALL reach the server's stderr; lines a linked library writes show with debug output only. An Engine without `transcribe.stdin_loop`, and a server with debug output on, SHALL get one process per call.
+The server SHALL run a `transcribe_audio` call in its Resident Engine, so a later call finds the speech models loaded. A call that finds that Engine busy SHALL get an Engine of its own. Each transcript SHALL equal the one a cold Engine gives, and the warnings of its answer SHALL reach the server's stderr; lines a linked library writes show with debug output only. A server with debug output on SHALL get one process per call.
 
 #### Scenario: Sona's agent transcribes one voice message after another
 
@@ -236,9 +236,8 @@ and a text summary, and `structuredContent` with `uri`, `path`, `format`,
 > `src/mcp/audio-output.ts::allocAudioPath` creates the MCP audio directory
 > (`src/state-paths.ts::resolveStatePaths`) with mode `0o700` and names the file `<uuid>.<ext>`. With no voice,
 > `src/synth.ts::sayRouted` — the same function `kesha say` uses — passes `--voice auto`
-> to an Engine that lists `tts.voice_routing` and reports the voice from its `voice` event,
-> so the reported id is the one that spoke (#942); a missing event is `E_ENGINE_PROTOCOL`.
-> An Engine without voice routing gets no `--voice` and is reported as `DEFAULT_VOICE_ID`.*
+> to the Engine and reports the voice from its `voice` event,
+> so the reported id is the one that spoke (#942); a missing event is `E_ENGINE_PROTOCOL`.*
 
 ### Requirement: `synthesize_speech` writes each file privately to the MCP audio directory
 

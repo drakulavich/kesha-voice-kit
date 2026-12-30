@@ -4,7 +4,7 @@ import { type AsrReason, KeshaError } from "./engine/events";
 const ASR_MODELS = ["parakeet", "cohere", "gigaam"] as const;
 /** The models a Transcription can run on. */
 export type AsrModel = (typeof ASR_MODELS)[number];
-/** The speech model that ran; `reason` is absent when the Engine is older than 2.12.0. */
+/** The speech model that ran; `reason` is absent when the Engine gives one this CLI does not know. */
 export interface RanAsr {
   model: AsrModel;
   reason?: AsrReason;
