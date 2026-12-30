@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::protocol::events;
-use crate::{models, say_loop, tts};
+use crate::{models, tts};
 
 #[derive(clap::Args)]
 pub struct SayArgs {
@@ -47,11 +47,6 @@ pub struct SayArgs {
     /// Explicit voice embedding file (testing override)
     #[arg(long = "voice-file", hide = true)]
     pub voice_file: Option<PathBuf>,
-    /// Long-lived loop: read newline-delimited JSON requests on stdin,
-    /// reuse loaded engines across calls, write framed binary responses
-    /// on stdout. Protocol: `rust/src/say_loop.rs`. Issue #213.
-    #[arg(long = "stdin-loop", hide = true)]
-    pub stdin_loop: bool,
     /// Disable acronym auto-expansion for English on ONNX Kokoro builds
     /// (FBI → "ef bee eye"). No effect on FluidAudio Kokoro or
     /// non-English voices, which spell initialisms on their own; those paths
@@ -64,7 +59,7 @@ pub struct SayArgs {
 /// Resolve `--format` / `--bitrate` / `--sample-rate` / `--out` into a
 /// [`tts::OutputFormat`]. Priority: explicit flag > `--out` extension > Wav
 /// default (preserves historical stdout-RIFF behaviour). See #223.
-pub(crate) fn resolve_output_format(
+fn resolve_output_format(
     format: Option<&str>,
     bitrate: Option<i32>,
     sample_rate: Option<u32>,
@@ -449,10 +444,6 @@ pub fn run(a: SayArgs) -> i32 {
             println!("{id}");
         }
         return 0;
-    }
-
-    if a.stdin_loop {
-        return say_loop::run();
     }
 
     let format = match resolve_output_format(

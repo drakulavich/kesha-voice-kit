@@ -153,8 +153,7 @@ pub(super) fn emit_span(
 /// Iterates the sub-spans whose character range falls strictly within
 /// `[prosody_start, prosody_end)`, applying the same rules as the top-level
 /// walker (Break, Phoneme, SayAs, Emphasis). Unknown tags warn+strip via the
-/// process-wide `warn_once` (#275 D2 — was a per-call `HashSet` before, which
-/// re-fired warnings on every `--stdin-loop` request).
+/// process-wide `warn_once` (#275 D2).
 pub(super) fn parse_inner_spans(
     all_spans: &[&ssml_parser::parser::Span],
     text: &[char],

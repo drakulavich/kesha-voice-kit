@@ -179,7 +179,6 @@ pub fn gate_rows() -> Vec<GateRow> {
             requires: &["model"],
             ..row("say", "voice-file", Gate::One("tts"))
         },
-        row("say", "stdin-loop", Gate::One("tts")),
         GateRow {
             when_ungated: WhenUngated::Drop,
             ..row(

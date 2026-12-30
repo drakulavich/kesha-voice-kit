@@ -64,7 +64,9 @@ fn empty_text_errors() {
         format: OutputFormat::Wav,
         expand_abbrev: true,
     });
-    assert!(matches!(res, Err(TtsError::EmptyText)));
+    let err = res.unwrap_err();
+    assert!(matches!(err, TtsError::EmptyText));
+    assert_eq!(err.to_string(), "text is empty");
 }
 
 #[test]

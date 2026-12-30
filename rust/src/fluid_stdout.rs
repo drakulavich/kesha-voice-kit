@@ -66,13 +66,13 @@ pub(crate) fn with_silenced_stdout<R>(devnull: Option<&OwnedFd>, f: impl FnOnce(
         fn drop(&mut self) {
             if let Some(saved) = self.saved.take() {
                 // Drain the C stdio buffer to /dev/null *before* restoring fd 1.
-                // When stdout is a pipe/file (e.g. `say --stdin-loop`), libc makes
+                // When stdout is a pipe/file (e.g. `say` without `--out`), libc makes
                 // the FILE* fully buffered, so a synchronous Swift `print` from the
                 // FluidAudio bridge sits in that buffer during the guarded scope and
                 // would otherwise flush onto the *restored* real stdout afterwards —
-                // corrupting the binary frame stream (#543). Flushing here, while fd 1
-                // still points at /dev/null, discards that noise. Rust's own stdout
-                // uses a separate buffer, so framed output is unaffected.
+                // corrupting the audio (#543). Flushing here, while fd 1 still points at
+                // /dev/null, discards that noise. Rust's own stdout uses a separate
+                // buffer, so the audio is unaffected.
                 // SAFETY: fflush(NULL) flushes all open C output streams; it takes no
                 // borrows and is safe to call from a Drop impl.
                 if unsafe { libc::fflush(std::ptr::null_mut()) } != 0 {
@@ -502,7 +502,7 @@ mod tests {
     /// #543: a C-stdio write buffered inside the guarded scope (a Swift
     /// `print` from the FluidAudio bridge) must be flushed to /dev/null
     /// *before* fd 1 is restored — reordering the flush after the restore
-    /// leaks it onto the real stdout and corrupts the frame stream.
+    /// leaks it onto the real stdout and corrupts the audio.
     /// nextest runs each test in its own process, so rewiring fd 1 is safe.
     #[test]
     fn silenced_scope_discards_buffered_c_stdio_before_restore() {

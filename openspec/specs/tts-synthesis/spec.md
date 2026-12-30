@@ -14,8 +14,7 @@ behind one flag surface: Kokoro (Kokoro-82M, 24 kHz) and GigaEdge (Russian,
 
 - TTS never downloads the Engine or models (Never-auto-download rule); missing
   models fail with a `kesha install --tts` hint.
-- No streaming synthesis — output is a finished audio file or byte buffer
-  (`--stdin-loop` is an internal Engine mode, not a public contract).
+- No streaming synthesis — output is a finished audio file or byte buffer.
 - No voice cloning or custom voice training.
 - Hindi and Japanese native-script synthesis are explicitly out of scope today
   (see Script gates below and Open Issues).
@@ -345,10 +344,9 @@ been produced.
 
 The CLI SHALL accept `--rate` between 0.5 and 2.0 inclusive (default 1.0) and
 exit 2 for values outside that range or non-numeric values. The Engine SHALL
-enforce the same bounds on every door (`say` and `--stdin-loop`), answering
-`E_INVALID_ARG` exit 2 for a non-finite or out-of-range rate before any
-synthesis engine is chosen. Any text the Engine can synthesize at rate 1.0
-SHALL synthesize at every rate in the range.
+enforce the same bounds, answering `E_INVALID_ARG` exit 2 for a non-finite or
+out-of-range rate before any synthesis engine is chosen. Any text the Engine can
+synthesize at rate 1.0 SHALL synthesize at every rate in the range.
 
 #### Scenario: Slower narration
 

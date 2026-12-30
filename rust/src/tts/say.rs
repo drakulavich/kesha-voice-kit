@@ -2,18 +2,17 @@
 //! pipeline (Kokoro / GigaEdge), thread SSML segmentation through it,
 //! and encode the result into the caller's chosen wire format.
 //!
-//! Public entry points:
-//! - [`say`] — one-shot synth-and-encode (re-exported from `tts/mod.rs`)
-//! - [`say_kokoro`] / [`say_gigaedge`] — the same per-engine dispatch with the
-//!   caller's cached sessions injected (the `--stdin-loop` path, #213)
+//! The entry point is [`say`], synth-and-encode (re-exported from `tts/mod.rs`).
 
 use std::path::Path;
 use std::time::Instant;
 
+use super::charsiu::Charsiu;
 use super::encode::OutputFormat;
+use super::sessions::KokoroSession;
 use super::{
-    en, encode, g2p, gigaedge, kokoro, ru, seam, sessions, ssml, EngineChoice, SayOptions,
-    TtsError, MAX_TEXT_CHARS,
+    en, encode, g2p, gigaedge, kokoro, ru, seam, ssml, EngineChoice, SayOptions, TtsError,
+    MAX_TEXT_CHARS,
 };
 
 /// Per-`<break>` ceiling so a hostile SSML input can't allocate gigabytes of
@@ -139,7 +138,6 @@ pub fn say(opts: SayOptions) -> Result<Vec<u8>, TtsError> {
             voice,
             speed,
         } => say_gigaedge(
-            &mut sessions::GigaEdgeSlot::default(),
             opts.text,
             voice_id,
             model_dir,
@@ -155,7 +153,6 @@ pub fn say(opts: SayOptions) -> Result<Vec<u8>, TtsError> {
             voice_path,
             speed,
         } => say_kokoro(
-            &mut sessions::TtsSessions::default(),
             opts.text,
             voice_id,
             opts.lang,
@@ -233,8 +230,7 @@ fn fluid_plain_chunks(voice_id: &str, text: &str, speed: f32) -> Result<Vec<Stri
 
 /// GigaEdge arm: the model's own text preparation reads numbers, abbreviations and Latin words.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn say_gigaedge(
-    slot: &mut sessions::GigaEdgeSlot,
+fn say_gigaedge(
     text: &str,
     voice_id: &str,
     model_dir: &Path,
@@ -263,19 +259,15 @@ pub(crate) fn say_gigaedge(
     }
     ensure_script_supported(voice_id, &speakable_text(&segments, IpaText::Spoken))?;
     let segments = ru::normalize_segments(segments);
-    let engine = slot
-        .get(model_dir)
-        .map_err(|e| TtsError::from_engine("gigaedge", e))?;
+    let engine =
+        gigaedge::GigaEdge::open(model_dir).map_err(|e| TtsError::from_engine("gigaedge", e))?;
     let mut sink = GigaEdgeSink { engine, voice };
     synth_segments(&mut sink, &segments, speed, format)
 }
 
 /// Kokoro arm: SSML, English segment pipeline, and non-English G2P paths.
-/// Sessions are injected so `--stdin-loop` reuses them across requests while
-/// the one-shot path passes a fresh [`sessions::TtsSessions`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn say_kokoro(
-    tts_sessions: &mut sessions::TtsSessions,
+fn say_kokoro(
     text: &str,
     voice_id: &str,
     lang: &str,
@@ -311,15 +303,15 @@ pub(crate) fn say_kokoro(
         vec![ssml::Segment::Text(text.to_string())]
     } else {
         ensure_script_supported(voice_id, text)?;
-        let ipa = g2p::text_to_ipa_cached(&mut tts_sessions.charsiu, text, lang)
+        let ipa = g2p::text_to_ipa_cached(&mut None, text, lang)
             .map_err(|e| TtsError::from_engine("g2p", e))?;
         if ipa.trim().is_empty() {
             return Err(TtsError::SynthesisFailed(
                 "no phonemes produced for input (empty after G2P)".into(),
             ));
         }
-        let sess = kokoro_session(&mut tts_sessions.kokoro, model_path)?;
-        return say_with_kokoro(sess, &ipa, voice_path, speed, format);
+        let sess = kokoro_session(model_path, voice_path)?;
+        return say_with_kokoro(sess, &ipa, speed, format);
     };
     // en::normalize_segments maps Spell→Text, expands acronyms, strips Emphasis.
     // Mirror of say_gigaedge's ru::normalize_segments call (#244).
@@ -328,22 +320,16 @@ pub(crate) fn say_kokoro(
     } else {
         segments
     };
-    let sess = kokoro_session(&mut tts_sessions.kokoro, model_path)?;
     let mut sink = KokoroSink {
-        sess,
-        charsiu: &mut tts_sessions.charsiu,
+        sess: kokoro_session(model_path, voice_path)?,
+        charsiu: None,
         lang,
-        voice_path,
     };
     synth_segments(&mut sink, &segments, speed, format)
 }
 
-fn kokoro_session<'s>(
-    slot: &'s mut sessions::KokoroSlot,
-    model_path: &Path,
-) -> Result<&'s mut sessions::KokoroSession, TtsError> {
-    slot.get(model_path)
-        .map_err(|e| TtsError::from_engine("kokoro", e))
+fn kokoro_session(model_path: &Path, voice_path: &Path) -> Result<KokoroSession, TtsError> {
+    KokoroSession::load(model_path, voice_path).map_err(|e| TtsError::from_engine("kokoro", e))
 }
 
 /// What an engine with no IPA input speaks: a `<phoneme>` degrades to the text
@@ -506,10 +492,9 @@ fn walk_segments(
 }
 
 struct KokoroSink<'a> {
-    sess: &'a mut sessions::KokoroSession,
-    charsiu: &'a mut sessions::CharsiuCache,
+    sess: KokoroSession,
+    charsiu: Option<Charsiu>,
     lang: &'a str,
-    voice_path: &'a Path,
 }
 
 impl SegmentSink for KokoroSink<'_> {
@@ -521,7 +506,7 @@ impl SegmentSink for KokoroSink<'_> {
         let ipa = match seg {
             Speakable::Ipa { ph, .. } => ph.to_string(),
             Speakable::Text(t) | Speakable::Spell(t) => {
-                g2p::text_to_ipa_cached(self.charsiu, t, self.lang)
+                g2p::text_to_ipa_cached(&mut self.charsiu, t, self.lang)
                     .map_err(|e| TtsError::from_engine("g2p", e))?
             }
         };
@@ -532,7 +517,7 @@ impl SegmentSink for KokoroSink<'_> {
     /// one chunk seam per 510 phonemes (#715, #807).
     fn synth(&mut self, unit: &str, speed: f32) -> Result<Vec<f32>, TtsError> {
         self.sess
-            .infer_ipa(unit, self.voice_path, speed)
+            .infer_ipa(unit, speed)
             .map_err(|e| TtsError::from_engine("infer", e))
     }
     fn emphasis_warning(&self) -> &'static str {
@@ -692,9 +677,8 @@ fn ensure_script_supported(voice_id: &str, text: &str) -> Result<(), TtsError> {
 }
 
 fn say_with_kokoro(
-    sess: &mut sessions::KokoroSession,
+    mut sess: KokoroSession,
     ipa: &str,
-    voice_path: &Path,
     speed: f32,
     format: OutputFormat,
 ) -> Result<Vec<u8>, TtsError> {
@@ -704,11 +688,11 @@ fn say_with_kokoro(
     let ipa_len = ipa.chars().count();
     crate::dtrace!(
         "kokoro::infer.start ipa_len={ipa_len} voice={}",
-        voice_path.display()
+        sess.voice_path.display()
     );
     let t = Instant::now();
     let audio = sess
-        .infer_ipa(ipa, voice_path, speed)
+        .infer_ipa(ipa, speed)
         .map_err(|e| TtsError::from_engine("infer", e))?;
     crate::dtrace!(
         "kokoro::infer.end samples={} dt={}ms",
@@ -727,12 +711,12 @@ fn say_with_kokoro(
     encode_or_fail(&audio, kokoro::SAMPLE_RATE, format)
 }
 
-struct GigaEdgeSink<'a> {
-    engine: &'a mut gigaedge::GigaEdge,
+struct GigaEdgeSink {
+    engine: gigaedge::GigaEdge,
     voice: gigaedge::Voice,
 }
 
-impl SegmentSink for GigaEdgeSink<'_> {
+impl SegmentSink for GigaEdgeSink {
     fn sample_rate(&mut self) -> Result<u32, TtsError> {
         Ok(gigaedge::SAMPLE_RATE as u32)
     }
@@ -839,7 +823,6 @@ mod tests {
     fn onnx_kokoro_does_not_gate_the_text_a_phoneme_override_replaces() {
         // The ONNX arm synthesizes the IPA, so the wrapped text's script is not what it phonemizes.
         let err = say_kokoro(
-            &mut sessions::TtsSessions::default(),
             r#"<speak><phoneme alphabet="ipa" ph="pɹʲɪvʲet mʲir">Привет мир</phoneme></speak>"#,
             "en-am_michael",
             "en",
@@ -861,7 +844,6 @@ mod tests {
     #[test]
     fn onnx_kokoro_refuses_an_unpronounceable_script_before_it_loads_a_model() {
         let err = say_kokoro(
-            &mut sessions::TtsSessions::default(),
             "Привет мир, как дела",
             "en-am_michael",
             "en",
@@ -879,6 +861,54 @@ mod tests {
             "{err}"
         );
         assert!(format!("{err}").contains("en-am_michael"), "{err}");
+    }
+
+    /// Requires CHARSIU_ONNX; the coverage job stages byt5-tiny, so this is not skipped in CI.
+    #[test]
+    fn segments_share_one_g2p_session_and_read_fullwidth_letters_as_plain_ones() {
+        let Some(dir) = std::env::var_os("CHARSIU_ONNX") else {
+            assert!(
+                std::env::var_os("KESHA_REQUIRE_G2P_TESTS").is_none(),
+                "CHARSIU_ONNX unset while KESHA_REQUIRE_G2P_TESTS is set — this lane stages CharsiuG2P (#741)"
+            );
+            eprintln!("CHARSIU_ONNX not set; skipping");
+            return;
+        };
+        let cache = tempfile::tempdir().expect("tempdir");
+        let staged = cache.path().join("models/g2p/byt5-tiny");
+        std::fs::create_dir_all(&staged).expect("create the g2p dir");
+        for file in [
+            "encoder_model.onnx",
+            "decoder_model.onnx",
+            "decoder_with_past_model.onnx",
+        ] {
+            std::fs::copy(Path::new(&dir).join(file), staged.join(file)).expect("stage the g2p");
+        }
+        let env = crate::util::test_env::lock();
+        let _cache = crate::util::test_env::EnvGuard::set(
+            &env,
+            "KESHA_CACHE_DIR",
+            cache.path().to_str().expect("UTF-8 tempdir"),
+        );
+        let mini =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/mini-models/kokoro");
+        let mut sink = KokoroSink {
+            sess: kokoro_session(&mini.join("model.onnx"), &mini.join("am_michael.bin"))
+                .expect("mini loads"),
+            charsiu: None,
+            lang: "es",
+        };
+
+        let plain = sink.unit(Speakable::Text("hola")).expect("phonemes");
+        assert_eq!(plain.as_deref(), Some("olao"));
+
+        std::fs::remove_file(staged.join("encoder_model.onnx")).expect("unstage the encoder");
+        let fullwidth = sink
+            .unit(Speakable::Text("ｈｏｌａ"))
+            .expect("the second segment must not load the g2p model again");
+        assert_eq!(fullwidth.as_deref(), Some("olao"));
+        let french = g2p::text_to_ipa_cached(&mut sink.charsiu, "bonjour", "fr");
+        assert_eq!(french.expect("phonemes"), "bɔ̃ʒuʁ");
     }
 
     /// Tag names are Latin, which the voice reads, and would outvote the Han they wrap.
@@ -947,7 +977,6 @@ mod tests {
     #[test]
     fn no_expand_abbrev_warns_when_kokoro_cannot_honor_it() {
         let _ = say_kokoro(
-            &mut sessions::TtsSessions::default(),
             "hola",
             "es-em_alex",
             "es",
@@ -967,7 +996,6 @@ mod tests {
     #[test]
     fn no_expand_abbrev_stays_quiet_on_the_english_kokoro_path() {
         let _ = say_kokoro(
-            &mut sessions::TtsSessions::default(),
             "FBI",
             "en-am_michael",
             "en",

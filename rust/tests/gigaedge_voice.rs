@@ -94,3 +94,26 @@ fn the_audio_is_as_long_and_as_loud_as_the_reference() {
         }
     }
 }
+
+/// A voice that reads a file after it is open would read the ones this test ruins.
+#[cfg(unix)]
+#[test]
+fn an_open_voice_reads_its_files_only_once() {
+    let Some(cache) = common::gigaedge_cache_or_skip("the files read once") else {
+        return;
+    };
+    let mut engine = GigaEdge::open(&common::gigaedge_file(cache.path(), "")).unwrap();
+    let first = engine.synthesize("Привет", Voice::Male, 1.0).unwrap();
+    for file in kesha_engine::tts::gigaedge::FILES {
+        let path = common::gigaedge_file(cache.path(), file);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::write(&path, b"ruined").unwrap();
+    }
+    let second = engine
+        .synthesize("Привет", Voice::Female, 1.0)
+        .expect("no file is read again");
+    for audio in [first, second] {
+        let level = common::rms(&audio);
+        assert!(level > 0.01, "near-silent: {level}");
+    }
+}

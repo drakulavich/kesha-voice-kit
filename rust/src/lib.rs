@@ -47,8 +47,6 @@ mod process_tree;
 pub mod protocol;
 pub mod record;
 pub mod recording;
-#[cfg(feature = "tts")]
-pub mod say_loop;
 #[cfg(darwin_native)]
 pub mod streaming_asr;
 pub mod text_lang;
