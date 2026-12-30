@@ -386,12 +386,17 @@ async function placeSidecar(spec: SidecarSpec, binPath: string, download: Sideca
   if (!download) return;
   const sidecarPath = join(dirname(binPath), spec.fileBasename);
   if ("failure" in download) {
-    // The previous release's helper must not run beside an Engine whose own helper failed verification (#1263).
-    if (replaced && download.unverified) rmSync(sidecarPath, { force: true });
-    const kept = replaced && existsSync(sidecarPath);
-    const outcome = kept
-      ? "the one from the previous install stays; run `kesha install` again to fetch the new one, with `--no-cache` if you pass `--engine-version`"
-      : spec.unavailableHint;
+    let outcome = spec.unavailableHint;
+    if (replaced && download.unverified) {
+      // The previous release's helper must not run beside an Engine whose own helper failed verification (#1263).
+      try {
+        rmSync(sidecarPath, { force: true });
+      } catch (e) {
+        outcome = `the one from the previous install could not be removed (${errorMessage(e)}); delete ${sidecarPath}`;
+      }
+    } else if (replaced && existsSync(sidecarPath)) {
+      outcome = "the one from the previous install stays; run `kesha install` again to fetch the new one, with `--no-cache` if you pass `--engine-version`";
+    }
     log.warn(`${download.failure}; ${outcome}.`);
     return;
   }
@@ -622,7 +627,7 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
   try {
     await downloadEngine(binPath, binaryName, version, checksums);
   } catch (e) {
-    for (const { download } of sidecars) void download.then((d) => d && "stagingPath" in d && rmSync(d.stagingPath, { force: true }));
+    for (const { download } of sidecars) void download.then((d) => d && "stagingPath" in d && rmSync(d.stagingPath, { force: true })).catch(() => {});
     throw e;
   }
   await Promise.all(sidecars.map(async ({ spec, download }) => placeSidecar(spec, binPath, await download, true)));

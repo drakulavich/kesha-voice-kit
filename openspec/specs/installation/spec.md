@@ -497,6 +497,7 @@ match), the installed one SHALL be removed. A cached Sidecar that matches neithe
 - GIVEN the new Engine is in place
 - WHEN its release's SHA256SUMS does not list `kesha-textlang-darwin-arm64`, or the download does not match
 - THEN the installed `kesha-textlang` is removed, and a warning says text language detection will fail
+- AND when it cannot be removed, the warning names the file to delete and the install goes on
 
 #### Scenario: Ira re-runs install without a network over a Sidecar that does not run
 
