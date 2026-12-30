@@ -46,6 +46,20 @@ describe("the keys of the model caches", () => {
     expect([...new Set(keys)].sort()).toEqual([speech, coreml]);
   });
 
+  test("the seed probes and saves the Kokoro entry under the key and path its reader restores", () => {
+    const action = parseRepoYaml(".github/actions/setup-kokoro-models/action.yml") as { runs: { steps: Step[] } };
+    const entries = (steps: Step[]) => steps.filter((step) => keyOf(step).startsWith("kokoro-models-")).map((step) => [keyOf(step), step.with!.path]);
+    const key = "kokoro-models-v4-${{ runner.os }}-${{ hashFiles('rust/ci/download-kokoro.sh') }}";
+    const seed = workflow("cache-seed").jobs["linux-models"] as { env: Record<string, string>; steps: Step[] };
+    const reader = workflow("ci").jobs.coverage as { env: Record<string, string> };
+    expect(entries(seed.steps)).toEqual([
+      [key, "${{ env.KOKORO_CACHE }}"],
+      [key, "${{ env.KOKORO_CACHE }}"],
+    ]);
+    expect(entries(action.runs.steps)).toEqual([[key, "${{ inputs.cache-dir }}"]]);
+    expect(seed.env.KOKORO_CACHE).toBe(reader.env.KOKORO_CACHE);
+  });
+
   test("the seed and the reader of the Core ML bundle both read the pin before its key", () => {
     const before = jobs.flatMap((steps) => {
       const at = steps.findIndex((step) => keyOf(step).startsWith("parakeet-coreml-models-"));

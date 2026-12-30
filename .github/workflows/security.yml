@@ -3,7 +3,7 @@ name: "🛡️ Security Audit"
 on:
   # Run on EVERY PR (no top-level path filter). A path-filtered workflow is
   # skipped on unrelated PRs, so its required status checks never report and
-  # permanently block the PR. The job always runs; its audit steps
+  # permanently block the PR. The job runs on every ready PR; its audit steps
   # gate on the `deps` filter so docs-only PRs aren't blocked.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -30,10 +30,11 @@ defaults:
     shell: bash
 
 jobs:
-  # Always runs, so a PR that touches no dependency shows no skipped audit check (#1754); its steps gate on `deps`.
+  # Runs on every ready PR, so one that touches no dependency shows no skipped audit check (#1754); its steps gate on `deps`.
   security-audit:
     # The required status check.
     name: 🛡️ Security Audit
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -63,6 +64,8 @@ jobs:
         if: steps.due.outputs.run == 'true'
         with:
           tool: cargo-deny@0.22.2
+        # The deny step then fails and is reported, and the JS audit still runs.
+        continue-on-error: true
       - id: deny
         if: steps.due.outputs.run == 'true'
         run: cargo-deny --log-level warn --manifest-path rust/Cargo.toml --all-features check advisories licenses bans sources

@@ -10,10 +10,10 @@ const security = parseRepoYaml(".github/workflows/security.yml") as {
 };
 
 describe("security.yml", () => {
-  test("one job reports the required check on every pull request", () => {
+  test("one job reports the required check on every ready pull request", () => {
     expect(security.on.push).toBeUndefined();
     expect(security.on.pull_request).toEqual({ types: TYPES });
-    expect(Object.values(security.jobs).map((job) => [job.name, job.if])).toEqual([["🛡️ Security Audit", undefined]]);
+    expect(Object.values(security.jobs).map((job) => [job.name, job.if])).toEqual([["🛡️ Security Audit", DRAFT_SKIP]]);
   });
 
   test("a pull request that touches no dependency builds no Docker action", () => {
@@ -22,6 +22,14 @@ describe("security.yml", () => {
     expect(steps.find((s) => s.run?.startsWith("cargo-deny "))!.run).toEndWith(
       "--manifest-path rust/Cargo.toml --all-features check advisories licenses bans sources",
     );
+  });
+
+  test("a failed cargo-deny, or its failed install, does not stop the JS audit", () => {
+    type Step = { id?: string; with?: { tool?: string }; "continue-on-error"?: boolean };
+    const steps = (security.jobs["security-audit"] as Job & { steps: Step[] }).steps;
+    const goesOn = (step: Step | undefined) => step?.["continue-on-error"];
+    expect(goesOn(steps.find((s) => s.with?.tool?.startsWith("cargo-deny@")))).toBe(true);
+    expect(["deny", "audit"].map((id) => goesOn(steps.find((s) => s.id === id)))).toEqual([true, true]);
   });
 
   test("the audits run on schedule, dispatch and dependency PRs", () => {
@@ -47,10 +55,20 @@ test("the plugin scan runs weekly and on a ready pull request that touches a ski
   const scan = parseRepoYaml(".github/workflows/plugin-scan.yml") as typeof security;
   expect(scan.on.pull_request).toEqual({
     types: TYPES,
-    paths: ["**/SKILL.md", ".claude/**", "AGENTS.md", "openclaw*", "src/mcp/**", ".github/workflows/plugin-scan.yml"],
+    paths: [
+      "**/SKILL.md",
+      ".claude/**",
+      "AGENTS.md",
+      "openclaw*",
+      "src/mcp/**",
+      "src/cli/mcp.ts",
+      "server.json",
+      "package.json",
+      ".github/workflows/plugin-scan.yml",
+    ],
   } as object);
   expect(Object.keys(scan.on)).toEqual(["pull_request", "schedule"]);
-  expect(scan.jobs["plugin-scan"]!.if).toBe(DRAFT_SKIP);
+  expect(scan.jobs["plugin-scan"]).toMatchObject({ name: "🛡️ Plugin Security Scan", if: DRAFT_SKIP });
 });
 
 describe("nix-build.yml", () => {

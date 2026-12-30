@@ -86,6 +86,19 @@ describe("lanes folded into ci.yml", () => {
     }
   });
 
+  test("a draft starts no lane, and marking it ready starts them", () => {
+    expect(ci.jobs.changes!.if).toBe("${{ !github.event.pull_request.draft }}");
+    expect((ci as unknown as { on: { pull_request: { types: string[] } } }).on.pull_request.types).toContain("ready_for_review");
+  });
+
+  // A pull request that changes only the Dockerfile skips the unit tests.
+  test("docker-rehearsal does not wait for the unit tests", () => {
+    expect(ci.jobs["docker-rehearsal"]).toMatchObject({
+      needs: "changes",
+      if: "github.event_name == 'pull_request' && needs.changes.outputs.dockerfile == 'true'",
+    });
+  });
+
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
   test("each lane's filter keeps its old workflow's paths", () => {
     const pr = [

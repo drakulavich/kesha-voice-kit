@@ -10,6 +10,9 @@ on:
       - "AGENTS.md"
       - "openclaw*"
       - "src/mcp/**"
+      - "src/cli/mcp.ts"
+      - "server.json"
+      - "package.json"
       - ".github/workflows/plugin-scan.yml"
   schedule:
     - cron: "43 6 * * 1"
