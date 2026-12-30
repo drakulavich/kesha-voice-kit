@@ -31,8 +31,8 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 
 ## Dictate
 
-- **Raycast**, on Apple Silicon: the extension records the microphone and puts the transcript on the clipboard: [raycast/README.md](../raycast/README.md).
-- **Orca**, or another app that dictates through an OpenAI-compatible server: leave `kesha serve` running and point the app at it: [serve.md](serve.md).
+- **Raycast**, on Apple Silicon: the extension records the microphone and puts the transcript on the clipboard. While you speak it always uses Parakeet, so it covers Parakeet's 25 languages, and installing GigaAM or Cohere does not change it: [raycast/README.md](../raycast/README.md).
+- **Orca**, or another app that dictates through an OpenAI-compatible server, on macOS, Linux and Windows: leave `kesha serve` running and point the app at it. It picks among all the installed models. `kesha serve --install` starts it at every login on macOS and Linux; on Windows you start it yourself: [serve.md](serve.md).
 
 ## Tune what it hears and says
 
@@ -60,7 +60,7 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | Synthesize supported languages locally | Beta | `kesha say "text"`, `kesha install --tts` |
 | Integrate with OpenClaw as a local voice model | Stable integration surface, user-configured route | `docs/openclaw.md` |
 | Integrate with Hermes Agent as local STT/TTS commands | Stable CLI surface, user-configured route | `docs/hermes.md` |
-| Dictate to the clipboard from Raycast | Beta, macOS only | `raycast/` extension |
+| Dictate to the clipboard from Raycast | Beta, Apple Silicon only | `raycast/` extension |
 | Dictate in Orca through the local server | Beta | `kesha serve` |
 | Install the CLI and the engine through Nix | `aarch64-darwin` and `x86_64-linux`; not a release gate | `docs/distribution.md#nix` |
 
@@ -84,8 +84,8 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | VAD preprocessing | Beta | Useful for long or silence-heavy audio; short voice messages stay on the fast path. |
 | Kokoro and GigaEdge TTS | Beta | Nine documented languages; requires `kesha install --tts`, so model cache and first-run cost are expected. |
 | SSML subset | Preview | `<prosody rate>`, Russian stress markers, and IPA support are engine-specific. |
-| Raycast extension | Beta | Dictation to the clipboard; macOS-only. |
-| `kesha serve` | Beta | Dictation in Orca and other apps that call OpenAI's transcription endpoint. |
+| Raycast extension | Beta | Dictation to the clipboard; Apple Silicon only. |
+| `kesha serve` | Beta | Dictation in Orca and other apps that call OpenAI's transcription endpoint; keeps the models loaded for `kesha <file>` too. |
 | OpenClaw plugin | Stable integration surface | Discovery is packaged; actual audio route remains explicit user config. |
 | Hermes Agent command provider | Stable CLI surface | Hermes owns the command-provider lifecycle; Kesha supplies the local STT/TTS commands. |
 | Nix flake | Secondary | Builds the CLI and the engine from source; releases are tested against the Bun install. |
@@ -106,7 +106,7 @@ For faster transcription, leave `kesha serve` running. It keeps the speech model
 | OpenClaw integration | Supported through CLI route | Not shipped | Supported through CLI route | Supported through CLI route | Use the installed `kesha` command from the chosen path |
 | Hermes Agent integration | Supported through command providers | Not shipped | Supported through command providers | Supported through command providers | Use the installed `kesha` command from the chosen path |
 | MCP server | Supported | Not shipped | Supported | Supported | Use the installed `kesha` command from the chosen path |
-| `kesha serve` | Supported | Not shipped | Supported | Supported, without `kesha ps`, `kesha stop` and reuse by `kesha <file>` | Use the installed `kesha` command from the chosen path |
+| `kesha serve` | Supported | Not shipped | Supported | Supported, without `--install`, `kesha ps`, `kesha stop` and reuse by `kesha <file>` | Use the installed `kesha` command from the chosen path |
 
 `macOS x64` means Intel Macs. Kesha does not currently publish a `darwin-x64` engine binary, so Intel Macs are intentionally marked as not shipped rather than implied to use the ONNX fallback.
 
@@ -116,7 +116,7 @@ CI runs a cold `kesha install --tts en` on `windows-latest`, synthesises an Engl
 sentence with Kokoro and transcribes the result back.
 
 Microphone capture is the one Linux/Windows gap that is not about Apple frameworks:
-`kesha record` is macOS-only, so pass an existing audio file instead.
+`kesha record` is macOS-only, so pass an existing audio file, or dictate in an app that records by itself and calls `kesha serve`.
 
 ## When to choose something else
 
