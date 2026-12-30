@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { alive, cleanEnv, installed, interpreter, run, timeResident, type Answer, type Resident } from "../../scripts/benchmark-run";
-import { waitForPidExit } from "../helpers/process";
+import { waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
 
 // The benchmark runs on macOS; Windows has no process groups to kill.
@@ -28,9 +28,12 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
   });
 
   test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
-    const done = await run(["sh", "-c", "(trap '' TERM; exec sleep 30 >/dev/null 2>&1) & echo $!; wait"], {}, 200);
+    const pidFile = join(tempDir("kesha-benchmark-"), "pid");
+    const done = run(["sh", "-c", `(trap '' TERM; exec sleep 30 >/dev/null 2>&1) & echo $! > "$0"; wait`, pidFile], {}, 500);
+    const pid = await waitForPidFile(pidFile);
+    await done;
 
-    expect(await waitForPidExit(Number(done.stdout))).toBe(true);
+    expect(await waitForPidExit(pid)).toBe(true);
   });
 
   test("the shell's KESHA_ preferences stay out of a measured program", () => {

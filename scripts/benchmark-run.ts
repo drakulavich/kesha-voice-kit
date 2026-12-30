@@ -49,8 +49,8 @@ export const interpreter = (script: string) => /^#!(.+)/.exec(script)?.[1]!.trim
 export async function installed(home: string): Promise<string[]> {
   const cache = join(home, "cache");
   const bin = join(cache, "engine", "bin", "kesha-engine");
-  const models = Bun.spawnSync([bin, "models", "--json"], { env: cleanEnv({ KESHA_CACHE_DIR: cache }) });
-  if (!models.success) throw new Error(`${bin} models --json failed: ${models.stderr.toString()}`);
+  const models = Bun.spawnSync([bin, "models", "--json"], { env: cleanEnv({ KESHA_CACHE_DIR: cache }), timeout: 30_000 });
+  if (!models.success) throw new Error(`${bin} models --json failed (${models.signalCode ?? models.exitCode}): ${models.stderr.toString()}`);
   return [String(Bun.hash(await Bun.file(bin).bytes())), models.stdout.toString()];
 }
 
