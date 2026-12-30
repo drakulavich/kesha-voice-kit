@@ -907,6 +907,8 @@ mod tests {
             .unit(Speakable::Text("ｈｏｌａ"))
             .expect("the second segment must not load the g2p model again");
         assert_eq!(fullwidth.as_deref(), Some("olao"));
+        let french = g2p::text_to_ipa_cached(&mut sink.charsiu, "bonjour", "fr");
+        assert_eq!(french.expect("phonemes"), "bɔ̃ʒuʁ");
     }
 
     /// Tag names are Latin, which the voice reads, and would outvote the Han they wrap.

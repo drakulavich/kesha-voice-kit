@@ -502,7 +502,7 @@ mod tests {
     /// #543: a C-stdio write buffered inside the guarded scope (a Swift
     /// `print` from the FluidAudio bridge) must be flushed to /dev/null
     /// *before* fd 1 is restored — reordering the flush after the restore
-    /// leaks it onto the real stdout and corrupts the frame stream.
+    /// leaks it onto the real stdout and corrupts the audio.
     /// nextest runs each test in its own process, so rewiring fd 1 is safe.
     #[test]
     fn silenced_scope_discards_buffered_c_stdio_before_restore() {

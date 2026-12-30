@@ -49,7 +49,10 @@ fn a_rate_outside_the_engine_safe_range_is_an_invalid_argument_before_any_engine
         let v = common::sole_error_event(&out);
         assert_eq!(v["code"], "E_INVALID_ARG", "--rate {bad}: {v}");
         assert!(
-            v["message"].as_str().unwrap().contains("0.5"),
+            v["message"]
+                .as_str()
+                .unwrap()
+                .contains("--rate must be between 0.5 and 2.0"),
             "--rate {bad}: {v}"
         );
     }

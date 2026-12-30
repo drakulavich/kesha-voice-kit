@@ -75,14 +75,15 @@ mod tests {
 
     /// The mini pins what is read when, never audio fidelity — no quality assertion belongs here.
     #[test]
-    fn a_session_reads_its_voice_file_at_the_first_phonemes_and_only_once() {
+    fn a_session_reads_its_model_once_and_its_voice_once_at_the_first_phonemes() {
         let mini =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/mini-models/kokoro");
         let staged = tempfile::tempdir().expect("tempdir");
+        let model = staged.path().join("model.onnx");
         let voice = staged.path().join("voice.bin");
+        std::fs::copy(mini.join("model.onnx"), &model).expect("stage the model");
 
-        let mut session =
-            KokoroSession::load(&mini.join("model.onnx"), &voice).expect("loads without the voice");
+        let mut session = KokoroSession::load(&model, &voice).expect("loads without the voice");
         let silent = session.infer_ipa("", 1.0).expect("no phonemes, no voice");
         assert!(silent.is_empty());
 
@@ -90,10 +91,11 @@ mod tests {
         let first = session.infer_ipa("həlˈoʊ", 1.0).expect("mini synthesises");
         assert!(!first.is_empty(), "mini returned no samples");
 
+        std::fs::remove_file(&model).expect("unstage the model");
         std::fs::remove_file(&voice).expect("unstage the voice");
         let second = session
             .infer_ipa("həlˈoʊ", 1.0)
-            .expect("a read voice is not read again");
+            .expect("neither file is read again");
         assert_eq!(first, second, "the same phonemes gave different samples");
     }
 }
