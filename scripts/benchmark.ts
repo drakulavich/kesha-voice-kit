@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { alive, cleanEnv, run } from "./benchmark-run";
+import { alive, cleanEnv, interpreter, run, timeoutMs, timeResident, type Answer, type Resident } from "./benchmark-run";
 import { score, speedTables, type Clip, type Timing } from "./benchmark-score";
 import { fleursClips, speedSample, spsClips, type SetClip } from "./benchmark-sets";
 
@@ -49,8 +49,6 @@ const SETS: Record<string, SetClip[]> = {
 };
 const SIZES = args.smoke ? { accuracy: 3, resident: 3, fresh: 2, rounds: 1 } : { accuracy: Infinity, resident: 100, fresh: 20, rounds: 3 };
 
-type Answer = { text: string } | { error: string };
-type Resident = { transcribe(path: string, timeoutMs: number): Promise<Answer>; alive(): boolean; stop(): Promise<void> };
 type System = {
   resident(): Promise<Resident>;
   accuracy?(path: string, timeoutMs: number): Promise<Answer>;
@@ -62,7 +60,6 @@ type System = {
   version?(): string;
 };
 
-const timeoutMs = (clip: SetClip) => Math.ceil(Math.max(clip.seconds * 10, 120) * 1000);
 const timed = (command: string[]) => ["/usr/bin/time", "-l", ...command];
 
 function kesha(home: string): System {
@@ -129,7 +126,7 @@ async function firstMatch(stream: ReadableStream<Uint8Array>, pattern: RegExp): 
 function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: [dir: string, format: string]): System {
   const bin = Bun.which(tool);
   if (!bin) throw new Error(`${tool} is not on PATH`);
-  const python = /^#!(.+)$/m.exec(readFileSync(bin, "utf8").split("\n")[0]!)?.[1];
+  const python = interpreter(readFileSync(bin, "utf8"));
   if (!python) throw new Error(`${bin} names no Python interpreter`);
   const kind = tool === "mlx_whisper" ? "mlx" : "openai";
   return {
@@ -179,14 +176,6 @@ const SYSTEMS: Record<string, System> = {
   "mlx-whisper": whisper("mlx_whisper", ["--model", "mlx-community/whisper-large-v3-turbo"], ["--output-dir", "--output-format"]),
   "openai-whisper": whisper("whisper", ["--model", "turbo", "--device", "cpu", "--fp16", "False"], ["--output_dir", "--output_format"]),
 };
-
-/** A dead process is restarted and warmed up again, uncounted; a failed warm-up voids the run. */
-async function warmed(system: System, first: SetClip): Promise<Resident> {
-  const resident = await system.resident();
-  const warmup = await resident.transcribe(first.path, timeoutMs(first));
-  if ("error" in warmup) throw new Error(`warm-up failed on ${first.id}: ${warmup.error}`);
-  return resident;
-}
 
 const jsonl = <T>(path: string): T[] =>
   existsSync(path)
@@ -254,16 +243,9 @@ async function speed() {
           row(clip, "fresh", done.seconds, done.code !== 0 || (wrote !== undefined && !existsSync(wrote)), done.maxRss);
         }
         const sample = speedSample(clips, SIZES.resident);
-        const started = performance.now();
-        let resident = await warmed(system, sample[0]!);
-        coldStarts.push({ set, system: name, round, seconds: (performance.now() - started) / 1000 });
-        for (const clip of sample) {
-          const at = performance.now();
-          const answer = await resident.transcribe(clip.path, timeoutMs(clip));
-          row(clip, "resident", (performance.now() - at) / 1000, "error" in answer);
-          if (!resident.alive()) resident = await warmed(system, sample[0]!);
-        }
-        await resident.stop();
+        const { coldStart, timings } = await timeResident(() => system.resident(), sample);
+        coldStarts.push({ set, system: name, round, seconds: coldStart });
+        for (const { clip, seconds, failed } of timings) row(clip, "resident", seconds, failed);
       }
     }
     thermal.push({ round, before, after: therm() });
