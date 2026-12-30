@@ -100,7 +100,6 @@ export function classifyRelease(input: ClassifyInput): Classification {
 
 export function formatOutputs(c: Classification): string {
   return [
-    `path=${c.path}`,
     `channel=${c.channel}`,
     `version=${c.version}`,
     `tag=${c.tag}`,

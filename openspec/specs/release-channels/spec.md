@@ -303,13 +303,6 @@ identifier is never reissued for different source.
 
 A published CLI SHALL name the Engine it resolves, and that name SHALL be derived when the CLI is published rather than stored in the default branch: a stable CLI resolves the Engine of its own version, a beta resolves the Engine beta of its own version, and an alpha resolves the Engine built in the same run unless the person dispatching it names an Engine Prerelease.
 
-#### Scenario: A beta resolves its own Engine
-
-- GIVEN Maks dispatches `2.2.0-beta.1`
-- WHEN npm serves CLI `2.2.0-beta.1`
-- THEN that CLI resolves Engine `v2.2.0-beta.1`
-- AND no commit on the default branch names that Engine
-
 #### Scenario: The default branch carries a pin
 
 - GIVEN a pull request adds an Engine pin field to `package.json`

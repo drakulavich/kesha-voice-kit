@@ -150,10 +150,10 @@ describe("classifyRelease — rehearsal", () => {
 describe("formatOutputs", () => {
   test("prints one GITHUB_OUTPUT line per field with booleans spelled out", () => {
     const text = formatOutputs(classifyRelease(input({})));
-    expect(text).toContain("path=stable\n");
+    expect(text).toContain("channel=stable\n");
     expect(text).toContain("build_engine=true\n");
     expect(text).toContain("dist_tag=latest\n");
-    expect(text.split("\n").filter(Boolean)).toHaveLength(9);
+    expect(text.split("\n").filter(Boolean)).toHaveLength(8);
   });
 
   test("carries the whole classification as one JSON line, booleans intact, for the plan job", () => {
