@@ -3152,13 +3152,13 @@ mod retry_tests {
     #[cfg(unix)]
     #[test]
     fn compiled_copies_that_cannot_be_removed_are_a_warning() {
+        use std::os::unix::fs::PermissionsExt;
         let home = tempfile::tempdir().expect("home");
         let env = test_env::lock();
         let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
         let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
         let compiled = stage_compiled_copy();
-        fs::remove_dir_all(&compiled).expect("make room");
-        fs::write(&compiled, b"not a directory").expect("a file remove_dir_all refuses");
+        fs::set_permissions(&compiled, fs::Permissions::from_mode(0o555)).expect("read-only");
         let new = b"new weights";
         let (base, server) = stub_server(vec![ok_response(new)]);
         let cache = TempCache::new("compiled-stuck");
@@ -3171,6 +3171,7 @@ mod retry_tests {
         events::capture_warnings();
         let result = refresh_present(&cache.0, &[file], false);
         let warnings = events::take_warnings();
+        fs::set_permissions(&compiled, fs::Permissions::from_mode(0o755)).expect("writable");
 
         result.expect("the install goes on");
         assert_eq!(fs::read(&target).expect("model file"), new);
