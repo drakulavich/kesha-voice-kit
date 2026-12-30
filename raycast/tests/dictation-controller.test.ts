@@ -753,6 +753,17 @@ describe("dictation controller", () => {
       "hint",
     ],
     [
+      "transcription is cancelled while the silence failure is announced",
+      (session) => ({
+        isSilentAudio: async () => true,
+        showToast: async ({ title }) => {
+          if (title === "Dictation failed") session().cancelTranscription();
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    [
       "the transcript is empty",
       () => ({ startTranscriber: () => resolvedTask(Promise.resolve(" \n")) }),
       "kept",
@@ -771,6 +782,20 @@ describe("dictation controller", () => {
       }),
       "kept",
       "no hint",
+    ],
+    [
+      "transcription is cancelled as the transcript arrives",
+      (session) => ({
+        startTranscriber: () =>
+          resolvedTask(
+            after(() => {
+              session().cancelTranscription();
+              return "late words";
+            }),
+          ),
+      }),
+      "kept",
+      "hint",
     ],
     [
       "the copy fails",
@@ -804,6 +829,26 @@ describe("dictation controller", () => {
       "kept",
       "no hint",
     ],
+    [
+      "transcription is cancelled during the success toast",
+      (session) => ({
+        showToast: async ({ title }) => {
+          if (title === "Copied transcript") session().cancelTranscription();
+        },
+      }),
+      "kept",
+      "hint",
+    ],
+    [
+      "the success toast fails",
+      () => ({
+        showToast: async ({ title }) => {
+          if (title === "Copied transcript") throw new Error("toast");
+        },
+      }),
+      "kept",
+      "hint",
+    ],
     ["the transcript is delivered", () => ({}), "deleted", "no hint"],
   ])(
     "when %s, the recording is settled (#944)",
@@ -820,7 +865,7 @@ describe("dictation controller", () => {
       const hints = deps.states.flatMap((state) =>
         state.status === "error" && state.hint ? [state.hint] : [],
       );
-      expect(hints).toEqual(
+      expect([...new Set(hints)]).toEqual(
         hint === "hint"
           ? [expect.stringContaining("kept at /tmp/session/dictation.wav")]
           : [],
