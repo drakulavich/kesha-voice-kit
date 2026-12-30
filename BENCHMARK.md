@@ -139,7 +139,7 @@ On Apple Silicon, with both Whisper packages on `PATH`, two `KESHA_HOME` directo
 bun scripts/benchmark.ts --work <work> --fleurs <dir> --sps-ru <dir> --sps-en <dir> --kesha <bin>
 ```
 
-`bun scripts/benchmark-charts.ts` redraws the charts from `benchmark-results.json`.
+The results go to `<work>/run/benchmark-results.json`; `benchmark-results.json` in the repository root is a copy of that file. `bun scripts/benchmark-charts.ts` redraws the charts from the copy.
 
 A full run took about six and a half hours on the M5 Max. Earlier measurements on other machines and sets are in the [decision log](docs/decision-log.md).
 

@@ -189,6 +189,7 @@ Common Voice Spontaneous Speech 6.0, Russian: the 483 clips with a split (268 `t
 Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra to beat v3 int8 for more than half of the speakers, with no more empty transcripts (none for any model) and no more dropped stretches. Ultra fails the speaker count and the dropped stretches. With the optional `kesha install --gigaam` download, Russian keeps routing to GigaAM, the most accurate of the three here; see the [routing rules and exceptions](languages.md#russian-and-eleven-more-languages). Its dropped stretches, 8 of them on clips over 15 s, are [#1828](https://github.com/drakulavich/kesha-voice-kit/issues/1828).
 
 ### Raycast's transcription timeout
+- **Decision:** 60 s, plus 2 s for each second of the recording.
 - **Measured:** April 2026, ten clips of 3-10 s on an Apple M2 with ONNX on CPU, one `kesha` process a file: 1.7-2.1 s a warm clip (real-time factor about 0.3-0.7) and about 7 s more on the first, cold one. `raycast/src/lib/dictation-config.ts` derives its floor and per-second allowance from these.
 
 ## Text-to-speech (TTS)

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { alive, cleanEnv, run } from "../../scripts/benchmark-run";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { alive, cleanEnv, installed, interpreter, run, timeResident, type Answer, type Resident } from "../../scripts/benchmark-run";
+import { tempDir } from "../helpers/temp-dir";
 
 // The benchmark runs on macOS; Windows has no process groups to kill.
 describe.skipIf(process.platform === "win32")("benchmark run", () => {
@@ -8,6 +11,19 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
 
     expect(done.code).not.toBe(0);
     expect(done.seconds).toBeLessThan(3);
+  });
+
+  test("a timeout asks first, so the CLI can stop an Engine in a group of its own", async () => {
+    const done = await run(["sh", "-c", "trap 'echo engine stopped; exit 143' TERM; sleep 4 & wait"], {}, 200);
+
+    expect([done.code, done.stdout]).toEqual([143, "engine stopped\n"]);
+  });
+
+  test("a timeout kills a program that ignores the request", async () => {
+    const done = await run(["sh", "-c", "trap '' TERM; sleep 4.5; true"], {}, 200);
+
+    expect(done.code).not.toBe(0);
+    expect(done.seconds).toBeLessThan(4);
   });
 
   test("the shell's KESHA_ preferences stay out of a measured program", () => {
@@ -31,5 +47,72 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
     await child.exited;
 
     expect(alive(child)).toBe(false);
+  });
+});
+
+/** Answers in turn, one list for each start; a start beyond the lists is an error. */
+function residents(...answers: Answer[][]) {
+  const log: string[] = [];
+  const start = async (): Promise<Resident> => {
+    const own = answers.shift()!;
+    const name = `p${log.filter((line) => line.endsWith("start")).length + 1}`;
+    log.push(`${name} start`);
+    return {
+      alive: () => true,
+      stop: async () => void log.push(`${name} stop`),
+      transcribe: async (path) => {
+        log.push(`${name} ${path}`);
+        return own.shift()!;
+      },
+    };
+  };
+  return { log, start };
+}
+const clip = (id: string) => ({ id, path: id, reference: "", seconds: 1 });
+
+describe("resident timing", () => {
+  test("a failed clip is followed by a warm process, not by one that may have lost its Engine", async () => {
+    const { log, start } = residents([{ text: "warm" }, { error: "HTTP 500" }], [{ text: "warm" }, { text: "b" }]);
+
+    const { timings } = await timeResident(start, [clip("a"), clip("b")]);
+
+    expect(timings.map((t) => [t.clip.id, t.failed])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+    expect(log).toEqual(["p1 start", "p1 a", "p1 a", "p1 stop", "p2 start", "p2 a", "p2 b", "p2 stop"]);
+  });
+
+  test("a failed warm-up stops the process before it voids the run", async () => {
+    const { log, start } = residents([{ error: "no model" }]);
+
+    await expect(timeResident(start, [clip("a")])).rejects.toThrow("warm-up failed on a: no model");
+    expect(log).toEqual(["p1 start", "p1 a", "p1 stop"]);
+  });
+});
+
+test("a tool's first line names its interpreter, through env or by path", () => {
+  expect(interpreter("#!/usr/bin/env python3\nimport sys\n")).toEqual(["/usr/bin/env", "python3"]);
+  expect(interpreter("#!/opt/whisper/bin/python\nimport sys\n")).toEqual(["/opt/whisper/bin/python"]);
+  expect(interpreter("import sys\n")).toBeUndefined();
+});
+
+describe.skipIf(process.platform === "win32")("what a KESHA_HOME holds", () => {
+  const home = (models: string, build = "1") => {
+    const dir = tempDir("kesha-benchmark-");
+    const bin = join(dir, "cache/engine/bin/kesha-engine");
+    mkdirSync(dirname(bin), { recursive: true });
+    writeFileSync(join(dir, "cache/models.json"), models);
+    writeFileSync(bin, `#!/bin/sh\n# build ${build}\n[ "$*" = "models --json" ] && cat "$KESHA_CACHE_DIR/models.json"\n`);
+    chmodSync(bin, 0o755);
+    return dir;
+  };
+
+  test("another Engine build or another set of models is another installation", async () => {
+    const stock = await installed(home('{"gigaam":false}'));
+
+    expect(await installed(home('{"gigaam":false}'))).toEqual(stock);
+    expect(await installed(home('{"gigaam":true}'))).not.toEqual(stock);
+    expect(await installed(home('{"gigaam":false}', "2"))).not.toEqual(stock);
   });
 });

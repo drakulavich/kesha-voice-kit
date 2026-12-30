@@ -1,4 +1,5 @@
-/** Scoring fixed by #1830 before the run. */
+/** The scoring of scripts/benchmark.ts, by the rules #1830 set before the run. */
+
 export function normalize(text: string): string[] {
   return text
     .normalize("NFC")

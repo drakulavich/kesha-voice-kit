@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { SetClip } from "./benchmark-sets";
 
 export type Answer = { text: string } | { error: string };
@@ -13,11 +14,17 @@ export function cleanEnv(own: Record<string, string>): Record<string, string | u
   return { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("KESHA_"))), ...own };
 }
 
+/** kesha needs a second to end its Engine, which runs in a group of its own. */
+const KILL_GRACE_MS = 2_000;
+
 export async function run(command: string[], env: Record<string, string>, timeout: number) {
   const started = performance.now();
   const child = Bun.spawn(command, { env: cleanEnv(env), stdout: "pipe", stderr: "pipe", detached: true });
   // The whole group: a grandchild left alive keeps the pipes open past the timeout.
-  const timer = setTimeout(() => process.kill(-child.pid, "SIGKILL"), timeout);
+  let timer = setTimeout(() => {
+    process.kill(-child.pid, "SIGTERM");
+    timer = setTimeout(() => process.kill(-child.pid, "SIGKILL"), KILL_GRACE_MS);
+  }, timeout);
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   clearTimeout(timer);
   const seconds = (performance.now() - started) / 1000;
@@ -25,14 +32,26 @@ export async function run(command: string[], env: Record<string, string>, timeou
   return { code, stdout, stderr, seconds, maxRss };
 }
 
-/** What a script's first line runs it with. */
-export const interpreter = (script: string) => /^#!(.+)$/m.exec(script.split("\n")[0]!)?.[1];
+/** The command a script's first line runs it with. */
+export const interpreter = (script: string) => /^#!(.+)/.exec(script)?.[1]!.trim().split(/\s+/);
 
-/** A dead process is restarted and warmed up again, uncounted; a failed warm-up voids the run. */
+/** The Engine and the models a KESHA_HOME holds; the Engine pins the weights of each model. */
+export async function installed(home: string): Promise<string[]> {
+  const cache = join(home, "cache");
+  const bin = join(cache, "engine", "bin", "kesha-engine");
+  const models = Bun.spawnSync([bin, "models", "--json"], { env: cleanEnv({ KESHA_CACHE_DIR: cache }) });
+  if (!models.success) throw new Error(`${bin} models --json failed: ${models.stderr.toString()}`);
+  return [String(Bun.hash(await Bun.file(bin).bytes())), models.stdout.toString()];
+}
+
+/** A failed warm-up voids the run. */
 async function warmed(start: () => Promise<Resident>, first: SetClip): Promise<Resident> {
   const resident = await start();
   const warmup = await resident.transcribe(first.path, timeoutMs(first));
-  if ("error" in warmup) throw new Error(`warm-up failed on ${first.id}: ${warmup.error}`);
+  if ("error" in warmup) {
+    await resident.stop();
+    throw new Error(`warm-up failed on ${first.id}: ${warmup.error}`);
+  }
   return resident;
 }
 
@@ -45,7 +64,11 @@ export async function timeResident(start: () => Promise<Resident>, sample: SetCl
     const at = performance.now();
     const answer = await resident.transcribe(clip.path, timeoutMs(clip));
     timings.push({ clip, seconds: (performance.now() - at) / 1000, failed: "error" in answer });
-    if (!resident.alive()) resident = await warmed(start, sample[0]!);
+    // A server that lives on after a failure may have lost its Engine, and the next clip would time a model load.
+    if ("error" in answer || !resident.alive()) {
+      await resident.stop();
+      resident = await warmed(start, sample[0]!);
+    }
   }
   await resident.stop();
   return { coldStart, timings };

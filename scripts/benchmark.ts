@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { alive, cleanEnv, interpreter, run, timeoutMs, timeResident, type Answer, type Resident } from "./benchmark-run";
+import { alive, cleanEnv, installed, interpreter, run, timeoutMs, timeResident, type Answer, type Resident } from "./benchmark-run";
 import { score, speedTables, type Clip, type Timing } from "./benchmark-score";
 import { fleursClips, speedSample, spsClips, type SetClip } from "./benchmark-sets";
 
@@ -131,11 +131,11 @@ function whisper(tool: "mlx_whisper" | "whisper", flags: string[], outputFlags: 
   const kind = tool === "mlx_whisper" ? "mlx" : "openai";
   return {
     env: {},
-    version: () => output([python, join(import.meta.dir, "benchmark-whisper.py"), kind, "version"]),
+    version: () => output([...python, join(import.meta.dir, "benchmark-whisper.py"), kind, "version"]),
     fresh: (path) => [bin, path, ...flags, outputFlags[0], join(outDir, "whisper-txt", kind), outputFlags[1], "txt"],
     output: (path) => join(outDir, "whisper-txt", kind, `${parse(path).name}.txt`),
     async resident() {
-      const child = Bun.spawn([python, join(import.meta.dir, "benchmark-whisper.py"), kind], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+      const child = Bun.spawn([...python, join(import.meta.dir, "benchmark-whisper.py"), kind], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
       const read = textReader(child.stdout);
       let buffer = "";
       const line = async (): Promise<Answer> => {
@@ -288,7 +288,8 @@ const versions = {
 
 // Saved timings and transcripts are resumed only under the versions and sets that produced them.
 const stampPath = join(outDir, "stamp.json");
-const stamp = JSON.stringify([versions.chip, versions.macos, versions.kesha, versions.whisperTools, models, String(Bun.hash(JSON.stringify(SETS)))]);
+const homes = await Promise.all(["stock", "gigaam"].map((home) => installed(join(work, home))));
+const stamp = JSON.stringify([versions.chip, versions.macos, versions.kesha, versions.whisperTools, homes, models, String(Bun.hash(JSON.stringify(SETS)))]);
 if ((measured || existsSync(join(outDir, "accuracy.jsonl"))) && (!existsSync(stampPath) || readFileSync(stampPath, "utf8") !== stamp))
   throw new Error(`${outDir} holds results of other versions; move it away to measure again`);
 writeFileSync(stampPath, stamp);
