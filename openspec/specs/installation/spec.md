@@ -638,6 +638,36 @@ pack SHALL appear as components sized from the pinned manifest.
 > from the manifest is what makes `--tts <lang>` for an unstaged pack state the bytes it
 > will fetch while a staged one counts as cached.*
 
+### Requirement: The Install plan counts only the files the run downloads
+
+`Expected Kesha-managed network for this run` SHALL count, of each listed component, the files that are missing or
+have another size than the pinned one, and with `--no-cache` every file. A component of which only a part is
+downloaded SHALL say how much. The plan compares sizes and hashes nothing: a file of the pinned size with other
+bytes is not counted, though the install replaces it.
+
+#### Scenario: Maks updates from a version that lacked one small file
+
+- GIVEN every speech and language model file is installed except `config.json` of the audio language model, 174 bytes
+- WHEN Maks runs `kesha install --plan`
+- THEN the audio language model is listed at its full size, with `this run downloads 174 B of it`
+- AND `Expected Kesha-managed network for this run` counts 174 B for it
+
+#### Scenario: A model file has the wrong size
+
+- GIVEN the Engine reports a component installed, and one of its files has another size than the pinned one
+- WHEN Maks runs `kesha install --plan`
+- THEN the component is marked `cached`, and that file is counted, because the install replaces it
+
+#### Scenario: Ira adds a language to an installed one
+
+- GIVEN darwin-arm64 with English staged and Spanish not
+- WHEN Ira runs `kesha install --plan --tts en es`
+- THEN the voice packs are listed at 11.0 MB, with `this run downloads 522 KB of it`
+
+> *Technical Note — sources: `src/install-plan.ts::filesToDownload` and `runBytes`. Models installed earlier that the
+> command does not name are not listed, though `rust/src/models/mod.rs::install` replaces those of their files a new
+> release pins differently.*
+
 ### Requirement: The Install plan sizes the Engine only from the release the CLI pins
 
 The Install plan SHALL take Engine and Sidecar sizes from the Engine pin injected into
