@@ -1669,6 +1669,8 @@ mod characterization_tests {
 #[cfg(test)]
 mod retry_tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::util::test_env::{self, EnvGuard};
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
@@ -2974,6 +2976,178 @@ mod retry_tests {
 
         let requests = server.join().expect("stub server");
         assert!(!requests[0].contains("range:"), "{}", requests[0]);
+    }
+
+    /// Where macOS keeps what Core ML compiled for this process, with one copy in it (#2002).
+    #[cfg(unix)]
+    fn stage_compiled_copy() -> PathBuf {
+        let exe = std::env::current_exe().expect("test binary");
+        let dir = dirs::cache_dir()
+            .expect("cache dir")
+            .join(exe.file_name().expect("test binary name"))
+            .join("com.apple.e5rt.e5bundlecache");
+        fs::create_dir_all(dir.join("26C62")).expect("compiled copy");
+        dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_compiled_copies_stay_unless_a_core_ml_file_gets_other_bytes() {
+        use std::os::unix::fs::MetadataExt;
+        let home = tempfile::tempdir().expect("home");
+        let env = test_env::lock();
+        let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
+        let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
+        let compiled = stage_compiled_copy();
+        let new = b"new weights";
+        let not_found = header_only_response("HTTP/1.1 404 Not Found");
+        const CORE_ML: &str = "models/a/stage-00.mlmodelc/weights/weight.bin";
+        for (case, rel_path, old, response, installed) in [
+            (
+                "--no-cache, same bytes",
+                CORE_ML,
+                Some(&new[..]),
+                ok_response(new),
+                true,
+            ),
+            ("first install", CORE_ML, None, ok_response(new), true),
+            (
+                "ONNX file",
+                "models/a/joint.onnx",
+                Some(&b"old"[..]),
+                ok_response(new),
+                true,
+            ),
+            (
+                "failed download",
+                CORE_ML,
+                Some(&b"old"[..]),
+                not_found,
+                false,
+            ),
+        ] {
+            let (base, server) = stub_server(vec![response]);
+            let cache = TempCache::new("compiled-kept");
+            let file = model_file(rel_path, format!("{base}/weight.bin"), new);
+            let target = cache.0.join(rel_path);
+            fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
+            if let Some(old) = old {
+                fs::write(&target, old).expect("installed file");
+            }
+            let inode = || fs::metadata(&target).ok().map(|m| m.ino());
+            let before = inode();
+
+            let result = if old == Some(&new[..]) || old.is_none() {
+                download_verified(&cache.0, &file, true)
+            } else {
+                refresh_present(&cache.0, &[file], false)
+            };
+
+            assert_eq!(result.is_ok(), installed, "{case}: {result:?}");
+            assert_eq!(server.join().expect("stub server").len(), 1, "{case}");
+            let expected = if installed { &new[..] } else { &b"old"[..] };
+            assert_eq!(fs::read(&target).expect("model file"), expected, "{case}");
+            if old == Some(expected) {
+                assert_eq!(inode(), before, "{case}: Core ML compiles a new file again");
+                let name = target.file_name().expect("name").to_string_lossy();
+                assert_eq!(files_in(&target), [name], "{case}");
+            }
+            assert!(
+                compiled.join("26C62").exists(),
+                "{case}: compiled copies are gone"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_bytes_in_core_ml_files_remove_the_compiled_copies_once() {
+        let home = tempfile::tempdir().expect("home");
+        let env = test_env::lock();
+        let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
+        let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
+        let new = b"new weights";
+        let (base, server) = stub_server(vec![ok_response(new), ok_response(new)]);
+        let cache = TempCache::new("compiled-removed");
+        for (rel_path, left) in [
+            ("models/a/stage-00.mlmodelc/weights/weight.bin", false),
+            ("models/a/stage-01.mlmodelc/weights/weight.bin", true),
+        ] {
+            let compiled = stage_compiled_copy();
+            let file = model_file(rel_path, format!("{base}/weight.bin"), new);
+            let target = cache.0.join(rel_path);
+            fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
+            fs::write(&target, b"old").expect("installed file");
+
+            refresh_present(&cache.0, &[file], false).expect("the new pin installs");
+
+            assert_eq!(fs::read(&target).expect("model file"), new);
+            assert_eq!(compiled.exists(), left, "{rel_path}");
+        }
+        server.join().expect("stub server");
+    }
+
+    /// The other order would leave the old copies for good after a crash between the two.
+    #[cfg(unix)]
+    #[test]
+    fn the_compiled_copies_go_before_the_old_file_does() {
+        let home = tempfile::tempdir().expect("home");
+        let env = test_env::lock();
+        let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
+        let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
+        let compiled = stage_compiled_copy();
+        let cache = TempCache::new("compiled-order");
+        // A directory in the file's place makes the rename fail.
+        let target = cache.0.join("stage-00.mlmodelc/weight.bin");
+        fs::create_dir_all(target.join("kept")).expect("directory");
+        let body = b"new weights";
+        let file = model_file("weight.bin", String::new(), body);
+        let staging = Staging::private(&target).expect("staging");
+
+        write_verified(
+            &mut &body[..],
+            &staging,
+            &target,
+            "weight.bin",
+            file.sha256,
+            0,
+        )
+        .expect_err("the rename must fail");
+
+        assert!(!compiled.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn compiled_copies_that_cannot_be_removed_are_a_warning() {
+        let home = tempfile::tempdir().expect("home");
+        let env = test_env::lock();
+        let _home = EnvGuard::set(&env, "HOME", home.path().to_str().expect("utf-8"));
+        let _xdg = EnvGuard::unset(&env, "XDG_CACHE_HOME");
+        let compiled = stage_compiled_copy();
+        fs::remove_dir_all(&compiled).expect("make room");
+        fs::write(&compiled, b"not a directory").expect("a file remove_dir_all refuses");
+        let new = b"new weights";
+        let (base, server) = stub_server(vec![ok_response(new)]);
+        let cache = TempCache::new("compiled-stuck");
+        let rel_path = "models/a/stage-00.mlmodelc/weights/weight.bin";
+        let file = model_file(rel_path, format!("{base}/weight.bin"), new);
+        let target = cache.0.join(rel_path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("model dir");
+        fs::write(&target, b"old").expect("installed file");
+
+        events::capture_warnings();
+        let result = refresh_present(&cache.0, &[file], false);
+        let warnings = events::take_warnings();
+
+        result.expect("the install goes on");
+        assert_eq!(fs::read(&target).expect("model file"), new);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].1.contains("com.apple.e5rt.e5bundlecache"),
+            "{warnings:?}"
+        );
+        server.join().expect("stub server");
     }
 
     #[cfg(unix)]
