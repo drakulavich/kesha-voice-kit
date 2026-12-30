@@ -11,12 +11,14 @@ an MCP client at the published registry entry.
 
 The [installation](../installation/spec.md) spec starts where this one stops:
 once `kesha` is on PATH, acquiring the Engine and models is `kesha install`'s
-job, and no distribution path changes that.
+job. The Nix flake alone builds the Engine itself; its models still come from
+`kesha install`.
 
 ## Non-Goals
 
-- Downloading the Engine or models. Every path below ships the CLI only; the
-  Never-auto-download rule holds across all of them.
+- Downloading the Engine or models. Every path below but the Nix flake, which builds
+  the Engine from source, ships the CLI only; the Never-auto-download rule holds
+  across all of them.
 - Choosing which Engine release a CLI resolves — that is the Pinned Engine
   version, specified in [installation](../installation/spec.md).
 - Which version reaches which Channel, and when — see
@@ -312,7 +314,7 @@ The MCP registry manifest SHALL name the npm CLI package and a version equal to 
 
 ### Requirement: No distribution path downloads the Engine or models
 
-Whichever path put `kesha` on the machine, the Engine and models SHALL still arrive only through an explicit `kesha install` (or `kesha init`).
+Whichever path put `kesha` on the machine, models SHALL still arrive only through an explicit `kesha install` (or `kesha init`), and so SHALL the Engine, except the one the Nix flake builds from source.
 
 #### Scenario: Maks transcribes immediately after `brew install`
 
@@ -330,7 +332,7 @@ Whichever path put `kesha` on the machine, the Engine and models SHALL still arr
 
 > *Technical Note — the rule and its enforcement points are specified in
 > [installation](../installation/spec.md); this requirement exists so no
-> distribution path is read as an exception to it.*
+> distribution path is read as an exception to it. The Nix flake's Engine is built, not downloaded.*
 
 ### Requirement: The published Homebrew formula is the in-repository formula
 
