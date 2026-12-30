@@ -79,12 +79,19 @@ describe("the darwin-only unit tests have a lane", () => {
   test("the matrix keeps a macOS runner it does not exclude", () => {
     const job = unitTests();
     expect(job["runs-on"]).toBe("${{ matrix.os }}");
-    const runners: string[] = job.strategy.matrix.os;
+    const rows = /^\$\{\{ fromJSON\(github\.event_name == 'push' && '(.+)' \|\| '(.+)'\) \}\}$/.exec(job.strategy.matrix.os)!;
+    expect(JSON.parse(rows[1]!)).toEqual(["ubuntu-latest"]);
+    const runners: string[] = JSON.parse(rows[2]!);
+    expect(runners).toEqual(["ubuntu-latest", "windows-latest", "macos-latest"]);
     // Positively arm64 per actions/runner-images; an unrecognised macOS label fails here rather than passing (#1105).
     const ARM64_MACOS = ["macos-latest", "macos-14", "macos-15", "macos-26"];
     const arm64Macos = (r: string) => ARM64_MACOS.includes(r.replace(/-xlarge$/, ""));
     expect(runners.filter(arm64Macos)).not.toEqual([]);
     expect(job.strategy.matrix.exclude).toBeUndefined();
+  });
+
+  test("the nightly runs every row, whatever the last commit changed", () => {
+    expect(unitTests().if).toBe("github.event_name == 'schedule' || needs.changes.outputs.code == 'true'");
   });
 
   test("the step that runs the unit suite is not conditioned off a row", () => {

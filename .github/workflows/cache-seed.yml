@@ -80,53 +80,6 @@ jobs:
         working-directory: rust
         run: cargo nextest run --profile ci --no-run
 
-  kokoro:
-    name: Kokoro models (${{ matrix.os }})
-    # Linux only: the macOS and Windows lanes run against the committed Kokoro
-    # stand-in and download nothing, so there is no entry left to seed for them
-    # (#741). CharsiuG2P is platform-independent ONNX, covered once.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
-      KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
-    steps:
-      # Needed before the probe: the cache key hashes rust/ci/download-kokoro.sh,
-      # and hashFiles resolves against the workspace. Cheap next to the 340 MB the
-      # probe is deciding about.
-      - name: 📥 Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # lookup-only reports whether the exact key exists without downloading the
-      # payload, so the warm path never transfers the bundle it is protecting.
-      # cache-hit is only ever 'true' for an exact match, so a changed script
-      # always falls through to a re-seed.
-      - name: Probe cache
-        id: probe
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.KOKORO_CACHE }}
-          key: kokoro-models-v4-${{ runner.os }}-${{ hashFiles('rust/ci/download-kokoro.sh') }}
-          lookup-only: true
-
-      # Restores through the prefix key (so a model-set change tops up the delta
-      # instead of re-fetching ~340 MB) and downloads whatever is still missing.
-      - name: Populate models
-        if: steps.probe.outputs.cache-hit != 'true'
-        uses: ./.github/actions/setup-kokoro-models
-        with:
-          cache-dir: ${{ env.KOKORO_CACHE }}
-
-      - name: Save TTS models
-        if: steps.probe.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.KOKORO_CACHE }}
-          key: kokoro-models-v4-${{ runner.os }}-${{ hashFiles('rust/ci/download-kokoro.sh') }}
-
   parakeet:
     name: Parakeet CoreML models
     # Without a main-scoped copy, coreml-regression's PR-scoped entry is unreadable (#675).
@@ -188,8 +141,10 @@ jobs:
           path: ~/.cache/kesha/fluidaudio/parakeet-tdt-0.6b-v3
           key: parakeet-coreml-models-v3-${{ runner.os }}-${{ steps.fluidaudio.outputs.rev }}
 
-  kesha-models:
-    name: Kesha models
+  linux-models:
+    name: Linux models
+    # Two entries in one job: each is a lookup of a few seconds unless its key changed.
+    #
     # The smoke lanes read this key restore-only, so without this seed they cold-download
     # every model each run; with it, one main-scoped copy serves every PR.
     #
@@ -209,6 +164,7 @@ jobs:
     timeout-minutes: 40
     env:
       KESHA_CACHE_DIR: ${{ github.workspace }}/.kesha-ci-cache
+      KOKORO_CACHE: ${{ github.workspace }}/.kokoro-spike
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -239,3 +195,28 @@ jobs:
           path: .kesha-ci-cache
           key: kesha-models-tts-v4-${{ hashFiles('rust/src/models/manifest.rs') }}
           enableCrossOsArchive: true
+
+      # Linux only: the macOS and Windows lanes run against the committed Kokoro
+      # stand-in and download nothing (#741). CharsiuG2P is platform-independent ONNX, covered once.
+      - name: Probe TTS cache
+        id: probe-tts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KOKORO_CACHE }}
+          key: kokoro-models-v4-${{ runner.os }}-${{ hashFiles('rust/ci/download-kokoro.sh') }}
+          lookup-only: true
+
+      # Restores through the prefix key (so a model-set change tops up the delta
+      # instead of re-fetching ~340 MB) and downloads whatever is still missing.
+      - name: Populate TTS models
+        if: steps.probe-tts.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-kokoro-models
+        with:
+          cache-dir: ${{ env.KOKORO_CACHE }}
+
+      - name: Save TTS models
+        if: steps.probe-tts.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KOKORO_CACHE }}
+          key: kokoro-models-v4-${{ runner.os }}-${{ hashFiles('rust/ci/download-kokoro.sh') }}

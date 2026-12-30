@@ -253,7 +253,7 @@ Handy loops:
 
 ## CI workflows
 
-- `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes; ubuntu
+- `ci.yml` — runs on PRs: `changes` filter → unit-tests (3 OSes, Linux alone on a push to main; ubuntu
   also checks TS coverage, macOS also runs the integration suite without an engine, except on a PR where
   `integration-tests-full` runs it) +
   path-filtered `integration-tests-full` and `tts-e2e`, and `repo-checks`, which always runs

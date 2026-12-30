@@ -68,9 +68,10 @@ describe("lanes folded into ci.yml", () => {
     }
   });
 
-  test("the macOS e2e lanes start with the unit tests, not after them", () => {
+  test("the e2e lanes start with the unit tests, not after them", () => {
     for (const [lane, output] of [
       ["integration-tests-full", "real_engine_e2e"],
+      ["published-engine-smoke", "real_engine_e2e"],
       ["tts-e2e", "tts_e2e"],
     ] as const) {
       expect([lane, ci.jobs[lane]!.needs]).toEqual([lane, "changes"]);
@@ -83,6 +84,19 @@ describe("lanes folded into ci.yml", () => {
         ],
       ]);
     }
+  });
+
+  test("a draft starts no lane, and marking it ready starts them", () => {
+    expect(ci.jobs.changes!.if).toBe("${{ !github.event.pull_request.draft }}");
+    expect((ci as unknown as { on: { pull_request: { types: string[] } } }).on.pull_request.types).toContain("ready_for_review");
+  });
+
+  // A pull request that changes only the Dockerfile skips the unit tests.
+  test("docker-rehearsal does not wait for the unit tests", () => {
+    expect(ci.jobs["docker-rehearsal"]).toMatchObject({
+      needs: "changes",
+      if: "github.event_name == 'pull_request' && needs.changes.outputs.dockerfile == 'true'",
+    });
   });
 
   // The path sets the two workflows triggered on, carried over whole (plus ci.yml, the lanes' new home).
