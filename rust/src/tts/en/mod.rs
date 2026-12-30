@@ -13,7 +13,7 @@ use crate::tts::script::fold_letters;
 use crate::tts::ssml::Segment;
 
 /// True for any English variant (`en`, `en-us`, `en-gb`, …).
-/// Centralized so all call sites (plain/SSML/stdin-loop) agree on the gate.
+/// Centralized so all call sites (plain/SSML) agree on the gate.
 pub fn is_en(lang: &str) -> bool {
     lang.starts_with("en")
 }

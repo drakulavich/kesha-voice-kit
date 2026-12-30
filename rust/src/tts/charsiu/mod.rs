@@ -78,7 +78,7 @@ impl Charsiu {
             "es" => {
                 // #511 Phase-0 spike found no Castilian tag (every candidate gave seseo /s/ or garbage).
                 if is_castilian_region(lang) {
-                    // User-facing, one-time per process (survives --stdin-loop).
+                    // User-facing, one-time per process.
                     use std::sync::Once;
                     static NOTE: Once = Once::new();
                     NOTE.call_once(|| {

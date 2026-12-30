@@ -132,9 +132,8 @@ kesha-voice-kit/
 │   │   │   ├── en/             # English acronym auto-expansion (#244)
 │   │   │   ├── ru/             # <say-as characters> and <emphasis> for Russian
 │   │   │   └── encode.rs       # WAV / OGG-Opus / FLAC encoder
-│   │   ├── say_loop.rs         # `--stdin-loop` warm session for batch TTS
 │   │   └── backend/            # transcribe backend trait + onnx + fluidaudio
-│   └── tests/                  # cargo integration tests (warm --stdin-loop harness)
+│   └── tests/                  # cargo integration tests
 ├── tests/{unit,integration}/   # bun:test
 ├── scripts/                    # benchmark.ts, smoke-test.ts
 ├── .github/workflows/
