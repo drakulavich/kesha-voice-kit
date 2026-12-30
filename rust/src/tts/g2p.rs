@@ -7,19 +7,16 @@
 
 use anyhow::Result;
 
+use super::charsiu::Charsiu;
+
 /// Convert `text` to IPA for the given espeak-style language code.
 ///
 /// - `en`/`en-us`/`en-gb`/`en-uk` → misaki-rs
-/// - `es`/`fr`/`it`/`pt` → normalize → CharsiuG2P (byt5-tiny ONNX) via the
-///   caller's [`CharsiuCache`], so long-lived callers (`--stdin-loop`) don't
-///   reload the ~100 MB ByT5 sessions per request (#509); one-shot callers
-///   pass a fresh `CharsiuCache::default()`
+/// - `es`/`fr`/`it`/`pt` → normalize → CharsiuG2P (byt5-tiny ONNX), loaded
+///   into `charsiu` by the first text that needs it: the segments of one SSML
+///   document share the ~100 MB ByT5 sessions (#509)
 /// - `ru` and others → error with a pointer to the engine-specific G2P
-pub fn text_to_ipa_cached(
-    charsiu: &mut crate::tts::sessions::CharsiuCache,
-    text: &str,
-    lang: &str,
-) -> Result<String> {
+pub fn text_to_ipa_cached(charsiu: &mut Option<Charsiu>, text: &str, lang: &str) -> Result<String> {
     let text_chars = text.chars().count();
     if text.trim().is_empty() {
         crate::dtrace!("g2p::route lang={lang} backend=empty text_chars={text_chars}");
@@ -30,9 +27,18 @@ pub fn text_to_ipa_cached(
     let base = crate::tts::charsiu::base_lang(&lower);
     if matches!(base, "es" | "fr" | "it" | "pt") {
         crate::dtrace!("g2p::route lang={lang} backend=charsiu text_chars={text_chars}");
-        let dir = crate::models::join_rel(&crate::models::cache_dir()?, "models/g2p/byt5-tiny");
-        check_charsiu_files(&dir)?;
-        let ipa = charsiu.to_ipa(&dir, text, &lower)?;
+        let g2p = match charsiu {
+            Some(g2p) => g2p,
+            unloaded => {
+                let dir =
+                    crate::models::join_rel(&crate::models::cache_dir()?, "models/g2p/byt5-tiny");
+                check_charsiu_files(&dir)?;
+                unloaded.insert(Charsiu::load(&dir)?)
+            }
+        };
+        let normalized =
+            crate::tts::normalize::normalize(&crate::tts::script::fold_letters(text), base);
+        let ipa = g2p.to_ipa(&normalized, &lower)?;
         crate::dtrace!("g2p::result ipa_chars={}", ipa.chars().count());
         return Ok(ipa);
     }
@@ -79,18 +85,6 @@ pub(crate) fn check_charsiu_files(dir: &std::path::Path) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// Shared by `text_to_ipa_cached` and `CharsiuCache::to_ipa`.
-pub(crate) fn charsiu_ipa(
-    g: &mut crate::tts::charsiu::Charsiu,
-    text: &str,
-    lang: &str,
-) -> Result<String> {
-    let base = crate::tts::charsiu::base_lang(lang);
-    let normalized =
-        crate::tts::normalize::normalize(&crate::tts::script::fold_letters(text), base);
-    g.to_ipa(&normalized, lang)
 }
 
 /// `G2P::new` parses ~20 MB of embedded JSON (~200 ms), so build it once per dialect per process.
@@ -171,11 +165,7 @@ mod tests {
     use super::*;
 
     fn text_to_ipa(text: &str, lang: &str) -> Result<String> {
-        text_to_ipa_cached(
-            &mut crate::tts::sessions::CharsiuCache::default(),
-            text,
-            lang,
-        )
+        text_to_ipa_cached(&mut None, text, lang)
     }
 
     #[test]

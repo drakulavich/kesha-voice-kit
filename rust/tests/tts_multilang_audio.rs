@@ -14,7 +14,7 @@
 //! halving the phoneme count would still pass.
 //!
 //! **Phoneme fidelity is owned by the IPA assertions** in `tts::charsiu::tests` and
-//! `tts::sessions::tests`, which pin exact output (`bonjour` -> `bɔ̃ʒuʁ`) and zero
+//! `tts::say::tests`, which pin exact output (`bonjour` -> `bɔ̃ʒuʁ`) and zero
 //! post-remap OOV. Both refuse to skip when `KESHA_REQUIRE_G2P_TESTS` is set, so the
 //! lane that stages CharsiuG2P cannot go green without them.
 //!
