@@ -90,6 +90,10 @@ describe("the darwin-only unit tests have a lane", () => {
     expect(job.strategy.matrix.exclude).toBeUndefined();
   });
 
+  test("the nightly runs every row, whatever the last commit changed", () => {
+    expect(unitTests().if).toBe("github.event_name == 'schedule' || needs.changes.outputs.code == 'true'");
+  });
+
   test("the step that runs the unit suite is not conditioned off a row", () => {
     const steps = unitTests().steps.filter((s: { run?: string }) => typeof s.run === "string" && s.run.includes('bun run "$SUITE"'));
     expect(steps).toHaveLength(1);
