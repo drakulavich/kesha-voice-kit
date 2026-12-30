@@ -64,6 +64,45 @@ describe("ResidentEngine on a clock the test sets", () => {
     await engine.shutdown();
   });
 
+  test("between a request's end and the empty queue, ps says the Engine stays until now", async () => {
+    const clock = testClock(1_000);
+    const { engine, audio } = await setup(300_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    clock.at = 2_000;
+    expect(engine.ps()?.until).toBe(2_000);
+    await engine.shutdown();
+  });
+
+  test("the keep-alive of an Engine that died idle does not stop the next one", async () => {
+    const clock = testClock(0);
+    const { engine, audio, spawned } = await setup(60_000, clock);
+    await engine.transcribe(audio, new AbortController().signal);
+    engine.idle();
+    process.kill(spawned()[0]!, "SIGKILL");
+    while (engine.ps()) await Bun.sleep(10);
+    await engine.transcribe(audio, new AbortController().signal);
+    clock.at = 60_000;
+    clock.fire();
+    expect(engine.ps()?.until).toBe(60_000);
+    expect(spawned()).toHaveLength(2);
+    await engine.shutdown();
+  });
+
+  test("a shutdown that waited for the old Engine leaves the new one running", async () => {
+    const { engine, dir, audio, write, spawned } = await setup(60_000, testClock(0));
+    writeFileSync(join(dir, "linger"), "");
+    const held = await write("held");
+    await engine.transcribe(audio, new AbortController().signal);
+    const stopped = engine.shutdown();
+    const next = engine.transcribe(held, new AbortController().signal);
+    await Promise.all([stopped, engine.shutdown()]);
+    while (!existsSync(join(dir, `${spawned()[1]}.held`))) await Bun.sleep(10);
+    expect(engine.ps()?.until).toBe("running");
+    writeFileSync(join(dir, "release"), "");
+    expect((await next).text).toBe("текст held");
+    await engine.shutdown();
+  });
+
   test("the timer firing stops the Engine", async () => {
     const clock = testClock(0);
     const { engine, audio, spawned } = await setup(60_000, clock);
