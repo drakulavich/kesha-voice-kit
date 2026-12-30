@@ -170,7 +170,7 @@ kesha say --format ogg-opus --bitrate 16000 --out tiny.ogg "Hi"            # tin
 
 Format is also inferred from `--out` extension (`.ogg` / `.opus` / `.oga` → OGG/Opus). `--bitrate` (6 000–510 000 bps) and `--sample-rate` (8 000 / 12 000 / 16 000 / 24 000 / 48 000 Hz) tune the encoder.
 
-**Russian text** (`ru-giga-*`): pass it as written. The voice model reads numbers, dates, units, abbreviations, Latin words and links itself (ФСБ → "эф-эс-бэ", ВОЗ → "воз"), and `--no-expand-abbrev` only warns. The old `ru-vosk-*` names fail with `E_VOICE_UNKNOWN`. See [docs/tts.md#russian-text](docs/tts.md#russian-text).
+**Russian text** (`ru-giga-*`): pass it as written. The voice model reads numbers, dates, units, abbreviations, Latin words and links itself (МРТ → "эм-эр-тэ", ВОЗ → "воз"), and `--no-expand-abbrev` only warns. The old `ru-vosk-*` names fail with `E_VOICE_UNKNOWN`. See [docs/tts.md#russian-text](docs/tts.md#russian-text).
 
 **English acronyms** (`en-*`, Kokoro): three-table mechanism (letter-spell rule + STOP_LIST + IPA_LEXICON) auto-expands FBI → "ef bee eye" and gives EPAM/JSON/Anthropic the right IPA. Disable letter-spell with `--no-expand-abbrev` — honored on ONNX builds only; the released darwin-arm64 binary spells initialisms inside FluidAudio's own G2P and warns that the flag is a no-op ([#842](https://github.com/drakulavich/kesha-voice-kit/issues/842)). See [docs/tts.md#english-acronym-auto-expansion](docs/tts.md#english-acronym-auto-expansion).
 

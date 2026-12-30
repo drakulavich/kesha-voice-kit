@@ -32,8 +32,8 @@ event on the Event stream rather than accept the flag silently.
 
 #### Scenario: Russian initialism vs pronounceable acronym
 
-- WHEN Maks runs `kesha say --voice ru-vosk-m02 "ФСБ и ВОЗ"`
-- THEN `ФСБ` is expanded to "эф эс бэ" (no vowels — fails the
+- WHEN Maks runs `kesha say --voice ru-vosk-m02 "МРТ и ВОЗ"`
+- THEN `МРТ` is expanded to "эм эр тэ" (no vowels — fails the
   pronounceability heuristic)
 - AND `ВОЗ` is read as a word (strict consonant-vowel alternation)
 

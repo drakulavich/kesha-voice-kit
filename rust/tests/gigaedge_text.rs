@@ -2,7 +2,8 @@
 //! `audiocpp_cli` for macOS arm64 (SHA-256 297f3b07152a7816c7bac3b6d492e773b3c15e25c4dd2f203a383081fc7ab789) with
 //! `gigaedge-tts-f32.gguf` (SHA-256 ff250ee4c1ab6f22404e5d7ad2edf949c991bb1819bca7f1adef4bdf7e911ab1) and
 //! `--session-option gigaedge_tts.text_data_path` at `yo.dict` and `morph.dict` of the pinned model revision.
-//! The strings are its `gigaedge_tts.normalized`, `.stressed` and `.marked` lines under `--log`.
+//! The strings are its `gigaedge_tts.normalized`, `.stressed` and `.marked` lines under `--log`, but for the
+//! abbreviations: those are written by hand.
 #![cfg(feature = "tts")]
 
 mod common;
@@ -85,18 +86,22 @@ fn latin_names_and_a_command_read_as_the_reference_reads_them() {
 }
 
 #[test]
-fn an_abbreviation_and_an_agreed_number_read_as_the_reference_reads_them() {
+fn an_abbreviation_is_spelled_or_read_as_a_word_and_a_number_agrees() {
     let Some(mut text) = open("the abbreviation") else {
         return;
     };
-    let sentences = text.prepare("В МВД сообщили о 21 нарушении.").unwrap();
+    let sentences = text.prepare("В МФЦ сообщили о 21 нарушении.").unwrap();
     assert_eq!(
         stages(&sentences),
         [[
-            "в эм-вэ-дэ сообщили о двадцат+и одн+ом нарушении.",
-            "в эм-вэ-д+э сообщ+или +о двадцат+и одн+ом наруш+ении.",
-            "в эм-вэ-дЭ сообщИли О двадцатИ однОм нарушЕнии.",
+            "в эм-эф-цэ сообщили о двадцат+и одн+ом нарушении.",
+            "в эм-эф-ц+э сообщ+или +о двадцат+и одн+ом наруш+ении.",
+            "в эм-эф-цЭ сообщИли О двадцатИ однОм нарушЕнии.",
         ]]
+    );
+    assert_eq!(
+        stages(&text.prepare("МРТ и ВОЗ").unwrap()),
+        [["эм-эр-тэ и воз.", "эм-эр-т+э +и в+оз.", "эм-эр-тЭ И вОз."]]
     );
 }
 

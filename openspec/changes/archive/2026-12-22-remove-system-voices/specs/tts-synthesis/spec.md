@@ -313,8 +313,8 @@ event, which the CLI SHALL render on stderr on a successful run.
 
 #### Scenario: The flag on the Russian voice warns
 
-- WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "ФСБ"`
-- THEN `ФСБ` is still spelled and the process exits 0
+- WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "МРТ"`
+- THEN `МРТ` is still spelled and the process exits 0
 - AND stderr carries one warning that the flag does not apply to this voice
 
 ## MODIFIED Requirements

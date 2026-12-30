@@ -474,8 +474,8 @@ handoff, and exactly once on every path.
 
 #### Scenario: Russian initialism vs pronounceable acronym
 
-- WHEN Maks runs `kesha say --voice ru-giga-m01 "ФСБ и ВОЗ"`
-- THEN `ФСБ` is spelled "эф-эс-бэ" and `ВОЗ` is read as a word
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "МРТ и ВОЗ"`
+- THEN `МРТ` is spelled "эм-эр-тэ" and `ВОЗ` is read as a word
 
 #### Scenario: Spanish numbers and acronyms
 
@@ -814,10 +814,10 @@ For `ru-giga-*` voices the voice model's own text preparation SHALL read numbers
 abbreviations, Latin words and links, and SHALL place stress. The Engine SHALL pass it the text with only its
 own common steps applied (emoji removal, SSML). A `+` before a vowel SHALL set the stress of that word.
 
-#### Scenario: Maks names a ministry
+#### Scenario: Maks names an office by its abbreviation
 
-- WHEN Maks runs `kesha say --voice ru-giga-m01 "Звонили из МВД"`
-- THEN `МВД` is spelled ("эм-вэ-дэ") and the process exits 0
+- WHEN Maks runs `kesha say --voice ru-giga-m01 "Звонили из МФЦ"`
+- THEN `МФЦ` is spelled ("эм-эф-цэ") and the process exits 0
 
 #### Scenario: A word in capitals is read as a word
 
@@ -1195,8 +1195,8 @@ event, which the CLI SHALL render on stderr on a successful run.
 
 #### Scenario: The flag on the Russian voice warns
 
-- WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "ФСБ"`
-- THEN `ФСБ` is still spelled and the process exits 0
+- WHEN Maks runs `kesha say --voice ru-giga-m01 --no-expand-abbrev "МРТ"`
+- THEN `МРТ` is still spelled and the process exits 0
 - AND stderr carries one warning that the flag does not apply to this voice
 
 ## Open Issues

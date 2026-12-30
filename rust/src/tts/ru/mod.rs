@@ -116,7 +116,7 @@ mod tests {
     /// The model's text preparation needs the digits and capitals it would otherwise not see.
     #[test]
     fn text_reaches_the_model_as_written() {
-        let text = vec![Segment::Text("ФСБ, кабинет 405, гитх+аб".to_string())];
+        let text = vec![Segment::Text("МРТ, кабинет 405, гитх+аб".to_string())];
         assert_eq!(normalize_segments(text.clone()), text);
     }
 
@@ -177,17 +177,17 @@ mod tests {
 
     #[test]
     fn prosody_rate_recurses_spell_inside() {
-        // Regression: <prosody rate="slow"><say-as characters>ФСБ</say-as></prosody>
+        // Regression: <prosody rate="slow"><say-as characters>ЖСК</say-as></prosody>
         // must still letter-spell the inner content.
         let out = normalize_segments(vec![Segment::ProsodyRate {
             rate: 0.75,
-            content: vec![Segment::Spell("ФСБ".to_string())],
+            content: vec![Segment::Spell("ЖСК".to_string())],
         }]);
         assert_eq!(
             out,
             vec![Segment::ProsodyRate {
                 rate: 0.75,
-                content: vec![Segment::Text("эф эс бэ".to_string())],
+                content: vec![Segment::Text("жэ эс ка".to_string())],
             }]
         );
     }

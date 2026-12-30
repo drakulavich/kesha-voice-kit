@@ -7,7 +7,7 @@
 //! Letter-name forms are tuned to user-validated pronunciation (#232):
 //! Л = "эл" (not "эль"), Ф = "эф" (not "фэ"), Ш = "шэ" (not "ша").
 //! С is position-dependent: "сэ" at index 0 (start of token), "эс" elsewhere
-//! (e.g. США → "сэ шэ а", ФСБ → "эф эс бэ", ЕС → "е эс").
+//! (e.g. США → "сэ шэ а", ЖСК → "жэ эс ка", ЕС → "е эс").
 //! Some tokens use whole-acronym forms that sound more natural than naive
 //! per-character expansion (АЭС, ЦСКА).
 //! Digits carry their number names so `<say-as characters>405</say-as>` reads
@@ -64,7 +64,7 @@ const LETTERS: &[(char, &str)] = &[
 /// (Ъ, Ь) are dropped without leaving a double space.
 ///
 /// Position-dependent rule: С at index 0 (start of the token) uses "сэ";
-/// С elsewhere uses "эс". E.g. США → "сэ шэ а", ФСБ → "эф эс бэ".
+/// С elsewhere uses "эс". E.g. США → "сэ шэ а", ЖСК → "жэ эс ка".
 pub(super) fn expand_chars(input: &str) -> String {
     if let Some(expanded) = phrase_override(input) {
         return expanded.to_string();
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn user_validated_abbreviation_forms() {
-        assert_eq!(expand_chars("ФСБ"), "эф эс бэ");
+        assert_eq!(expand_chars("ЖСК"), "жэ эс ка");
         assert_eq!(expand_chars("ЕС"), "е эс");
         assert_eq!(expand_chars("АЭС"), "а эс");
         assert_eq!(expand_chars("ЦСКА"), "цэ эс ка");
