@@ -2,10 +2,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use ndarray::{Array1, Array2};
-use ort::session::{
-    builder::{GraphOptimizationLevel, SessionBuilder},
-    Session,
-};
+use ort::session::{builder::SessionBuilder, Session};
 use ort::value::Value;
 
 #[cfg(portable)]
@@ -43,6 +40,8 @@ pub(super) fn load_session(path: &Path, role: &str) -> Result<Session> {
 /// The file is published already optimised (#1976); at the default level it gives other numbers than the measured ones.
 #[cfg(portable)]
 fn load_optimized_session(path: &Path, role: &str) -> Result<Session> {
+    use ort::session::builder::GraphOptimizationLevel;
+
     session_builder(role)?
         .with_optimization_level(GraphOptimizationLevel::Disable)
         .map_err(|e| load_failed(path, e))?
