@@ -9,6 +9,7 @@ import { askServer, serveSocketPath } from "../serve/socket";
 import { maybeAskForStar } from "../star";
 import { renderInvalidArg } from "./options";
 import { isFalsey, log } from "../log";
+import { MIN_ENGINE_VERSION, predatesMinimumEngine } from "../engine-version-marker";
 import { packageVersion } from "../package-info";
 import { isSemver } from "../semver.mjs";
 import { createDiagnosticLogSession, type DiagnosticLogSession } from "../diagnostic-log";
@@ -81,11 +82,14 @@ export function resolveTtsLangs(input: TtsArgInput, supported: string[] | undefi
 export function resolveEngineVersionFlag(raw: unknown): string | undefined {
   if (raw === undefined || raw === null || raw === false) return undefined;
   const value = String(raw).trim();
-  if (isSemver(value)) return value;
+  if (isSemver(value)) {
+    if (!predatesMinimumEngine(value)) return value;
+    throw new KeshaError("E_INVALID_ARG", `--engine-version ${value} is older than v${MIN_ENGINE_VERSION}, the oldest engine this CLI supports.`);
+  }
   const hint = /^v\d/.test(value) ? 'drop the leading "v" — that belongs to the release tag, not the version.' : undefined;
   throw new KeshaError(
     "E_INVALID_ARG",
-    `--engine-version needs an exact SemVer 2.0 version like 1.24.8 or 1.24.8-alpha.1, got "${value}".`,
+    `--engine-version needs an exact SemVer 2.0 version like 2.15.0 or 2.16.0-alpha.1, got "${value}".`,
     hint === undefined ? {} : { hint },
   );
 }

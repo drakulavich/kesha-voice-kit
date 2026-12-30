@@ -56,10 +56,10 @@ The result carries no field for it.
 | `gigaam: true` | `--gigaam` (not on an Intel Mac; installs VAD too) |
 | `noCache: true` | `--no-cache` |
 | `backend: "coreml" \| "onnx"` | `--coreml` / `--onnx` |
-| `engineVersion: "1.26.0"` | `--engine-version 1.26.0` |
+| `engineVersion: "2.16.0"` | `--engine-version 2.16.0` |
 
 `install()` makes the refusals `kesha install` makes before anything downloads, with
-the same codes: a malformed `engineVersion`, a TTS language the platform cannot serve
+the same codes: a malformed `engineVersion` or one older than 2.15.0, a TTS language the platform cannot serve
 or a backend it does not ship is `E_INVALID_ARG`; `cohere` off
 darwin-arm64, `gigaam` on an Intel Mac, or any install on macOS older than 15, is `E_UNSUPPORTED_PLATFORM`. Same no-auto-download contract as the CLI: `transcribe`,
 `say` and `capabilities` never install anything, and reject with `E_ENGINE_SPAWN` when

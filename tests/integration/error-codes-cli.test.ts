@@ -17,7 +17,7 @@ const CODED_ERROR = /error \[E_[A-Z0-9_]+\]:/;
 
 /** A version no release will ever carry: if the guard under test regresses, the run fails fast
  * on the release lookup instead of downloading a real engine in the fast lane. */
-const UNRELEASED = "0.0.0-does-not-exist";
+const UNRELEASED = "999.0.0-does-not-exist";
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 

@@ -191,11 +191,10 @@ describe.skipIf(process.platform === "win32")("kesha <file> <file>", () => {
   });
 
   test.each([
-    ["one file", ["one"], undefined, []],
-    ["--debug", ["one", "two"], undefined, ["--debug"]],
-    ["an Engine without transcribe.stdin_loop", ["one", "two"], ["transcribe.gigaam"], []],
-  ] as [string, string[], string[] | undefined, string[]][])("%s: an Engine per file", async (_name, tags, features, flags) => {
-    const { dir, env, files } = await batch(tags, features);
+    ["one file", ["one"], []],
+    ["--debug", ["one", "two"], ["--debug"]],
+  ] as [string, string[], string[]][])("%s: an Engine per file", async (_name, tags, flags) => {
+    const { dir, env, files } = await batch(tags);
     expect((await runKesha([...flags, ...files], env)).code).toBe(0);
     expect(calls(dir)).toEqual(tags.map((tag) => `cold ${tag}`));
   });

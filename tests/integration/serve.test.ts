@@ -31,9 +31,9 @@ const ENGINE_WARNING = { kind: "warn", code: "W_TEST", message: "an Engine warni
 const NOT_A_FORM = { method: "POST", body: "not a form", headers: { "Content-Type": "text/plain" } };
 
 /**
- * Behaves by the tag the test writes into the WAV's data: `hang` and `slow` write their pid to `<tag>.pid`, then
+ * Answers `transcribe --stdin-loop` by the tag the test writes into the WAV's data: `hang` and `slow` write their pid to `<tag>.pid`, then
  * `hang` waits to be killed and `slow` takes 400 ms; every WAV that finishes gets the text `текст <tag>`. Anything that is not RIFF fails
- * as the real Engine does on a text file. Each transcribe appends `start`/`end` lines to `calls.log`.
+ * as the real Engine does on a text file. Each request appends `start`/`end` lines to `calls.log`.
  */
 function writeEngine(dir: string): string {
   const path = join(dir, "kesha-engine");
@@ -44,24 +44,25 @@ function writeEngine(dir: string): string {
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 const args = Bun.argv.slice(2);
 if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ features: ["transcribe.gigaam", "transcribe.lang_id"] }))});
+  console.log(${JSON.stringify(describeJson({ features: ["transcribe.stdin_loop"] }))});
   process.exit(0);
 }
-if (args[0] !== "transcribe") process.exit(2);
-const audio = readFileSync(args[args.length - 1]);
-appendFileSync(${JSON.stringify(calls)}, "start " + JSON.stringify(args.slice(1, -2)) + "\\n");
-if (audio.toString("latin1", 0, 4) !== "RIFF") {
-  console.error(${JSON.stringify(JSON.stringify(BAD_AUDIO))});
-  process.exit(1);
+if (args.join(" ") !== "transcribe --stdin-loop") process.exit(2);
+for await (const line of console) {
+  const { id, args: request } = JSON.parse(line);
+  const audio = readFileSync(request[request.length - 1]);
+  appendFileSync(${JSON.stringify(calls)}, "start " + JSON.stringify(request.slice(0, -2)) + "\\n");
+  if (audio.toString("latin1", 0, 4) !== "RIFF") {
+    console.log(JSON.stringify({ id, ok: false, error: ${JSON.stringify(BAD_AUDIO)}, loaded: [] }));
+    continue;
+  }
+  const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
+  if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + tag + ".pid", String(process.pid));
+  if (tag === "hang") ${holdWhile()}
+  if (tag === "slow") await Bun.sleep(400);
+  appendFileSync(${JSON.stringify(calls)}, "end " + tag + "\\n");
+  console.log(JSON.stringify({ id, ok: true, text: "текст " + tag, asr: ${JSON.stringify(RUSSIAN_PICK)}, warnings: [${JSON.stringify(ENGINE_WARNING)}], loaded: ["gigaam", "lang-id"] }));
 }
-const tag = /tag=(\\w+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
-if (tag === "hang" || tag === "slow") writeFileSync(${JSON.stringify(dir)} + "/" + tag + ".pid", String(process.pid));
-if (tag === "hang") ${holdWhile()}
-if (tag === "slow") await Bun.sleep(400);
-console.error(${JSON.stringify(JSON.stringify(ENGINE_WARNING))});
-console.error(${JSON.stringify(JSON.stringify(RUSSIAN_PICK))});
-console.log("текст " + tag);
-appendFileSync(${JSON.stringify(calls)}, "end " + tag + "\\n");
 `,
   );
   chmodSync(path, 0o755);

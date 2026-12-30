@@ -9,7 +9,6 @@ import { engineTarget } from "../../src/engine-targets";
 import { SUBCOMMAND_NAMES } from "../../src/cli/dispatch";
 import { holdWhile, pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } from "../helpers/process";
 import { describeDocument, describeJson, writeTranscribingEngine } from "../helpers/fake-engine";
-import { wav } from "../helpers/loop-engine";
 import { tempDir as makeTempDir } from "../helpers/temp-dir";
 import { DEFAULT_TIMEOUT_MS, runCliScenario, type CliScenarioOptions, type CliScenarioResult } from "./cli-scenario";
 
@@ -73,7 +72,7 @@ if (args[0] === "describe") {
       ? ${JSON.stringify(
         describeJson({
           backend: "fake",
-          features: ["transcribe.cohere", "transcribe.lang_id", "tts"],
+          features: ["transcribe.cohere", "tts"],
           asr: {
             models: [
               { name: "parakeet", languages: ["en", "ru"] },
@@ -82,22 +81,10 @@ if (args[0] === "describe") {
           },
         }),
       )}
-      : ${JSON.stringify(describeJson({ backend: "fake", features: ["transcribe.gigaam", "tts"] }))},
+      : ${JSON.stringify(describeJson({ backend: "fake", features: ["models", "tts"] }))},
   );
   if (!process.env.KESHA_FAKE_TEXT_LANG_UNSUPPORTED) doc.features.push("detect-text-lang");
   console.log(JSON.stringify(doc));
-  process.exit(0);
-}
-
-if (args[0] === "detect-lang") {
-  if (process.env.KESHA_FAKE_DETECT_LANG_ERROR) {
-    console.error(JSON.stringify({ kind: "error", code: "E_MODEL_MISSING", message: process.env.KESHA_FAKE_DETECT_LANG_ERROR }));
-    process.exit(1);
-  }
-  if (process.env.KESHA_FAKE_DETECT_LANG_MARKER) {
-    appendFileSync(process.env.KESHA_FAKE_DETECT_LANG_MARKER, "called\\n");
-  }
-  console.log(JSON.stringify({ code: process.env.KESHA_FAKE_DETECT_LANG_CODE ?? "ru", confidence: Number(process.env.KESHA_FAKE_DETECT_LANG_CONFIDENCE ?? "0.99") }));
   process.exit(0);
 }
 
@@ -122,7 +109,16 @@ if (args[0] === "transcribe") {
     process.exit(Number(process.env.KESHA_FAKE_TRANSCRIBE_EXIT ?? "42"));
   }
   if (process.env.KESHA_FAKE_ASR_EVENT) console.error(process.env.KESHA_FAKE_ASR_EVENT);
+  else if (args.includes("--lang-id")) {
+    const language = { code: "ru", confidence: Number(process.env.KESHA_FAKE_DETECT_LANG_CONFIDENCE ?? "0.99") };
+    console.error(JSON.stringify({ kind: "asr", model: "parakeet", language, cohere: "unsupported", reason: "default" }));
+  }
   console.log(args.includes("--no-vad") ? "Привет без VAD" : "Привет с воркшопа");
+  process.exit(0);
+}
+
+if (args[0] === "models") {
+  console.log(JSON.stringify({ components: {} }));
   process.exit(0);
 }
 
@@ -218,41 +214,6 @@ if (args[0] === "transcribe") {
   });
   await Bun.write(${JSON.stringify(helperPidPath)}, String(child.pid));
   ${holdWhile()}
-}
-if (args[0] === "detect-lang") {
-  await Bun.write(${JSON.stringify(helperPidPath)}, String(process.pid));
-  ${holdWhile()}
-}
-console.error("unexpected fake engine args: " + JSON.stringify(args));
-process.exit(2);
-`,
-  );
-  chmodSync(enginePath, 0o755);
-  return enginePath;
-}
-
-function createSiblingCancellationEngine(dir: string, langPidPath: string): string {
-  const enginePath = join(dir, "kesha-engine-sibling-cancel");
-  writeFileSync(
-    enginePath,
-    `#!${process.execPath}
-const args = Bun.argv.slice(2);
-if (args[0] === "describe") {
-  console.log(${JSON.stringify(describeJson({ backend: "fake", features: [] }))});
-  process.exit(0);
-}
-if (args[0] === "detect-lang") {
-  await Bun.write(${JSON.stringify(langPidPath)}, String(process.pid));
-  ${holdWhile()}
-}
-if (args[0] === "transcribe") {
-  await Bun.sleep(100);
-  console.error("transcribe failed quickly");
-  process.exit(42);
-}
-if (args[0] === "detect-text-lang") {
-  console.log(JSON.stringify({ code: "en", confidence: 0.95 }));
-  process.exit(0);
 }
 console.error("unexpected fake engine args: " + JSON.stringify(args));
 process.exit(2);
@@ -1443,7 +1404,6 @@ process.exit(99);
     const env: Record<string, string> = {
       ...isolatedEnv(dir),
       KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_DETECT_LANG_ERROR: "lang-id model missing",
       KESHA_FAKE_TEXT_LANG_UNSUPPORTED: "1",
     };
     const withoutTiming = (rows: Array<Record<string, unknown>>) => rows.map(({ sttTimeMs: _, ...rest }) => rest);
@@ -2069,49 +2029,29 @@ process.exit(99);
     });
   });
 
-  test("an Engine without lang-id is asked for the audio language once, whatever the length (#1864)", async () => {
-    const dir = makeTempDir("kesha-cli-contract-long-audio-");
-    const mediaPath = join(dir, "lecture.wav");
-    writeFileSync(mediaPath, await wav(1200, "lecture").bytes());
-    const marker = join(dir, "detect-lang-called");
-    const env = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: createFakeEngine(dir), KESHA_FAKE_DETECT_LANG_MARKER: marker };
-
-    const run = await runCli(["--json", "--verbose", mediaPath], { env });
-
-    expectContract(run, { exitCode: 0 });
-    const [result] = JSON.parse(run.stdout);
-    expect(result.audioLanguage).toEqual({ code: "ru", confidence: 0.99 });
-    expect(result.textLanguage).toEqual({ code: "ru", confidence: 0.98, source: "engine" });
-    expect(readFileSync(marker, "utf8")).toBe("called\n");
-  });
-
   describe("the Engine's asr event (add-cohere-asr)", () => {
     function cohereRun(name: string, extra: Record<string, string>) {
       const dir = makeTempDir(`kesha-cli-contract-asr-${name}-`);
       const mediaPath = join(dir, "memo.ogg");
       writeFileSync(mediaPath, "fake media");
-      const marker = join(dir, "detect-lang-called");
       const env = {
         ...isolatedEnv(dir),
         KESHA_ENGINE_BIN: createFakeEngine(dir),
         KESHA_FAKE_COHERE: "1",
-        KESHA_FAKE_DETECT_LANG_MARKER: marker,
-        KESHA_FAKE_DETECT_LANG_CODE: "ja",
         KESHA_FAKE_TEXT_LANG_CODE: "ja",
         ...extra,
       };
-      return { mediaPath, marker, env };
+      return { mediaPath, env };
     }
 
     test("the language the Engine detected is reused, and Japanese transcribed by Cohere draws no warning", async () => {
-      const { mediaPath, marker, env } = cohereRun("cohere", {
+      const { mediaPath, env } = cohereRun("cohere", {
         KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"cohere","language":{"code":"ja","confidence":0.95},"cohere":"installed","reason":"audio"}',
       });
       const run = await runCli(["--json", "--verbose", mediaPath], { env });
       expectContract(run, { exitCode: 0, stderrContains: ["Speech model: cohere (audio)"], stderrNotContains: ["is not one kesha can transcribe"] });
       expect(JSON.parse(run.stdout)[0].audioLanguage).toEqual({ code: "ja", confidence: 0.95 });
       expect(JSON.parse(run.stdout)[0].asr).toEqual({ model: "cohere", reason: "audio" });
-      expect(existsSync(marker)).toBe(false);
     });
 
     test("the diagnostic log records which speech model ran and why, without the transcript or the path", async () => {
@@ -2128,8 +2068,8 @@ process.exit(99);
       expect(lines.join("\n")).not.toContain("memo");
     });
 
-    test("Japanese on Parakeet with Cohere missing names kesha install --cohere, and no detect-lang process starts", async () => {
-      const { mediaPath, marker, env } = cohereRun("missing", {
+    test("Japanese on Parakeet with Cohere missing names kesha install --cohere", async () => {
+      const { mediaPath, env } = cohereRun("missing", {
         KESHA_FAKE_ASR_EVENT: '{"kind":"asr","model":"parakeet","language":{"code":"ja","confidence":0.99},"cohere":"missing"}',
       });
       for (const flags of [["--json"], []]) {
@@ -2139,7 +2079,6 @@ process.exit(99);
           stderrContains: ['audio language "ja" is not one kesha can transcribe', "`kesha install --cohere` adds it on this Mac"],
         });
       }
-      expect(existsSync(marker)).toBe(false);
     });
 
     test("a language the Engine refuses for --asr cohere is a usage error, exit 2", async () => {
@@ -2159,27 +2098,6 @@ process.exit(99);
       const run = await runCli(["--no-vad", mediaPath], { env });
       expectContract(run, { exitCode: 1, stderrContains: ["E_INVALID_ARG"] });
     });
-  });
-
-  test("a reported audio language-ID failure warns once with an install hint and the transcript still lands", async () => {
-    const dir = makeTempDir("kesha-cli-contract-lang-id-failure-");
-    const enginePath = createFakeEngine(dir);
-    const mediaPath = join(dir, "workshop.mp4");
-    writeFileSync(mediaPath, "fake media");
-    const env = {
-      ...isolatedEnv(dir),
-      KESHA_ENGINE_BIN: enginePath,
-      KESHA_FAKE_DETECT_LANG_ERROR: "lang-id model not installed",
-    };
-
-    const run = await runCli(["--json", "--verbose", mediaPath], { env });
-
-    const warning =
-      "Audio language detection failed: error [E_MODEL_MISSING]: lang-id model not installed\n" +
-      "  Fix: run `kesha install` to reinstall the engine and its language-ID model.";
-    expectContract(run, { exitCode: 0, stderrContains: [warning] });
-    expect(run.stderr.split("Audio language detection failed").length - 1).toBe(1);
-    expect(JSON.parse(run.stdout)[0].audioLanguage).toBeUndefined();
   });
 
   test("textLanguage names the detector that produced it (#941)", async () => {
@@ -2584,28 +2502,6 @@ exit 2
     expectContract(run, { exitCode: 0, stdoutContains: ["Backend installed successfully"], stderrContains: [warning] });
     expect(run.stderr.split(warning).length - 1).toBe(1);
     expect(existsSync(sayMarker)).toBe(false);
-  });
-
-  test("early transcription failure does not start audio language detection", async () => {
-    if (process.platform === "win32") return;
-    const dir = makeTempDir("kesha-cli-contract-sibling-cancel-");
-    const langPidPath = join(dir, "lang.pid");
-    const enginePath = createSiblingCancellationEngine(dir, langPidPath);
-    const mediaPath = join(dir, "workshop.mp4");
-    writeFileSync(mediaPath, "fake media");
-    const env: Record<string, string> = {
-      ...isolatedEnv(dir),
-      KESHA_ENGINE_BIN: enginePath,
-    };
-
-    const run = await runCli(["--json", mediaPath], { env });
-
-    expectContract(run, {
-      exitCode: 1,
-      stdoutEmpty: true,
-      stderrContains: ["transcribe failed quickly"],
-    });
-    expect(existsSync(langPidPath)).toBe(false);
   });
 
   // Two cold TS-transpile spawns; wide budget needed under CPU contention.
@@ -3078,7 +2974,7 @@ exit 2
     expectContract(invalid, {
       exitCode: 2,
       stdoutEmpty: true,
-      stderrContains: ['error [E_INVALID_ARG]: --engine-version needs an exact SemVer 2.0 version like 1.24.8 or 1.24.8-alpha.1, got "latest".'],
+      stderrContains: ['error [E_INVALID_ARG]: --engine-version needs an exact SemVer 2.0 version like 2.15.0 or 2.16.0-alpha.1, got "latest".'],
     });
 
     // `init` is the guided path; an override is an expert action and stays off it (#738).

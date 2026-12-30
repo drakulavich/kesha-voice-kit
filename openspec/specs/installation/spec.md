@@ -1076,7 +1076,7 @@ Interactive missing-model errors recommend `kesha init`; the Quick Start SHALL m
 
 ### Requirement: `--engine-version` rejects a bad value and never falls back to the pin
 
-A value that is not an exact SemVer 2.0 version SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the binary already installed untouched rather than install the Pinned Engine version in its place.
+A value that is not an exact SemVer 2.0 version, and a version older than the oldest Engine this CLI runs, SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the binary already installed untouched rather than install the Pinned Engine version in its place.
 
 #### Scenario: Ira names a version that was never released
 
@@ -1091,6 +1091,12 @@ A value that is not an exact SemVer 2.0 version SHALL be rejected before any net
 - WHEN Ira runs `kesha install --engine-version latest`
 - THEN the CLI rejects the value with `E_INVALID_ARG` before contacting the network
 - AND the process exits 2
+
+#### Scenario: Ira names an Engine this CLI cannot run
+
+- WHEN Ira runs `kesha install --engine-version 2.14.0`
+- THEN stderr reads `error [E_INVALID_ARG]: --engine-version 2.14.0 is older than v2.15.0, the oldest engine this CLI supports.`
+- AND nothing is downloaded and the process exits 2
 
 > *Technical Note — sources: `src/cli/install.ts::resolveEngineVersionFlag` (a leading
 > `v` gets its own hint, since it belongs to the tag), `src/engine-install.ts`, where a
@@ -1449,11 +1455,6 @@ A `kesha install` that runs an Engine of 2.13.0 or newer SHALL delete the speake
 
 - WHEN Maks runs `kesha install --gigaam` on an Intel Mac
 - THEN the error code is `E_UNSUPPORTED_PLATFORM`, as for every install there, and nothing is downloaded
-
-#### Scenario: An Engine that does not know GigaAM
-
-- WHEN Ira runs `kesha install --gigaam --engine-version 2.10.0`
-- THEN the install fails before any model download and says that this Engine has no GigaAM
 
 #### Scenario: The download is interrupted
 

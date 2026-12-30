@@ -425,7 +425,7 @@ function collectEnv(redact: boolean): DoctorReport["env"] {
   return env;
 }
 
-/** A diagnostic still reports on an Engine that advertises `models` and fails it: with the CLI's own checks, saying so. */
+/** A diagnostic still reports on an Engine whose `models` fails: with the CLI's own checks, saying so. */
 function modelsFailed(err: unknown, redact: boolean): null {
   const [code, message] = err instanceof KeshaError ? [err.code, err.message] : ["E_INTERNAL", errorMessage(err)];
   log.warn(
@@ -437,7 +437,7 @@ function modelsFailed(err: unknown, redact: boolean): null {
 export async function collectDoctorReport(options: DoctorOptions = {}): Promise<DoctorReport> {
   const redact = options.redact === true;
   const engine = await collectEngine(redact);
-  const states = engine.capabilities ? await engineModelStates(engine.capabilities.features).catch((err: unknown) => modelsFailed(err, redact)) : null;
+  const states = engine.capabilities ? await engineModelStates().catch((err: unknown) => modelsFailed(err, redact)) : null;
   return {
     generatedAt: new Date().toISOString(),
     redacted: redact,

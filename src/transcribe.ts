@@ -114,8 +114,6 @@ export interface RoutedTranscription {
   cohere?: CohereState;
   /** Each speech model's languages from `describe`; absent from an Engine that publishes none. */
   asrModels?: AsrModelCapability[];
-  /** The Engine ran audio lang-id itself (`--lang-id`), so `audioLanguage` is its whole answer. */
-  langIdRan: boolean;
 }
 
 /** The refusals the CLI makes before it spawns anything, so an agent branching on the documented code sees it on every surface. */
@@ -141,15 +139,13 @@ export async function validateTranscribeRequest(opts: TranscribeOptions = {}): P
   validateArgv(buildTranscribeArgs("<input>", { vad: opts.vad, itn: opts.itn }), await getDescribe());
 }
 
-/** `langId` asks the Engine for the audio language; an Engine without `transcribe.lang_id` ignores it. `server` lets a running `kesha serve` transcribe the file, `resident` the Engine a batch shares. */
+/** `langId` asks the Engine for the audio language. `server` lets a running `kesha serve` transcribe the file, `resident` the Engine a batch shares. */
 export async function transcribeRouted(
   audioPath: string,
   opts: TranscribeOptions & { langId?: boolean; server?: boolean; resident?: ResidentEngine } = {},
 ): Promise<RoutedTranscription> {
   const doc = await getDescribe({ signal: opts.signal });
   const hasCohere = doc.features.includes("transcribe.cohere");
-  const routes = hasCohere || doc.features.includes("transcribe.gigaam");
-  const langId = Boolean(opts.langId) && doc.features.includes("transcribe.lang_id");
   if (opts.asr === "cohere" && !hasCohere) {
     throw new KeshaError("E_UNSUPPORTED_PLATFORM", "--asr cohere needs the CoreML engine, which ships for darwin-arm64 only", {
       hint: "Cohere Transcribe runs on Apple Silicon Macs; drop --asr to use Parakeet",
@@ -167,16 +163,15 @@ export async function transcribeRouted(
     onAsr: (event: AsrEvent) => {
       picked = event;
     },
-    ...(routes ? { asr: opts.asr ?? ("auto" as const) } : {}),
-    ...(routes && opts.expectedLang ? { lang: opts.expectedLang } : {}),
-    ...(langId ? { langId } : {}),
+    asr: opts.asr ?? ("auto" as const),
+    lang: opts.expectedLang,
+    langId: opts.langId,
   };
   const text = await transcribeEngine(audioPath, engineOpts);
   const asr = picked;
   return {
     text,
     asr: { model: asr?.model ?? "parakeet", ...(asr?.reason ? { reason: asr.reason } : {}) },
-    langIdRan: langId,
     ...(asr?.language ? { audioLanguage: asr.language } : {}),
     ...(asr ? { cohere: asr.cohere } : {}),
     ...(doc.asr ? { asrModels: doc.asr.models } : {}),

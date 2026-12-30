@@ -4,13 +4,13 @@ import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { checkEngineWritable, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
-import { predatesV211, predatesV214, predatesV215, readInstalledEngineVersion } from "./engine-version-marker";
+import { readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
 import { engineVersion, injectedEnginePins, packageVersion } from "./package-info";
 import { KOKORO_ANE_NOTE, kokoroAneComponents, voicePackLanguage } from "./kokoro-ane";
 import { kokoroAneDir, kokoroAneZhDir, kokoroG2pDir } from "./fluid-roots";
 import modelPlan from "../model-plan.json" with { type: "json" };
-import { FLUID_ASR_CACHE_NOTE, fluidAsrCachePath, fluidAsrCacheReady, fluidAsrRequiredFor, isCoremlBackend } from "./fluid-asr-cache";
+import { FLUID_ASR_CACHE_NOTE, fluidAsrCachePath, fluidAsrCacheReady, isCoremlBackend } from "./fluid-asr-cache";
 
 export interface InstallPlanOptions {
   noCache?: boolean;
@@ -113,43 +113,7 @@ function releaseAssetSize(assetName: string, version: string): number | null {
   return injectedEnginePins?.version === version ? (injectedEnginePins.size[assetName] ?? null) : null;
 }
 
-const OLDER_ENGINE_VOSK_FILES: PlanFile[] = [
-  { relPath: "models/vosk-ru/model.onnx", sizeBytes: 179314533 },
-  { relPath: "models/vosk-ru/dictionary", sizeBytes: 101431118 },
-  { relPath: "models/vosk-ru/config.json", sizeBytes: 1518 },
-  { relPath: "models/vosk-ru/bert/model.onnx", sizeBytes: 654361598 },
-  { relPath: "models/vosk-ru/bert/vocab.txt", sizeBytes: 1780720 },
-];
-
-function russianVoiceFor(version: string): { name: string; files: PlanFile[]; installed: Verdict; note: string } {
-  return predatesV211(version)
-    ? { name: "TTS Vosk RU", files: OLDER_ENGINE_VOSK_FILES, installed: whole("voskRu"), note: "Russian ru-vosk-* voices" }
-    : { name: "TTS GigaEdge RU", files: GIGAEDGE_RU_FILES, installed: whole("gigaedgeRu"), note: "Russian ru-giga-* voices" };
-}
-
-const withoutEncoder = ASR_FILES.filter((file) => !file.relPath.includes("/encoder-model."));
-
-/** Engines before v2.11 load the fp32 encoder: a graph and its 2.4 GB of weights. */
-export const OLDER_ENGINE_ASR_FILES: PlanFile[] = [
-  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes: 41770866 },
-  { relPath: "models/parakeet-tdt-v3/encoder-model.onnx.data", sizeBytes: 2435420160 },
-  ...withoutEncoder,
-];
-
-const oneFileEncoder = (sizeBytes: number): PlanFile[] => [{ relPath: "models/parakeet-tdt-v3/encoder-model.onnx", sizeBytes }, ...withoutEncoder];
-
-function onnxAsrFilesFor(version: string): PlanFile[] {
-  if (predatesV211(version)) return OLDER_ENGINE_ASR_FILES;
-  if (predatesV214(version)) return oneFileEncoder(655248516);
-  return predatesV215(version) ? oneFileEncoder(655163241) : ASR_FILES;
-}
-
-/** Engines before v2.15 do not fetch the language ID model's config.json (#1978). */
-function langIdFilesFor(version: string): PlanFile[] {
-  return predatesV215(version) ? LANG_ID_FILES.filter((file) => !file.relPath.endsWith("/config.json")) : LANG_ID_FILES;
-}
-
-export function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
+function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
   return files.every((file) => {
     const path = join(cacheRoot, file.relPath);
     return existsSync(path) && statSync(path).size === file.sizeBytes;
@@ -224,13 +188,12 @@ function planBackendIsCoreml(options: InstallPlanOptions, probed: EngineCapabili
   return isCoremlBackend(probed?.backend);
 }
 
-function fluidAsrComponent(states: ModelStates | null, version: string): PlanComponent {
-  const required = fluidAsrRequiredFor(version);
+function fluidAsrComponent(states: ModelStates | null): PlanComponent {
   return {
     name: "ASR Parakeet TDT v3 (CoreML)",
     source: "FluidAudio cache",
     sizeBytes: FLUID_ASR_BUNDLE_BYTES,
-    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath(undefined, undefined, required), required),
+    cached: typeof states?.asr === "boolean" ? states.asr : fluidAsrCacheReady(fluidAsrCachePath()),
     // `--no-cache` is a Kesha-cache flag; FluidAudio's bundle is not re-fetched by it.
     refresh: false,
     external: true,
@@ -280,7 +243,6 @@ function buildTtsComponents(
   ttsLangs: string[],
   noCache: boolean,
   states: ModelStates | null,
-  version: string,
 ): { components: PlanComponent[]; warmups: PlanWarmup[]; wantsAnyKokoro: boolean } {
   if (ttsLangs.length === 0) return { components: [], warmups: [], wantsAnyKokoro: false };
 
@@ -400,10 +362,13 @@ function buildTtsComponents(
     components.push(
       bundleComponent({
         root: cacheRoot,
-        ...russianVoiceFor(version),
+        name: "TTS GigaEdge RU",
         source: "model cache",
+        files: GIGAEDGE_RU_FILES,
         states,
+        installed: whole("gigaedgeRu"),
         refresh: noCache,
+        note: "Russian ru-giga-* voices",
       }),
     );
   }
@@ -429,12 +394,10 @@ function assembleComponents(input: {
   const components: PlanComponent[] = [
     buildEngineComponent(noCache, input.version, input.engineCached),
     ...buildSidecarComponents(input.engineDir, noCache, input.version, input.engineCached),
-    input.coreml
-      ? fluidAsrComponent(states, input.version)
-      : modelBundle("ASR Parakeet TDT Ultra", onnxAsrFilesFor(input.version), "required for speech-to-text", "asr"),
+    input.coreml ? fluidAsrComponent(states) : modelBundle("ASR Parakeet TDT Ultra", ASR_FILES, "required for speech-to-text", "asr"),
     modelBundle(
       "Audio language ID ECAPA",
-      langIdFilesFor(input.version),
+      LANG_ID_FILES,
       "required for --json, --toon, --format transcript, --lang, and --verbose language metadata",
       "langId",
     ),
@@ -602,13 +565,13 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   const engineKept = engineCached && !(noCache && checkEngineWritable(engineDir));
   const coreml = planBackendIsCoreml(options, engineKept ? probed : null);
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
-  const engineStates = probed && engineKept ? await engineModelStates(probed.features) : null;
+  const engineStates = probed && engineKept ? await engineModelStates() : null;
   // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml
       ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr" && key !== "gigaam"))
       : engineStates;
-  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states, version);
+  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
   const components = assembleComponents({
     cacheRoot,
     engineCached,

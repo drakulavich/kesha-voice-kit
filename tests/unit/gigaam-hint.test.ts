@@ -25,7 +25,8 @@ function stageHome(installExit = 0) {
   const executables: Record<string, string> = {
     "kesha-engine":
       `case "$1" in\n` +
-      `  describe) printf '%s\\n' '${describeJson({ backend: isDarwinArm64() ? "coreml" : "onnx", features: ["tts", "transcribe.gigaam"] })}' ;;\n` +
+      `  describe) printf '%s\\n' '${describeJson({ backend: isDarwinArm64() ? "coreml" : "onnx", features: ["tts", "models"] })}' ;;\n` +
+      `  models) printf '%s\\n' '{"components":{}}' ;;\n` +
       `  install) echo "$*" >> "${installs}"; exit ${installExit} ;;\n` +
       `esac`,
     gh: "exit 1",

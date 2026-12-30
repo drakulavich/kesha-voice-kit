@@ -66,7 +66,6 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeRouted("audio.wav")).resolves.toEqual({
         text: "ok",
         asr: { model: "parakeet" },
-        langIdRan: false,
       });
     });
   });
@@ -83,7 +82,6 @@ describe("transcribe.ts internals", () => {
       await expect(transcribeRouted("audio.wav", { itn: true })).resolves.toEqual({
         text: "ok",
         asr: { model: "parakeet" },
-        langIdRan: false,
       });
     });
   });
@@ -124,29 +122,6 @@ describe("transcribeRouted and the Engine's model choice (add-cohere-asr)", () =
     restore?.();
     routedEngine(["transcribe.gigaam"], '{"kind":"asr","model":"gigaam","cohere":"unsupported"}');
     expect((await transcribe(audio)).asr).toEqual({ model: "gigaam" });
-  });
-
-  it("asks for --lang-id only from an Engine that has transcribe.lang_id", async () => {
-    routedEngine(["transcribe.lang_id"], '{"kind":"asr","model":"parakeet","language":{"code":"ru","confidence":0.97},"cohere":"unsupported"}');
-    const asked = await transcribeRouted("audio.wav", { langId: true });
-    expect(asked.text).toBe("--lang-id -- audio.wav");
-    expect(asked.langIdRan).toBe(true);
-    expect(asked.audioLanguage).toEqual({ code: "ru", confidence: 0.97 });
-  });
-
-  it("an Engine without transcribe.lang_id is not sent --lang-id", async () => {
-    routedEngine([], '{"kind":"debug","t_ms":1,"message":"older engine"}');
-    const older = await transcribeRouted("audio.wav", { langId: true });
-    expect(older.text).toBe("-- audio.wav");
-    expect(older.langIdRan).toBe(false);
-  });
-
-  it("an Engine without Cohere gets neither --lang nor --asr parakeet, and the model is Parakeet", async () => {
-    routedEngine([], '{"kind":"progress","message":"x"}');
-    const out = await transcribeRouted("audio.wav", { expectedLang: "ja", asr: "parakeet" });
-    expect(out.text).toBe("-- audio.wav");
-    expect(out.asr.model).toBe("parakeet");
-    expect(out.cohere).toBeUndefined();
   });
 
   it("an Engine with GigaAM gets --asr auto and --lang, and --asr cohere is still refused", async () => {
@@ -362,7 +337,7 @@ describe("capabilities() resolves to the describe document", () => {
     await withEngine(bin, async () => {
       const first = await capabilities();
       first.features.push("transcribe.cohere");
-      expect((await capabilities()).features).toEqual(["tts"]);
+      expect((await capabilities()).features).not.toContain("transcribe.cohere");
     });
   });
 

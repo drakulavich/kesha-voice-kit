@@ -6,7 +6,6 @@ import { holdWhile, pidIsAlive, stubbornShell, waitForPidExit, waitForPidFile } 
 import { describeJson, envEchoEngine, saveEngineEnv, writeOutParsingEngine, writeTranscribingEngine } from "../helpers/fake-engine";
 import { applyColorEnv } from "../../src/cli/context";
 import {
-  detectAudioLanguageEngine,
   detectTextLanguageEngine,
   getDescribe,
   getEngineBinPath,
@@ -756,52 +755,6 @@ exit 2
     expect(captured.join("")).not.toContain("E_MODEL_MISSING");
   });
 
-  test("an error event on detect-lang is null, not a confident wrong guess (#1166)", async () => {
-    const engine = langDetectEngine(
-      "kesha-engine-detect-lang-error-",
-      "detect-lang",
-      `  printf '%s\\n' '{"kind":"error","code":"E_MODEL_MISSING","message":"the language-id model is missing"}' >&2
-  printf '%s\\n' '{"code":"xx","confidence":0.99}'`,
-    );
-    await withEngineEnv(engine, async () => {
-      expect(await detectAudioLanguageEngine("audio.wav")).toBeNull();
-    });
-  });
-
-  // Windows has no signals, so the exit carries no name.
-  test.skipIf(process.platform === "win32")("a detect-lang killed by a signal warns with the signal and a bug report, not a reinstall (#1512)", async () => {
-    const engine = langDetectEngine("kesha-engine-detect-lang-crash-", "detect-lang", "  kill -SEGV $$");
-    const savedWrite = process.stderr.write;
-    const captured: string[] = [];
-    process.stderr.write = (chunk: string | Uint8Array) => {
-      captured.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
-      return true;
-    };
-    try {
-      await withEngineEnv(engine, async () => {
-        expect(await detectAudioLanguageEngine("audio.wav")).toBeNull();
-      });
-    } finally {
-      process.stderr.write = savedWrite;
-    }
-    expect(captured.join("")).toContain(
-      "Audio language detection failed: kesha-engine detect-lang was killed by SIGSEGV\n" +
-        "  Fix: re-run with KESHA_DEBUG=1, then file a bug with the `kesha support-bundle` archive",
-    );
-  });
-
-  test("a stray non-event line on detect-lang does not blind language detection (#1166 follow-up)", async () => {
-    const engine = langDetectEngine(
-      "kesha-engine-detect-lang-noisy-",
-      "detect-lang",
-      `  echo 'onnxruntime: some warning' >&2
-  printf '%s\\n' '{"code":"ru","confidence":0.87}'`,
-    );
-    await withEngineEnv(engine, async () => {
-      expect(await detectAudioLanguageEngine("audio.wav")).toEqual({ code: "ru", confidence: 0.87 });
-    });
-  });
-
   /** Parses like the engine's clap: a dash-led token is a flag until `--`, and an unknown one is refused. */
   function dashStrictEngine(): string {
     const dir = tempDir("kesha-engine-dash-");
@@ -827,7 +780,6 @@ while [ $# -gt 0 ]; do
 done
 case "$cmd" in
   transcribe) printf 'heard %s\\n' "$file" ;;
-  detect-lang) [ -n "$file" ] || exit 2; printf '{"code":"en","confidence":0.9}\\n' ;;
 esac
 `,
     );
@@ -838,7 +790,6 @@ esac
     await withEngineEnv(dashStrictEngine(), async () => {
       expect(await transcribeEngine("-dash.wav")).toBe("heard -dash.wav");
       expect(await transcribeEngine("--help.wav")).toBe("heard --help.wav");
-      expect(await detectAudioLanguageEngine("-dash.wav")).toEqual({ code: "en", confidence: 0.9 });
     });
   });
 });
@@ -1087,7 +1038,7 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
       expect(await getEngineCapabilities()).toMatchObject({
         protocolVersion: 4,
         backend: "onnx",
-        features: ["tts"],
+        features: ["tts", "transcribe.gigaam", "transcribe.lang_id"],
       });
     });
   });
@@ -1140,13 +1091,13 @@ describe("the capability probe stays in step with the installed binary", () => {
   test("an in-place reinstall is not served from the cache", async () => {
     const dir = tempDir("kesha-engine-recache-");
     await withEngineEnv(capsEngine(dir, ["transcribe"]), async () => {
-      expect((await getDescribe()).features).toEqual(["transcribe"]);
+      expect((await getDescribe()).features).not.toContain("transcribe.itn");
 
       const path = capsEngine(dir, ["transcribe", "transcribe.itn"]);
       const later = new Date(Date.now() + 2000);
       utimesSync(path, later, later);
 
-      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn"]);
+      expect((await getDescribe()).features).toContain("transcribe.itn");
     });
   });
 
@@ -1157,12 +1108,12 @@ describe("the capability probe stays in step with the installed binary", () => {
     const path = capsEngine(dir, ["transcribe"]);
     utimesSync(path, stamp, stamp);
     await withEngineEnv(path, async () => {
-      expect((await getDescribe()).features).toEqual(["transcribe"]);
+      expect((await getDescribe()).features).not.toContain("transcribe.itn");
 
       capsEngine(dir, ["transcribe", "transcribe.itn"]);
       utimesSync(path, stamp, stamp);
 
-      expect((await getDescribe()).features).toEqual(["transcribe", "transcribe.itn"]);
+      expect((await getDescribe()).features).toContain("transcribe.itn");
     });
   });
 

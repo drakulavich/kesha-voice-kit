@@ -661,79 +661,15 @@ describe("Engine model state", () => {
     }
   });
 
-  // Engines before v2.10 load the 6-bit Encoder.mlmodelc, so a plan for one must judge the bundle by it.
-  test("a CoreML plan for an older --engine-version reads a complete 6-bit bundle as cached", async () => {
-    const { dir } = stage("kesha-install-plan-older-engine-", true);
-    try {
-      const fluid = join(dir, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
-      mkdirSync(fluid, { recursive: true });
-      for (const name of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"]) {
-        writeFileSync(join(fluid, name), "");
-      }
-      const state = async (engineVersion?: string) =>
-        /ASR Parakeet TDT v3 \(CoreML\): [^(]+\([^,]+, (\w+),/.exec(await renderInstallPlan({ backend: "coreml", engineVersion }))?.[1];
-      expect({ older: await state("2.7.0"), current: await state() }).toEqual({ older: "cached", current: "needed" });
-    } finally {
-      removeTempDir(dir);
-    }
-  });
-
-  test("an ONNX plan counts the encoder of the engine it installs", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-fp32-"));
+  test("an ONNX plan before any Engine exists counts every file of the speech, language ID and Russian voice models", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-sizes-"));
     process.env.HOME = dir;
     process.env.KESHA_CACHE_DIR = join(dir, "cache");
     process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
     try {
-      const bytes = async (engineVersion: string) =>
-        /ASR Parakeet TDT Ultra: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
-      const plans = Object.fromEntries(
-        await Promise.all(
-          ["2.10.0", "2.11.0-beta.1", "2.11.0", "2.13.0", "2.14.0-alpha.1", "2.14.0", "2.15.0-alpha.1", "2.15.0"].map(async (v) => [v, await bytes(v)]),
-        ),
-      );
-      expect(plans).toEqual({
-        "2.10.0": "2549945622",
-        "2.11.0-beta.1": "728003112",
-        "2.11.0": "728003112",
-        "2.13.0": "728003112",
-        "2.14.0-alpha.1": "727917837",
-        "2.14.0": "727917837",
-        "2.15.0-alpha.1": "727958289",
-        "2.15.0": "727958289",
-      });
-    } finally {
-      removeTempDir(dir);
-    }
-  });
-
-  test("the language ID size counts config.json only for engines that fetch it", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-langid-"));
-    process.env.HOME = dir;
-    process.env.KESHA_CACHE_DIR = join(dir, "cache");
-    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
-    try {
-      const bytes = async (engineVersion: string) =>
-        /Audio language ID ECAPA: [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ backend: "onnx", engineVersion }))?.[1];
-      expect({ before: await bytes("2.14.0"), after: await bytes("2.15.0") }).toEqual({ before: "86088332", after: "86088506" });
-    } finally {
-      removeTempDir(dir);
-    }
-  });
-
-  test("a Russian plan for an engine before v2.11 counts the Vosk files", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-vosk-"));
-    process.env.HOME = dir;
-    process.env.KESHA_CACHE_DIR = join(dir, "cache");
-    process.env.KESHA_ENGINE_BIN = join(dir, "engine", "kesha-engine");
-    try {
-      const voice = async (engineVersion: string) =>
-        /(TTS (?:Vosk|GigaEdge) RU): [^(]+\((\d+) bytes/.exec(await renderInstallPlan({ ttsLangs: ["ru"], engineVersion }))?.slice(1);
-      expect({ before: await voice("2.10.0"), beta: await voice("2.11.0-beta.1"), after: await voice("2.11.0"), unparsable: await voice("nightly") }).toEqual({
-        before: ["TTS Vosk RU", "936889487"],
-        beta: ["TTS GigaEdge RU", "279639309"],
-        after: ["TTS GigaEdge RU", "279639309"],
-        unparsable: ["TTS GigaEdge RU", "279639309"],
-      });
+      const plan = await renderInstallPlan({ backend: "onnx", ttsLangs: ["ru"] });
+      const bytes = (name: string) => new RegExp(`${name}: [^(]+\\((\\d+) bytes, needed`).exec(plan)?.[1];
+      expect([bytes("ASR Parakeet TDT Ultra"), bytes("Audio language ID ECAPA"), bytes("TTS GigaEdge RU")]).toEqual(["727958289", "86088506", "279639309"]);
     } finally {
       removeTempDir(dir);
     }

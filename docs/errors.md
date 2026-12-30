@@ -60,7 +60,7 @@ Concurrent jobs can also get just a private cache via `KESHA_CACHE_DIR` / `KESHA
 - `--no-vad` on audio past the single-pass ceiling, 24 minutes on CoreML and 5 on ONNX (drop the flag; VAD or fixed windows take over);
 - `--no-vad` on audio over 30 seconds that goes to GigaAM (drop the flag, or add `--asr parakeet` for a single pass);
 - `--asr` or `KESHA_ASR` with anything but `parakeet`, `cohere` or `gigaam`;
-- `kesha install --gigaam` with an engine older than v2.11.0, such as one named by `--engine-version`;
+- `kesha install --engine-version` with a version older than v2.15.0, the oldest engine this CLI supports;
 - `kesha init` without a terminal on stdin and stdout and without `--yes` or `--plan`;
 - a `kesha record --out` path that cannot be written (a directory, an unwritable location; the message carries the OS reason);
 - a `kesha support-bundle --output` path that names a directory or an existing file, sits under a file, or is refused for permission or a read-only filesystem;

@@ -5,7 +5,6 @@ import { validateArgv } from "./engine/describe";
 import { engineFailure, exitCodeFor, KeshaError, SUPPORT_BUNDLE_HINT, type EventSinks } from "./engine/events";
 import { log } from "./log";
 import { engineAbortError, interruptedRun } from "./process-tree";
-import { DEFAULT_VOICE_ID } from "./voice-routing";
 
 /**
  * Wire format for the synthesized audio. Matches the engine's `--format` flag.
@@ -175,8 +174,8 @@ export async function say(opts: SayOptions): Promise<Uint8Array> {
 }
 
 /**
- * Synthesizes and names the voice that spoke. With no voice, an engine that advertises voice routing
- * picks one (`--voice auto`) and reports it in its `voice` event; an older one speaks with its default.
+ * Synthesizes and names the voice that spoke. With no voice, the engine picks one
+ * (`--voice auto`) and reports it in its `voice` event.
  */
 export async function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; voice: string }> {
   const text = opts.text ?? "";
@@ -186,8 +185,7 @@ export async function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; 
     throw engineMissingError("speech synthesis", "--tts");
   }
   const describe = await getDescribe({ signal: opts.signal });
-  const auto = opts.voice === undefined && describe.features.includes("tts.voice_routing");
-  const voice = auto ? "auto" : opts.voice;
+  const voice = opts.voice ?? "auto";
   const { argv: args, warnings } = validateArgv(buildSayArgs({ ...opts, voice }), describe);
   for (const warning of warnings) log.warn(warning);
   const before = outStamp(opts.out);
@@ -216,7 +214,7 @@ export async function sayRouted(opts: SayOptions): Promise<{ audio: Uint8Array; 
         stderr: "",
         hint: SUPPORT_BUNDLE_HINT,
       });
-    return { audio: new Uint8Array(stdout), voice: spoke ?? voice ?? DEFAULT_VOICE_ID };
+    return { audio: new Uint8Array(stdout), voice: spoke ?? voice };
   }
   const interrupted = interruptedRun(exitCode);
   if (interrupted) {

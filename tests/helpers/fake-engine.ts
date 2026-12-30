@@ -124,6 +124,9 @@ const DESCRIBE_ROWS: Row[] = [
 ];
 const FLAGLESS_COMMANDS = ["describe", "detect-lang", "detect-text-lang"];
 
+/** What every Engine the CLI supports lists, as `tests/fixtures/capabilities` records. */
+const EVERY_ENGINE = ["transcribe.gigaam", "transcribe.lang_id"];
+
 export interface DescribeOptions {
   backend?: string;
   profile?: string;
@@ -134,7 +137,7 @@ export interface DescribeOptions {
 }
 
 export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
-  const features = opts.features ?? ["tts"];
+  const features = [...new Set([...(opts.features ?? ["tts"]), ...EVERY_ENGINE])];
   const ttsBuild = features.includes("tts");
   const commands: DescribeDocument["commands"] = {};
   for (const name of FLAGLESS_COMMANDS) commands[name] = { flags: {} };

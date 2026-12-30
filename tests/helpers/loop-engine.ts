@@ -7,7 +7,7 @@ import { holdWhile } from "./process";
  * A fake Engine typed against the `transcribe --stdin-loop` wire of design D5. Each loop process appends `spawn <pid>`
  * to `calls.log`, and each request `req <pid> <tag>`. The tag is in the WAV's data: `hang` writes `<pid>.hang` and never
  * answers, `slow` writes `<pid>.slow` and a progress event `loading the speech model`, and answers after 400 ms, `held` writes `<pid>.held` and answers once `release` is in `dir`, `stray` writes a JSON line that is no answer before its answer, `parting` writes `<pid>.parting`, answers only on SIGTERM and exits 300 ms later.
- * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; other answers have no `loaded`. A file that is not RIFF fails as the real Engine does.
+ * `holds_<model>_<model>` answers with those models as `loaded`, `fails_<model>` fails with them; any other answer adds the models its `asr` event names. A file that is not RIFF fails as the real Engine does.
  * Each request writes a debug event `loop <tag>` and a warn event `library <tag>` to stderr. At the end of stdin a loop logs `exit <pid>`, 300 ms later when `linger` is in `dir`.
  * A cold `transcribe <file>` logs `cold <tag>` and answers as the loop does, `held` included; `hang` it answers, and `stuck` is its own `hang`. The `asr` event says `asked` and no language for `--asr gigaam`, else `audio` and Russian. `flags` gets the request's flags as its text, `long` 500,000 letters and `warns` a warning.
  */
@@ -49,6 +49,7 @@ if (args[1] !== "--stdin-loop") {
 }
 appendFileSync(${JSON.stringify(calls)}, "spawn " + process.pid + "\\n");
 let pending = "";
+let kept = [];
 for await (const chunk of Bun.stdin.stream()) {
   pending += new TextDecoder().decode(chunk);
   let at;
@@ -57,7 +58,7 @@ for await (const chunk of Bun.stdin.stream()) {
     pending = pending.slice(at + 1);
     const audio = readFileSync(request[request.length - 1]);
     if (audio.toString("latin1", 0, 4) !== "RIFF") {
-      console.log(JSON.stringify({ id, ok: false, error: { code: "E_BAD_AUDIO", message: "unsupported audio format" } }));
+      console.log(JSON.stringify({ id, ok: false, error: { code: "E_BAD_AUDIO", message: "unsupported audio format" }, loaded: kept }));
       continue;
     }
     const tag = /tag=([\\w-]+);/.exec(audio.toString("latin1", 44, 80))?.[1] ?? "none";
@@ -79,11 +80,13 @@ for await (const chunk of Bun.stdin.stream()) {
     }
     if (tag === "stray") console.log(JSON.stringify({ stray: true }));
     const [outcome, ...loaded] = tag.split("_");
+    const picked = asr(request);
+    kept = outcome === "holds" || outcome === "fails" ? loaded : [...new Set([...kept, picked.model, ...(picked.language ? ["lang-id"] : [])])];
     if (outcome === "fails") {
-      console.log(JSON.stringify({ id, ok: false, error: { code: "E_TRANSCRIBE_FAILED", message: "no text" }, loaded }));
+      console.log(JSON.stringify({ id, ok: false, error: { code: "E_TRANSCRIBE_FAILED", message: "no text" }, loaded: kept }));
       continue;
     }
-    console.log(JSON.stringify({ id, ok: true, text: transcript(tag, request.slice(0, -2)), asr: asr(request), warnings: warnings(tag), ...(outcome === "holds" ? { loaded } : {}) }));
+    console.log(JSON.stringify({ id, ok: true, text: transcript(tag, request.slice(0, -2)), asr: picked, warnings: warnings(tag), loaded: kept }));
   }
 }
 if (existsSync(${JSON.stringify(dir)} + "/linger")) await Bun.sleep(300);

@@ -2,7 +2,6 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { dirSizeBytes } from "./diagnostic-paths";
 import { isDarwinArm64 } from "./engine-targets";
-import { predatesV211, readInstalledEngineVersion } from "./engine-version-marker";
 
 export const KOKORO_ONNX_UNUSED_NOTE = "not used on darwin-arm64, where Kokoro runs from the TTS (Kokoro ANE) bundle";
 
@@ -110,10 +109,8 @@ export function cacheComponents(cacheRoot: string, binPath: string, coreml: bool
     { label: "ASR (Parakeet)", path: join(cacheRoot, "models/parakeet-tdt-v3") },
     { label: "G2P (CharsiuG2P)", path: join(cacheRoot, "models/g2p") },
   ];
-  const [usedRows, unusedRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];
-  const version = readInstalledEngineVersion(binPath);
-  // An engine with no version marker may still speak with Vosk.
-  if (version !== null && !predatesV211(version)) unusedRows.push({ label: "TTS (Vosk)", path: join(cacheRoot, "models/vosk-ru") });
+  const [usedRows, otherBackendRows] = coreml ? [coremlRows, onnxRows] : [onnxRows, coremlRows];
+  const unusedRows = [...otherBackendRows, { label: "TTS (Vosk)", path: join(cacheRoot, "models/vosk-ru") }];
   const sized = (row: { label: string; path: string }) => ({
     ...row,
     exists: existsSync(row.path),

@@ -233,7 +233,7 @@ describe("say on protocol 4", () => {
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = engine;
     try {
-      const audio = await say({ text: "hi" });
+      const audio = await say({ text: "hi", voice: "en-am_michael" });
       expect(new TextDecoder().decode(audio)).toBe("RIFF");
     } finally {
       restore();

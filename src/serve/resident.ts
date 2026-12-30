@@ -19,7 +19,7 @@ interface LoopAnswer {
   asr?: AsrEvent;
   warnings?: Warning[];
   error?: { code: string; message: string; hint?: string };
-  loaded?: string[];
+  loaded: string[];
 }
 
 export interface Answered {
@@ -194,11 +194,7 @@ export class ResidentEngine {
     this.busy = true;
     try {
       const answer = await engine.ask([...flags, "--", audioPath], signal, onProgress);
-      if (answer.loaded) engine.models = new Set(answer.loaded);
-      else if (answer.asr) {
-        engine.models.add(answer.asr.model);
-        if (answer.asr.language) engine.models.add("lang-id");
-      }
+      engine.models = new Set(answer.loaded);
       if (!answer.ok) {
         const e = answer.error;
         throw new KeshaError(e?.code ?? "E_INTERNAL", e?.message ?? "kesha-engine failed the request", e?.hint ? { hint: e.hint } : {});

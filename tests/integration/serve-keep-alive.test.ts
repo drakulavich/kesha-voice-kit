@@ -281,18 +281,6 @@ const rows: Row[] = [
     },
   ],
   [
-    "an Engine without transcribe.stdin_loop replaces the binary under an idle Engine, --keep-alive -1",
-    async () => {
-      const serve = await startServe(["--keep-alive", "-1"]);
-      await post(serve, wav(1, "one"));
-      const [old] = spawned(serve.dir);
-      rmSync(serve.env.KESHA_ENGINE_BIN!);
-      writeLoopEngine(serve.dir, ["transcribe.gigaam", "transcribe.lang_id"]);
-      expect(await post(serve, wav(1, "next"))).toEqual({ status: 200, json: { text: "текст next" } });
-      expect(calls(serve.dir)).toEqual([`spawn ${old}`, `req ${old} one`, `exit ${old}`, "cold next"]);
-    },
-  ],
-  [
     "an upload that is not audio, then a valid one",
     async () => {
       const serve = await startServe();
@@ -381,18 +369,6 @@ const rows: Row[] = [
       const err = await new Response(proc.stderr).text();
       expect(err).toContain("E_INVALID_ARG");
       expect(err).toContain(join(home, "serve.sock"));
-    },
-  ],
-  [
-    "an Engine without transcribe.stdin_loop",
-    async () => {
-      const dir = tempDir("kesha-keep-old-");
-      const old = join(dir, "old");
-      mkdirSync(old);
-      const serve = await startServe([], { KESHA_ENGINE_BIN: writeLoopEngine(old, ["transcribe.gigaam", "transcribe.lang_id"]) }, dir);
-      expect(await post(serve, wav(1, "old"))).toEqual({ status: 200, json: { text: "текст old" } });
-      expect(calls(old)).toEqual(["cold old"]);
-      expect(await ps(serve)).toBe("no model loaded");
     },
   ],
   [

@@ -101,8 +101,7 @@ after the last file.
 With two or more files, one Engine SHALL transcribe them all and exit with the
 batch, so each speech model loads once. A file it gives no success for SHALL run
 in an Engine of its own once the shared one has exited, and the next file SHALL
-start a new shared one. Debug output, and an Engine without
-`transcribe.stdin_loop`, SHALL get an Engine per file.
+start a new shared one. Debug output SHALL get an Engine per file.
 
 #### Scenario: Maks transcribes two notes
 
@@ -625,13 +624,6 @@ With GigaAM installed and neither `--asr` nor `--lang`, a Transcription SHALL ru
 
 - WHEN Maks runs `kesha --json note.ogg`
 - THEN the result holds `"asr": {"model": "parakeet", "reason": "default"}`
-
-#### Scenario: An Engine released before the reason
-
-- GIVEN Engine 2.11.0 with GigaAM installed
-- WHEN Ira runs `kesha --json note.ogg` on Russian speech whose top label is `ru` at 0.9
-- THEN the result holds `"asr": {"model": "gigaam"}`
-- AND the process exits 0
 
 ### Requirement: `KESHA_ASR` is the default of `--asr`
 

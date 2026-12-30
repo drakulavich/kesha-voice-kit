@@ -1,25 +1,14 @@
-import { join } from "node:path";
 import { isEngineInstalled, getEngineBinPath, getDescribe, engineModelStates, ENGINE_PROBE_TIMEOUT_MS, type EngineCapabilities } from "./engine";
 import { KeshaError, replaceEngineHint } from "./engine/events";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, type EngineFunctionalHealth } from "./engine-health";
 import { cacheComponents, cacheTotalBytes } from "./cache-layout";
 import { engineMacosCacheRoots } from "./engine-macos-cache";
 import { humanBytes } from "./format";
-import { filesCached, OLDER_ENGINE_ASR_FILES } from "./install-plan";
 import { installHint } from "./install-hint";
 import { color, log } from "./log";
 import { packageVersion } from "./package-info";
 import { keshaCacheDir } from "./paths";
-import {
-  FLUID_ASR_REQUIRED,
-  fluidAsrCachePath,
-  fluidAsrCacheReady,
-  fluidAsrRequiredFor,
-  isCoremlBackend,
-  OLDER_ENGINE_FLUID_ASR_REQUIRED,
-  unusedAsrEncoder,
-} from "./fluid-asr-cache";
-import { readInstalledEngineVersion } from "./engine-version-marker";
+import { isCoremlBackend, unusedAsrEncoder } from "./fluid-asr-cache";
 import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { resolveStatePaths, type StatePath } from "./state-paths";
 import { installedVoiceIds } from "./voice-inventory";
@@ -236,14 +225,8 @@ function collectDiskUsage(binPath: string, backend?: string, homeDir?: string): 
     externalRoots,
     externalTotalBytes,
     grandTotalBytes: totalBytes + externalTotalBytes,
-    unusedAsrEncoder: isCoremlBackend(backend) && loadsEncoderV2(binPath) ? unusedAsrEncoder(homeDir, cache) : null,
+    unusedAsrEncoder: isCoremlBackend(backend) ? unusedAsrEncoder(homeDir, cache) : null,
   };
-}
-
-/** An engine with no version marker may predate v2.10 and still load the 6-bit encoder. */
-function loadsEncoderV2(binPath: string): boolean {
-  const version = readInstalledEngineVersion(binPath);
-  return version !== null && fluidAsrRequiredFor(version) === FLUID_ASR_REQUIRED;
 }
 
 function showDiskUsage(disk: StatusDiskUsage): void {
@@ -267,29 +250,16 @@ export async function assertReady(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Promise<
   const binPath = getEngineBinPath();
   if (!isEngineInstalled()) throw notInstalled(`engine not installed: ${binPath}`);
   const signal = AbortSignal.timeout(timeoutMs);
-  let backend: string;
-  let features: string[];
   try {
-    ({ backend, features } = await getDescribe({ signal }));
+    await getDescribe({ signal });
   } catch (err) {
     if (!signal.aborted || !(err instanceof KeshaError) || err.code !== "E_INTERRUPTED") throw err;
     throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${binPath} did not answer \`describe\` within ${timeoutMs / 1000}s`, {
       hint: replaceEngineHint(),
     });
   }
-  const states = await engineModelStates(features, timeoutMs);
-  if (states) {
-    if (states.asr !== true) throw notInstalled(`ASR model not installed, as ${binPath} reports it`);
-    return;
-  }
-  if (isCoremlBackend(backend)) {
-    const asrPath = fluidAsrCachePath(undefined, undefined, OLDER_ENGINE_FLUID_ASR_REQUIRED);
-    if (!fluidAsrCacheReady(asrPath, OLDER_ENGINE_FLUID_ASR_REQUIRED)) throw notInstalled(`ASR model not installed: ${asrPath}`);
-    return;
-  }
-  const cache = keshaCacheDir();
-  const missing = OLDER_ENGINE_ASR_FILES.find((file) => !filesCached(cache, [file]));
-  if (missing) throw notInstalled(`ASR model not installed: ${join(cache, missing.relPath)}`);
+  const states = await engineModelStates(timeoutMs);
+  if (states.asr !== true) throw notInstalled(`ASR model not installed, as ${binPath} reports it`);
 }
 
 function notInstalled(message: string): KeshaError {

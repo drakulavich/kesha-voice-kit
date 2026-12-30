@@ -190,15 +190,6 @@ describe("transcribe_audio on the MCP server's Resident Engine", () => {
     }
   });
 
-  test("an Engine without the loop still gets one process per call, side by side", async () => {
-    process.env.KESHA_ENGINE_BIN = writeLoopEngine(dir, ["transcribe.gigaam"]);
-    const { client, transcribe } = await connect();
-    expect(await Promise.all([transcribe("one"), transcribe("two")])).toEqual(["текст one", "текст two"]);
-    expect(requests().sort()).toEqual(["one", "two"]);
-    expect(engines()).toEqual([]);
-    await client.close();
-  });
-
   test.skipIf(process.platform === "win32").each(["one", "hang"])("stdin EOF ends the server and an Engine that last got %s", async (tag) => {
     const server = Bun.spawn([process.execPath, "run", "src/cli-entry.ts", "mcp"], {
       cwd: ROOT,

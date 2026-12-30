@@ -110,29 +110,11 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(text).toContain("error [E_ENGINE_PROTOCOL]:");
     expect(voice).toBeUndefined();
   });
-
-  test("an older engine without voice routing gets no --voice and is reported as speaking the default voice", async () => {
-    const engine = synthesizingEngine(["tts"], null);
-    const { res, voice } = await synthesize(engine, { text: "Hola" });
-
-    expect(res.isError).toBeUndefined();
-    expect(voice).toBe("en-am_michael");
-    expect(engine.sayArgs()).not.toContain("--voice");
-  });
 });
 
-// The MCP server reports this voice for an engine without voice routing, as the one that
-// spoke (#942). Two things have to hold for that report to stay true, so both are parsed
-// out of the Rust source rather than copied: the constant's value, and the fact that
-// `kesha-engine say` still applies *that* constant when no --voice reaches it.
 describe("DEFAULT_VOICE_ID", () => {
   test("matches the engine's fallback voice", () => {
     const engineDefault = rustSource("tts", "voices.rs").match(/DEFAULT_VOICE_ID:\s*&str\s*=\s*"([^"]+)"/)?.[1];
     expect(engineDefault).toBe(DEFAULT_VOICE_ID);
-  });
-
-  test("is what the engine's own say applies when no voice reaches it", () => {
-    const fallback = rustSource("cli", "say.rs").match(/voice_id\.unwrap_or\(([^)]*)\)/)?.[1];
-    expect(fallback).toBe("tts::voices::DEFAULT_VOICE_ID");
   });
 });

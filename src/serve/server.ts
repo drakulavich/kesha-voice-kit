@@ -2,12 +2,12 @@ import { lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { AsrModel } from "../asr-routing";
-import { getDescribe, installationIdentity, SERVER_FILE_ROUTE, STDIN_LOOP_FEATURE } from "../engine";
+import { installationIdentity, SERVER_FILE_ROUTE } from "../engine";
 import { KeshaError, SUPPORT_BUNDLE_HINT } from "../engine/events";
 import { errorMessage } from "../error-utils";
 import { engineAbortError } from "../process-tree";
-import { transcribeRouted, wavSeconds } from "../transcribe";
-import { type Answered, ResidentEngine, uploadFlags } from "./resident";
+import { wavSeconds } from "../transcribe";
+import { ResidentEngine, uploadFlags } from "./resident";
 import { listenOnSocket } from "./socket";
 
 export const DEFAULT_PORT = 9950;
@@ -26,17 +26,6 @@ interface Serving {
   asr?: AsrModel;
   /** Requests that have arrived and have no answer yet, those still sending their audio included. */
   open: number;
-}
-
-/** The Resident Engine when the Engine has the loop; an older Engine gets a cold Engine per request, as before. */
-async function transcribeOnce(path: string, signal: AbortSignal, { resident, asr }: Serving, flags = uploadFlags(asr)): Promise<Answered> {
-  const doc = await getDescribe({ signal });
-  if (doc.features.includes(STDIN_LOOP_FEATURE)) return resident.transcribe(path, signal, flags);
-  await resident.shutdown();
-  const warnings: Answered["warnings"] = [];
-  const onWarning = (message: string) => void warnings.push({ code: "W_GENERIC", message });
-  const out = await transcribeRouted(path, { asr, signal, onProgressLine: () => {}, onWarning });
-  return { text: out.text, warnings, asr: { kind: "asr", ...out.asr, language: out.audioLanguage, cohere: out.cohere ?? "unsupported" } };
 }
 
 /** Runs one job at a time in arrival order; a job whose signal aborts while it waits leaves the line. */
@@ -96,7 +85,7 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
     audio = wavSeconds(path);
     const out = await serving.inTurn(signal, () => {
       startedAt = performance.now();
-      return transcribeOnce(path, signal, serving, flags);
+      return serving.resident.transcribe(path, signal, flags ?? uploadFlags(serving.asr));
     });
     const fields = [`model=${out.asr?.model ?? "parakeet"}`];
     if (out.asr?.reason) fields.push(`reason=${out.asr.reason}`);

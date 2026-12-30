@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { formatStatusLine, activeModelMirror, assertReady, collectStatus, renderStatus, type StatusDiskUsage, type StatusReport } from "../../src/status";
@@ -9,7 +9,6 @@ import { starSeenPath } from "../../src/star";
 import { describeJson, saveEngineEnv, stageEngineHome, writeFakeEngine, writeModelStateEngine, writeVoiceListingEngine } from "../helpers/fake-engine";
 import { KeshaError, exitCodeFor } from "../../src/engine/events";
 import modelPlan from "../../model-plan.json" with { type: "json" };
-import { OLDER_ENGINE_FLUID_ASR_REQUIRED } from "../../src/fluid-asr-cache";
 import { writeInstalledEngineVersion } from "../../src/engine-version-marker";
 import { executableBytes, writeExecutable } from "../helpers/executable";
 import { removeTempDir } from "../helpers/temp-dir";
@@ -324,7 +323,7 @@ describe("collectStatus --json payload (#647)", () => {
       expect(report.engine.capabilities).toEqual({
         protocolVersion: 4,
         backend: "fake-coreml",
-        features: ["tts"],
+        features: ["tts", "transcribe.gigaam", "transcribe.lang_id"],
       });
       expect(report.voices).toEqual(["en-am_michael"]);
       expect(report.hint).toBeNull();
@@ -748,7 +747,7 @@ describe("collectStatus disk accounting (#647)", () => {
     }
   });
 
-  test("a left-over Vosk model is called unused only for an engine known not to read it", async () => {
+  test("a left-over Vosk model is called unused, whatever the engine's version marker says", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-status-disk-vosk-"));
     const cache = join(dir, ".cache", "kesha");
     const engine = writeFakeEngine(join(cache, "engine", "bin"));
@@ -763,11 +762,10 @@ describe("collectStatus disk accounting (#647)", () => {
       return (await collectStatus({ disk: true })).disk!.components.filter((c) => c.label.includes("Vosk"));
     };
     try {
-      expect({ current: await voskRows("2.11.0"), older: await voskRows("2.10.0"), unknown: await voskRows(null) }).toEqual({
-        current: [{ label: "TTS (Vosk), unused by this engine, safe to delete", sizeBytes: 48 }],
-        older: [],
-        unknown: [],
-      });
+      expect([await voskRows("2.15.0"), await voskRows(null)]).toEqual([
+        [{ label: "TTS (Vosk), unused by this engine, safe to delete", sizeBytes: 48 }],
+        [{ label: "TTS (Vosk), unused by this engine, safe to delete", sizeBytes: 48 }],
+      ]);
     } finally {
       removeTempDir(dir);
     }
@@ -1100,7 +1098,8 @@ exit 2
   function seedOlderAsrBundle(cache: string): { bundle: string; encoder: string } {
     const bundle = join(cache, "fluidaudio", "parakeet-tdt-0.6b-v3");
     const encoder = join(bundle, "Encoder.mlmodelc");
-    for (const f of OLDER_ENGINE_FLUID_ASR_REQUIRED) write(f.endsWith(".mlmodelc") ? join(bundle, f, "coremldata.bin") : join(bundle, f), 1);
+    for (const f of ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "parakeet_vocab.json"])
+      write(f.endsWith(".mlmodelc") ? join(bundle, f, "coremldata.bin") : join(bundle, f), 1);
     write(join(encoder, "weights", "weight.bin"), 444);
     return { bundle, encoder };
   }
@@ -1109,7 +1108,7 @@ exit 2
   test("names the 6-bit encoder an upgrade left in the live ASR bundle, with its size", async () => {
     const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-", "coreml");
     const { bundle, encoder } = seedOlderAsrBundle(cache);
-    writeInstalledEngineVersion(binPath, "2.10.0");
+    writeInstalledEngineVersion(binPath, "2.15.0");
 
     const originalLog = console.log;
     const lines: string[] = [];
@@ -1125,13 +1124,6 @@ exit 2
       renderStatus(report);
       expect(lines.join("\n")).toContain(`Unused 6-bit ASR encoder: 445 B; the engine loads Encoder_v2.mlmodelc, so delete ${encoder}`);
 
-      // A downgrade to an engine before v2.10 loads the 6-bit encoder again; so may an engine with no version marker.
-      writeInstalledEngineVersion(binPath, "2.9.0");
-      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
-      rmSync(`${binPath}.version`);
-      expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
-      writeInstalledEngineVersion(binPath, "2.10.0");
-
       rmSync(encoder, { recursive: true, force: true });
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
     } finally {
@@ -1144,7 +1136,7 @@ exit 2
   test("an ONNX engine reports no unused ASR encoder, whatever FluidAudio left on disk", async () => {
     const { dir, fluidHome, cache, binPath } = stage("kesha-status-unused-encoder-onnx-", "onnx");
     const { bundle } = seedOlderAsrBundle(cache);
-    writeInstalledEngineVersion(binPath, "2.10.0");
+    writeInstalledEngineVersion(binPath, "2.15.0");
     write(join(bundle, "Encoder_v2.mlmodelc", "coremldata.bin"), 1);
     try {
       expect((await collectStatus({ disk: true, homeDir: fluidHome })).disk!.unusedAsrEncoder).toBeNull();
@@ -1413,35 +1405,6 @@ describe("kesha status --check", () => {
     return { stdout, stderr, exitCode };
   }
 
-  function writeOnnxEngine(home: string): void {
-    const binDir = join(home, "cache", "engine", "bin");
-    mkdirSync(binDir, { recursive: true });
-    const binPath = join(binDir, "kesha-engine");
-    writeExecutable(
-      binPath,
-      `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "onnx", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
-    );
-  }
-
-  // What an engine without the `models` feature loads: the fp32 encoder of v2.10 and earlier.
-  const ASR_SIZES: Record<string, number> = {
-    "encoder-model.onnx": 41770866,
-    "encoder-model.onnx.data": 2435420160,
-    "decoder_joint-model.onnx": 72520893,
-    "nemo128.onnx": 139764,
-    "vocab.txt": 93939,
-  };
-
-  // Sparse files: the pinned sizes without writing 2.5 GB.
-  function writeAsrFiles(home: string, sizes: Record<string, number>): void {
-    for (const [name, size] of Object.entries(sizes)) {
-      const file = join(home, "cache", "models", "parakeet-tdt-v3", name);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, "");
-      truncateSync(file, size);
-    }
-  }
-
   test("an empty KESHA_HOME exits 1 with E_MODEL_MISSING, the engine path and the install command", async () => {
     const home = mkdtempSync(join(tmpdir(), "kesha-status-check-empty-"));
     try {
@@ -1499,38 +1462,11 @@ describe("kesha status --check", () => {
     }
   });
 
-  test("an engine without the ASR model exits 1 naming the model directory", async () => {
-    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noasr-"));
-    try {
-      writeOnnxEngine(home);
-      const { stdout, stderr, exitCode } = await runCheck(home);
-      expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-      expect(stderr).toContain("error [E_MODEL_MISSING]");
-      expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3"));
-    } finally {
-      removeTempDir(home);
-    }
-  }, 15_000);
-
-  test("an ASR file of the wrong size exits 1 naming that file", async () => {
-    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-badasr-"));
-    try {
-      writeOnnxEngine(home);
-      writeAsrFiles(home, { ...ASR_SIZES, "vocab.txt": 0 });
-      const { stdout, stderr, exitCode } = await runCheck(home);
-      expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-      expect(stderr).toContain("error [E_MODEL_MISSING]");
-      expect(stderr).toContain(join(home, "cache", "models", "parakeet-tdt-v3", "vocab.txt"));
-    } finally {
-      removeTempDir(home);
-    }
-  }, 15_000);
-
-  test("an engine that cannot be launched fails with E_ENGINE_SPAWN even when the ASR files are there", async () => {
+  test("an engine that cannot be launched fails with E_ENGINE_SPAWN even when the ASR model is there", async () => {
     const home = mkdtempSync(join(tmpdir(), "kesha-status-check-noexec-"));
     try {
       const binPath = join(home, "cache", "engine", "bin", process.platform === "win32" ? "kesha-engine.exe" : "kesha-engine");
-      writeOnnxEngine(home);
+      writeModelStateEngine(dirname(binPath), { asr: true });
       if (process.platform === "win32") {
         // Removed first: it is a hard link to the launcher every other fake shares.
         rmSync(binPath);
@@ -1538,7 +1474,6 @@ describe("kesha status --check", () => {
       } else {
         chmodSync(binPath, 0o644);
       }
-      writeAsrFiles(home, ASR_SIZES);
       const { stdout, stderr, exitCode } = await runCheck(home);
       expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
       expect(stderr).toContain("error [E_ENGINE_SPAWN]");
@@ -1567,43 +1502,6 @@ describe("kesha status --check", () => {
         expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
         expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
         expect(stderr).toContain("kesha install");
-      } finally {
-        removeTempDir(home);
-      }
-    }, 15_000);
-
-    test("a CoreML engine without the models feature (before v2.9) passes the check on the 6-bit Encoder.mlmodelc it loads", async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-"));
-      try {
-        const binDir = join(home, "cache", "engine", "bin");
-        mkdirSync(binDir, { recursive: true });
-        writeExecutable(
-          join(binDir, "kesha-engine"),
-          `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
-        );
-        const dir = join(home, "Library", "Application Support", "FluidAudio", "Models", "parakeet-tdt-0.6b-v3");
-        mkdirSync(dir, { recursive: true });
-        for (const name of FLUID_ASR_FILES.map((f) => (f === "Encoder_v2.mlmodelc" ? "Encoder.mlmodelc" : f))) writeFileSync(join(dir, name), "");
-        const { stdout, stderr, exitCode } = await runCheck(home);
-        expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      } finally {
-        removeTempDir(home);
-      }
-    }, 15_000);
-
-    test("a CoreML engine without the models feature fails the check on a bundle holding only Encoder_v2.mlmodelc", async () => {
-      const home = mkdtempSync(join(tmpdir(), "kesha-status-check-older-coreml-v2-"));
-      try {
-        const binDir = join(home, "cache", "engine", "bin");
-        mkdirSync(binDir, { recursive: true });
-        writeExecutable(
-          join(binDir, "kesha-engine"),
-          `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ backend: "coreml", features: [] })}'\n  exit 0\nfi\nexit 2\n`,
-        );
-        writeFluidAsrBundle(home);
-        const { stdout, stderr, exitCode } = await runCheck(home);
-        expect({ exitCode, stdout }).toEqual({ exitCode: 1, stdout: "" });
-        expect(stderr).toContain("error [E_MODEL_MISSING]: ASR model not installed");
       } finally {
         removeTempDir(home);
       }
@@ -1640,16 +1538,4 @@ describe("kesha status --check", () => {
       }
     }, 15_000);
   });
-
-  test("an installed engine and ASR model exit 0 with nothing on stdout", async () => {
-    const home = mkdtempSync(join(tmpdir(), "kesha-status-check-ready-"));
-    try {
-      writeOnnxEngine(home);
-      writeAsrFiles(home, ASR_SIZES);
-      const { stdout, stderr, exitCode } = await runCheck(home);
-      expect({ exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    } finally {
-      removeTempDir(home);
-    }
-  }, 15_000);
 });

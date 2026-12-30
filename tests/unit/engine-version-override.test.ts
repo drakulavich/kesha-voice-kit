@@ -78,9 +78,13 @@ function engineDownloads(urls: string[]): string[] {
 
 describe("resolveEngineVersionFlag", () => {
   test("accepts exact releases and prereleases", () => {
-    expect(resolveEngineVersionFlag("1.24.8")).toBe("1.24.8");
-    expect(resolveEngineVersionFlag("1.24.8-alpha.1")).toBe("1.24.8-alpha.1");
-    expect(resolveEngineVersionFlag(" 1.24.8 ")).toBe("1.24.8");
+    expect(resolveEngineVersionFlag("2.15.0")).toBe("2.15.0");
+    expect(resolveEngineVersionFlag("2.16.0-alpha.1")).toBe("2.16.0-alpha.1");
+    expect(resolveEngineVersionFlag(" 2.15.0 ")).toBe("2.15.0");
+  });
+
+  test.each(["2.14.0", "2.15.0-alpha.1"])("refuses %s, which this CLI could not run, naming the oldest it can", (version) => {
+    expect(() => resolveEngineVersionFlag(version)).toThrow(`--engine-version ${version} is older than v2.15.0, the oldest engine this CLI supports.`);
   });
 
   test("an absent flag leaves the pin in charge", () => {
@@ -99,7 +103,7 @@ describe("resolveEngineVersionFlag", () => {
     expect(() => resolveEngineVersionFlag("1.0.0-01")).toThrow(/exact SemVer 2\.0 version/);
     expect(() => resolveEngineVersionFlag("1.0.0-..")).toThrow(/exact SemVer 2\.0 version/);
     expect(() => resolveEngineVersionFlag("1.0.0-")).toThrow(/exact SemVer 2\.0 version/);
-    expect(resolveEngineVersionFlag("1.0.0-alpha.0")).toBe("1.0.0-alpha.0");
+    expect(resolveEngineVersionFlag("3.0.0-alpha.0")).toBe("3.0.0-alpha.0");
   });
 
   test("a tag-shaped value names the leading v as the problem", () => {
@@ -110,7 +114,7 @@ describe("resolveEngineVersionFlag", () => {
       caught = err;
     }
     expect(errorMessage(caught)).toBe(
-      'error [E_INVALID_ARG]: --engine-version needs an exact SemVer 2.0 version like 1.24.8 or 1.24.8-alpha.1, got "v1.24.8".\n' +
+      'error [E_INVALID_ARG]: --engine-version needs an exact SemVer 2.0 version like 2.15.0 or 2.16.0-alpha.1, got "v1.24.8".\n' +
         '  hint: drop the leading "v" — that belongs to the release tag, not the version.',
     );
   });
