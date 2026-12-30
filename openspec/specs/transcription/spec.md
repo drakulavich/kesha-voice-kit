@@ -873,7 +873,7 @@ The ONNX speech model that `kesha install` downloads SHALL read speech on every 
 - AND no transcript is empty
 - AND nothing is downloaded
 
-> *Technical Note — sources: `rust/src/models/manifest.rs` (`ASR_FILES`, one encoder for every processor), `rust/src/backend/onnx.rs` (`load_session`). Signed `MatMul` weights stay between −64 and 64, so the sums of the kernels without VNNI fit 16 bits (design.md D1 of one-signed-encoder).*
+> *Technical Note — sources: `rust/src/models/manifest.rs` (`ASR_FILES`, one encoder for every processor), `rust/src/backend/onnx.rs` (`load_optimized_session`: the file is optimised before it is published, only up to the level that does not depend on the processor). Signed `MatMul` weights stay between −64 and 64, so the sums of the kernels without VNNI fit 16 bits (design.md D1 of one-signed-encoder).*
 
 ## Open Issues
 

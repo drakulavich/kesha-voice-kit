@@ -2,7 +2,10 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use ndarray::{Array1, Array2};
-use ort::session::Session;
+use ort::session::{
+    builder::{GraphOptimizationLevel, SessionBuilder},
+    Session,
+};
 use ort::value::Value;
 
 #[cfg(portable)]
@@ -25,10 +28,24 @@ pub(super) fn load_failed(path: &Path, cause: impl std::fmt::Display) -> anyhow:
     })
 }
 
-pub(super) fn load_session(path: &Path, role: &str) -> Result<Session> {
+fn session_builder(role: &str) -> Result<SessionBuilder> {
     crate::ort_env::session_builder()
         .with_context(|| format!("Failed to create {role} session builder"))
-        .coded(ErrorCode::ModelLoad)?
+        .coded(ErrorCode::ModelLoad)
+}
+
+pub(super) fn load_session(path: &Path, role: &str) -> Result<Session> {
+    session_builder(role)?
+        .commit_from_file(path)
+        .map_err(|e| load_failed(path, e))
+}
+
+/// The file is published already optimised (#1976); at the default level it gives other numbers than the measured ones.
+#[cfg(portable)]
+fn load_optimized_session(path: &Path, role: &str) -> Result<Session> {
+    session_builder(role)?
+        .with_optimization_level(GraphOptimizationLevel::Disable)
+        .map_err(|e| load_failed(path, e))?
         .commit_from_file(path)
         .map_err(|e| load_failed(path, e))
 }
@@ -53,7 +70,7 @@ pub struct OnnxBackend {
 impl OnnxBackend {
     pub fn new(model_path: &Path) -> Result<Self> {
         let preprocessor = load_session(&model_path.join("nemo128.onnx"), "preprocessor")?;
-        let encoder = load_session(&model_path.join("encoder-model.onnx"), "encoder")?;
+        let encoder = load_optimized_session(&model_path.join("encoder-model.onnx"), "encoder")?;
         let decoder = load_session(&model_path.join("decoder_joint-model.onnx"), "decoder")?;
 
         let vocab = load_vocab(&model_path.join("vocab.txt"))?;

@@ -22,9 +22,10 @@ pub struct ModelFile {
 /// `drakulavich/parakeet-tdt-0.6b-ultra-onnx`, a byte-identical copy of
 /// `Masterx/parakeet-tdt-0.6b-ultra-onnx` at 99b09f0. Ultra keeps v3's tokenizer and
 /// preprocessor, so `nemo128.onnx` and `vocab.txt` come from the v3 copy. The encoder is
-/// int8 with signed 7-bit weights, quantized from that copy's fp32 one (#1907; recipe in its
-/// model card), and needs ONNX Runtime 1.32: older ones misread it on some AMX machines. The files
-/// keep the `parakeet-tdt-v3` directory: `kesha install` hash-verifies and replaces them.
+/// int8 with signed 7-bit weights, quantized from that copy's fp32 one (#1907) and already
+/// optimised to level 2 (#1976; recipes in its model card), and needs ONNX Runtime 1.32: older
+/// ones misread it on some AMX machines. The files keep the `parakeet-tdt-v3` directory:
+/// `kesha install` hash-verifies and replaces them.
 ///
 /// Absent on `coreml` builds: that backend transcribes through FluidAudio's own
 /// bundle and `create_backend` discards the ONNX dir outright, so downloading
@@ -33,8 +34,14 @@ pub struct ModelFile {
 pub(super) const ASR_FILES: &[ModelFile] = &[
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/encoder-model.onnx",
-        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/049ef100045f0481b19d720232876ccdb284b64a/encoder-model.int8.onnx",
-        sha256: "b6a6d8a4b60986530d6c6612d6cb376402d1b5f3b137bf7b5af8ec5990e217a4",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/971e990a62fb11092ce5187eee47c85680cb79fa/encoder-model.level2.onnx",
+        sha256: "7dd63e6b4177798dbe03b14218dce0992c3804d9b6ce325081f548078866f90d",
+    },
+    // The graph names this file: renamed, the encoder does not load.
+    ModelFile {
+        rel_path: "models/parakeet-tdt-v3/encoder-model.level2.onnx.data",
+        url: "https://huggingface.co/drakulavich/parakeet-tdt-0.6b-ultra-onnx/resolve/971e990a62fb11092ce5187eee47c85680cb79fa/encoder-model.level2.onnx.data",
+        sha256: "00ce784dd2d196896ac6b37ee6a578420d85378d1101c855581a999eec6b3be8",
     },
     ModelFile {
         rel_path: "models/parakeet-tdt-v3/decoder_joint-model.onnx",
@@ -1527,7 +1534,7 @@ mod manifest_tests {
     #[test]
     #[cfg(not(feature = "coreml"))]
     fn asr_manifest_has_expected_files_and_hashes() {
-        assert_eq!(ASR_FILES.len(), 4);
+        assert_eq!(ASR_FILES.len(), 5);
         assert!(ASR_FILES.iter().any(|f| f.rel_path.ends_with("/vocab.txt")));
         assert!(ASR_FILES
             .iter()
@@ -1559,9 +1566,21 @@ mod manifest_tests {
         assert_eq!(
             pin("/encoder-model.onnx"),
             (
-                format!("{ultra}/049ef100045f0481b19d720232876ccdb284b64a/encoder-model.int8.onnx")
-                    .as_str(),
-                "b6a6d8a4b60986530d6c6612d6cb376402d1b5f3b137bf7b5af8ec5990e217a4"
+                format!(
+                    "{ultra}/971e990a62fb11092ce5187eee47c85680cb79fa/encoder-model.level2.onnx"
+                )
+                .as_str(),
+                "7dd63e6b4177798dbe03b14218dce0992c3804d9b6ce325081f548078866f90d"
+            )
+        );
+        assert_eq!(
+            pin("/encoder-model.level2.onnx.data"),
+            (
+                format!(
+                    "{ultra}/971e990a62fb11092ce5187eee47c85680cb79fa/encoder-model.level2.onnx.data"
+                )
+                .as_str(),
+                "00ce784dd2d196896ac6b37ee6a578420d85378d1101c855581a999eec6b3be8"
             )
         );
         assert_eq!(
