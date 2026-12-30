@@ -488,7 +488,9 @@ match), the installed one SHALL be removed. A cached Sidecar that matches neithe
 
 - GIVEN the new Engine is in place
 - WHEN the download of its `kesha-textlang` breaks off
-- THEN the installed `kesha-textlang` stays, and the warning ends with `the one from the previous install stays.`
+- THEN the installed `kesha-textlang` stays, and the warning says so
+- AND it names `kesha install` as the way to fetch the new one, with `--no-cache` for an `--engine-version` install,
+  which a repeat without that flag leaves as it is
 
 #### Scenario: The new release does not vouch for its Sidecar
 

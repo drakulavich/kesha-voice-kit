@@ -389,7 +389,10 @@ async function placeSidecar(spec: SidecarSpec, binPath: string, download: Sideca
     // The previous release's helper must not run beside an Engine whose own helper failed verification (#1263).
     if (replaced && download.unverified) rmSync(sidecarPath, { force: true });
     const kept = replaced && existsSync(sidecarPath);
-    log.warn(`${download.failure}; ${kept ? "the one from the previous install stays" : spec.unavailableHint}.`);
+    const outcome = kept
+      ? "the one from the previous install stays; run `kesha install` again to fetch the new one, with `--no-cache` if you pass `--engine-version`"
+      : spec.unavailableHint;
+    log.warn(`${download.failure}; ${outcome}.`);
     return;
   }
   try {

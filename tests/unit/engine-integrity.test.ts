@@ -372,7 +372,13 @@ describe("the installed text language sidecar outlives a failed install (#1998)"
         await installEngine({ version: PINNED });
 
         expect(readFileSync(sidecar, "utf8")).toBe(OLD_SIDECAR);
-        expect(warnings.find((w) => w.includes(spec!.displayName))).toEndWith("; the one from the previous install stays.");
+        expect(warnings.find((w) => w.includes(spec!.displayName))).toEndWith(
+          "; the one from the previous install stays; run `kesha install` again to fetch the new one, with `--no-cache` if you pass `--engine-version`.",
+        );
+
+        serve({ sidecar: () => new Response(NEW_SIDECAR) });
+        await installEngine({ version: PINNED });
+        expect(readFileSync(sidecar, "utf8")).toBe(NEW_SIDECAR);
       },
       30_000,
     );
