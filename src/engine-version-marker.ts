@@ -8,6 +8,11 @@ export function predatesMinimumEngine(version: string): boolean {
   return parsed !== null && cmp(parsed, parseSemver(MIN_ENGINE_VERSION, "MIN_ENGINE_VERSION")) < 0;
 }
 
+/** The version in `kesha-engine --version` output (`kesha-engine 1.24.9` → `1.24.9`), or null when it names none. */
+export function reportedEngineVersion(stdout: string): string | null {
+  return /(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(stdout)?.[1] ?? null;
+}
+
 /**
  * Version-marker file written next to the engine binary on download (#151).
  * Lets `kesha install` detect a stale cached engine after a CLI upgrade and

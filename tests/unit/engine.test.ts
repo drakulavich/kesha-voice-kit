@@ -843,6 +843,7 @@ fi
 printf '%s\\n' '{"code":"ru","confidence":0.87}'
 `,
     );
+    writeFileSync(`${path}.version`, "2.15.0\n");
     await withEngineEnv(path, async () => {
       expect(await detectTextLanguageEngine("hello")).toBeNull();
     });
@@ -1077,6 +1078,59 @@ describe("the engine boundary refuses to pass a malformed reply through", () => 
         { code: "ru", engines: ["gigaedge"] },
       ]);
     });
+  });
+});
+
+describe("an engine older than the minimum is refused (#1999)", () => {
+  /** `reported` is what `--version` prints, `marker` the `.version` file; every call is appended to `calls`. */
+  function versionedEngine(reported: string, marker?: string): { path: string; calls: () => string[] } {
+    const dir = tempDir("kesha-engine-floor-");
+    const path = join(dir, "kesha-engine");
+    const callLog = join(dir, "calls");
+    writeExecutable(
+      path,
+      `#!/bin/sh
+printf '%s\\n' "$1" >> '${callLog}'
+case "$1" in
+  --version) echo '${reported}'; exit 0 ;;
+  describe) printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'; exit 0 ;;
+esac
+exit 2
+`,
+    );
+    if (marker) writeFileSync(`${path}.version`, `${marker}\n`);
+    return { path, calls: () => readFileSync(callLog, "utf8").trim().split("\n") };
+  }
+
+  test.each(["1.26.0", "2.14.0"])("without a .version file, by the version %s it reports", async (version) => {
+    const { path } = versionedEngine(`kesha-engine ${version}`);
+    await withEngineEnv(path, async () => {
+      const err = await failure(() => getDescribe());
+      expect(err.code).toBe("E_ENGINE_PROTOCOL");
+      expect(err.message).toBe(`kesha-engine at ${path} is v${version}; this CLI needs v2.15.0 or newer`);
+      expect(err.hint).toContain("run `kesha install`");
+    });
+  });
+
+  test.each([
+    ["the minimum", "kesha-engine 2.15.0"],
+    ["a newer one", "kesha-engine 2.16.0"],
+    ["one that names no version", "a build of my own"],
+  ])("but %s without a .version file works, and is asked once", async (_, reported) => {
+    const { path, calls } = versionedEngine(reported);
+    await withEngineEnv(path, async () => {
+      await getDescribe();
+      expect((await getDescribe()).features).toContain("transcribe");
+    });
+    expect(calls()).toEqual(["describe", "--version"]);
+  });
+
+  test("a .version file answers without starting the engine for its version", async () => {
+    const { path, calls } = versionedEngine("kesha-engine 2.15.0", "2.15.0");
+    await withEngineEnv(path, async () => {
+      expect((await getDescribe()).features).toContain("transcribe");
+    });
+    expect(calls()).toEqual(["describe"]);
   });
 });
 

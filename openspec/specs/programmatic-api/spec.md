@@ -100,13 +100,6 @@ below name; missing `text` counts as empty.
 - AND `err.exitCode === 2`
 - AND `err.code === "E_INVALID_ARG"`
 
-#### Scenario: Acronym expansion cannot be turned off on an older Engine
-
-- GIVEN the Engine does not advertise `tts.en_acronym_expansion`
-- WHEN Sona calls `await say({ text: "NASA", noExpandAbbrev: true })`
-- THEN the flag is dropped and one `warn` event is rendered
-- AND the promise resolves with audio rather than rejecting
-
 > *Technical Note — `say` in `src/synth.ts`, wrapped by `src/lib.ts::say`; it is `sayRouted`, which the
 > CLI and the MCP server call, without the voice id (#1868).
 > `MAX_TEXT_CHARS = 5000` Unicode code points; the text pre-flight is `validateSayText`, which the
@@ -114,9 +107,7 @@ below name; missing `text` counts as empty.
 > its message embeds `installHint("--tts")` (`src/install-hint.ts`) — `kesha init
 > --tts` when stdin, stdout and stderr are all terminals, `kesha install --tts` otherwise — and it
 > carries no separate `hint`, because `kesha say` prints the same error and its
-> output does not change. The `noExpandAbbrev` drop is schema-driven in
-> `src/engine/describe.ts::validateArgv`, per the `whenUngated: drop` rule of the
-> `describe` schema (engine-contract, protocol-v4).*
+> output does not change.*
 
 ### Requirement: `toToon(results)` encodes a result array as TOON
 

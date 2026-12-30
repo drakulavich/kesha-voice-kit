@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listVoiceIds, buildSayArgs, engineCrashMessage, MAX_TEXT_CHARS, say, validateSayText, type SayOptions } from "../../src/synth";
 import { getDescribe } from "../../src/engine";
@@ -95,6 +95,7 @@ describe("listVoiceIds under cancellation", () => {
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["tts"] })}'\n  exit 0\nfi\ntouch "${spawned}"\nsleep 5\nexit 0\n`,
     );
+    writeFileSync(`${path}.version`, "2.15.0\n");
     const restore = saveEngineEnv();
     process.env.KESHA_ENGINE_BIN = path;
     try {
