@@ -56,7 +56,7 @@ describe("the keys of the model caches", () => {
   });
 
   test("the Linux and Windows entry is filled by an Engine built from the same commit", () => {
-    const populate = workflow("cache-seed").jobs["kesha-models"]?.steps?.find((step) => step.name === "Populate models");
+    const populate = workflow("cache-seed").jobs["linux-models"]?.steps?.find((step) => step.name === "Populate models");
     expect(populate).toMatchObject({ run: "cargo run -- install --tts en", "working-directory": "rust" });
   });
 });

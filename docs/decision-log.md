@@ -353,6 +353,8 @@ Macs stay on Parakeet v3 int8. The switch rule fixed before the run asked Ultra 
   14 cases of that time and their per-row counts. Row totals there
   were 3021 / 3052 / 2664 assertions and 9 / 0 / 186 skipped for ubuntu / macos / windows, over
   1399 cases each.
+- **Main pushes run the Linux row only** (2026-12-30): of the 250 newest `ci.yml` runs on `main` (since
+  2026-10-26) none failed on the macOS or Windows row alone. The pull request and the nightly run all three.
 - **Status:** active ([#1105]).
 
 ---

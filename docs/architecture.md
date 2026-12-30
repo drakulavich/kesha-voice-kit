@@ -160,7 +160,7 @@ rust/src/             kesha-engine (Rust)
 
 tests/                bun tests — unit/, integration/, fixtures/, helpers/
 rust/tests/           nextest integration binaries (tts_e2e, ssml_integration, ...)
-.github/workflows/    release, ci, security, nightly, nix-build, cache-seed, cache-cleanup,
+.github/workflows/    release, ci, security, plugin-scan, nightly, nix-build, cache-seed, cache-cleanup,
                       greptile-gate, greptile-gate-fork, scorecard
 raycast/              Raycast extension (its own package.json)
 packaging/            deb/rpm nfpm config
@@ -306,7 +306,7 @@ its package manager to remove.
   integration binaries live in `rust/tests/`. Never plain `cargo test` (CI uses
   nextest) except `cargo test --doc` and the pin bump's `cargo test models::manifest`.
 - **CI:** `ci.yml` (TS and Rust gates, type check, integration, packaging),
-  `main.yml` (the lanes that run on main only), `security.yml` (cargo-deny + bun audit + plugin scan), `nightly.yml` (canaries
+  `main.yml` (the lanes that run on main only), `security.yml` (cargo-deny + bun audit), `plugin-scan.yml`, `nightly.yml` (canaries
   and maintenance), `nix-build.yml`, `cache-seed.yml`, `cache-cleanup.yml`.
 - **Releases:** one version names the CLI and the Engine; `release.yml` builds,
   smokes and publishes every channel. The procedure is the `release` skill;

@@ -68,9 +68,10 @@ describe("lanes folded into ci.yml", () => {
     }
   });
 
-  test("the macOS e2e lanes start with the unit tests, not after them", () => {
+  test("the e2e lanes start with the unit tests, not after them", () => {
     for (const [lane, output] of [
       ["integration-tests-full", "real_engine_e2e"],
+      ["published-engine-smoke", "real_engine_e2e"],
       ["tts-e2e", "tts_e2e"],
     ] as const) {
       expect([lane, ci.jobs[lane]!.needs]).toEqual([lane, "changes"]);

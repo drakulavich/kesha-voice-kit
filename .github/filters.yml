@@ -37,6 +37,7 @@ code:
   - ".github/workflows/release.yml"
   # tests/unit/security-workflow.test.ts reads it.
   - ".github/workflows/security.yml"
+  - ".github/workflows/plugin-scan.yml"
   # tests/unit/nightly.test.ts and the pact rule read it, and it never runs on a pull request.
   - ".github/workflows/nightly.yml"
   # tests/unit/ci-rust-lanes.test.ts and ci-folded-lanes.test.ts read it.

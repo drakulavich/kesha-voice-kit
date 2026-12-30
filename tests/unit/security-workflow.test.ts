@@ -9,18 +9,23 @@ const security = parseRepoYaml(".github/workflows/security.yml") as {
   jobs: Record<string, Job>;
 };
 
-// The plugin scan moved in from its own workflow (openspec unified-release D4); the audits kept their triggers.
 describe("security.yml", () => {
-  test("the plugin scan runs on every ready pull request, under its old check name", () => {
-    const scan = security.jobs["plugin-scan"]!;
+  test("one job reports the required check on every pull request", () => {
     expect(security.on.push).toBeUndefined();
-    expect(security.on.pull_request?.types).toEqual(TYPES);
-    expect(scan.name).toBe("🛡️ Plugin Security Scan");
-    expect(scan.if).toBe("github.event_name == 'pull_request' && !github.event.pull_request.draft");
+    expect(security.on.pull_request).toEqual({ types: TYPES });
+    expect(Object.values(security.jobs).map((job) => [job.name, job.if])).toEqual([["🛡️ Security Audit", undefined]]);
   });
 
-  test("the audits run on schedule, dispatch and dependency PRs, and the scan never gates the required check", () => {
-    const steps = (security.jobs.audits as Job & { steps: { id?: string; if?: string }[] }).steps;
+  test("a pull request that touches no dependency builds no Docker action", () => {
+    const steps = (security.jobs["security-audit"] as Job & { steps: { uses?: string; run?: string }[] }).steps;
+    expect(steps.filter((s) => s.uses?.startsWith("EmbarkStudios/"))).toEqual([]);
+    expect(steps.find((s) => s.run?.startsWith("cargo-deny "))!.run).toEndWith(
+      "--manifest-path rust/Cargo.toml --all-features check advisories licenses bans sources",
+    );
+  });
+
+  test("the audits run on schedule, dispatch and dependency PRs", () => {
+    const steps = (security.jobs["security-audit"] as Job & { steps: { id?: string; if?: string }[] }).steps;
     expect(steps.find((s) => s.id === "due")!.if).toBe(
       "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || steps.filter.outputs.deps == 'true'",
     );
@@ -35,9 +40,17 @@ describe("security.yml", () => {
     // One job now: a failed install or the other report must not hide a scheduled report.
     expect(stepIf("Report cargo-deny findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.deny.outcome == 'failure'");
     expect(stepIf("Report bun audit findings (scheduled only)")).toBe("always() && github.event_name == 'schedule' && steps.audit.outcome == 'failure'");
-    expect(security.jobs.audits!.if).toBeUndefined();
-    expect(security.jobs["security-audit"]!.needs).toEqual(["audits"]);
   });
+});
+
+test("the plugin scan runs weekly and on a ready pull request that touches a skill, the plugin or the MCP server", () => {
+  const scan = parseRepoYaml(".github/workflows/plugin-scan.yml") as typeof security;
+  expect(scan.on.pull_request).toEqual({
+    types: TYPES,
+    paths: ["**/SKILL.md", ".claude/**", "AGENTS.md", "openclaw*", "src/mcp/**", ".github/workflows/plugin-scan.yml"],
+  } as object);
+  expect(Object.keys(scan.on)).toEqual(["pull_request", "schedule"]);
+  expect(scan.jobs["plugin-scan"]!.if).toBe(DRAFT_SKIP);
 });
 
 describe("nix-build.yml", () => {

@@ -37,7 +37,7 @@ defaults:
     shell: bash
 
 jobs:
-  size:
+  changes:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -45,16 +45,6 @@ jobs:
       contents: read
       pull-requests: write
       checks: write
-    steps:
-      - uses: drakulavich/bite-the-diff@a6872075c2cdafddc5fe43a8e6b232ba6eea13e8 # v1.2.1
-        if: github.event_name == 'pull_request'
-        with:
-          exclude: rust/vendor/**
-
-  changes:
-    needs: size
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     outputs:
       code: ${{ steps.filter.outputs.code }}
       integration: ${{ steps.filter.outputs.integration }}
@@ -72,6 +62,11 @@ jobs:
       linux_packages: ${{ steps.filter.outputs.linux_packages }}
       linux_packages_main: ${{ steps.filter.outputs.linux_packages_main }}
     steps:
+      - uses: drakulavich/bite-the-diff@a6872075c2cdafddc5fe43a8e6b232ba6eea13e8 # v1.2.1
+        if: github.event_name == 'pull_request'
+        with:
+          exclude: rust/vendor/**
+
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -242,7 +237,8 @@ jobs:
     strategy:
       matrix:
         # 15 unit cases assert only on darwin (#1105) — see docs/decision-log.md before trimming this.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # A main push reruns Linux only: the pull request and the nightly run all three.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -407,17 +403,10 @@ jobs:
 
   published-engine-smoke:
     # P1.10: one non-Darwin lane on the published engine; `windows-engine-smoke` is the win32 half (#216).
-    needs: [changes, unit-tests]
-    # `always()` so a SKIPPED `unit-tests` (rust-only PRs have `code == 'false'`)
-    # doesn't skip-propagate and drop the heavy lane — `real_engine_e2e` includes
-    # `rust/**` but `code` does not, so unit-tests is legitimately skipped on a
-    # rust-only PR yet the real-engine e2e must still run (#274 regression class).
-    # Still fail-fast if unit-tests actively FAILED/cancelled.
+    needs: changes
     if: |
       always() &&
       needs.changes.result == 'success' &&
-      needs.unit-tests.result != 'failure' &&
-      needs.unit-tests.result != 'cancelled' &&
       (github.event_name == 'schedule' || (github.event_name == 'pull_request' && needs.changes.outputs.real_engine_e2e == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -585,12 +574,8 @@ jobs:
 
   # Separate from docker-image so a pull request's build holds no packages: write; it only reads the cache (#843).
   docker-rehearsal:
-    needs: [changes, unit-tests]
-    if: |
-      always() &&
-      needs.changes.result == 'success' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
-      github.event_name == 'pull_request' && needs.changes.outputs.dockerfile == 'true'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.dockerfile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -886,7 +871,6 @@ jobs:
     name: 🧪 CI
     if: always()
     needs:
-      - size
       - changes
       - repo-checks
       - homebrew-formula
