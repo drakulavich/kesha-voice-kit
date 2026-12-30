@@ -119,7 +119,6 @@ const DESCRIBE_ROWS: Row[] = [
   ["say", "sample-rate", { gate: "tts" }],
   ["say", "model", { gate: "tts", requires: ["voice-file"] }],
   ["say", "voice-file", { gate: "tts", requires: ["model"] }],
-  ["say", "stdin-loop", { gate: "tts" }],
   ["say", "no-expand-abbrev", { gate: "tts.en_acronym_expansion", whenUngated: "drop" }],
 ];
 const FLAGLESS_COMMANDS = ["describe", "detect-lang", "detect-text-lang"];
@@ -160,6 +159,12 @@ export function describeDocument(opts: DescribeOptions = {}): DescribeDocument {
   };
   if (opts.tts) doc.tts = opts.tts;
   if (opts.asr) doc.asr = opts.asr;
+  return doc;
+}
+
+/** Engines up to v2.15 list the removed `say --stdin-loop`; the CLI never read it. */
+export function withoutRemovedFlags(doc: DescribeDocument): DescribeDocument {
+  delete doc.commands.say?.flags["stdin-loop"];
   return doc;
 }
 
