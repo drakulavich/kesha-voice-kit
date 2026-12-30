@@ -234,7 +234,7 @@ export function sweepStagingFiles(destPath: string, maxAgeMs = STALE_STAGING_MS)
 }
 
 /** Windows refuses `rename` onto a destination another handle still holds; POSIX overwrites. */
-function publishStaging(stagingPath: string, destPath: string): void {
+export function publishStaging(stagingPath: string, destPath: string): void {
   try {
     renameSync(stagingPath, destPath);
   } catch (err) {
@@ -254,6 +254,18 @@ let stagingSeq = 0;
  * the destination keeps the rename within one filesystem, where it is atomic.
  */
 export async function streamResponseToFile(res: Response, destPath: string, label: string): Promise<number> {
+  const { stagingPath, bytes } = await streamResponseToStaging(res, destPath, label);
+  try {
+    publishStaging(stagingPath, destPath);
+  } catch (err) {
+    rmSync(stagingPath, { force: true });
+    throw err;
+  }
+  return bytes;
+}
+
+/** The first half of `streamResponseToFile`, for a caller that decides later whether the file replaces `destPath`. */
+export async function streamResponseToStaging(res: Response, destPath: string, label: string): Promise<{ stagingPath: string; bytes: number }> {
   const emptyResponse = () =>
     new KeshaError("E_MODEL_DOWNLOAD", `Download failed: empty response for ${label}`, {
       hint: "try again; the server may be temporarily unavailable.",
@@ -289,7 +301,6 @@ export async function streamResponseToFile(res: Response, destPath: string, labe
       await writer.end();
     }
     if (bytes === 0) throw emptyResponse();
-    publishStaging(stagingPath, destPath);
   } catch (err) {
     reader.cancel().catch(() => {});
     rmSync(stagingPath, { force: true });
@@ -297,7 +308,7 @@ export async function streamResponseToFile(res: Response, destPath: string, labe
   }
 
   progress.finish();
-  return bytes;
+  return { stagingPath, bytes };
 }
 
 export function createProgressBar(
