@@ -690,8 +690,8 @@ user-visible location and SHALL never leave the machine.
 > session's `finally` via `cleanupTempDir`
 > (`rm(dir, { recursive: true, force: true })`), skipped while `recording`
 > names the WAV: from the end of capture until it is proven silent or its
-> transcript is copied (#944). A cancel or dismissal during the copy keeps it; one
-> after the copy does not (#1994).*
+> transcript is copied (#944). A cancel or dismissal during the copy keeps it
+> (#1994).*
 
 ### Requirement: Not-found guidance works for users without bun
 When the kesha CLI cannot be resolved, the extension's guidance SHALL present a Homebrew-first install path, mention the bun alternative, include the mandatory `kesha install` follow-up step, and demote the probed-paths listing to a secondary troubleshooting line.

@@ -46,7 +46,6 @@ export function startDictationSession(
   let cancelled = false;
   let stopRequested = false;
   let tempDir: string | null = null;
-  // The captured WAV while it is still worth keeping: the session's end deletes any other (#944).
   let recording: string | null = null;
   let recordedSeconds = 0;
   let stopMonitoring: (() => void) | null = null;
@@ -290,7 +289,6 @@ export function startDictationSession(
     await deps.copyToClipboard(result.text);
     // A dismissal landing mid-copy must not resurrect the view or claim success (#947).
     if (cancelled) return;
-    // Below the check: Cancel Transcription mid-copy has already named the kept file (#1994).
     recording = null;
     await deps.showToast({
       style: "success",
