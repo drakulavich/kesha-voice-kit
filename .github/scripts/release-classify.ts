@@ -2,13 +2,13 @@
 /**
  * Decide what one `release.yml` run does, from its trigger alone (openspec `unified-release` D2).
  *
- * A tag or a dispatch runs a release path, a push to `main` the per-merge CLI alpha, and a pull
- * request a rehearsal that builds and smokes everything and publishes nothing. Prints
- * `$GITHUB_OUTPUT` lines; any refusal exits 1 before a single build minute is spent.
+ * A tag or a dispatch runs a release path, and a pull request a rehearsal that builds and smokes
+ * everything and publishes nothing. Prints `$GITHUB_OUTPUT` lines; any refusal exits 1 before a
+ * single build minute is spent.
  */
 import { readFileSync } from "node:fs";
 
-export type Path = "stable" | "beta" | "alpha" | "cli-alpha" | "rehearsal";
+export type Path = "stable" | "beta" | "alpha" | "rehearsal";
 export type Channel = "stable" | "beta" | "alpha";
 
 export type ClassifyInput = {
@@ -22,7 +22,7 @@ export type ClassifyInput = {
 export type Classification = {
   path: Path;
   channel: Channel;
-  /** Empty on `cli-alpha`: the alpha jobs derive it from the tags inside the publish queue. */
+  /** Empty on `alpha`: `plan` derives it from the tags inside the publish queue. */
   version: string;
   tag: string;
   prerelease: boolean;
@@ -94,9 +94,8 @@ export function classifyRelease(input: ClassifyInput): Classification {
   }
   if (eventName === "workflow_dispatch") return fromDispatch(input.dispatch, pkg.version);
   if (eventName !== "push") throw new Error(`release.yml does not handle the ${eventName} event`);
-  if (refType === "tag") return fromTag(refName, pkg.version);
-  if (refName !== "main") throw new Error(`only a push to main publishes a CLI alpha, not a push to ${refName}`);
-  return release("cli-alpha", "alpha", "", false);
+  if (refType !== "tag") throw new Error(`a push to ${refName} starts no release; only a pushed tag does`);
+  return fromTag(refName, pkg.version);
 }
 
 export function formatOutputs(c: Classification): string {

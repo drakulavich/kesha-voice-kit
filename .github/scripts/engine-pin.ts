@@ -49,7 +49,7 @@ export function withEnginePin(packageJson: string, pin: AssetPins): string {
 
 type Release = { tagName: string; isDraft: boolean; isPrerelease: boolean };
 
-/** Highest by SemVer, not newest by date: a patch of an older line must not become the per-merge alpha's Engine. */
+/** Highest by SemVer, not newest by date: a patch of an older line must not become the Engine a lane installs. */
 export function newestStableRelease(releases: Release[]): string {
   const stable = releases
     .filter((r) => !r.isDraft && !r.isPrerelease && /^v\d+\.\d+\.\d+$/.test(r.tagName))

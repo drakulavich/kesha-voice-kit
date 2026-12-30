@@ -265,9 +265,9 @@ Handy loops:
   and macos-15 also runs the CoreML `cargo check --all-targets` and
   `just verify-darwin-full` feature set.
 - `release.yml` — the only workflow that publishes. A stable `vX.Y.Z` tag,
-  a dispatched beta or alpha, or a merge to `main` labelled `alpha` builds,
-  smokes and publishes; a ready PR that touches it runs the same jobs as a
-  rehearsal and publishes nothing.
+  or a dispatched beta or alpha, builds, smokes and publishes; a merge to
+  `main` publishes nothing. A ready PR that touches it runs the same jobs as
+  a rehearsal and publishes nothing.
 - No inline scripts > 3 lines — extract to `.github/scripts/`.
 
 ## Releases

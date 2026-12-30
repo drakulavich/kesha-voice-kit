@@ -6,7 +6,7 @@ Release channels govern how a build reaches a user: which channels exist, what e
 promises about stability, how a channel is selected at install time, how alpha versions
 are derived and ordered, and which guarantees hold on alpha versus stable. The project
 publishes on two channels — **stable**, resolved when no channel is named, and **alpha**,
-an opt-in Prerelease channel that exercises the release path continuously without changing
+an opt-in Prerelease channel published by hand between stable releases, without changing
 what an unqualified install resolves.
 
 ## Requirements
@@ -46,8 +46,8 @@ Publishing an alpha SHALL NOT change what an unqualified install resolves, and S
 alter any existing stable artifact.
 
 Alpha builds carry no stability promise. They exist so Maks can run a change on his own
-machine before it is blessed, and so the release path is exercised continuously rather
-than once per release.
+machine before it is blessed, and so the release path can be exercised before a
+stable release depends on it.
 
 #### Scenario: Maks opts into the alpha channel
 
@@ -75,43 +75,22 @@ than once per release.
 > `src/semver.mjs::cmp` implements SemVer precedence, including "a stable version outranks
 > its prereleases".*
 
-### Requirement: CLI alphas publish on every merge that changes the CLI
+### Requirement: Alphas are published deliberately, never by a merge
 
-Every push to the default branch that changes packed CLI sources and whose pull request carries the `alpha` label SHALL produce a published CLI alpha without further human action, resolving its Engine as the previous requirement states and building no Engine; a merge that changes nothing Ira could run SHALL NOT produce an alpha. Publishing SHALL remain a pipeline action performed with provenance, never from a workstation.
+An alpha SHALL be published only when a person dispatches one; a merge to the default branch SHALL publish nothing and SHALL start no release run. Publishing SHALL remain a pipeline action performed with provenance, never from a workstation.
 
-#### Scenario: A merge to the default branch produces an alpha
+#### Scenario: A merge to the default branch publishes nothing
 
-- GIVEN a pull request changing CLI sources and labelled `alpha` merges to the default branch
-- WHEN the release workflow's alpha jobs run
-- THEN a CLI alpha is published on the alpha Channel resolving the newest stable Engine
-- AND its release notes list the commits since the previous alpha
-- AND the Engine-building jobs were skipped
+- GIVEN a pull request changing CLI sources merges to the default branch
+- WHEN the push reaches the remote
+- THEN no release run starts
+- AND the alpha Channel resolves the version it resolved before the merge
 
-#### Scenario: A docs-only merge publishes nothing
+> *Technical Note — source: `.github/workflows/release.yml`, whose push trigger names tags only. The per-merge CLI alpha, asked for with an `alpha` label, was retired.*
 
-- GIVEN a pull request that changes only documentation merges
-- WHEN the alpha jobs evaluate the change
-- THEN no alpha is published
-- AND the run records that it deliberately skipped, in a form a person can read
-  afterwards without inferring it from an absent run
+### Requirement: A dispatched alpha publishes the Engine and the CLI together
 
-#### Scenario: Three merges land in quick succession
-
-- GIVEN an alpha publish is already in flight
-- WHEN two further qualifying merges land before it finishes
-- THEN each of the three merges SHALL end with its own published alpha version
-- AND no qualifying merge is silently dropped because a later one superseded it
-- AND no published alpha version is ever reused for different source
-
-> *Technical Note — sources: `.github/scripts/release-plan.ts::planRelease` and `.github/scripts/release-plan.ts::deriveReleaseAlpha`, run by `.github/workflows/release.yml::plan` after the packed-path check (`.github/scripts/alpha-publishable.ts`) and the `alpha` label gate (`.github/scripts/alpha-requested.sh`); `.github/workflows/release.yml::reserve-tag` records the tag before `npm-publish`. Ordering across concurrent merges is `release.yml`'s `concurrency` group with `queue: max`, pinned by `.github/scripts/check-workflows.ts::requireReleaseQueue`: a cancelling group would drop the middle of three quick merges, and the skip decision is made inside a job because a workflow-level path filter leaves no run to report from.*
-
-### Requirement: Engine alphas are published deliberately, not per merge
-
-An Engine alpha SHALL be published only when a person dispatches one, and that dispatch SHALL publish the CLI at the same version in the same run. Engine alphas SHALL be Prereleases, installable with no manual un-drafting step.
-
-A per-merge CLI alpha SHALL NOT build or publish an Engine; it resolves the newest stable Engine instead.
-
-The CLI SHALL resolve an Engine alpha through the same mechanism that resolves a stable Engine.
+A dispatch SHALL publish the Engine and the CLI at the same version in the same run, unless it names an Engine Prerelease: it then SHALL publish the CLI alone, resolving that Engine, and build no Engine. Engine alphas SHALL be Prereleases, installable with no manual un-drafting step. The CLI SHALL resolve an Engine alpha through the same mechanism that resolves a stable Engine.
 
 #### Scenario: Maks requests an Engine alpha
 
@@ -119,13 +98,6 @@ The CLI SHALL resolve an Engine alpha through the same mechanism that resolves a
 - WHEN Maks dispatches an alpha build
 - THEN the Engine alpha is published as a Prerelease in that same run
 - AND `kesha install` against the CLI of that alpha version downloads it without any manual release step in between
-
-#### Scenario: A CLI alpha that does not change the Engine
-
-- GIVEN a per-merge CLI alpha whose merge changed no Engine sources
-- WHEN that alpha is published
-- THEN it SHALL resolve the current stable Engine
-- AND publishing it SHALL NOT require an Engine build
 
 #### Scenario: A dispatched alpha publishes both artifacts at one version
 
@@ -135,7 +107,21 @@ The CLI SHALL resolve an Engine alpha through the same mechanism that resolves a
 - AND npm carries `2.3.0-alpha.1` on the alpha Channel resolving that Engine
 - AND neither artifact is published without the other
 
-> *Technical Note — sources: `.github/scripts/release-classify.ts::fromDispatch` (an alpha builds the Engine unless it names `engine-prerelease`), `.github/scripts/release-plan.ts::planRelease` (the Engine it resolves), `.github/scripts/engine-pin.ts::buildEnginePin` and `src/engine-install.ts::releaseChecksums` (the injected pin the installer verifies against). Publishing both artifacts in one run means neither is consumable without the other, and resolving an Engine alpha like a stable one means installing an alpha exercises the real download path. The earlier scenario "Publishing an Engine alpha does not publish a CLI" was retired: under one version a dispatched alpha publishes both artifacts in the same run by design.*
+#### Scenario: A dispatched alpha names an Engine Prerelease
+
+- GIVEN the Engine Prerelease `v2.3.0-beta.1` is published
+- WHEN Maks dispatches an alpha naming it
+- THEN a CLI alpha is published resolving that Engine
+- AND no Engine build runs for it
+
+#### Scenario: Three alphas are dispatched in quick succession
+
+- GIVEN an alpha publish is already in flight
+- WHEN Maks dispatches two more before it finishes
+- THEN each of the three SHALL end with its own published alpha version
+- AND no published alpha version is ever reused for different source
+
+> *Technical Note — sources: `.github/scripts/release-classify.ts::fromDispatch` (an alpha builds the Engine unless it names `engine-prerelease`), `.github/scripts/release-plan.ts::planRelease` (the Engine it resolves), `.github/scripts/engine-pin.ts::buildEnginePin` and `src/engine-install.ts::releaseChecksums` (the injected pin the installer verifies against). `.github/workflows/release.yml::reserve-tag` records the tag before `npm-publish` when no Engine is built. Ordering across concurrent dispatches is `release.yml`'s `concurrency` group with `queue: max`, pinned by `.github/scripts/check-workflows.ts::requireReleaseQueue`. Resolving an Engine alpha like a stable one means installing an alpha exercises the real download path.*
 
 ### Requirement: Alpha versions are derived, never hand-written
 
@@ -155,10 +141,10 @@ before it is trusted.
 - THEN its sequence is one higher than the highest existing alpha for that base
 - AND it sorts above every earlier alpha for that base
 
-#### Scenario: Consecutive merges each advance the sequence
+#### Scenario: Consecutive dispatches each advance the sequence
 
 - GIVEN an alpha has been published for the current base version
-- WHEN a further qualifying merge lands and its alpha is derived
+- WHEN Maks dispatches another and its version is derived
 - THEN the derivation observes the previous alpha's tag
 - AND the new alpha carries the next sequence rather than repeating the published one
 
@@ -315,14 +301,14 @@ identifier is never reissued for different source.
 
 ### Requirement: The CLI's Engine is resolved at publish time, never committed
 
-A published CLI SHALL name the Engine it resolves, and that name SHALL be derived when the CLI is published rather than stored in the default branch: a stable CLI resolves the Engine of its own version, a beta resolves the Engine beta of its own version, a per-merge alpha resolves the newest stable Engine and builds none, and a dispatched alpha resolves the Engine built in the same run unless the person dispatching it names an Engine Prerelease.
+A published CLI SHALL name the Engine it resolves, and that name SHALL be derived when the CLI is published rather than stored in the default branch: a stable CLI resolves the Engine of its own version, a beta resolves the Engine beta of its own version, and an alpha resolves the Engine built in the same run unless the person dispatching it names an Engine Prerelease.
 
-#### Scenario: A CLI alpha after a docs-only Engine period
+#### Scenario: A beta resolves its own Engine
 
-- GIVEN the newest stable Engine is `v2.1.0` and no Engine change has merged since
-- WHEN a qualifying merge publishes CLI `2.2.0-alpha.3`
-- THEN that alpha resolves Engine `v2.1.0`
-- AND no Engine build ran for it
+- GIVEN Maks dispatches `2.2.0-beta.1`
+- WHEN npm serves CLI `2.2.0-beta.1`
+- THEN that CLI resolves Engine `v2.2.0-beta.1`
+- AND no commit on the default branch names that Engine
 
 #### Scenario: The default branch carries a pin
 

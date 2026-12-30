@@ -30,7 +30,7 @@ runs:
       with:
         name: release-checksums
         path: engine-checksums
-    # A per-merge alpha, or a dispatch naming an Engine prerelease, builds nothing and resolves a published Engine.
+    # A dispatch naming an Engine prerelease builds nothing and resolves that published Engine.
     - name: Fetch the checksums and sizes of the published Engine it resolves
       if: inputs.engine-built != 'true'
       shell: bash
