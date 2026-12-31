@@ -70,12 +70,19 @@ fn mirror_banner() -> Option<String> {
     model_mirror().map(|base| format!("Model mirror active: {}", without_credentials(&base)))
 }
 
-/// Scheme, host, port and path as the HTTP client reads them. A URL it misreads is not shown at all:
-/// an unescaped `/` in a password turns the rest of the password into a path.
+/// Scheme, host, port and path as the HTTP client reads them. An unescaped `/`, `?` or `#` in a password makes
+/// it read the rest as a path, so a URL with an `@` past the host is not shown, except at the start of a segment (`/@scope`).
 fn without_credentials(url: &str) -> String {
     let shown = || {
         let uri: ureq::http::Uri = url.parse().ok()?;
         let authority = uri.authority()?;
+        let (_, after) = url.split_once(authority.as_str())?;
+        if after
+            .match_indices('@')
+            .any(|(at, _)| !after[..at].ends_with('/'))
+        {
+            return None;
+        }
         let host = authority.host();
         let address = match authority.port() {
             Some(port) => format!("{host}:{port}"),
@@ -85,7 +92,7 @@ fn without_credentials(url: &str) -> String {
         let path = uri.path().trim_end_matches('/');
         Some(format!("{}://{address}{path}", uri.scheme_str()?))
     };
-    shown().unwrap_or_else(|| "<not a valid URL>".to_string())
+    shown().unwrap_or_else(|| "<unclear URL, not shown>".to_string())
 }
 
 /// Static singleton avoids repeated `pthread_create`/teardown per install call.
@@ -1165,7 +1172,19 @@ mod mirror_tests {
             ),
             (
                 "https://mirror.example.com/models?sig=a@bc",
-                "https://mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://to/ken@mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://user:p@s#s@mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://user:p/@mirror.example.com/models",
+                "<unclear URL, not shown>",
             ),
             (
                 "https://mirror.example.com/npm/@kesha/models",
@@ -1180,16 +1199,16 @@ mod mirror_tests {
                 "https://mirror.example.com/models",
             ),
             (
-                "https://user:pass@[::1]:8443/npm/@kesha?sig=a@bc",
+                "https://user:pass@[::1]:8443/npm/@kesha?sig=abc",
                 "https://[::1]:8443/npm/@kesha",
             ),
             (
                 "https://user:p/a?s#s@mirror.example.com/models",
-                "<not a valid URL>",
+                "<unclear URL, not shown>",
             ),
             (
                 "user:pass@mirror.example.com/models?next=https://example.com",
-                "<not a valid URL>",
+                "<unclear URL, not shown>",
             ),
         ] {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
@@ -2110,7 +2129,7 @@ mod retry_tests {
         assert_eq!(
             format!("{err:#}"),
             "models/retry/payload.bin failed after 1 attempt(s): \
-             GET <not a valid URL> (models/retry/payload.bin): bad uri"
+             GET <unclear URL, not shown> (models/retry/payload.bin): bad uri"
         );
     }
 

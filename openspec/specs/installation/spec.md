@@ -421,7 +421,8 @@ download begins.
 ### Requirement: An install names the Model mirror without its credentials
 
 The banner and the download errors SHALL name the Model mirror without the user name, password and query of its URL.
-The requests SHALL still carry them. A mirror URL that cannot be parsed SHALL NOT be printed.
+The requests SHALL still carry them. A mirror URL that cannot be parsed, or that
+has an `@` past its host other than at the start of a path segment, SHALL NOT be printed.
 
 #### Scenario: The mirror URL carries a password
 
@@ -433,9 +434,9 @@ The requests SHALL still carry them. A mirror URL that cannot be parsed SHALL NO
 
 #### Scenario: The password should have been escaped
 
-- GIVEN `KESHA_MODEL_MIRROR=https://user:p/ss@mirror.example.com/models`
+- GIVEN `KESHA_MODEL_MIRROR=https://user:p/ss@mirror.example.com/models`, or `https://to/ken@mirror.example.com/models`
 - WHEN Maks runs `kesha install`
-- THEN the banner reads `Model mirror active: <not a valid URL>`, and no part of the URL is printed
+- THEN the banner reads `Model mirror active: <unclear URL, not shown>`, and no part of the URL is printed
 
 #### Scenario: The mirror's path has an `@`
 
