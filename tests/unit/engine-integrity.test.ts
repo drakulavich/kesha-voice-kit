@@ -1100,6 +1100,107 @@ describe("a cached install of the pinned engine in a read-only engine dir is sti
   );
 });
 
+describe("an install asks no pinned Engine for its languages before checking it (#2015)", () => {
+  const src = (path: string) => JSON.stringify(join(import.meta.dir, "../../src", path));
+  const CLI = (command: "install" | "init", ...args: string[]) =>
+    `import { runCommand } from "citty";\nimport { ${command}Command } from ${src(`cli/${command}.ts`)};\nawait runCommand(${command}Command, { rawArgs: ${JSON.stringify(args)} });\n`;
+  const CORE_API = (lang: string) =>
+    `import { install } from ${src("lib.ts")};\nimport { exitCodeFor } from ${src("engine/events.ts")};\nawait install({ tts: [${JSON.stringify(lang)}] }).catch((e) => {\n  console.error(\`error [\${e.code}]: \${e.message}\`);\n  process.exit(exitCodeFor(e));\n});\n`;
+
+  /** Runs `entry` in its own process, with ENGINE published as the pinned release and every download named on stderr. */
+  async function run(entry: string): Promise<{ stderr: string; exitCode: number }> {
+    const pins = { ...PINS, version: engineVersion, sha256: Object.fromEntries(downloadedAssetNames().map((n) => [n, sha256(ENGINE)])) };
+    const home = tempDir("kesha-hash-first-");
+    const preload = join(home, "release.ts");
+    writeFileSync(
+      preload,
+      `import { engineChecksums } from ${src("engine-install.ts")};\n` +
+        `engineChecksums.pins = ${JSON.stringify(pins)};\n` +
+        `globalThis.fetch = (async (u) => {\n  console.error("download " + u);\n  return new Response(${JSON.stringify(ENGINE)});\n}) as typeof fetch;\n`,
+    );
+    const proc = Bun.spawn([process.execPath, "--preload", preload, "-e", entry], {
+      cwd: join(import.meta.dir, "../.."),
+      env: { ...process.env, HOME: home, KESHA_HOME: home, KESHA_LOG_DIR: join(home, "logs"), NO_COLOR: "1", FORCE_COLOR: "0" },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    return { stderr, exitCode };
+  }
+
+  /** Puts a script that records each run in place of the installed Engine; returns the record's path. */
+  function stageRecordingEngine(): string {
+    const binPath = getEngineBinPath();
+    const runs = join(tempDir("kesha-altered-runs-"), "runs");
+    writeFileSync(runs, "");
+    stageAlteredInstall(binPath, engineVersion);
+    writeExecutable(binPath, ALTERED.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
+    return runs;
+  }
+
+  const INSTALLS: [name: string, entry: string][] = [
+    ["kesha install", CLI("install")],
+    ["kesha install --tts ru", CLI("install", "--tts", "ru")],
+    ["kesha init --yes", CLI("init", "--yes")],
+    ["install({ tts })", CORE_API("ru")],
+  ];
+
+  for (const [name, entry] of INSTALLS) {
+    // The default path ends in .exe on Windows, where the served script is no program.
+    test.skipIf(process.platform === "win32")(
+      `${name} replaces an altered engine without running it`,
+      async () => {
+        const runs = stageRecordingEngine();
+
+        const { stderr, exitCode } = await run(entry);
+
+        expect(readFileSync(runs, "utf8")).toBe("");
+        expect(stderr).toContain("does not match its pinned SHA-256");
+        expect(stderr).toContain("deleting it and downloading a verified copy");
+        expect(readFileSync(getEngineBinPath(), "utf8")).toBe(ENGINE);
+        expect(exitCode).toBe(0);
+      },
+      30_000,
+    );
+  }
+
+  readOnlyTest(
+    "an altered engine in a read-only dir is refused without running it",
+    async () => {
+      const runs = stageRecordingEngine();
+      makeReadOnly(dirname(getEngineBinPath()));
+
+      const { stderr, exitCode } = await run(CLI("install", "--tts", "ru"));
+
+      expect(readFileSync(runs, "utf8")).toBe("");
+      expect(stderr).toContain("[E_CACHE_CORRUPT]");
+      expect(stderr).not.toContain("download http");
+      expect(exitCode).toBe(1);
+    },
+    30_000,
+  );
+
+  // No pin describes the user's own build, and the Nix build for Apple Silicon has no ja.
+  const REFUSALS: [name: string, entry: string][] = [
+    ["kesha install --tts ja", CLI("install", "--tts", "ja")],
+    ["install({ tts })", CORE_API("ja")],
+  ];
+
+  for (const [name, entry] of REFUSALS) {
+    test(`${name} is refused by the list of the Engine KESHA_ENGINE_BIN names, before any download`, async () => {
+      const binPath = stageEngineDir();
+      const languages = ["en", "es"].map((code) => ({ code, engines: ["kokoro"] }));
+      writeExecutable(binPath, `#!/bin/sh\nprintf '%s\\n' '${describeJson({ backend: "onnx", features: ["tts"], tts: { languages } })}'\n`);
+
+      const { stderr, exitCode } = await run(entry);
+
+      expect(stderr).toContain("error [E_INVALID_ARG]: Unsupported TTS language(s): ja. Supported on this platform: en, es.");
+      expect(stderr).not.toContain("download http");
+      expect(exitCode).toBe(2);
+    }, 30_000);
+  }
+});
+
 // A source checkout carries no injected pin (openspec unified-release D1).
 describe("without an injected pin, the Engine is held to its release's own SHA256SUMS", () => {
   beforeEach(() => {

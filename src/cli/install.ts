@@ -52,8 +52,8 @@ export interface TtsArgInput {
  * Resolve the requested TTS language list. Bare `--tts` defaults to English.
  * Positionals without `--tts` are an error. When `supported` is provided,
  * unsupported codes are a hard error (nothing downloads); the CLI passes the
- * Engine's own list when it has one and `installableTtsLangs()` otherwise, and
- * the installed Engine re-validates authoritatively at download time.
+ * list of the Engine `KESHA_ENGINE_BIN` names and `installableTtsLangs()` otherwise,
+ * and the installed Engine re-validates authoritatively at download time.
  */
 export function resolveTtsLangs(input: TtsArgInput, supported: string[] | undefined): string[] {
   if (!input.tts) {
@@ -103,6 +103,7 @@ export function resolveNoCacheFlag(args: Pick<InstallCommandArgs, "no-cache" | "
 
 /**
  * Capabilities for `--tts` validation, tolerating an engine that cannot be spawned (#770).
+ * Only the user's own build is asked: any other Engine must not run before `installEngine` has hashed it (#2015).
  *
  * A corrupt or wrong-arch binary used to throw here and kill the command before the
  * re-download that repairs it. Without capabilities the language codes simply go
@@ -110,6 +111,7 @@ export function resolveNoCacheFlag(args: Pick<InstallCommandArgs, "no-cache" | "
  * download time, which is authoritative anyway.
  */
 export async function probeCapabilitiesForInstall(): Promise<EngineCapabilities | null> {
+  if (!process.env.KESHA_ENGINE_BIN) return null;
   try {
     return await getEngineCapabilities();
   } catch (err) {
