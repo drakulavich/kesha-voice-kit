@@ -270,10 +270,11 @@ before any download, even under `--plan`. ONNX builds support `en`, `es`,
 > linux-x64 and macOS ONNX. Sources: `src/cli/install.ts::resolveTtsLangs`,
 > `src/install-plan.ts` (KOKORO_GRAPH_FILE ~325 MB, per-language KOKORO_VOICE_FILES
 > ~522 KB each, the GigaEdge list ~280 MB total, G2P_CHARSIU_FILES ~100 MB for es/fr/it/pt
-> on ONNX). Supported language list comes from `getEngineCapabilities()` when the
-> Engine is already installed; when it is not, `src/cli/install.ts::installableTtsLangs`
-> supplies the platform's static set — `["en", "es", "fr", "it", "pt", "ru"]` plus
+> on ONNX). The supported language list is the platform's static set from
+> `src/cli/install.ts::installableTtsLangs` — `["en", "es", "fr", "it", "pt", "ru"]` plus
 > `hi`, `ja`, `zh` on darwin-arm64 — so a bad code is rejected before anything downloads.
+> Only an Engine named by `KESHA_ENGINE_BIN` is asked for its own list (`getEngineCapabilities()`):
+> the Nix build for darwin-arm64 is an ONNX build without `hi`, `ja`, `zh`.
 > The Engine re-validates authoritatively at download time.*
 
 ### Requirement: On darwin-arm64, `--tts` stages FluidAudio's Kokoro assets outside the Model cache
@@ -454,10 +455,44 @@ cannot be spawned SHALL NOT abort the install.
 > `src/engine-health.ts::probeExecutable`, `src/engine-install.ts::installEngine`
 > (health-gated cache validity; skipped on a read-only engine directory, where nothing
 > could be repaired anyway), `src/engine-install.ts::sidecarNeedsDownload`,
-> `src/cli/install.ts::probeCapabilitiesForInstall`. Mirrors the staging and the
+> `src/cli/install.ts::probeCapabilitiesForInstall` (asks only an Engine named by
+> `KESHA_ENGINE_BIN`). Mirrors the staging and the
 > age-gated, Unix-only orphan sweep of `rust/src/models/download.rs` (`write_verified`,
 > `cleanup_orphan_staging`): Windows keeps last-write time stale while a handle is open,
 > so an in-flight download there cannot be told apart from an orphan.*
+
+### Requirement: An install checks an installed Pinned Engine before it runs it
+
+When the Recorded Engine version is the Pinned Engine version and that is the version being installed, `kesha install`,
+`kesha init --yes` and the Core API's `install()` SHALL NOT run the installed Engine for any purpose, the list of TTS
+languages included, before its SHA-256 has matched the Pinned hash. An Engine named by `KESHA_ENGINE_BIN` is the user's own
+build: no Pinned hash describes it, and it SHALL still be asked for its TTS languages before anything is downloaded.
+
+#### Scenario: Ira installs over an altered Engine
+
+- GIVEN the installed Engine records the pinned version, and its file was replaced by another program
+- WHEN Ira runs `kesha install --tts ru`
+- THEN the CLI warns that the Engine does not match its pinned SHA-256, and downloads and installs a verified copy
+- AND the other program is never run
+
+#### Scenario: The altered Engine is in a read-only directory
+
+- GIVEN the same altered Engine in a directory Ira cannot write
+- WHEN Ira runs `kesha install`
+- THEN the process exits 1 with `E_CACHE_CORRUPT`
+- AND the other program stays in place and is never run
+
+#### Scenario: Maks names his own Engine
+
+- GIVEN `KESHA_ENGINE_BIN` names an ONNX Engine on an Apple Silicon Mac, as the Nix build does
+- WHEN Maks runs `kesha install --tts ja`, with or without `--plan`
+- THEN the process exits 2 with `E_INVALID_ARG`, listing the languages that Engine names
+- AND nothing is downloaded
+
+> *Technical Note — sources: `src/cli/install.ts::probeCapabilitiesForInstall` (the only question before the check),
+> `src/engine-install.ts::installLockedEngine` and `verifyCachedAsset`. A cached Engine of another release
+> (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.
+> `kesha install --plan` and the prompts of `kesha init` install nothing and still ask the installed Engine.*
 
 ### Requirement: A failed install leaves the installed Engine and Sidecar as they were
 
