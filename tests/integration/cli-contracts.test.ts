@@ -3097,6 +3097,7 @@ exit 0
 `,
     );
     chmodSync(enginePath, 0o755);
+    markFakeEngineInstalled(enginePath);
     const env: Record<string, string> = { ...isolatedEnv(dir), KESHA_ENGINE_BIN: enginePath };
 
     const run = await runCliPipedTo(["record", "--live"], "head -1", { env, sinkPath: join(dir, "first.txt") });

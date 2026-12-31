@@ -496,15 +496,6 @@ handoff, and exactly once on every path.
 - AND the Engine emits a `warn` event naming where the flag does apply, which
   the CLI renders on stderr
 
-#### Scenario: --no-expand-abbrev on an old engine warns instead of lying
-
-- GIVEN an Engine whose describe document does not list `tts.en_acronym_expansion` in `features`
-- WHEN Ira passes `--no-expand-abbrev`
-- THEN the CLI omits the flag from the argv it spawns, because the schema row
-  is `whenUngated: drop`, and renders one warning naming the flag and the
-  features this build lacks — never a silent drop, never a refusal of a
-  request the Engine can otherwise serve
-
 #### Scenario: English currency is spoken with its unit
 
 - WHEN Ira runs `kesha say --voice en-am_michael 'It costs $1,234.56' --out n.wav`
