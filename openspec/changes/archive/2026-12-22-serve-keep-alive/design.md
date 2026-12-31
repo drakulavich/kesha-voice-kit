@@ -20,7 +20,7 @@ stateDiagram-v2
 
 The Resident Engine holds its loaded models in memory between requests. Nothing is written to disk except the socket file.
 
-Measured on Work Mac New (Apple M5 Max, installed `kesha-engine` 2.13.0-beta.1) with `/usr/bin/time -l kesha-engine transcribe --asr auto --lang-id`, three runs each:
+Measured on the workstation (Apple M5 Max, installed `kesha-engine` 2.13.0-beta.1) with `/usr/bin/time -l kesha-engine transcribe --asr auto --lang-id`, three runs each:
 
 | Fixture | Model | First run | Runs 2–3 | Peak RSS |
 |---|---|---|---|---|
@@ -31,16 +31,16 @@ Measured on Work Mac New (Apple M5 Max, installed `kesha-engine` 2.13.0-beta.1) 
 
 What `--keep-alive` costs: up to 1.83 GB with GigaAM loaded, up to 0.25 GB with Parakeet alone, held for 5 minutes after the last request by default. The socket file is 0 bytes. Each `kesha ps` answer is under 200 bytes.
 
-Task 4, measured on the implementation. One Resident Engine on Work Mac New, after Parakeet, lang-id and GigaAM have each answered, holds 1.9 GB RSS (`kesha ps`); with GigaAM and lang-id alone, 1.8 GB.
+Task 4, measured on the implementation. One Resident Engine on the workstation, after Parakeet, lang-id and GigaAM have each answered, holds 1.9 GB RSS (`kesha ps`); with GigaAM and lang-id alone, 1.8 GB.
 
 `scripts/serve-latency.ts`, 20 runs after one warm-up, upload end to answer. Cold is `kesha serve` on an Engine without `transcribe.stdin_loop`: on the Mac the installed 2.13.0-beta.1, on Linux the run of #1822. Resident is the Engine built from this branch (the Mac a darwin release build, Linux the nightly "Serve Latency" job, run [50883079756](https://github.com/drakulavich/kesha-voice-kit/actions/runs/50883079756) on `ubuntu-latest`):
 
 | Machine | Audio | Model | Cold p50 / p95 | Resident p50 / p95 |
 |---|---|---|---|---|
-| Work Mac New | 10 s | GigaAM | 410 / 439 ms | 209 / 214 ms |
-| Work Mac New | 60 s | GigaAM | 1402 / 1452 ms | 605 / 691 ms |
-| Work Mac New | 10 s | Parakeet | 324 / 344 ms | 118 / 123 ms |
-| Work Mac New | 60 s | Parakeet | 446 / 456 ms | 245 / 247 ms |
+| Workstation | 10 s | GigaAM | 410 / 439 ms | 209 / 214 ms |
+| Workstation | 60 s | GigaAM | 1402 / 1452 ms | 605 / 691 ms |
+| Workstation | 10 s | Parakeet | 324 / 344 ms | 118 / 123 ms |
+| Workstation | 60 s | Parakeet | 446 / 456 ms | 245 / 247 ms |
 | Linux CI | 10 s | Parakeet | 2742 / 3282 ms | 969 / 1022 ms |
 | Linux CI | 60 s | Parakeet | 6373 / 6430 ms | 4651 / 4741 ms |
 | Linux CI | 10 s | GigaAM | 3306 / 3443 ms | 937 / 954 ms |
