@@ -9,8 +9,7 @@ import { tempDir } from "../helpers/temp-dir";
  * `run`, whose timeout fires once the shell program has written its pid to `$0`, however slow its start (#2009).
  * It writes from a subshell: a trap that runs before `echo … > file` is over would print into that file.
  */
-function runUntilReady(program: string): ReturnType<typeof run> {
-  const pidFile = join(tempDir("kesha-benchmark-"), "pid");
+function runUntilReady(program: string, pidFile = join(tempDir("kesha-benchmark-"), "pid")): ReturnType<typeof run> {
   const timer = spyOn(globalThis, "setTimeout").mockImplementationOnce(((fire: () => void) => void waitForPidFile(pidFile).then(fire)) as never);
   try {
     return run(["sh", "-c", program, pidFile], {}, 200);
@@ -42,7 +41,7 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
 
   test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
     const pidFile = join(tempDir("kesha-benchmark-"), "pid");
-    const done = run(["sh", "-c", `(trap '' TERM; exec sleep 30 >/dev/null 2>&1) & echo $! > "$0"; wait`, pidFile], {}, 500);
+    const done = runUntilReady(`sh -c 'trap "" TERM; (echo $$ > "$0"); exec sleep 30 >/dev/null 2>&1' "$0" & wait`, pidFile);
     const pid = await waitForPidFile(pidFile);
     await done;
 
