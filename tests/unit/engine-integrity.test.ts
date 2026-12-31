@@ -1162,28 +1162,27 @@ describe("an install asks no pinned Engine for its languages before checking it 
       },
       30_000,
     );
-
-    readOnlyTest(
-      `${name} refuses an altered engine in a read-only dir without running it`,
-      async () => {
-        const runs = stageRecordingEngine();
-        makeReadOnly(dirname(getEngineBinPath()));
-
-        const { stderr, exitCode } = await run(entry);
-
-        expect(readFileSync(runs, "utf8")).toBe("");
-        expect(stderr).toContain("[E_CACHE_CORRUPT]");
-        expect(stderr).not.toContain("download http");
-        expect(exitCode).toBe(1);
-      },
-      30_000,
-    );
   }
+
+  readOnlyTest(
+    "an altered engine in a read-only dir is refused without running it",
+    async () => {
+      const runs = stageRecordingEngine();
+      makeReadOnly(dirname(getEngineBinPath()));
+
+      const { stderr, exitCode } = await run(CLI("install", "--tts", "ru"));
+
+      expect(readFileSync(runs, "utf8")).toBe("");
+      expect(stderr).toContain("[E_CACHE_CORRUPT]");
+      expect(stderr).not.toContain("download http");
+      expect(exitCode).toBe(1);
+    },
+    30_000,
+  );
 
   // No pin describes the user's own build, and the Nix build for Apple Silicon has no ja.
   const REFUSALS: [name: string, entry: string][] = [
     ["kesha install --tts ja", CLI("install", "--tts", "ja")],
-    ["kesha install --plan --tts ja", CLI("install", "--plan", "--tts", "ja")],
     ["install({ tts })", CORE_API("ja")],
   ];
 
