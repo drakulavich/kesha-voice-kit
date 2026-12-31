@@ -138,7 +138,6 @@ src/                  Bun/TS CLI + library
   engine-install.ts   engine binary download (verified against the injected pin)
   transcribe.ts      thin forwarder to `kesha-engine transcribe`
   synth.ts           thin forwarder to `kesha-engine say`
-  voice-routing.ts   the Engine's default voice id (routing is `rust/src/tts/voices.rs::route_voice`)
   lib.ts             public API exported at @drakulavich/kesha-voice-kit/core
   *.ts               doctor, support-bundle, stats, diagnostic-log, paths, ...
 

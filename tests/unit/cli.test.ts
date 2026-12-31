@@ -767,6 +767,7 @@ case "$1" in
 esac
 `,
     );
+    writeFileSync(`${bin}.version`, "2.15.0\n");
     const audio = join(dir, "note.ogg");
     writeFileSync(audio, "OggS");
     const proc = Bun.spawn([process.execPath, "bin/kesha.js", ...args, audio], {
