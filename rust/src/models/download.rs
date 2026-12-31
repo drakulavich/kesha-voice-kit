@@ -70,20 +70,22 @@ fn mirror_banner() -> Option<String> {
     model_mirror().map(|base| format!("Model mirror active: {}", without_credentials(&base)))
 }
 
+/// Scheme, host, port and path as the HTTP client reads them. A URL it misreads is not shown at all:
+/// an unescaped `/` in a password turns the rest of the password into a path.
 fn without_credentials(url: &str) -> String {
-    let (scheme, rest) = url.split_at(url.find("://").map_or(0, |i| i + 3));
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    // An unescaped `/`, `?` or `#` in a password ends the authority early, at a port that is no number.
-    let cut_short = authority
-        .rsplit_once(':')
-        .is_some_and(|(_, port)| !port.bytes().all(|b| b.is_ascii_digit()));
-    let credentials = match authority.rfind('@') {
-        None if cut_short => rest.rfind('@'),
-        at => at,
+    let shown = || {
+        let uri: ureq::http::Uri = url.parse().ok()?;
+        let authority = uri.authority()?;
+        let host = authority.host();
+        let address = match authority.port() {
+            Some(port) => format!("{host}:{port}"),
+            None if authority.as_str().ends_with(host) => host.to_string(),
+            None => return None,
+        };
+        let path = uri.path().trim_end_matches('/');
+        Some(format!("{}://{address}{path}", uri.scheme_str()?))
     };
-    let shown = &rest[credentials.map_or(0, |at| at + 1)..];
-    let end = shown.find(['?', '#']).unwrap_or(shown.len());
-    format!("{scheme}{}", &shown[..end])
+    shown().unwrap_or_else(|| "<not a valid URL>".to_string())
 }
 
 /// Static singleton avoids repeated `pthread_create`/teardown per install call.
@@ -490,9 +492,14 @@ fn download_attempt(
     let response = match request.call() {
         Ok(response) => response,
         Err(e) => {
+            let cause = match &e {
+                // Its text repeats the URL, credentials included.
+                ureq::Error::BadUri(_) => "bad uri".to_string(),
+                e => e.to_string(),
+            };
             return Err(AttemptFailure {
-                err: model_download_error(format!("GET {shown} ({}): {e}", f.rel_path)),
-                reason: e.to_string(),
+                err: model_download_error(format!("GET {shown} ({}): {cause}", f.rel_path)),
+                reason: cause,
                 retry_after: None,
                 max_attempts: ureq_error_attempts(&e),
             });
@@ -1169,12 +1176,20 @@ mod mirror_tests {
                 "https://mirror.example.com:8443/npm/@kesha",
             ),
             (
-                "https://user:p/a?s#s@mirror.example.com/models",
+                "https://mirror.example.com/models#secret",
                 "https://mirror.example.com/models",
             ),
             (
-                "user:pass@mirror.example.com/models",
-                "mirror.example.com/models",
+                "https://user:pass@[::1]:8443/npm/@kesha?sig=a@bc",
+                "https://[::1]:8443/npm/@kesha",
+            ),
+            (
+                "https://user:p/a?s#s@mirror.example.com/models",
+                "<not a valid URL>",
+            ),
+            (
+                "user:pass@mirror.example.com/models?next=https://example.com",
+                "<not a valid URL>",
             ),
         ] {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
@@ -2081,6 +2096,21 @@ mod retry_tests {
         assert!(
             served[0].contains("authorization: basic dxnlcjpwyxnz"),
             "{served:?}"
+        );
+    }
+
+    #[test]
+    fn a_mirror_url_the_client_refuses_is_not_repeated_without_its_credentials() {
+        let cache = TempCache::new("bad-uri");
+        let url = "//user:pass@mirror.example.com/models?sig=secret".to_string();
+        let file = model_file("models/retry/payload.bin", url, b"unused");
+
+        let err = download_verified(&cache.0, &file, false).expect_err("no scheme must fail");
+
+        assert_eq!(
+            format!("{err:#}"),
+            "models/retry/payload.bin failed after 1 attempt(s): \
+             GET <not a valid URL> (models/retry/payload.bin): bad uri"
         );
     }
 
