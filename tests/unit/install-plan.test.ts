@@ -21,7 +21,6 @@ import { engineVersion } from "../../src/package-info";
 import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
 import { writeModelStateEngine } from "../helpers/fake-engine";
-import { writeExecutable } from "../helpers/executable";
 import { removeTempDir, tempDir } from "../helpers/temp-dir";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
@@ -466,7 +465,7 @@ describe("release asset sizes come from the injected Engine pin", () => {
 
 describe("the plan checks the installed Engine of the pinned version before it runs it (#2022)", () => {
   const PUBLISHED = "the published engine";
-  const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+  const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
   const engineLine = /- Engine kesha-engine-[^:]+: [^(]+\([^,]+, (\w+),/;
   const total = (plan: string, label: string) => new RegExp(`${label}: (.+)`).exec(plan)?.[1];
 
@@ -476,12 +475,13 @@ describe("the plan checks the installed Engine of the pinned version before it r
     const cli = join(dir, "cli");
     const home = join(dir, "home");
     const engineDir = join(home, "cache", "engine", "bin");
-    const binPath = join(engineDir, process.platform === "win32" ? "kesha-engine.exe" : "kesha-engine");
     const runs = join(dir, "runs");
     mkdirSync(cli);
     stagePublishedCli(cli, { version: "9.9.9", sha256: sha256(PUBLISHED), size: 5_000_000_000 });
-    const answers = readFileSync(writeModelStateEngine(engineDir, { langId: true }), "utf8");
-    writeExecutable(binPath, answers.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
+    const script = writeModelStateEngine(engineDir, { langId: true });
+    writeFileSync(script, readFileSync(script, "utf8").replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
+    // On Windows the installed Engine is the launcher beside the script, a hard link every test shares: never write to it.
+    const binPath = process.platform === "win32" ? `${script}.exe` : script;
     writeFileSync(`${binPath}.version`, "9.9.9\n");
     writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
     writeFileSync(runs, "");
@@ -551,21 +551,16 @@ describe("the plan checks the installed Engine of the pinned version before it r
     30_000,
   );
 
-  // The default path ends in .exe on Windows, where the recording script is no program.
-  test.skipIf(process.platform === "win32")(
-    "an Engine that macOS signing changed after its check answers for its models",
-    async () => {
-      const { binPath, plan } = stage();
-      writeFileSync(`${binPath}.signed-sha256`, `${sha256(PUBLISHED)} ${sha256(readFileSync(binPath, "utf8"))}\n`);
+  test("an Engine that macOS signing changed after its check answers for its models", async () => {
+    const { binPath, plan } = stage();
+    writeFileSync(`${binPath}.signed-sha256`, `${sha256(PUBLISHED)} ${sha256(readFileSync(binPath))}\n`);
 
-      const { stdout, runs } = await plan();
+    const { stdout, runs } = await plan();
 
-      expect(runs).toContain("describe\nmodels --json\n");
-      expect(engineLine.exec(stdout)?.[1]).toBe("cached");
-      expect(stdout).toMatch(/Audio language ID ECAPA: [^(]+\([^,]+, cached,/);
-    },
-    30_000,
-  );
+    expect(runs).toContain("describe\nmodels --json\n");
+    expect(engineLine.exec(stdout)?.[1]).toBe("cached");
+    expect(stdout).toMatch(/Audio language ID ECAPA: [^(]+\([^,]+, cached,/);
+  }, 30_000);
 });
 
 describe("install plan with --engine-version (#738)", () => {
