@@ -34,14 +34,14 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
   }, 30_000);
 
   test("a timeout kills a program that ignores the request", async () => {
-    const done = await runUntilReady(`trap '' TERM; (echo $$ > "$0"); sleep 4.5; true`);
+    const done = await runUntilReady(`trap '' TERM; (echo $$ > "$0"); sleep 4; true`);
 
     expect(done.code).toBe(128 + 9);
   }, 30_000);
 
   test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
     const pidFile = join(tempDir("kesha-benchmark-"), "pid");
-    const done = runUntilReady(`sh -c 'trap "" TERM; (echo $$ > "$0"); exec sleep 30 >/dev/null 2>&1' "$0" & wait`, pidFile);
+    const done = runUntilReady(`sh -c 'trap "" TERM; (echo $$ > "$0"); exec sleep 30' "$0" >/dev/null 2>&1 & wait`, pidFile);
     const pid = await waitForPidFile(pidFile);
     await done;
 
