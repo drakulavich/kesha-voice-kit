@@ -588,6 +588,13 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const bare = await renderInstallPlan({});
       expect(bare).toContain(replaced);
       expect(bare).not.toContain("TTS Kokoro ANE chain");
+
+      const mandarin = join(dirname(staged.ane), "ANE-zh");
+      stageFiles(mandarin, [...modelPlan.aneZh, ...modelPlan.aneZhG2p]);
+      stageFiles(mandarin, [{ relPath: "KokoroAlbert.mlmodelc/metadata.json", sizeBytes: 5 }]);
+      expect(await renderInstallPlan({ ttsLangs: ["en"] })).toContain(
+        "  - TTS Kokoro ANE Mandarin bundle: 2.5 KB (2480 bytes, needed, FluidAudio bundle)\n    installed earlier; ",
+      );
     } finally {
       removeTempDir(staged.home);
     }
