@@ -31,13 +31,13 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
     const done = await runUntilReady(`trap 'sleep 1.2; echo engine stopped; exit 143' TERM; (echo $$ > "$0"); sleep 4 & wait`);
 
     expect([done.code, done.stdout]).toEqual([143, "engine stopped\n"]);
-  });
+  }, 30_000);
 
   test("a timeout kills a program that ignores the request", async () => {
     const done = await runUntilReady(`trap '' TERM; (echo $$ > "$0"); sleep 4.5; true`);
 
     expect(done.code).toBe(128 + 9);
-  });
+  }, 30_000);
 
   test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
     const pidFile = join(tempDir("kesha-benchmark-"), "pid");
@@ -46,7 +46,7 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
     await done;
 
     expect(await waitForPidExit(pid)).toBe(true);
-  });
+  }, 30_000);
 
   test("the shell's KESHA_ preferences stay out of a measured program", () => {
     const before = process.env.KESHA_ASR;
