@@ -59,6 +59,9 @@ interface PlanComponent {
   note?: string;
   /** Fetched by a backend into its own cache — excluded from the Kesha-managed totals. */
   external?: boolean;
+  bundle?: { root: string; files: PlanFile[]; purged?: boolean };
+  /** Not named by the command, so a cold cache would not fetch it. */
+  installedEarlier?: boolean;
 }
 
 interface PlanWarmup {
@@ -115,12 +118,30 @@ function releaseAssetSize(assetName: string, version: string): number | null {
   return injectedEnginePins?.version === version ? (injectedEnginePins.size[assetName] ?? null) : null;
 }
 
+const inPurgedBundle = (path: string) => !existsSync(path.replace(/(\.mlmodelc)[\\/].*/, "$1/model.mil"));
+
 /** By size: a hash would read hundreds of MB for one figure. */
 function filesToDownload(root: string, files: PlanFile[], purged = false): PlanFile[] {
   return files.filter((file) => {
     const path = join(root, file.relPath);
-    if (purged && !existsSync(path.replace(/(\.mlmodelc)[\\/].*/, "$1/model.mil"))) return true;
+    if (purged && inPurgedBundle(path)) return true;
     return !existsSync(path) || statSync(path).size !== file.sizeBytes;
+  });
+}
+
+/** Mirrors `refresh_present` in `rust/src/models/download.rs`: it replaces changed files and fetches no missing one. */
+function replacedEarlierModels(listed: PlanComponent[], every: PlanComponent[]): PlanComponent[] {
+  const named = new Set(listed.flatMap(({ bundle }) => bundle?.files.map((f) => join(bundle.root, f.relPath)) ?? []));
+  return every.flatMap(({ name, source, bundle }) => {
+    if (!bundle) return [];
+    const present = bundle.files.filter((file) => {
+      const path = join(bundle.root, file.relPath);
+      return !named.has(path) && existsSync(path) && !(bundle.purged && inPurgedBundle(path));
+    });
+    const sizeBytes = sumFiles(filesToDownload(bundle.root, present));
+    if (sizeBytes === 0) return [];
+    const note = "installed earlier; the install replaces its files that changed";
+    return [{ name, source, sizeBytes, cached: false, refresh: false, installedEarlier: true, note }];
   });
 }
 
@@ -177,6 +198,7 @@ function bundleComponent(input: {
     missingBytes: cached || missing.length > 0 ? sumFiles(missing) : undefined,
     refresh: input.refresh,
     note: input.note,
+    bundle: input,
   };
 }
 
@@ -497,7 +519,7 @@ function renderTotalLines(components: PlanComponent[]): string[] {
   const managed = components.filter((c) => !c.external);
   const external = components.filter((c) => c.external);
   const bytes = (c: PlanComponent) => c.sizeBytes ?? 0;
-  const coldBytes = managed.reduce((sum, c) => sum + bytes(c), 0);
+  const coldBytes = managed.reduce((sum, c) => (c.installedEarlier ? sum : sum + bytes(c)), 0);
   const expectedNetworkBytes = managed.reduce((sum, c) => sum + runBytes(c), 0);
   const lines = [
     "",
@@ -592,19 +614,19 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
       ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr" && key !== "gigaam"))
       : engineStates;
   const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
-  const components = assembleComponents({
-    cacheRoot,
-    engineCached,
-    engineDir,
-    noCache,
-    options,
-    coreml,
-    version,
-    ttsComponents: tts.components,
-    states,
-  });
+  const context = { cacheRoot, engineCached, engineDir, noCache, coreml, version, states };
+  const components = assembleComponents({ ...context, options, ttsComponents: tts.components });
   // Another version's Engine pins its own files; this CLI's sizes cannot tell which of them are stale.
-  if (version !== engineVersion) for (const c of components) if (c.cached) c.missingBytes = 0;
+  if (version !== engineVersion) {
+    for (const c of components) if (c.cached) c.missingBytes = 0;
+  } else {
+    const every = assembleComponents({
+      ...context,
+      options: { vad: true, cohere: coreml, gigaam: true },
+      ttsComponents: buildTtsComponents(cacheRoot, [...ANE_ENGLISH_VARIANT_LANGS, "zh", "ru"], noCache, states).components,
+    });
+    components.push(...replacedEarlierModels(components, every));
+  }
 
   const lines = [
     ...renderHeader(cacheRoot, binPath, options.backend, version),

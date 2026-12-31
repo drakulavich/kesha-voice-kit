@@ -316,6 +316,52 @@ describe("the plan's download economics", () => {
     });
   });
 
+  test("an installed model the command does not name is listed only for the files the install replaces (#2011)", async () => {
+    await withCache("replaced-model", async (cacheRoot) => {
+      for (const file of [...modelPlan.asr, ...modelPlan.langId]) seed(cacheRoot, file.relPath, file.sizeBytes);
+      const before = await renderInstallPlan({ backend: "onnx" });
+      // The encoder is missing: the install brings installed files up to date and fetches no absent one.
+      const installed = modelPlan.gigaam.filter((file) => !file.relPath.includes("encoder"));
+      expect(installed).toHaveLength(4);
+      for (const file of installed) seed(cacheRoot, file.relPath, file.sizeBytes);
+      expect(await renderInstallPlan({ backend: "onnx" })).toBe(before);
+
+      seed(cacheRoot, "models/gigaam-multilingual-v2/multilingual_v2_rnnt_e2e_vocab.txt", 5);
+      seed(cacheRoot, "models/gigaam-multilingual-v2/gigaam_v4.onnx", 44360);
+      const line =
+        "  - ASR GigaAM Multilingual v2: 84.8 KB (84760 bytes, needed, model cache)\n    installed earlier; the install replaces its files that changed\n";
+      const plan = await renderInstallPlan({ backend: "onnx" });
+      expect(plan).toContain(line);
+      expect(total(plan, "Expected Kesha-managed network for this run")).toBe("84.8 KB");
+      expect(await renderInstallPlan({ backend: "onnx", noCache: true })).toContain(line);
+
+      expect((await renderInstallPlan({ backend: "onnx", gigaam: true })).match(/ASR GigaAM/g)).toHaveLength(1);
+      seed(cacheRoot, "models/gigaam-multilingual-v2/multilingual_v2_rnnt_encoder.int8.onnx", 5);
+      const encoder = await renderInstallPlan({ backend: "onnx" });
+      expect(encoder).toContain("(796208433 bytes, needed, model cache)\n    installed earlier; ");
+      expect(total(encoder, "Cold-cache Kesha-managed download")).toBe("814 MB");
+      // A Core ML engine shares the two small files but reads another encoder.
+      expect(await renderInstallPlan({ backend: "coreml" })).toContain(line);
+      expect(await renderInstallPlan({ backend: "onnx", engineVersion: "0.0.1" })).not.toContain("ASR GigaAM");
+    });
+  });
+
+  test("changed files of Cohere, VAD and the Russian voice are listed too, Cohere only for a Core ML engine (#2011)", async () => {
+    await withCache("replaced-others", async (cacheRoot) => {
+      seed(cacheRoot, "models/cohere-transcribe-2.0-nano/vocab.json", 5);
+      for (const files of [modelPlan.vad, modelPlan.gigaedgeRu]) seed(cacheRoot, files[0]!.relPath, 5);
+
+      const coreml = await renderInstallPlan({ backend: "coreml" });
+      expect(coreml).toContain("  - ASR Cohere Transcribe 2.0 Nano: 322 KB (322131 bytes, needed, model cache)\n");
+      const onnx = await renderInstallPlan({ backend: "onnx" });
+      expect(onnx).not.toContain("Cohere");
+      for (const plan of [coreml, onnx]) {
+        expect(plan).toContain(`(${modelPlan.vad[0]!.sizeBytes} bytes, needed, model cache)\n    installed earlier; `);
+        expect(plan).toContain(`(${modelPlan.gigaedgeRu[0]!.sizeBytes} bytes, needed, model cache)\n    installed earlier; `);
+      }
+    });
+  });
+
   test("an ONNX plan names the Ultra model it downloads, a CoreML plan Parakeet v3", async () => {
     await withCache("asr-name", async () => {
       expect(await renderInstallPlan({ backend: "onnx" })).toContain("- ASR Parakeet TDT Ultra:");
@@ -531,6 +577,17 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const purged = await renderInstallPlan({ ttsLangs: ["en"] });
       expect(purged).toContain("(132161156 bytes, needed, FluidAudio bundle)\n    this run downloads 49.2 MB of it\n");
       expect(purged).toContain("(12015574 bytes, needed, FluidAudio bundle)\n    this run downloads 20.4 KB of it\n");
+
+      stageFiles(staged.ane, [
+        { relPath: "em_alex.bin", sizeBytes: 5 },
+        { relPath: "KokoroVocoder.mlmodelc/metadata.json", sizeBytes: 5 },
+      ]);
+      const replaced = "  - TTS Kokoro ANE voice packs: 522 KB (522240 bytes, needed, FluidAudio bundle)\n    installed earlier; ";
+      expect(await renderInstallPlan({ ttsLangs: ["en"] })).toContain(replaced);
+      // The install deletes the Vocoder bundle, which has no `model.mil`, and fetches it only for `--tts`.
+      const bare = await renderInstallPlan({});
+      expect(bare).toContain(replaced);
+      expect(bare).not.toContain("TTS Kokoro ANE chain");
     } finally {
       removeTempDir(staged.home);
     }
