@@ -599,7 +599,7 @@ exit 1`,
     });
 
     expect(stderr).toContain("FluidAudio Kokoro warmup failed");
-    expect(stderr).toContain("first `kesha say en-*` may still be slow");
+    expect(stderr).toContain("the first `kesha say` may still be slow");
   });
 });
 

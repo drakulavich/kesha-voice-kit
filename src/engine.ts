@@ -15,7 +15,7 @@ import { askServer, serveSocketPath } from "./serve/socket";
 import { resolveStatePaths } from "./state-paths";
 import { engineExitCause, engineSignal, runEngineProcess, spawnHint } from "./engine/spawn";
 import { engineFailure, KeshaError, replaceEngineHint, SUPPORT_BUNDLE_HINT, type ErrorEvent, type AsrEvent } from "./engine/events";
-import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
+import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion, reportedEngineVersion } from "./engine-version-marker";
 import { describeToCapabilities, parseDescribe, protocolMismatch, validateArgv, type DescribeDocument, type EngineCapabilities } from "./engine/describe";
 
 export type { EngineCapabilities };
@@ -105,10 +105,9 @@ function failed(run: EngineRun): boolean {
   return reportedFailure(run) || run.invalid.length > 0;
 }
 
-function assertEngineSupported(binPath: string): void {
-  const installed = readInstalledEngineVersion(binPath);
-  if (installed === null || !predatesMinimumEngine(installed)) return;
-  throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${binPath} is v${installed}; this CLI needs v${MIN_ENGINE_VERSION} or newer`, {
+function assertEngineSupported(binPath: string, version: string | null): void {
+  if (version === null || !predatesMinimumEngine(version)) return;
+  throw new KeshaError("E_ENGINE_PROTOCOL", `kesha-engine at ${binPath} is v${version}; this CLI needs v${MIN_ENGINE_VERSION} or newer`, {
     hint: replaceEngineHint(),
     versionMismatch: true,
   });
@@ -132,7 +131,8 @@ export async function getDescribe(opts: RunEngineOptions = {}): Promise<Describe
       hint: spawnHint(),
     });
   }
-  assertEngineSupported(binPath);
+  const recorded = readInstalledEngineVersion(binPath);
+  assertEngineSupported(binPath, recorded);
   if (cachedDescribe?.identity === identity) return cachedDescribe.doc;
   const run = await runEngine(["describe"], opts);
   let doc: DescribeDocument | null = null;
@@ -153,6 +153,7 @@ export async function getDescribe(opts: RunEngineOptions = {}): Promise<Describe
   const mismatch = protocolMismatch(doc, binPath);
   if (mismatch) throw mismatch;
   if (run.invalid.length > 0) throw engineFailure("describe", run, undefined);
+  if (recorded === null) assertEngineSupported(binPath, reportedEngineVersion((await runEngine(["--version"], opts)).stdout));
   cachedDescribe = { identity, doc };
   return doc;
 }

@@ -224,6 +224,7 @@ describe("list_voices() validates against describe before spawning", () => {
       path,
       `#!/bin/sh\nif [ "$1" = "describe" ]; then\n  printf '%s\\n' '${describeJson({ features: ["transcribe"] })}'\n  exit 0\nfi\ntouch '${marker}'\nexit 2\n`,
     );
+    writeFileSync(`${path}.version`, "2.15.0\n");
     await withEngineBin(path, async () => {
       const err = await listVoices().then(
         () => null,

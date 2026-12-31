@@ -485,6 +485,7 @@ printf RIFF
 exit 0
 `,
   );
+  writeFileSync(`${binPath}.version`, "2.15.0\n");
   cleanups.push(saveEngineEnv());
   process.env.KESHA_ENGINE_BIN = binPath;
   return { calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) };

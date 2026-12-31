@@ -16,8 +16,9 @@ path Maks follows when setting up a new machine.
 - `kesha install` does not manage the Bun/npm CLI package itself — use
   `bun add -g @drakulavich/kesha-voice-kit` for that.
 - No model pruning or cleanup of previously installed optional components, except the
-  Vosk files that installing the Russian voice replaces and the model of the removed
-  speaker labels.
+  Vosk files that installing the Russian voice replaces, the model of the removed
+  speaker labels, and the copies macOS compiled from Core ML models. No installed
+  model is removed with those copies.
 
 ## Requirements
 
@@ -458,6 +459,56 @@ cannot be spawned SHALL NOT abort the install.
 > `cleanup_orphan_staging`): Windows keeps last-write time stale while a handle is open,
 > so an in-flight download there cannot be told apart from an orphan.*
 
+### Requirement: A failed install leaves the installed Engine and Sidecar as they were
+
+On darwin-arm64 an install that ends before the new Engine is in place, because the network is down or
+breaks off or because the release does not exist, SHALL leave the installed Engine binary and Sidecar
+as they were, byte for byte.
+
+#### Scenario: Maks updates without a network
+
+- GIVEN Engine 2.15.0 and its `kesha-textlang` are installed
+- WHEN Maks runs `kesha install` for a newer Engine and the network is down
+- THEN the process exits 1, and the Engine and `kesha-textlang` are the same bytes as before
+- AND `kesha say "Hola, buenos días"` still detects Spanish
+
+#### Scenario: The Engine download breaks off after the Sidecar arrived
+
+- GIVEN the new `kesha-textlang` is downloaded and verified
+- WHEN the Engine download breaks off
+- THEN the installed `kesha-textlang` stays, and the new one is deleted
+
+### Requirement: A verified Sidecar replaces the installed one once its Engine is in place
+
+When the Sidecar of a new Engine cannot be downloaded, the installed one SHALL stay and a warning SHALL
+say so. When it fails verification (the release lists no SHA-256 for it, or the download does not
+match), the installed one SHALL be removed. A cached Sidecar that matches neither its Engine's pin nor
+`<file>.signed-sha256` SHALL be removed even when no verified copy can be downloaded.
+
+#### Scenario: Only the Sidecar download fails
+
+- GIVEN the new Engine is in place
+- WHEN the download of its `kesha-textlang` breaks off
+- THEN the installed `kesha-textlang` stays, and the warning says so
+- AND it names `kesha install` as the way to fetch the new one, with `--no-cache` for an `--engine-version` install,
+  which a repeat without that flag leaves as it is
+
+#### Scenario: The new release does not vouch for its Sidecar
+
+- GIVEN the new Engine is in place
+- WHEN its release's SHA256SUMS does not list `kesha-textlang-darwin-arm64`, or the download does not match
+- THEN the installed `kesha-textlang` is removed, and a warning says text language detection will fail
+- AND when it cannot be removed, the warning names the file to delete and the install goes on
+
+#### Scenario: Ira re-runs install without a network over a Sidecar that does not run
+
+- GIVEN the installed Engine is the requested version and `kesha-textlang` does not run
+- WHEN Ira runs `kesha install --engine-version <version>` and the network is down
+- THEN `kesha-textlang` is the same bytes as before, and a warning says text language detection will fail
+
+> *Technical Note — `src/engine-install.ts::stageSidecar` downloads beside the Engine download and touches only
+> its staging file; `placeSidecar` runs after the Recorded Engine version is written (#1998, #1263).*
+
 ### Requirement: The next install resumes a model download the last one did not finish
 
 The Engine SHALL keep the partial of a model file when the download runs out of attempts or
@@ -802,12 +853,80 @@ identifier it has.
 - THEN the new Engine is signed with the same identifier
 - AND the ASR warm-up loads the compiled models instead of compiling them again
 
+### Requirement: Installing a Core ML model file removes the compiled copies first
+
+Whenever `kesha install` on a Mac puts a Core ML model file in place, new, changed or the same again, the
+Engine SHALL first remove `com.apple.e5rt.e5bundlecache` from its own macOS cache, and SHALL report one
+removal once. An install that puts no such file in place SHALL leave the copies.
+
+macOS never deletes a compiled copy, and it runs the old one when only the weights of a model changed.
+
+#### Scenario: Only the weights of a model change
+
+- GIVEN the new Engine pins another `weights/weight.bin` and the same `model.mil`
+- WHEN Maks runs `kesha install`
+- THEN the next transcription runs the new weights
+
+#### Scenario: Another process uses the old model during the download
+
+- GIVEN `kesha serve` compiled the files that are not replaced yet
+- WHEN the next of them is replaced
+- THEN that copy is removed too
+
+#### Scenario: Ira repairs GigaAM with --no-cache
+
+- GIVEN the compiled copy of GigaAM does not match its files
+- WHEN Ira runs `kesha install --gigaam --no-cache`
+- THEN the copies are removed, and the next transcription runs the installed files
+- AND the same holds for `kesha install --gigaam` after a file of the model was deleted
+
+#### Scenario: Maks adds GigaAM
+
+- GIVEN Parakeet is installed and used
+- WHEN Maks runs `kesha install --gigaam`
+- THEN the warm-up compiles Parakeet once more, and GigaAM
+
+#### Scenario: Maks updates to a version with the same models
+
+- WHEN Maks runs `kesha install` from a CLI that pins a newer Engine and the same models
+- THEN the compiled copies stay, and nothing is compiled again
+
+#### Scenario: The download of a new model breaks off
+
+- GIVEN the new Engine pins other bytes for one Core ML file
+- WHEN its download fails
+- THEN the old file and the compiled copies stay
+
+#### Scenario: Another install of the same user
+
+- GIVEN two installs of one user under different `KESHA_HOME`
+- WHEN one of them puts a Core ML model in place
+- THEN the other compiles its models once more on its next run, and works as before
+
+> *Technical Note — `rust/src/models/download.rs::remove_compiled_copies`, called by `write_verified` before the
+> rename. macOS names the cache after the executable (`~/Library/Caches/kesha-engine`) (#2002).*
+
+### Requirement: Compiled copies that cannot be removed do not fail the install
+
+When the compiled copies cannot be removed, the install SHALL go on with one warning. It SHALL name the
+folder, say that a replaced model may go on running in its old version, and say that deleting the folder helps.
+
+A Parakeet bundle that FluidAudio downloads again by itself is not covered: its old copies stay until the
+next Core ML model file is installed or `kesha uninstall`.
+
+#### Scenario: The folder is read-only
+
+- GIVEN `~/Library/Caches/kesha-engine/com.apple.e5rt.e5bundlecache` is read-only
+- WHEN Maks runs `kesha install --gigaam`
+- THEN the model is installed, and one warning names that folder
+
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
 
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
 cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
 printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
-up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
+up Kokoro TTS with a voice this install brought: that of the first requested language other than Russian.
+With only `--tts ru` it SHALL NOT warm up Kokoro.
 
 #### Scenario: First install on Apple Silicon
 
@@ -815,6 +934,13 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 - WHEN Maks runs `kesha install`
 - THEN the ASR warm-up runs and the Engine prints `ASR backend warmed up (dt=<n>ms).`
 - AND subsequent `kesha audio.ogg` invocations start without the ANE compile delay
+
+#### Scenario: Ira installs only the Portuguese voice on Apple Silicon
+
+- GIVEN no English voice is installed
+- WHEN Ira runs `kesha install --tts pt`
+- THEN Kokoro is warmed up with the Portuguese voice
+- AND the install ends without a warning about a missing voice
 
 #### Scenario: Warm-up failure does not block install
 
@@ -833,7 +959,7 @@ up Kokoro TTS, except when only Russian TTS (`--tts ru`) is requested.
 > *Technical Note — cold-start costs: CoreML ANE compile ~20–30 s on darwin-arm64, ORT
 > session init ~500 ms on ONNX. The ASR
 > warm-up instantiates the Backend once. `--no-warmup` is an Engine-level flag the CLI
-> forwards. The Kokoro warm-up calls `kesha-engine say` to prime the FluidAudio CoreML
+> forwards. The Kokoro warm-up calls `kesha-engine say --voice auto --lang <language>` to prime the FluidAudio CoreML
 > cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`
@@ -1124,7 +1250,7 @@ Interactive missing-model errors recommend `kesha init`; the Quick Start SHALL m
 
 ### Requirement: `--engine-version` rejects a bad value and never falls back to the pin
 
-A value that is not an exact SemVer 2.0 version, and a version older than the oldest Engine this CLI runs, SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the binary already installed untouched rather than install the Pinned Engine version in its place.
+A value that is not an exact SemVer 2.0 version, and a version older than the oldest Engine this CLI runs, SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the Engine binary and the Sidecar already installed untouched rather than install the Pinned Engine version in its place.
 
 #### Scenario: Ira names a version that was never released
 
@@ -1132,6 +1258,7 @@ A value that is not an exact SemVer 2.0 version, and a version older than the ol
 - WHEN Ira runs `kesha install --engine-version 9.9.9`
 - THEN the CLI prints an error naming release `v9.9.9` to stderr
 - AND the Pinned Engine version is not installed in its place
+- AND the installed Engine and `kesha-textlang` are the same bytes as before
 - AND the process exits 1
 
 #### Scenario: Ira names something that is not a version

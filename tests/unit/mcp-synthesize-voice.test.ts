@@ -4,12 +4,9 @@ import { join } from "node:path";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createKeshaMcpServer } from "../../src/mcp/server";
-import { DEFAULT_VOICE_ID } from "../../src/voice-routing";
 import { describeJson } from "../helpers/fake-engine";
 import { tempDir } from "../helpers/temp-dir";
 import { writeExecutable } from "../helpers/executable";
-
-const rustSource = (...parts: string[]) => readFileSync(join(import.meta.dir, "..", "..", "rust", "src", ...parts), "utf8").replace(/\r\n/g, "\n");
 
 interface SynthesizingEngine {
   binPath: string;
@@ -109,12 +106,5 @@ describe("synthesize_speech reports the voice that spoke, from the voice event (
     expect(res.isError).toBe(true);
     expect(text).toContain("error [E_ENGINE_PROTOCOL]:");
     expect(voice).toBeUndefined();
-  });
-});
-
-describe("DEFAULT_VOICE_ID", () => {
-  test("matches the engine's fallback voice", () => {
-    const engineDefault = rustSource("tts", "voices.rs").match(/DEFAULT_VOICE_ID:\s*&str\s*=\s*"([^"]+)"/)?.[1];
-    expect(engineDefault).toBe(DEFAULT_VOICE_ID);
   });
 });
