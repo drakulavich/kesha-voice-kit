@@ -1120,7 +1120,7 @@ describe("an install asks no pinned Engine for its languages before checking it 
     );
     const proc = Bun.spawn([process.execPath, "--preload", preload, "-e", entry], {
       cwd: join(import.meta.dir, "../.."),
-      env: { ...process.env, HOME: home, NO_COLOR: "1", FORCE_COLOR: "0" },
+      env: { ...process.env, HOME: home, KESHA_HOME: home, KESHA_LOG_DIR: join(home, "logs"), NO_COLOR: "1", FORCE_COLOR: "0" },
       stdout: "ignore",
       stderr: "pipe",
     });
