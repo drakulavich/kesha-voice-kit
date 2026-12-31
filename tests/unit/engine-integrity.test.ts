@@ -1116,12 +1116,11 @@ describe("an install asks no pinned Engine for its languages before checking it 
       preload,
       `import { engineChecksums } from ${src("engine-install.ts")};\n` +
         `engineChecksums.pins = ${JSON.stringify(pins)};\n` +
-        `const realFetch = globalThis.fetch;\n` +
-        `globalThis.fetch = (async (u, init) => {\n  if (init?.unix) return realFetch(u, init);\n  console.error("download " + u);\n  return new Response(${JSON.stringify(ENGINE)});\n}) as typeof fetch;\n`,
+        `globalThis.fetch = (async (u) => {\n  console.error("download " + u);\n  return new Response(${JSON.stringify(ENGINE)});\n}) as typeof fetch;\n`,
     );
     const proc = Bun.spawn([process.execPath, "--preload", preload, "-e", entry], {
       cwd: join(import.meta.dir, "../.."),
-      env: { ...process.env, HOME: home, KESHA_HOME: home, NO_COLOR: "1", FORCE_COLOR: "0" },
+      env: { ...process.env, HOME: home, NO_COLOR: "1", FORCE_COLOR: "0" },
       stdout: "ignore",
       stderr: "pipe",
     });
@@ -1133,12 +1132,11 @@ describe("an install asks no pinned Engine for its languages before checking it 
   function stageRecordingEngine(): string {
     const binPath = getEngineBinPath();
     const runs = join(tempDir("kesha-altered-runs-"), "runs");
+    writeFileSync(runs, "");
     stageAlteredInstall(binPath, engineVersion);
     writeExecutable(binPath, ALTERED.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
     return runs;
   }
-
-  const recordedRuns = (runs: string) => (existsSync(runs) ? readFileSync(runs, "utf8") : "");
 
   const INSTALLS: [name: string, entry: string][] = [
     ["kesha install", CLI("install")],
@@ -1156,7 +1154,7 @@ describe("an install asks no pinned Engine for its languages before checking it 
 
         const { stderr, exitCode } = await run(entry);
 
-        expect(recordedRuns(runs)).toBe("");
+        expect(readFileSync(runs, "utf8")).toBe("");
         expect(stderr).toContain("does not match its pinned SHA-256");
         expect(stderr).toContain("deleting it and downloading a verified copy");
         expect(readFileSync(getEngineBinPath(), "utf8")).toBe(ENGINE);
@@ -1173,7 +1171,7 @@ describe("an install asks no pinned Engine for its languages before checking it 
 
         const { stderr, exitCode } = await run(entry);
 
-        expect(recordedRuns(runs)).toBe("");
+        expect(readFileSync(runs, "utf8")).toBe("");
         expect(stderr).toContain("[E_CACHE_CORRUPT]");
         expect(stderr).not.toContain("download http");
         expect(exitCode).toBe(1);
@@ -1194,7 +1192,6 @@ describe("an install asks no pinned Engine for its languages before checking it 
       const binPath = stageEngineDir();
       const languages = ["en", "es"].map((code) => ({ code, engines: ["kokoro"] }));
       writeExecutable(binPath, `#!/bin/sh\nprintf '%s\\n' '${describeJson({ backend: "onnx", features: ["tts"], tts: { languages } })}'\n`);
-      writeFileSync(getVersionMarkerPath(binPath), `${engineVersion}\n`);
 
       const { stderr, exitCode } = await run(entry);
 
