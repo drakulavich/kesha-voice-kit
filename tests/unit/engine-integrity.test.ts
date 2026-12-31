@@ -1100,7 +1100,6 @@ describe("a cached install of the pinned engine in a read-only engine dir is sti
   );
 });
 
-// A source checkout carries no injected pin (openspec unified-release D1).
 describe("an install asks no pinned Engine for its languages before checking it (#2015)", () => {
   const src = (path: string) => JSON.stringify(join(import.meta.dir, "../../src", path));
   const CLI = (command: "install" | "init", ...args: string[]) =>
@@ -1206,6 +1205,7 @@ describe("an install asks no pinned Engine for its languages before checking it 
   }
 });
 
+// A source checkout carries no injected pin (openspec unified-release D1).
 describe("without an injected pin, the Engine is held to its release's own SHA256SUMS", () => {
   beforeEach(() => {
     engineChecksums.pins = undefined;
