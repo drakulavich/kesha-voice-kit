@@ -982,9 +982,8 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   // install into a hard error.
   // Hashed before the health probe, so an altered binary is never run.
   const verified = markerMatches ? await verifyCachedAsset(binPath, getEngineBinaryName(), "kesha-engine binary", version, canWriteEngineDir) : null;
-  // What describes an Engine that is gone would outlive a failed download.
-  if (canWriteEngineDir && !existsSync(binPath))
-    for (const path of [getVersionMarkerPath(binPath), signedShaPath(binPath)]) rmSync(path, { recursive: true, force: true });
+  // A marker without its Engine would outlive a failed download.
+  if (canWriteEngineDir && !existsSync(binPath)) rmSync(getVersionMarkerPath(binPath), { force: true });
   const versionMatches = verified !== null && (!canWriteEngineDir || (await engineWorks(binPath)));
   // On read-only fs, --no-cache can't re-download; treat as cache-valid and forward flag to model install.
   const cacheValid = versionMatches && (!noCache || !canWriteEngineDir);

@@ -524,13 +524,11 @@ describe("a cached install of the pinned engine is held to the pin", () => {
   test("an altered engine behind a matching marker is not trusted as a cache hit", async () => {
     const binPath = getEngineBinPath();
     stageAlteredInstall(binPath);
-    writeFileSync(`${binPath}.signed-sha256`, "of the altered engine\n");
     stubRelease(null);
 
     await expect(installEngine({ version: PINNED })).rejects.toThrow("does not match its pinned SHA-256");
 
     expect(existsSync(binPath)).toBe(false);
-    expect(existsSync(`${binPath}.signed-sha256`)).toBe(false);
     expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
   }, 30_000);
 
