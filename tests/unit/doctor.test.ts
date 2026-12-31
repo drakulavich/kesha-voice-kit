@@ -48,8 +48,19 @@ describe("redactDiagnosticValue", () => {
     );
   });
 
-  test("leaves malformed URL-like values unchanged", () => {
-    expect(redactDiagnosticValue("KESHA_MODEL_MIRROR", "https://[broken", "/tmp/home")).toBe("https://[broken");
+  test.each(["https://user:p/ss@example.com/kesha", "user:pass@example.com/kesha", "https://[broken"])(
+    "does not show the mirror URL %p, which may hold a password",
+    (mirror) => {
+      expect(redactDiagnosticValue("KESHA_MODEL_MIRROR", mirror, "/tmp/home")).toBe("<unclear URL, not shown>");
+    },
+  );
+
+  test("strips credentials from a mirror URL with spaces around it", () => {
+    expect(redactDiagnosticValue("KESHA_MODEL_MIRROR", " https://user:pass@example.com/kesha ", "/tmp/home")).toBe("https://example.com/kesha");
+  });
+
+  test("an empty mirror stays empty", () => {
+    expect(redactDiagnosticValue("KESHA_MODEL_MIRROR", "", "/tmp/home")).toBe("");
   });
 
   test("a value that never mentions home is handed back byte for byte", () => {

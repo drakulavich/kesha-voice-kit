@@ -18,7 +18,7 @@ import { isDarwinArm64 } from "./engine-targets";
 import { engineMacosCacheRoots } from "./engine-macos-cache";
 import { fluidExternalRoots, fluidExternalTotalBytes, type FluidExternalRoot } from "./fluid-roots";
 import { diagnosticHomeDir, dirSizeBytes } from "./diagnostic-paths";
-import { collectStatusPaths, type StatusPaths } from "./status";
+import { collectStatusPaths, withoutCredentials, type StatusPaths } from "./status";
 import { getDiagnosticLogStatus, resolveDiagnosticLogDir, type DiagnosticLogStatus } from "./diagnostic-log";
 import modelPlan from "../model-plan.json" with { type: "json" };
 
@@ -174,18 +174,10 @@ function isSecretKey(key: string): boolean {
   return key.split(/[^a-z0-9]+/i).some((part) => secretParts.includes(part.toUpperCase()));
 }
 
-function redactUrl(value: string): string | null {
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return null;
-  try {
-    const url = new URL(value);
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    return url.toString().replace(/\/$/, value.endsWith("/") ? "/" : "");
-  } catch {
-    return null;
-  }
+function redactUrl(key: string, value: string): string | null {
+  const url = value.trim();
+  if (key === "KESHA_MODEL_MIRROR" ? url === "" : !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return null;
+  return withoutCredentials(url);
 }
 
 function redactHomePaths(value: string, homeDir: string): string | null {
@@ -211,7 +203,7 @@ export function redactDiagnosticValue(key: string, value: string | null, homeDir
   if (value === null) return null;
   if (isSecretKey(key)) return "[REDACTED]";
 
-  const url = redactUrl(value);
+  const url = redactUrl(key, value);
   if (url) {
     const redactedUrlPaths = homeDir ? redactHomePaths(url, homeDir) : null;
     return redactedUrlPaths ?? url;
