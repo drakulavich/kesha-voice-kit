@@ -191,9 +191,9 @@ async function retrustCachedAsset(path: string, displayName: string, verified: V
 type CachedAssetCheck = { verified: Verification } | { verified: null; mismatch: string };
 
 /** Holds a cached asset of the pinned release to its pin or signing record, and only reads. `--engine-version` caches are not re-hashed. */
-async function checkCachedAsset(path: string, assetName: string, what: string, version: string): Promise<CachedAssetCheck> {
+async function checkCachedAsset(path: string, assetName: string, what: string, version: string | null): Promise<CachedAssetCheck> {
   // KESHA_ENGINE_BIN names the user's own build, which no release pin describes.
-  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return { verified: UNPINNED };
+  if (version === null || version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return { verified: UNPINNED };
   const expected = await engineChecksums.forRelease(version)(assetName);
   const actual = await sha256OfFile(path);
   if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return { verified: expected.sha256 };
@@ -201,6 +201,13 @@ async function checkCachedAsset(path: string, assetName: string, what: string, v
     verified: null,
     mismatch: `Installed ${what} ${assetName} at ${path} does not match ${expected.source} ` + `(expected sha256 ${expected.sha256}, got ${actual})`,
   };
+}
+
+/** For what only looks at the installed Engine: false for one an install would refuse to run. A file that cannot be read matches nothing. */
+export async function installedEnginePassesCheck(binPath: string): Promise<boolean> {
+  const assetName = engineTarget()?.assetName ?? "kesha-engine";
+  const check = await checkCachedAsset(binPath, assetName, "kesha-engine binary", readInstalledEngineVersion(binPath)).catch(() => null);
+  return check !== null && check.verified !== null;
 }
 
 /** A cached asset that fails its check is deleted so the verified download replaces it (null), or refused when its directory is read-only. */

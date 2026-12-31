@@ -469,6 +469,11 @@ macOS signing has changed its bytes, the `<file>.signed-sha256` record made for 
 `KESHA_ENGINE_BIN` is the user's own build, which no Pinned hash describes: it SHALL still be asked for its TTS languages
 before any download.
 
+`kesha install --plan`, the plan of `kesha init` and its TTS language picker SHALL NOT run an installed Engine that
+records the Pinned Engine version and matches neither the Pinned hash nor that record. The plan SHALL count such an
+Engine, and on darwin-arm64 its Sidecar, as downloads, and the picker SHALL offer the languages of the platform. Neither
+changes a file.
+
 #### Scenario: Ira installs over an altered Engine
 
 - GIVEN the installed Engine records the pinned version, and its file was replaced by another program, which matches
@@ -484,6 +489,27 @@ before any download.
 - THEN the process exits 1 with `E_CACHE_CORRUPT`
 - AND the other program stays in place and is never run
 
+#### Scenario: Ira plans over an altered Engine
+
+- GIVEN the same altered Engine on an Apple Silicon Mac
+- WHEN Ira runs `kesha install --plan`, with or without `--tts ru`
+- THEN the process exits 0, the Engine and its Sidecar are marked `needed`, and
+  `Expected Kesha-managed network for this run` counts both
+- AND the other program is never run and stays in place
+
+#### Scenario: Ira picks languages over an altered Engine
+
+- GIVEN the same altered Engine
+- WHEN Ira runs `kesha init` in a terminal
+- THEN the TTS language picker offers the languages of her platform
+- AND neither the picker nor the plan after it runs the other program
+
+#### Scenario: Maks plans over an Engine macOS signed again
+
+- GIVEN an installed Engine of the pinned version whose bytes macOS signing changed, and whose signing record matches
+- WHEN Maks runs `kesha install --plan`
+- THEN the Engine is marked `cached` and answers for the models it has
+
 #### Scenario: Maks names his own Engine
 
 - GIVEN `KESHA_ENGINE_BIN` names an ONNX Engine on an Apple Silicon Mac, as the Nix build does
@@ -492,9 +518,10 @@ before any download.
 - AND nothing is downloaded
 
 > *Technical Note — sources: `src/cli/install.ts::probeCapabilitiesForInstall` (the only question before the check),
-> `src/engine-install.ts::installLockedEngine` and `verifyCachedAsset` (the Pinned hash or the signing record).
-> A cached Engine of another release (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.
-> `kesha install --plan` and the prompts of `kesha init` install nothing and still ask the installed Engine.*
+> `src/engine-install.ts::installLockedEngine` and `checkCachedAsset` (the Pinned hash or the signing record), which
+> `verifyCachedAsset` follows with the repair and `installedEnginePassesCheck` answers for `src/install-plan.ts::renderInstallPlan`
+> and `src/cli/init.ts::promptTtsLangs`.
+> A cached Engine of another release (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.*
 
 ### Requirement: A failed install leaves the installed Engine and Sidecar as they were
 
@@ -743,8 +770,8 @@ pack SHALL appear as components sized from the pinned manifest.
 
 `Expected Kesha-managed network for this run` SHALL count, of each listed component, the files that are missing or
 have another size than the pinned one, and with `--no-cache` every file. A component of which only a part is
-downloaded SHALL say how much. The plan compares sizes and hashes nothing: a file of the pinned size with other
-bytes is not counted, though the install replaces it.
+downloaded SHALL say how much. The plan compares model files by size and hashes none of them: a model file of the
+pinned size with other bytes is not counted, though the install replaces it.
 
 #### Scenario: Maks updates from a version that lacked one small file
 

@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
 import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
-import { checkEngineWritable, SIDECARS } from "./engine-install";
+import { checkEngineWritable, installedEnginePassesCheck, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
@@ -239,8 +239,8 @@ function fluidAsrComponent(states: ModelStates | null): PlanComponent {
   };
 }
 
-function engineIsCached(binPath: string, version: string): boolean {
-  return existsSync(binPath) && readInstalledEngineVersion(binPath) === version;
+async function engineIsCached(binPath: string, version: string): Promise<boolean> {
+  return existsSync(binPath) && readInstalledEngineVersion(binPath) === version && (await installedEnginePassesCheck(binPath));
 }
 
 function buildEngineComponent(noCache: boolean, version: string, engineCached: boolean): PlanComponent {
@@ -602,12 +602,12 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
 
   const version = options.engineVersion ?? engineVersion;
 
-  const probed = await getEngineCapabilities().catch(() => null);
-  const engineCached = engineIsCached(binPath, version);
+  const engineCached = await engineIsCached(binPath, version);
   const engineKept = engineCached && !(noCache && checkEngineWritable(engineDir));
-  const coreml = planBackendIsCoreml(options, engineKept ? probed : null);
-  // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728).
-  const engineStates = probed && engineKept ? await engineModelStates() : null;
+  // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728), and may be altered (#2022).
+  const probed = engineKept ? await getEngineCapabilities().catch(() => null) : null;
+  const coreml = planBackendIsCoreml(options, probed);
+  const engineStates = probed ? await engineModelStates() : null;
   // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml

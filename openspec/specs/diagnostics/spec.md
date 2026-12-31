@@ -1026,7 +1026,7 @@ invariants, not options:
 
 ### Requirement: The install plan follows the Engine the install leaves behind
 
-Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it.
+Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it. An installed Engine of the pinned version that matches neither its Pinned hash nor its signing record is one the install replaces.
 
 #### Scenario: The plan for a custom Engine the install replaces
 
