@@ -193,7 +193,7 @@ type CachedAssetCheck = { verified: Verification } | { verified: null; mismatch:
 /** Holds a cached asset of the pinned release to its pin or signing record, and only reads. `--engine-version` caches are not re-hashed. */
 async function checkCachedAsset(path: string, assetName: string, what: string, version: string | null): Promise<CachedAssetCheck> {
   // KESHA_ENGINE_BIN names the user's own build, which no release pin describes.
-  if (version === null || version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return { verified: UNPINNED };
+  if (version !== engineChecksums.pins?.version || process.env.KESHA_ENGINE_BIN || !existsSync(path)) return { verified: UNPINNED };
   const expected = await engineChecksums.forRelease(version)(assetName);
   const actual = await sha256OfFile(path);
   if (actual === expected.sha256 || readSignedSha(path) === `${expected.sha256} ${actual}`) return { verified: expected.sha256 };

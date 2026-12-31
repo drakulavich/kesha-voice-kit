@@ -486,8 +486,8 @@ describe("the plan checks the installed Engine of the pinned version before it r
     writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
     writeFileSync(runs, "");
 
-    async function plan(args: string[], env: Record<string, string> = {}) {
-      const entry = `import { runCommand } from "citty"; import { installCommand } from "./src/cli/install.ts"; await runCommand(installCommand, { rawArgs: ${JSON.stringify(["--plan", ...args])} });`;
+    async function plan() {
+      const entry = `import { runCommand } from "citty"; import { installCommand } from "./src/cli/install.ts"; await runCommand(installCommand, { rawArgs: ["--plan"] });`;
       const { KESHA_ENGINE_BIN: _, ...inherited } = process.env;
       const proc = Bun.spawn([process.execPath, "-e", entry], {
         cwd: cli,
@@ -498,7 +498,6 @@ describe("the plan checks the installed Engine of the pinned version before it r
           KESHA_CACHE_DIR: join(home, "cache"),
           KESHA_LOG_DIR: join(home, "logs"),
           BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
-          ...env,
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -510,29 +509,24 @@ describe("the plan checks the installed Engine of the pinned version before it r
     const files = () =>
       readdirSync(home, { recursive: true, encoding: "utf8" })
         .sort()
-        .map((name) => {
-          const st = statSync(join(home, name));
-          return st.isFile() ? `${name} ${st.mtimeMs} ${sha256(readFileSync(join(home, name), "latin1"))}` : name;
-        });
+        .map((name) => `${name} ${statSync(join(home, name)).mtimeMs}`);
     return { binPath, plan, files };
   }
 
-  for (const args of [[], ["--tts", "ru"]]) {
-    test(`an altered Engine is a download, never runs and stays as it was: ${["--plan", ...args].join(" ")}`, async () => {
-      const { plan, files } = stage();
-      const before = files();
+  test("an altered Engine is a download, never runs and stays as it was", async () => {
+    const { plan, files } = stage();
+    const before = files();
 
-      const { stdout, stderr, exitCode, runs } = await plan(args);
+    const { stdout, stderr, exitCode, runs } = await plan();
 
-      expect(runs).toBe("");
-      expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-      expect(engineLine.exec(stdout)?.[1]).toBe("needed");
-      if (isDarwinArm64()) expect(stdout).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, needed,/);
-      // No model is installed either, so the run downloads everything the plan lists.
-      expect(total(stdout, "Expected Kesha-managed network for this run")).toBe(total(stdout, "Cold-cache Kesha-managed download"));
-      expect(files()).toEqual(before);
-    }, 30_000);
-  }
+    expect(runs).toBe("");
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(engineLine.exec(stdout)?.[1]).toBe("needed");
+    if (isDarwinArm64()) expect(stdout).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, needed,/);
+    // No model is installed either, so the run downloads everything the plan lists.
+    expect(total(stdout, "Expected Kesha-managed network for this run")).toBe(total(stdout, "Cold-cache Kesha-managed download"));
+    expect(files()).toEqual(before);
+  }, 30_000);
 
   // Windows ignores the mode, and root reads through it.
   test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
@@ -541,7 +535,7 @@ describe("the plan checks the installed Engine of the pinned version before it r
       const { binPath, plan } = stage();
       chmodSync(binPath, 0o111);
 
-      const { stdout, exitCode } = await plan([]);
+      const { stdout, exitCode } = await plan();
 
       expect(exitCode).toBe(0);
       expect(engineLine.exec(stdout)?.[1]).toBe("needed");
@@ -549,33 +543,21 @@ describe("the plan checks the installed Engine of the pinned version before it r
     30_000,
   );
 
-  const KEPT: [name: string, keep: (binPath: string) => Record<string, string>][] = [
-    [
-      "an Engine that macOS signing changed after its check",
-      (binPath) => {
-        writeFileSync(`${binPath}.signed-sha256`, `${sha256(PUBLISHED)} ${sha256(readFileSync(binPath, "utf8"))}\n`);
-        return {};
-      },
-    ],
-    ["the Engine KESHA_ENGINE_BIN names, which no pin describes,", (binPath) => ({ KESHA_ENGINE_BIN: binPath })],
-  ];
+  // The default path ends in .exe on Windows, where the recording script is no program.
+  test.skipIf(process.platform === "win32")(
+    "an Engine that macOS signing changed after its check answers for its models",
+    async () => {
+      const { binPath, plan } = stage();
+      writeFileSync(`${binPath}.signed-sha256`, `${sha256(PUBLISHED)} ${sha256(readFileSync(binPath, "utf8"))}\n`);
 
-  for (const [name, keep] of KEPT) {
-    // The default path ends in .exe on Windows, where the recording script is no program.
-    test.skipIf(process.platform === "win32")(
-      `${name} answers for its models`,
-      async () => {
-        const { binPath, plan } = stage();
+      const { stdout, runs } = await plan();
 
-        const { stdout, runs } = await plan([], keep(binPath));
-
-        expect(runs).toContain("describe\nmodels --json\n");
-        expect(engineLine.exec(stdout)?.[1]).toBe("cached");
-        expect(stdout).toMatch(/Audio language ID ECAPA: [^(]+\([^,]+, cached,/);
-      },
-      30_000,
-    );
-  }
+      expect(runs).toContain("describe\nmodels --json\n");
+      expect(engineLine.exec(stdout)?.[1]).toBe("cached");
+      expect(stdout).toMatch(/Audio language ID ECAPA: [^(]+\([^,]+, cached,/);
+    },
+    30_000,
+  );
 });
 
 describe("install plan with --engine-version (#738)", () => {

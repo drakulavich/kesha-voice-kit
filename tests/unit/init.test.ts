@@ -163,8 +163,7 @@ describe("init cancelled at a prompt (Exploratory S4-F1)", () => {
     }, 20_000);
   }
 
-  const perAsset = <T>(value: T) => Object.fromEntries(downloadedAssetNames().map((name) => [name, value]));
-  const PINNED = { pins: { version: engineVersion, sha256: perAsset("a".repeat(64)), size: perAsset(1) } };
+  const PINNED = { pins: { version: engineVersion, sha256: Object.fromEntries(downloadedAssetNames().map((name) => [name, "a".repeat(64)])) } };
   const PICKERS: [name: string, pins: object, ownBuild: boolean, asked: boolean][] = [
     ["does not run an altered Engine of the pinned version, and offers the platform's languages", PINNED, false, false],
     ["offers the languages of the Engine KESHA_ENGINE_BIN names", PINNED, true, true],
