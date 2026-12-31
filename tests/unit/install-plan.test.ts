@@ -486,8 +486,8 @@ describe("the plan checks the installed Engine of the pinned version before it r
     writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
     writeFileSync(runs, "");
 
-    async function plan() {
-      const entry = `import { runCommand } from "citty"; import { installCommand } from "./src/cli/install.ts"; await runCommand(installCommand, { rawArgs: ["--plan"] });`;
+    async function plan(...args: string[]) {
+      const entry = `import { runCommand } from "citty"; import { installCommand } from "./src/cli/install.ts"; await runCommand(installCommand, { rawArgs: ${JSON.stringify(["--plan", ...args])} });`;
       const { KESHA_ENGINE_BIN: _, ...inherited } = process.env;
       const proc = Bun.spawn([process.execPath, "-e", entry], {
         cwd: cli,
@@ -526,6 +526,14 @@ describe("the plan checks the installed Engine of the pinned version before it r
     // No model is installed either, so the run downloads everything the plan lists.
     expect(total(stdout, "Expected Kesha-managed network for this run")).toBe(total(stdout, "Cold-cache Kesha-managed download"));
     expect(files()).toEqual(before);
+  }, 30_000);
+
+  test("an altered Engine does not run when the plan is for another release either", async () => {
+    const { plan } = stage();
+
+    const { exitCode, runs } = await plan("--engine-version", "8.8.8");
+
+    expect({ exitCode, runs }).toEqual({ exitCode: 0, runs: "" });
   }, 30_000);
 
   // Windows ignores the mode, and root reads through it.
