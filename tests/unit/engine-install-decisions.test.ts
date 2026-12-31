@@ -423,18 +423,27 @@ describe("Kokoro warmup follows the languages asked for", () => {
     60_000,
   );
 
-  darwinArmTest(
-    "an English install warms the Kokoro cache",
-    async () => {
-      stageInstalledEngine("kesha-warm-en-");
-      stubRelease();
+  for (const [ttsLangs, lang] of [
+    [["en"], "en"],
+    [["pt"], "pt"],
+    [["ru", "zh"], "zh"],
+    [["it", "en"], "it"],
+  ] as const)
+    darwinArmTest(
+      `--tts ${ttsLangs.join(" ")} warms Kokoro with the ${lang} voice it installed`,
+      async () => {
+        stageInstalledEngine("kesha-warm-lang-");
+        stubRelease();
 
-      await installEngine({ ttsLangs: ["en"] });
+        await installEngine({ ttsLangs: [...ttsLangs] });
 
-      expect(engineInvocations().some((a) => a.startsWith("say"))).toBe(true);
-    },
-    60_000,
-  );
+        const says = engineInvocations().filter((a) => a.startsWith("say"));
+        expect(says).toHaveLength(1);
+        expect(says[0]).toStartWith(`say --voice auto --lang ${lang} --out `);
+        expect(says[0]).toEndWith(".wav Kesha warmup.");
+      },
+      60_000,
+    );
 
   // The warmup is an optimisation; a failing one must not cost the user their install.
   darwinArmTest(
@@ -468,13 +477,13 @@ describe("a Kokoro warmup that outlives its timeout", () => {
       log.warn = (msg: string) => void warnings.push(msg);
       const startedAt = performance.now();
       try {
-        await warmDarwinKokoro(binPath, 200);
+        await warmDarwinKokoro(binPath, "en", 200);
       } finally {
         log.warn = savedWarn;
       }
 
       expect(performance.now() - startedAt).toBeLessThan(5_000);
-      expect(warnings).toEqual(["FluidAudio Kokoro warmup timed out; first `kesha say en-*` may still be slow."]);
+      expect(warnings).toEqual(["FluidAudio Kokoro warmup timed out; the first `kesha say` may still be slow."]);
     },
     30_000,
   );

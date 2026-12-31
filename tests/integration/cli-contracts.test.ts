@@ -2498,7 +2498,7 @@ exit 2
 
     const warning =
       "FluidAudio Kokoro warmup skipped (error [E_INVALID_ARG]: kesha-engine say does not accept --out\n" +
-      "  hint: the installed kesha-engine is older than this CLI and lacks --out; run `kesha install` to fetch the engine this CLI expects); first `kesha say en-*` may still be slow.";
+      "  hint: the installed kesha-engine is older than this CLI and lacks --out; run `kesha install` to fetch the engine this CLI expects); the first `kesha say` may still be slow.";
     expectContract(run, { exitCode: 0, stdoutContains: ["Backend installed successfully"], stderrContains: [warning] });
     expect(run.stderr.split(warning).length - 1).toBe(1);
     expect(existsSync(sayMarker)).toBe(false);
