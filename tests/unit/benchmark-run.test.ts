@@ -1,9 +1,23 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { alive, cleanEnv, installed, interpreter, run, timeResident, type Answer, type Resident } from "../../scripts/benchmark-run";
 import { waitForPidExit, waitForPidFile } from "../helpers/process";
 import { tempDir } from "../helpers/temp-dir";
+
+/**
+ * `run`, whose timeout fires once the shell program has written its pid to `$0`, however slow its start (#2009).
+ * It writes from a subshell: a trap that runs before `echo … > file` is over would print into that file.
+ */
+function runUntilReady(program: string): ReturnType<typeof run> {
+  const pidFile = join(tempDir("kesha-benchmark-"), "pid");
+  const timer = spyOn(globalThis, "setTimeout").mockImplementationOnce(((fire: () => void) => void waitForPidFile(pidFile).then(fire)) as never);
+  try {
+    return run(["sh", "-c", program, pidFile], {}, 200);
+  } finally {
+    timer.mockRestore();
+  }
+}
 
 // The benchmark runs on macOS; Windows has no process groups to kill.
 describe.skipIf(process.platform === "win32")("benchmark run", () => {
@@ -15,16 +29,15 @@ describe.skipIf(process.platform === "win32")("benchmark run", () => {
   });
 
   test("a timeout asks first, so the CLI can stop an Engine in a group of its own", async () => {
-    const done = await run(["sh", "-c", "trap 'sleep 1.2; echo engine stopped; exit 143' TERM; sleep 4 & wait"], {}, 200);
+    const done = await runUntilReady(`trap 'sleep 1.2; echo engine stopped; exit 143' TERM; (echo $$ > "$0"); sleep 4 & wait`);
 
     expect([done.code, done.stdout]).toEqual([143, "engine stopped\n"]);
   });
 
   test("a timeout kills a program that ignores the request", async () => {
-    const done = await run(["sh", "-c", "trap '' TERM; sleep 4.5; true"], {}, 200);
+    const done = await runUntilReady(`trap '' TERM; (echo $$ > "$0"); sleep 4.5; true`);
 
-    expect(done.code).not.toBe(0);
-    expect(done.seconds).toBeLessThan(4);
+    expect(done.code).toBe(128 + 9);
   });
 
   test("a timeout leaves no child that ignores the request and holds no pipe", async () => {
