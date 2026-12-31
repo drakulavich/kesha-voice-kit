@@ -160,10 +160,14 @@ describe("activeModelMirror (#121)", () => {
     ["https://user:p/a?s#s@mirror.example.com/models", "<unclear URL, not shown>"],
     ["https://mirror.example.com/npm/@kesha/models", "<unclear URL, not shown>"],
     ["user:pass@mirror.example.com/models?next=https://example.com", "<unclear URL, not shown>"],
-    ["https://user:pass", "<unclear URL, not shown>"],
   ])("shows %s as %s, as the engine does", (mirror, shown) => {
     process.env.KESHA_MODEL_MIRROR = mirror;
     expect(activeModelMirror()).toBe(shown);
+  });
+
+  test("does not show a URL whose password stands where the port should", () => {
+    process.env.KESHA_MODEL_MIRROR = "https://user:pass";
+    expect(activeModelMirror()).toBe("<unclear URL, not shown>");
   });
 });
 
