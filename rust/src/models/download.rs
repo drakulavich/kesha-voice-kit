@@ -474,13 +474,7 @@ fn download_attempt(
     // one resumes from (#889).
     let staged = staging.as_ref().map_or(0, Staging::len);
 
-    let failed = |what: String| {
-        model_download_error(format!(
-            "GET {} ({}): {what}",
-            without_credentials(url),
-            f.rel_path
-        ))
-    };
+    let shown = without_credentials(url);
     let mut request = download_request(url, HEADER_BUDGET, BODY_STALL_BUDGET);
     if staged > 0 {
         request = request.header("range", format!("bytes={staged}-"));
@@ -489,7 +483,7 @@ fn download_attempt(
         Ok(response) => response,
         Err(e) => {
             return Err(AttemptFailure {
-                err: failed(e.to_string()),
+                err: model_download_error(format!("GET {shown} ({}): {e}", f.rel_path)),
                 reason: e.to_string(),
                 retry_after: None,
                 max_attempts: ureq_error_attempts(&e),
@@ -510,7 +504,7 @@ fn download_attempt(
             Err(_) => staging.discard(),
         }
         return Err(AttemptFailure {
-            err: failed(format!("HTTP {status}")),
+            err: model_download_error(format!("GET {shown} ({}): HTTP {status}", f.rel_path)),
             reason: "stale partial discarded".to_string(),
             retry_after: None,
             max_attempts: MAX_DOWNLOAD_ATTEMPTS,
@@ -523,7 +517,7 @@ fn download_attempt(
             .and_then(|v| v.to_str().ok())
             .and_then(parse_retry_after);
         return Err(AttemptFailure {
-            err: failed(format!("HTTP {status}")),
+            err: model_download_error(format!("GET {shown} ({}): HTTP {status}", f.rel_path)),
             reason: format!("HTTP {status}"),
             retry_after,
             max_attempts: if status_is_transient(status) {
