@@ -1026,7 +1026,7 @@ invariants, not options:
 
 ### Requirement: The install plan follows the Engine the install leaves behind
 
-Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it. An installed Engine of the pinned version that matches neither its Pinned hash nor its signing record is one the install replaces.
+Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed Engine's Backend when the install keeps that Engine, and of the Backend the release ships for this platform when it replaces it.
 
 #### Scenario: The plan for a custom Engine the install replaces
 
@@ -1038,7 +1038,7 @@ Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed 
 ### Requirement: Model install state comes from the Engine's own checks
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.
-When the install would replace that Engine with another version, the plan SHALL compare the files on disk with the planned ones instead.
+When the install would replace that Engine, the plan SHALL compare the files on disk with the planned ones instead.
 
 #### Scenario: Maks checks status on a working install
 

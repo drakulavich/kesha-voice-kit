@@ -469,11 +469,6 @@ macOS signing has changed its bytes, the `<file>.signed-sha256` record made for 
 `KESHA_ENGINE_BIN` is the user's own build, which no Pinned hash describes: it SHALL still be asked for its TTS languages
 before any download.
 
-`kesha install --plan`, the plan of `kesha init` and its TTS language picker SHALL NOT run an installed Engine that
-records the Pinned Engine version and matches neither the Pinned hash nor that record. The plan SHALL count such an
-Engine, and on darwin-arm64 its Sidecar, as downloads, and the picker SHALL offer the languages of the platform. Neither
-changes a file.
-
 #### Scenario: Ira installs over an altered Engine
 
 - GIVEN the installed Engine records the pinned version, and its file was replaced by another program, which matches
@@ -489,9 +484,28 @@ changes a file.
 - THEN the process exits 1 with `E_CACHE_CORRUPT`
 - AND the other program stays in place and is never run
 
+#### Scenario: Maks names his own Engine
+
+- GIVEN `KESHA_ENGINE_BIN` names an ONNX Engine on an Apple Silicon Mac, as the Nix build does
+- WHEN Maks runs `kesha install --tts ja`, with or without `--plan`
+- THEN the process exits 2 with `E_INVALID_ARG`, listing the languages that Engine names
+- AND nothing is downloaded
+
+> *Technical Note — sources: `src/cli/install.ts::probeCapabilitiesForInstall` (the only question before the check),
+> `src/engine-install.ts::installLockedEngine` and `verifyCachedAsset` (the check of `checkCachedAsset`, then the repair).
+> A cached Engine of another release (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.*
+
+### Requirement: The plan and the language picker check an installed Pinned Engine before they run it
+
+`kesha install --plan`, the plan of `kesha init` and its TTS language picker SHALL NOT run an installed Engine that
+records the Pinned Engine version and matches neither the Pinned hash nor its signing record. The plan SHALL count such an
+Engine, and on darwin-arm64 its Sidecar, as downloads, and the picker SHALL offer the languages of the platform. Neither
+changes a file.
+
 #### Scenario: Ira plans over an altered Engine
 
-- GIVEN the same altered Engine on an Apple Silicon Mac
+- GIVEN an Apple Silicon Mac whose installed Engine records the pinned version, and its file was replaced by another
+  program, which matches neither the Pinned hash nor the signing record
 - WHEN Ira runs `kesha install --plan`, with or without `--tts ru`
 - THEN the process exits 0, the Engine and its Sidecar are marked `needed`, and
   `Expected Kesha-managed network for this run` counts both
@@ -510,18 +524,9 @@ changes a file.
 - WHEN Maks runs `kesha install --plan`
 - THEN the Engine is marked `cached` and answers for the models it has
 
-#### Scenario: Maks names his own Engine
-
-- GIVEN `KESHA_ENGINE_BIN` names an ONNX Engine on an Apple Silicon Mac, as the Nix build does
-- WHEN Maks runs `kesha install --tts ja`, with or without `--plan`
-- THEN the process exits 2 with `E_INVALID_ARG`, listing the languages that Engine names
-- AND nothing is downloaded
-
-> *Technical Note — sources: `src/cli/install.ts::probeCapabilitiesForInstall` (the only question before the check),
-> `src/engine-install.ts::installLockedEngine` and `checkCachedAsset` (the Pinned hash or the signing record), which
-> `verifyCachedAsset` follows with the repair and `installedEnginePassesCheck` answers for `src/install-plan.ts::renderInstallPlan`
-> and `src/cli/init.ts::promptTtsLangs`.
-> A cached Engine of another release (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.*
+> *Technical Note — sources: `src/engine-install.ts::installedEnginePassesCheck` (the check of an install, `checkCachedAsset`,
+> without its repair), `src/install-plan.ts::renderInstallPlan`, `src/cli/init.ts::promptTtsLangs`. What an install does not
+> hash, they do not hash either.*
 
 ### Requirement: A failed install leaves the installed Engine and Sidecar as they were
 
