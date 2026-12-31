@@ -42,7 +42,7 @@ code never needs sanitizing.
 ### `E_CACHE_CORRUPT`
 
 - A cached model file failed SHA-256 verification: `kesha install --no-cache` re-fetches it; if `KESHA_MODEL_MIRROR` is set, check that the mirror serves the pinned file.
-- A freshly downloaded engine binary did not match its pinned SHA-256: it is deleted, never installed. Re-run `kesha install`, and report it if the mismatch persists.
+- A freshly downloaded engine binary did not match its pinned SHA-256: it is deleted, never installed, and an engine installed before stays. Re-run `kesha install`, and report it if the mismatch persists.
 - A cached engine binary or sidecar in a read-only engine directory no longer matches its pin: it is left in place and not run. Make the directory writable and re-run `kesha install`.
 
 ### `E_INSTALL_RACE`

@@ -448,9 +448,9 @@ cannot be spawned SHALL NOT abort the install.
 - THEN the second run leaves the first run's staging file alone
 - AND a staging file older than 24 hours is removed instead
 
-> *Technical Note — sources: `src/progress.ts::streamResponseToFile` (stages to
+> *Technical Note — sources: `src/progress.ts::streamResponseToStaging` and `publishStaging` (stage to
 > `<dest>.part.<pid>.<n>` — unique per call, since two concurrent calls in one process
-> would share a pid — renames on success, sweeps orphans older than `STALE_STAGING_MS`),
+> would share a pid — rename once verified, sweep orphans older than `STALE_STAGING_MS`),
 > `src/engine-health.ts::probeExecutable`, `src/engine-install.ts::installEngine`
 > (health-gated cache validity; skipped on a read-only engine directory, where nothing
 > could be repaired anyway), `src/engine-install.ts::sidecarNeedsDownload`,
@@ -461,9 +461,9 @@ cannot be spawned SHALL NOT abort the install.
 
 ### Requirement: A failed install leaves the installed Engine and Sidecar as they were
 
-On darwin-arm64 an install that ends before the new Engine is in place, because the network is down or
-breaks off or because the release does not exist, SHALL leave the installed Engine binary and Sidecar
-as they were, byte for byte.
+An install that ends before the new Engine is in place, because the network is down or breaks off, the release
+does not exist, or the Engine download does not match its SHA-256, SHALL leave the installed Engine binary, its
+Recorded Engine version and, on darwin-arm64, the Sidecar as they were, byte for byte.
 
 #### Scenario: Maks updates without a network
 
@@ -477,6 +477,19 @@ as they were, byte for byte.
 - GIVEN the new `kesha-textlang` is downloaded and verified
 - WHEN the Engine download breaks off
 - THEN the installed `kesha-textlang` stays, and the new one is deleted
+
+#### Scenario: The Engine download does not match its SHA-256
+
+- GIVEN Engine 2.15.0 is installed and works
+- WHEN Maks runs `kesha install` for a newer Engine and the downloaded binary does not match its SHA-256
+- THEN the process exits 1 with `E_CACHE_CORRUPT`, and the download is deleted
+- AND Engine 2.15.0 and its `kesha-textlang` stay and still run
+
+#### Scenario: A first install downloads an Engine that does not match its SHA-256
+
+- GIVEN no Engine is installed
+- WHEN Ira runs `kesha install` and the downloaded binary does not match its SHA-256
+- THEN the install fails, and neither an Engine nor a staging file is left
 
 ### Requirement: A verified Sidecar replaces the installed one once its Engine is in place
 

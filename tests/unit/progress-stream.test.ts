@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { applyBackpressure, streamResponseToFile } from "../../src/progress";
+import { applyBackpressure, publishStaging, streamResponseToStaging } from "../../src/progress";
 
 // The sweep of stale staging files never runs on Windows (src/progress.ts).
 const posixTest = process.platform === "win32" ? test.skip : test;
@@ -16,7 +16,13 @@ function responseOf(body: string): Response {
   return new Response(bytes, { headers: { "content-length": String(bytes.length) } });
 }
 
-describe("streamResponseToFile flushes before resolving", () => {
+async function streamResponseToFile(res: Response, dest: string, label: string): Promise<number> {
+  const { stagingPath, bytes } = await streamResponseToStaging(res, dest, label);
+  publishStaging(stagingPath, dest);
+  return bytes;
+}
+
+describe("a download flushes before resolving", () => {
   test("the full payload is on disk when the promise resolves", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-stream-"));
     try {
@@ -53,7 +59,7 @@ describe("streamResponseToFile flushes before resolving", () => {
   });
 });
 
-describe("streamResponseToFile publishes atomically (#770)", () => {
+describe("a download is published atomically (#770)", () => {
   /** Streams `prefix`, then fails — the shape of a Ctrl-C or a dropped connection mid-download. */
   function failingResponse(prefix: string, message: string): Response {
     const body = new ReadableStream<Uint8Array>({
@@ -88,6 +94,20 @@ describe("streamResponseToFile publishes atomically (#770)", () => {
       await expect(streamResponseToFile(failingResponse("truncated", "connection reset"), dest, "payload")).rejects.toThrow(/connection reset/);
 
       expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a download that cannot be put in place leaves no staging file behind", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kesha-stream-unplaced-"));
+    try {
+      const dest = join(dir, "kesha-engine");
+      mkdirSync(join(dest, "not-a-file"), { recursive: true });
+
+      await expect(streamResponseToFile(responseOf("engine bytes"), dest, "payload")).rejects.toThrow(/EISDIR|ENOTEMPTY|EPERM|EACCES|EEXIST/);
+
+      expect(readdirSync(dir)).toEqual(["kesha-engine"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

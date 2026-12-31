@@ -16,7 +16,7 @@ import { log } from "./log";
 import { type AssetPins, engineVersion, injectedEnginePins } from "./package-info";
 import { PATH_ERRNOS } from "./path-errnos";
 import { keshaCacheDir } from "./paths";
-import { createLiveStatus, publishStaging, streamResponseToFile, streamResponseToStaging, sweepStagingFiles } from "./progress";
+import { createLiveStatus, publishStaging, streamResponseToStaging, sweepStagingFiles } from "./progress";
 import { interruptedRun } from "./process-tree";
 import { getVersionMarkerPath, readInstalledEngineVersion, writeInstalledEngineVersion } from "./engine-version-marker";
 
@@ -653,14 +653,12 @@ async function downloadEngine(binPath: string, binaryName: string, version: stri
   }
 
   try {
-    await streamResponseToFile(res, binPath, "kesha-engine binary");
+    const { stagingPath } = await streamResponseToStaging(res, binPath, "kesha-engine binary");
+    const refusal = await rejectMismatchedDownload(stagingPath, `kesha-engine binary ${binaryName}`, version, expected);
+    if (refusal) throw new KeshaError("E_CACHE_CORRUPT", refusal, { hint: MISMATCH_HINT });
+    publishStaging(stagingPath, binPath);
   } catch (e) {
     throw e instanceof KeshaError ? e : (engineWriteFailure(binPath, e) ?? e);
-  }
-  const refusal = await rejectMismatchedDownload(binPath, `kesha-engine binary ${binaryName}`, version, expected);
-  if (refusal) {
-    rmSync(getVersionMarkerPath(binPath), { force: true });
-    throw new KeshaError("E_CACHE_CORRUPT", refusal, { hint: MISMATCH_HINT });
   }
   chmodSync(binPath, 0o755);
   await trustVerifiedDownload(binPath, "kesha-engine binary", expected.sha256);
@@ -976,6 +974,8 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   // install into a hard error.
   // Hashed before the health probe, so an altered binary is never run.
   const verified = markerMatches ? await verifyCachedAsset(binPath, getEngineBinaryName(), "kesha-engine binary", version, canWriteEngineDir) : null;
+  // An altered Engine is deleted there, and a marker without its Engine would outlive a failed download.
+  if (markerMatches && !verified) rmSync(getVersionMarkerPath(binPath), { force: true });
   const versionMatches = verified !== null && (!canWriteEngineDir || (await engineWorks(binPath)));
   // On read-only fs, --no-cache can't re-download; treat as cache-valid and forward flag to model install.
   const cacheValid = versionMatches && (!noCache || !canWriteEngineDir);
