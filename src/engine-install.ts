@@ -16,7 +16,7 @@ import { log } from "./log";
 import { type AssetPins, engineVersion, injectedEnginePins } from "./package-info";
 import { PATH_ERRNOS } from "./path-errnos";
 import { keshaCacheDir } from "./paths";
-import { createLiveStatus, streamResponseToFile, sweepStagingFiles } from "./progress";
+import { createLiveStatus, publishStaging, streamResponseToFile, streamResponseToStaging, sweepStagingFiles } from "./progress";
 import { interruptedRun } from "./process-tree";
 import { getVersionMarkerPath, readInstalledEngineVersion, writeInstalledEngineVersion } from "./engine-version-marker";
 
@@ -344,49 +344,65 @@ function darwinTrustBinary(path: string, displayName: string, identity = ["--pre
   }
 }
 
-/**
- * Fetch a single Swift sidecar and place it next to the engine binary on
- * darwin-arm64. Best-effort: 404s and network errors log a warning and return — the corresponding
- * feature simply won't be available. The user keeps everything else.
- */
-async function downloadSidecar(spec: SidecarSpec, binPath: string, version: string, checksums: (assetName: string) => Promise<ExpectedSha256>): Promise<void> {
-  if (!isDarwinArm64()) return;
+type SidecarDownload = { stagingPath: string; sha256: string } | { failure: string; unverified: boolean };
 
-  const sidecarPath = join(dirname(binPath), spec.fileBasename);
-  const url = `https://github.com/${GITHUB_REPO}/releases/download/v${version}/${spec.assetName}`;
+/** Downloads and verifies a Swift sidecar beside its destination without touching the installed one. Best-effort: never rejects. */
+async function stageSidecar(
+  spec: SidecarSpec,
+  binPath: string,
+  version: string,
+  checksums: (assetName: string) => Promise<ExpectedSha256>,
+): Promise<SidecarDownload | null> {
+  if (!isDarwinArm64()) return null;
 
   let expected: ExpectedSha256;
   try {
     expected = await checksums(spec.assetName);
   } catch (e) {
-    rmSync(sidecarPath, { force: true });
-    log.warn(`Could not verify ${spec.displayName} for v${version} (${errorMessage(e)}); ${spec.unavailableHint}.`);
-    return;
+    return { failure: `Could not verify ${spec.displayName} for v${version} (${errorMessage(e)})`, unverified: true };
   }
 
   let res: Response;
   try {
-    res = await fetch(url, { redirect: "follow" });
+    res = await fetch(`https://github.com/${GITHUB_REPO}/releases/download/v${version}/${spec.assetName}`, { redirect: "follow" });
   } catch (e) {
-    log.warn(`Could not fetch ${spec.displayName} (${errorMessage(e)}); ${spec.unavailableHint}.`);
-    return;
+    return { failure: `Could not fetch ${spec.displayName} (${errorMessage(e)})`, unverified: false };
   }
+  if (!res.ok) return { failure: `${spec.displayName} not in release v${version} (HTTP ${res.status})`, unverified: false };
 
-  if (!res.ok) {
-    log.warn(`${spec.displayName} not in release v${version} (HTTP ${res.status}); ${spec.unavailableHint}.`);
-    return;
-  }
-
-  // Catch stream/chmod failures so a sidecar error can't poison the engine install.
   try {
-    await streamResponseToFile(res, sidecarPath, spec.displayName);
-    const refusal = await rejectMismatchedDownload(sidecarPath, `${spec.displayName} ${spec.assetName}`, version, expected);
-    if (refusal) {
-      log.warn(`${refusal}\n  Fix: ${MISMATCH_HINT}\n  ${spec.displayName} not installed; ${spec.unavailableHint}.`);
-      return;
+    const { stagingPath } = await streamResponseToStaging(res, join(dirname(binPath), spec.fileBasename), spec.displayName);
+    const refusal = await rejectMismatchedDownload(stagingPath, `${spec.displayName} ${spec.assetName}`, version, expected);
+    if (refusal) return { failure: `${refusal}\n  Fix: ${MISMATCH_HINT}\n  ${spec.displayName} not installed`, unverified: true };
+    return { stagingPath, sha256: expected.sha256 };
+  } catch (e) {
+    return { failure: `${spec.displayName} install failed (${errorMessage(e)})`, unverified: false };
+  }
+}
+
+/** Runs only once the Engine the sidecar belongs to is in place; `replaced` says this install put it there. */
+async function placeSidecar(spec: SidecarSpec, binPath: string, download: SidecarDownload | null, replaced: boolean): Promise<void> {
+  if (!download) return;
+  const sidecarPath = join(dirname(binPath), spec.fileBasename);
+  if ("failure" in download) {
+    let outcome = spec.unavailableHint;
+    if (replaced && download.unverified) {
+      // The previous release's helper must not run beside an Engine whose own helper failed verification (#1263).
+      try {
+        rmSync(sidecarPath, { force: true });
+      } catch (e) {
+        outcome = `the one from the previous install could not be removed (${errorMessage(e)}); delete ${sidecarPath}`;
+      }
+    } else if (replaced && existsSync(sidecarPath)) {
+      outcome = "the one from the previous install stays; run `kesha install` again to fetch the new one, with `--no-cache` if you pass `--engine-version`";
     }
-    chmodSync(sidecarPath, 0o755);
-    await trustVerifiedDownload(sidecarPath, spec.displayName, expected.sha256);
+    log.warn(`${download.failure}; ${outcome}.`);
+    return;
+  }
+  try {
+    chmodSync(download.stagingPath, 0o755);
+    publishStaging(download.stagingPath, sidecarPath);
+    await trustVerifiedDownload(sidecarPath, spec.displayName, download.sha256);
     log.progress(`${spec.displayName} installed (${spec.availableHint}).`);
   } catch (e) {
     log.warn(`${spec.displayName} install failed (${errorMessage(e)}); ${spec.unavailableHint}.`);
@@ -513,7 +529,7 @@ async function refreshCachedEngine(binPath: string, verified: Verification, canW
         }
         if (sidecar) await retrustCachedAsset(path, spec.displayName, sidecar);
         if (await sidecarNeedsDownload(spec, engineDir)) {
-          await downloadSidecar(spec, binPath, version, checksums);
+          await placeSidecar(spec, binPath, await stageSidecar(spec, binPath, version, checksums), false);
         }
       }),
     );
@@ -601,38 +617,35 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
     log.progress(`Replacing engine v${installedVersion} → v${version}...`);
   }
   const binaryName = getEngineBinaryName();
-  const url = `https://github.com/${GITHUB_REPO}/releases/download/v${version}/${binaryName}`;
 
   mkdirSync(dirname(binPath), { recursive: true });
 
   // Overlap sidecar fetches with the engine fetch (~15-30s saved on cold install).
   const checksums = engineChecksums.forRelease(version);
-  const sidecarPromises = SIDECARS.map((s) => downloadSidecar(s, binPath, version, checksums));
-  // If the engine fetch throws, silence in-flight sidecar rejections so unhandledRejection doesn't obscure the engine error.
-  const muteSidecarRejections = () => {
-    for (const p of sidecarPromises) p.catch(() => {});
-  };
-
-  let expected: ExpectedSha256;
+  const sidecars = SIDECARS.map((spec) => ({ spec, download: stageSidecar(spec, binPath, version, checksums) }));
   try {
-    expected = await checksums(binaryName);
+    await downloadEngine(binPath, binaryName, version, checksums);
   } catch (e) {
-    muteSidecarRejections();
+    for (const { download } of sidecars) void download.then((d) => d && "stagingPath" in d && rmSync(d.stagingPath, { force: true })).catch(() => {});
     throw e;
   }
+  await Promise.all(sidecars.map(async ({ spec, download }) => placeSidecar(spec, binPath, await download, true)));
+}
+
+async function downloadEngine(binPath: string, binaryName: string, version: string, checksums: (assetName: string) => Promise<ExpectedSha256>): Promise<void> {
+  const url = `https://github.com/${GITHUB_REPO}/releases/download/v${version}/${binaryName}`;
+  const expected = await checksums(binaryName);
 
   let res: Response;
   try {
     res = await fetch(url, { redirect: "follow" });
   } catch (e) {
-    muteSidecarRejections();
     throw new KeshaError("E_MODEL_DOWNLOAD", `Failed to fetch engine binary: ${errorMessage(e)}`, {
       hint: NETWORK_HINT,
     });
   }
 
   if (!res.ok) {
-    muteSidecarRejections();
     // Names the tag: nothing falls back to the pin, so the caller must see which release 404ed.
     throw new KeshaError("E_MODEL_DOWNLOAD", `Failed to download engine binary from release v${version} (HTTP ${res.status})`, {
       hint: `check https://github.com/${GITHUB_REPO}/releases for available versions.`,
@@ -642,12 +655,10 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
   try {
     await streamResponseToFile(res, binPath, "kesha-engine binary");
   } catch (e) {
-    muteSidecarRejections();
     throw e instanceof KeshaError ? e : (engineWriteFailure(binPath, e) ?? e);
   }
   const refusal = await rejectMismatchedDownload(binPath, `kesha-engine binary ${binaryName}`, version, expected);
   if (refusal) {
-    muteSidecarRejections();
     rmSync(getVersionMarkerPath(binPath), { force: true });
     throw new KeshaError("E_CACHE_CORRUPT", refusal, { hint: MISMATCH_HINT });
   }
@@ -657,7 +668,6 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
   await waitUntilSpawnable(binPath);
   writeInstalledEngineVersion(binPath, version);
   log.progress(`Engine binary downloaded (v${version}).`);
-  await Promise.all(sidecarPromises);
 }
 
 /**

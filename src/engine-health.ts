@@ -3,6 +3,7 @@ import { ENGINE_PROBE_TIMEOUT_MS, getDescribe, getEngineBinPath, type EngineCapa
 import { describeToCapabilities } from "./engine/describe";
 import { KeshaError } from "./engine/events";
 import { runEngineProcess } from "./engine/spawn";
+import { reportedEngineVersion } from "./engine-version-marker";
 
 export type ExecutableHealth = { status: "ok" } | { status: "missing" } | { status: "unusable"; detail: string };
 
@@ -63,7 +64,7 @@ export async function readExecutableVersion(binPath: string, timeoutMs = ENGINE_
   } catch {
     return null;
   }
-  return /(\d+\.\d+\.\d+[0-9A-Za-z.+-]*)/.exec(stdout)?.[1] ?? null;
+  return reportedEngineVersion(stdout);
 }
 
 export type EngineFunctionalHealth =

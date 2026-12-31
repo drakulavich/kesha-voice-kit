@@ -189,6 +189,30 @@ A platform pre-check that runs before anything is downloaded SHALL report `E_UNS
 
 > *Technical Note — no Engine is needed to know the platform, so the pre-check runs before any describe document exists. `assertPlatformCanInstall` in `src/engine-install.ts`; see the describe requirement's Technical Note for where it runs relative to `--plan`, the lock and the download.*
 
+### Requirement: An Engine older than the oldest supported version is refused
+
+Every command that needs the Engine SHALL refuse one older than 2.15.0 with `E_ENGINE_PROTOCOL` and a hint that names `kesha install`. The version is the Recorded Engine version; when none is recorded, the CLI SHALL ask the Engine for it with `--version`. The answer is kept with the describe document: once an Engine is accepted, later calls in the process SHALL NOT ask again. An Engine that names no version SHALL be used.
+
+#### Scenario: Maks points the CLI at an old Engine without a recorded version
+
+- GIVEN `KESHA_ENGINE_BIN` names an Engine 2.14.0 with no `.version` file beside it
+- WHEN Maks runs `kesha say "Hello"`, `kesha note.ogg` or `kesha status --check`
+- THEN it exits 1, and stderr has `is v2.14.0; this CLI needs v2.15.0 or newer` and a hint that names `kesha install`
+
+#### Scenario: Ira runs an Engine built from source
+
+- GIVEN `KESHA_ENGINE_BIN` names an Engine built from this repository, with no `.version` file beside it
+- WHEN Ira runs `kesha note.ogg`
+- THEN the transcript is printed
+
+#### Scenario: An Engine that kesha install placed
+
+- GIVEN the Recorded Engine version is 2.15.0
+- WHEN Ira runs `kesha note.ogg`
+- THEN the CLI does not start the Engine to ask for its version
+
+> *Technical Note — `assertEngineSupported` in `src/engine.ts`, called by `getDescribe`, which every command goes through before it uses the Engine; `MIN_ENGINE_VERSION` in `src/engine-version-marker.ts` (#1993, #1999).*
+
 ### Requirement: The protocol version is a gate, not a label
 
 The CLI SHALL refuse to use an Engine whose describe document reports a `protocolVersion` other than 4, and SHALL report the refusal as the Error code `E_ENGINE_PROTOCOL` with a hint naming the remedy.

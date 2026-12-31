@@ -458,6 +458,56 @@ cannot be spawned SHALL NOT abort the install.
 > `cleanup_orphan_staging`): Windows keeps last-write time stale while a handle is open,
 > so an in-flight download there cannot be told apart from an orphan.*
 
+### Requirement: A failed install leaves the installed Engine and Sidecar as they were
+
+On darwin-arm64 an install that ends before the new Engine is in place, because the network is down or
+breaks off or because the release does not exist, SHALL leave the installed Engine binary and Sidecar
+as they were, byte for byte.
+
+#### Scenario: Maks updates without a network
+
+- GIVEN Engine 2.15.0 and its `kesha-textlang` are installed
+- WHEN Maks runs `kesha install` for a newer Engine and the network is down
+- THEN the process exits 1, and the Engine and `kesha-textlang` are the same bytes as before
+- AND `kesha say "Hola, buenos días"` still detects Spanish
+
+#### Scenario: The Engine download breaks off after the Sidecar arrived
+
+- GIVEN the new `kesha-textlang` is downloaded and verified
+- WHEN the Engine download breaks off
+- THEN the installed `kesha-textlang` stays, and the new one is deleted
+
+### Requirement: A verified Sidecar replaces the installed one once its Engine is in place
+
+When the Sidecar of a new Engine cannot be downloaded, the installed one SHALL stay and a warning SHALL
+say so. When it fails verification (the release lists no SHA-256 for it, or the download does not
+match), the installed one SHALL be removed. A cached Sidecar that matches neither its Engine's pin nor
+`<file>.signed-sha256` SHALL be removed even when no verified copy can be downloaded.
+
+#### Scenario: Only the Sidecar download fails
+
+- GIVEN the new Engine is in place
+- WHEN the download of its `kesha-textlang` breaks off
+- THEN the installed `kesha-textlang` stays, and the warning says so
+- AND it names `kesha install` as the way to fetch the new one, with `--no-cache` for an `--engine-version` install,
+  which a repeat without that flag leaves as it is
+
+#### Scenario: The new release does not vouch for its Sidecar
+
+- GIVEN the new Engine is in place
+- WHEN its release's SHA256SUMS does not list `kesha-textlang-darwin-arm64`, or the download does not match
+- THEN the installed `kesha-textlang` is removed, and a warning says text language detection will fail
+- AND when it cannot be removed, the warning names the file to delete and the install goes on
+
+#### Scenario: Ira re-runs install without a network over a Sidecar that does not run
+
+- GIVEN the installed Engine is the requested version and `kesha-textlang` does not run
+- WHEN Ira runs `kesha install --engine-version <version>` and the network is down
+- THEN `kesha-textlang` is the same bytes as before, and a warning says text language detection will fail
+
+> *Technical Note — `src/engine-install.ts::stageSidecar` downloads beside the Engine download and touches only
+> its staging file; `placeSidecar` runs after the Recorded Engine version is written (#1998, #1263).*
+
 ### Requirement: The next install resumes a model download the last one did not finish
 
 The Engine SHALL keep the partial of a model file when the download runs out of attempts or
@@ -1084,7 +1134,7 @@ Interactive missing-model errors recommend `kesha init`; the Quick Start SHALL m
 
 ### Requirement: `--engine-version` rejects a bad value and never falls back to the pin
 
-A value that is not an exact SemVer 2.0 version, and a version older than the oldest Engine this CLI runs, SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the binary already installed untouched rather than install the Pinned Engine version in its place.
+A value that is not an exact SemVer 2.0 version, and a version older than the oldest Engine this CLI runs, SHALL be rejected before any network call, with exit 2. A version with no published release SHALL fail with an error naming the release it looked for, with exit 1, and SHALL leave the Engine binary and the Sidecar already installed untouched rather than install the Pinned Engine version in its place.
 
 #### Scenario: Ira names a version that was never released
 
@@ -1092,6 +1142,7 @@ A value that is not an exact SemVer 2.0 version, and a version older than the ol
 - WHEN Ira runs `kesha install --engine-version 9.9.9`
 - THEN the CLI prints an error naming release `v9.9.9` to stderr
 - AND the Pinned Engine version is not installed in its place
+- AND the installed Engine and `kesha-textlang` are the same bytes as before
 - AND the process exits 1
 
 #### Scenario: Ira names something that is not a version
