@@ -463,14 +463,16 @@ cannot be spawned SHALL NOT abort the install.
 
 ### Requirement: An install checks an installed Pinned Engine before it runs it
 
-When the Recorded Engine version is the Pinned Engine version and that is the version being installed, `kesha install`,
-`kesha init --yes` and the Core API's `install()` SHALL NOT run the installed Engine for any purpose, the list of TTS
-languages included, before its SHA-256 has matched the Pinned hash. An Engine named by `KESHA_ENGINE_BIN` is the user's own
-build: no Pinned hash describes it, and it SHALL still be asked for its TTS languages before anything is downloaded.
+When the installed Engine records the Pinned Engine version being installed, `kesha install`, `kesha init --yes` and
+`install()` SHALL NOT run it, not even for its TTS languages, before its SHA-256 has matched the Pinned hash or, once
+macOS signing has changed its bytes, the `<file>.signed-sha256` record made for that hash. An Engine named by
+`KESHA_ENGINE_BIN` is the user's own build, which no Pinned hash describes: it SHALL still be asked for its TTS languages
+before any download.
 
 #### Scenario: Ira installs over an altered Engine
 
-- GIVEN the installed Engine records the pinned version, and its file was replaced by another program
+- GIVEN the installed Engine records the pinned version, and its file was replaced by another program, which matches
+  neither the Pinned hash nor the signing record
 - WHEN Ira runs `kesha install --tts ru`
 - THEN the CLI warns that the Engine does not match its pinned SHA-256, and downloads and installs a verified copy
 - AND the other program is never run
@@ -490,8 +492,8 @@ build: no Pinned hash describes it, and it SHALL still be asked for its TTS lang
 - AND nothing is downloaded
 
 > *Technical Note — sources: `src/cli/install.ts::probeCapabilitiesForInstall` (the only question before the check),
-> `src/engine-install.ts::installLockedEngine` and `verifyCachedAsset`. A cached Engine of another release
-> (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.
+> `src/engine-install.ts::installLockedEngine` and `verifyCachedAsset` (the Pinned hash or the signing record).
+> A cached Engine of another release (`--engine-version`), and any Engine of a source checkout, which carries no pins, is not hashed again: its download was.
 > `kesha install --plan` and the prompts of `kesha init` install nothing and still ask the installed Engine.*
 
 ### Requirement: A failed install leaves the installed Engine and Sidecar as they were
