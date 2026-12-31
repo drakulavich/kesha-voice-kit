@@ -17,7 +17,7 @@ function responseOf(body: string): Response {
 }
 
 async function streamResponseToFile(res: Response, dest: string, label: string): Promise<number> {
-  const { stagingPath, bytes } = await streamResponseToStaging(res, dest, label);
+  const { stagingPath, bytes } = await streamResponseToStaging(res, dest, label, async () => {});
   publishStaging(stagingPath, dest);
   return bytes;
 }

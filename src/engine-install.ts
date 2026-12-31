@@ -133,16 +133,19 @@ async function sha256OfFile(path: string): Promise<string> {
   return hasher.digest("hex");
 }
 
-/** Deletes a download that does not hash to `expected` and returns the refusal; null when it matches. */
-async function rejectMismatchedDownload(path: string, what: string, version: string, expected: ExpectedSha256): Promise<string | null> {
+/** For `streamResponseToStaging`, which deletes a download this refuses. */
+async function verifyDownload(path: string, what: string, version: string, expected: ExpectedSha256): Promise<void> {
   const actual = await sha256OfFile(path);
-  if (actual === expected.sha256) return null;
-  rmSync(path, { force: true });
-  return (
-    `${what} from release v${version} does not match ${expected.source}: ` +
-    `expected sha256 ${expected.sha256}, got ${actual}. The download was corrupted or altered, ` +
-    "so it was deleted instead of installed."
-  );
+  if (actual !== expected.sha256) {
+    throw new KeshaError(
+      "E_CACHE_CORRUPT",
+      `${what} from release v${version} does not match ${expected.source}: ` +
+        `expected sha256 ${expected.sha256}, got ${actual}. The download was corrupted or altered, ` +
+        "so it was deleted instead of installed.",
+      { hint: MISMATCH_HINT },
+    );
+  }
+  chmodSync(path, 0o755);
 }
 
 /** `<pin> <sha256 after codesign>` for a file that was verified before `darwinTrustBinary` rewrote it. */
@@ -352,6 +355,7 @@ async function stageSidecar(
   binPath: string,
   version: string,
   checksums: (assetName: string) => Promise<ExpectedSha256>,
+  signal?: AbortSignal,
 ): Promise<SidecarDownload | null> {
   if (!isDarwinArm64()) return null;
 
@@ -364,18 +368,21 @@ async function stageSidecar(
 
   let res: Response;
   try {
-    res = await fetch(`https://github.com/${GITHUB_REPO}/releases/download/v${version}/${spec.assetName}`, { redirect: "follow" });
+    res = await fetch(`https://github.com/${GITHUB_REPO}/releases/download/v${version}/${spec.assetName}`, { redirect: "follow", signal });
   } catch (e) {
     return { failure: `Could not fetch ${spec.displayName} (${errorMessage(e)})`, unverified: false };
   }
   if (!res.ok) return { failure: `${spec.displayName} not in release v${version} (HTTP ${res.status})`, unverified: false };
 
   try {
-    const { stagingPath } = await streamResponseToStaging(res, join(dirname(binPath), spec.fileBasename), spec.displayName);
-    const refusal = await rejectMismatchedDownload(stagingPath, `${spec.displayName} ${spec.assetName}`, version, expected);
-    if (refusal) return { failure: `${refusal}\n  Fix: ${MISMATCH_HINT}\n  ${spec.displayName} not installed`, unverified: true };
+    const { stagingPath } = await streamResponseToStaging(res, join(dirname(binPath), spec.fileBasename), spec.displayName, (path) =>
+      verifyDownload(path, `${spec.displayName} ${spec.assetName}`, version, expected),
+    );
     return { stagingPath, sha256: expected.sha256 };
   } catch (e) {
+    if (e instanceof KeshaError && e.code === "E_CACHE_CORRUPT") {
+      return { failure: `${e.message}\n  Fix: ${MISMATCH_HINT}\n  ${spec.displayName} not installed`, unverified: true };
+    }
     return { failure: `${spec.displayName} install failed (${errorMessage(e)})`, unverified: false };
   }
 }
@@ -400,7 +407,6 @@ async function placeSidecar(spec: SidecarSpec, binPath: string, download: Sideca
     return;
   }
   try {
-    chmodSync(download.stagingPath, 0o755);
     publishStaging(download.stagingPath, sidecarPath);
     await trustVerifiedDownload(sidecarPath, spec.displayName, download.sha256);
     log.progress(`${spec.displayName} installed (${spec.availableHint}).`);
@@ -622,11 +628,14 @@ async function fetchEngineBinary(binPath: string, installedVersion: string | nul
 
   // Overlap sidecar fetches with the engine fetch (~15-30s saved on cold install).
   const checksums = engineChecksums.forRelease(version);
-  const sidecars = SIDECARS.map((spec) => ({ spec, download: stageSidecar(spec, binPath, version, checksums) }));
+  const engineFailed = new AbortController();
+  const sidecars = SIDECARS.map((spec) => ({ spec, download: stageSidecar(spec, binPath, version, checksums, engineFailed.signal) }));
   try {
     await downloadEngine(binPath, binaryName, version, checksums);
   } catch (e) {
-    for (const { download } of sidecars) void download.then((d) => d && "stagingPath" in d && rmSync(d.stagingPath, { force: true })).catch(() => {});
+    engineFailed.abort();
+    // Awaited, or the CLI exits before the staging files are gone.
+    await Promise.allSettled(sidecars.map(({ download }) => download.then((d) => d && "stagingPath" in d && rmSync(d.stagingPath, { force: true }))));
     throw e;
   }
   await Promise.all(sidecars.map(async ({ spec, download }) => placeSidecar(spec, binPath, await download, true)));
@@ -653,14 +662,13 @@ async function downloadEngine(binPath: string, binaryName: string, version: stri
   }
 
   try {
-    const { stagingPath } = await streamResponseToStaging(res, binPath, "kesha-engine binary");
-    const refusal = await rejectMismatchedDownload(stagingPath, `kesha-engine binary ${binaryName}`, version, expected);
-    if (refusal) throw new KeshaError("E_CACHE_CORRUPT", refusal, { hint: MISMATCH_HINT });
+    const { stagingPath } = await streamResponseToStaging(res, binPath, "kesha-engine binary", (path) =>
+      verifyDownload(path, `kesha-engine binary ${binaryName}`, version, expected),
+    );
     publishStaging(stagingPath, binPath);
   } catch (e) {
     throw e instanceof KeshaError ? e : (engineWriteFailure(binPath, e) ?? e);
   }
-  chmodSync(binPath, 0o755);
   await trustVerifiedDownload(binPath, "kesha-engine binary", expected.sha256);
   // Marker last: writing it first sends the retry down the cacheValid branch, which never waits.
   await waitUntilSpawnable(binPath);
@@ -974,8 +982,9 @@ async function installLockedEngine(binPath: string, request: EngineInstallReques
   // install into a hard error.
   // Hashed before the health probe, so an altered binary is never run.
   const verified = markerMatches ? await verifyCachedAsset(binPath, getEngineBinaryName(), "kesha-engine binary", version, canWriteEngineDir) : null;
-  // An altered Engine is deleted there, and a marker without its Engine would outlive a failed download.
-  if (markerMatches && !verified) rmSync(getVersionMarkerPath(binPath), { force: true });
+  // What describes an Engine that is gone would outlive a failed download.
+  if (canWriteEngineDir && !existsSync(binPath))
+    for (const path of [getVersionMarkerPath(binPath), signedShaPath(binPath)]) rmSync(path, { recursive: true, force: true });
   const versionMatches = verified !== null && (!canWriteEngineDir || (await engineWorks(binPath)));
   // On read-only fs, --no-cache can't re-download; treat as cache-valid and forward flag to model install.
   const cacheValid = versionMatches && (!noCache || !canWriteEngineDir);
