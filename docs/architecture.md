@@ -297,6 +297,10 @@ share that directory, so another one compiles its models again on its next run. 
 anything in those places that Kesha did not create; the CLI package stays for
 its package manager to remove.
 
+`kesha install` deletes the compiled copies of all models, not only of the one it
+installs, before it puts a Core ML model file in place. Another install of the
+same user then prepares its own again.
+
 ## Build, test & release
 
 - **TS tests:** `tests/unit/` + `tests/integration/`, run with `bun test` /

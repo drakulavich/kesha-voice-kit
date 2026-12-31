@@ -16,8 +16,9 @@ path Maks follows when setting up a new machine.
 - `kesha install` does not manage the Bun/npm CLI package itself — use
   `bun add -g @drakulavich/kesha-voice-kit` for that.
 - No model pruning or cleanup of previously installed optional components, except the
-  Vosk files that installing the Russian voice replaces and the model of the removed
-  speaker labels.
+  Vosk files that installing the Russian voice replaces, the model of the removed
+  speaker labels, and the copies macOS compiled from Core ML models. No installed
+  model is removed with those copies.
 
 ## Requirements
 
@@ -803,6 +804,73 @@ identifier it has.
 - WHEN Maks runs `kesha install` from a CLI that pins a newer Engine
 - THEN the new Engine is signed with the same identifier
 - AND the ASR warm-up loads the compiled models instead of compiling them again
+
+### Requirement: Installing a Core ML model file removes the compiled copies first
+
+Whenever `kesha install` on a Mac puts a Core ML model file in place, new, changed or the same again, the
+Engine SHALL first remove `com.apple.e5rt.e5bundlecache` from its own macOS cache, and SHALL report one
+removal once. An install that puts no such file in place SHALL leave the copies.
+
+macOS never deletes a compiled copy, and it runs the old one when only the weights of a model changed.
+
+#### Scenario: Only the weights of a model change
+
+- GIVEN the new Engine pins another `weights/weight.bin` and the same `model.mil`
+- WHEN Maks runs `kesha install`
+- THEN the next transcription runs the new weights
+
+#### Scenario: Another process uses the old model during the download
+
+- GIVEN `kesha serve` compiled the files that are not replaced yet
+- WHEN the next of them is replaced
+- THEN that copy is removed too
+
+#### Scenario: Ira repairs GigaAM with --no-cache
+
+- GIVEN the compiled copy of GigaAM does not match its files
+- WHEN Ira runs `kesha install --gigaam --no-cache`
+- THEN the copies are removed, and the next transcription runs the installed files
+- AND the same holds for `kesha install --gigaam` after a file of the model was deleted
+
+#### Scenario: Maks adds GigaAM
+
+- GIVEN Parakeet is installed and used
+- WHEN Maks runs `kesha install --gigaam`
+- THEN the warm-up compiles Parakeet once more, and GigaAM
+
+#### Scenario: Maks updates to a version with the same models
+
+- WHEN Maks runs `kesha install` from a CLI that pins a newer Engine and the same models
+- THEN the compiled copies stay, and nothing is compiled again
+
+#### Scenario: The download of a new model breaks off
+
+- GIVEN the new Engine pins other bytes for one Core ML file
+- WHEN its download fails
+- THEN the old file and the compiled copies stay
+
+#### Scenario: Another install of the same user
+
+- GIVEN two installs of one user under different `KESHA_HOME`
+- WHEN one of them puts a Core ML model in place
+- THEN the other compiles its models once more on its next run, and works as before
+
+> *Technical Note — `rust/src/models/download.rs::remove_compiled_copies`, called by `write_verified` before the
+> rename. macOS names the cache after the executable (`~/Library/Caches/kesha-engine`) (#2002).*
+
+### Requirement: Compiled copies that cannot be removed do not fail the install
+
+When the compiled copies cannot be removed, the install SHALL go on with one warning. It SHALL name the
+folder, say that a replaced model may go on running in its old version, and say that deleting the folder helps.
+
+A Parakeet bundle that FluidAudio downloads again by itself is not covered: its old copies stay until the
+next Core ML model file is installed or `kesha uninstall`.
+
+#### Scenario: The folder is read-only
+
+- GIVEN `~/Library/Caches/kesha-engine/com.apple.e5rt.e5bundlecache` is read-only
+- WHEN Maks runs `kesha install --gigaam`
+- THEN the model is installed, and one warning names that folder
 
 ### Requirement: Warm-up runs after download; `--no-warmup` skips it; failures are non-fatal
 
