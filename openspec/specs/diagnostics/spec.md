@@ -238,12 +238,25 @@ strings. Redaction SHALL be opt-in for `kesha doctor` and always on for
 > `redactHomePaths`, applied only when the `redact` option is set;
 > `src/support-bundle.ts::createSupportBundle` hardcodes it.*
 
+### Requirement: `kesha status` names the Model mirror without its credentials
+
+`kesha status` and `kesha status --json` SHALL name the Model mirror without the user name,
+password and query of its URL, as `kesha install` does (see `installation`).
+
+#### Scenario: The status names a mirror with a password
+
+- GIVEN `KESHA_MODEL_MIRROR=https://user:pass@mirror.example.com/models`
+- WHEN Maks runs `kesha status` or `kesha status --json`
+- THEN the mirror is shown as `https://mirror.example.com/models`
+- AND neither `user` nor `pass` is printed
+
+> *Technical Note — `src/status.ts::withoutCredentials`.*
+
 ### Requirement: `kesha status` shows engine and voice install state
 
 `kesha status` SHALL print a concise install summary: Engine binary path and install
 status; Backend, protocol version, and features (from the describe document); Bun runtime
-version and platform; active Model mirror (when `KESHA_MODEL_MIRROR` is set), named without
-its credentials as `kesha install` names it (see `installation`), in `--json` too; and the
+version and platform; active Model mirror (when `KESHA_MODEL_MIRROR` is set); and the
 list of installed TTS Voice ids. When the Engine is not installed, it SHALL print an
 actionable setup hint (`kesha init` when stdin, stdout and stderr are terminals, `kesha install`
 otherwise) and exit 0.
@@ -255,13 +268,6 @@ otherwise) and exit 0.
 - THEN the output shows a green check for the Engine binary and its backend
 - AND lists `en-am_michael` (and other installed Kokoro voices) under TTS voices
 - AND the process exits 0
-
-#### Scenario: The status names a mirror with a password
-
-- GIVEN `KESHA_MODEL_MIRROR=https://user:pass@mirror.example.com/models`
-- WHEN Maks runs `kesha status` or `kesha status --json`
-- THEN the mirror is shown as `https://mirror.example.com/models`
-- AND neither `user` nor `pass` is printed
 
 #### Scenario: Maks sees disk usage
 
