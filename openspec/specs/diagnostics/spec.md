@@ -95,8 +95,8 @@ to stdout.
 > `KESHA_DEBUG`, `KESHA_LOG_DIR`, `KESHA_KOKORO_COMPUTE_UNITS` and
 > `KESHA_INSTALL_LOCK_WAIT_SECS`); `KESHA_DEBUG_FD` is no longer among them. Secret-pattern
 > detection splits the key on non-alphanumeric characters and checks each part against
-> `["TOKEN","KEY","SECRET","PASSWORD","CREDENTIAL","AUTH"]`. URL redaction strips
-> `username`, `password`, `search`, and `hash`. Home-path redaction rewrites the
+> `["TOKEN","KEY","SECRET","PASSWORD","CREDENTIAL","AUTH"]`. URL redaction is
+> `src/status.ts::withoutCredentials`, the rule `kesha install` follows for the Model mirror. Home-path redaction rewrites the
 > exact home prefix to `~`; case-insensitive on Windows. The `paths` object comes from
 > `src/state-paths.ts::resolveStatePaths`; its path values and the `KESHA_HOME` value in the
 > env snapshot pass through that same home-prefix redaction.*
@@ -222,6 +222,12 @@ strings. Redaction SHALL be opt-in for `kesha doctor` and always on for
 - THEN the env snapshot shows `https://mirror.example.com/models`
 - AND the process exits 0
 
+#### Scenario: Sona's mirror password should have been escaped
+
+- GIVEN `KESHA_MODEL_MIRROR=https://user:p/ss@mirror.example.com/models`
+- WHEN Sona runs `kesha doctor --redact` or `kesha support-bundle`
+- THEN the env snapshot shows `<unclear URL, not shown>`, and no part of the URL
+
 #### Scenario: Maks runs doctor without the flag
 
 - GIVEN `KESHA_HOME` points under Maks's home directory
@@ -236,7 +242,8 @@ strings. Redaction SHALL be opt-in for `kesha doctor` and always on for
 
 `kesha status` SHALL print a concise install summary: Engine binary path and install
 status; Backend, protocol version, and features (from the describe document); Bun runtime
-version and platform; active Model mirror (when `KESHA_MODEL_MIRROR` is set); and the
+version and platform; active Model mirror (when `KESHA_MODEL_MIRROR` is set), named without
+its credentials as `kesha install` names it (see `installation`), in `--json` too; and the
 list of installed TTS Voice ids. When the Engine is not installed, it SHALL print an
 actionable setup hint (`kesha init` when stdin, stdout and stderr are terminals, `kesha install`
 otherwise) and exit 0.
@@ -248,6 +255,13 @@ otherwise) and exit 0.
 - THEN the output shows a green check for the Engine binary and its backend
 - AND lists `en-am_michael` (and other installed Kokoro voices) under TTS voices
 - AND the process exits 0
+
+#### Scenario: The status names a mirror with a password
+
+- GIVEN `KESHA_MODEL_MIRROR=https://user:pass@mirror.example.com/models`
+- WHEN Maks runs `kesha status` or `kesha status --json`
+- THEN the mirror is shown as `https://mirror.example.com/models`
+- AND neither `user` nor `pass` is printed
 
 #### Scenario: Maks sees disk usage
 

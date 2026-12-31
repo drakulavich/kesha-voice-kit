@@ -266,9 +266,15 @@ function notInstalled(message: string): KeshaError {
   return new KeshaError("E_MODEL_MISSING", message, { hint: `run \`${installHint()}\`` });
 }
 
-/** Returns the effective `KESHA_MODEL_MIRROR` URL (#121), trimmed; null when unset. Mirrors `model_mirror()` in `rust/src/models/download.rs`. */
+/** The same rule as `without_credentials` in `rust/src/models/download.rs`: an `@` past the host may end a password, so such a URL is not shown. */
+export function withoutCredentials(url: string): string {
+  const [, scheme, authority, path, rest] = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]+)([^?#]*)(.*)$/is.exec(url) ?? [];
+  if (!authority || !URL.canParse(url) || `${path}${rest}`.includes("@")) return "<unclear URL, not shown>";
+  return `${scheme}${authority.slice(authority.lastIndexOf("@") + 1)}${path}`.replace(/\/+$/, "");
+}
+
+/** The `KESHA_MODEL_MIRROR` URL (#121) as it may be shown; null when unset. */
 export function activeModelMirror(): string | null {
-  const raw = process.env.KESHA_MODEL_MIRROR ?? "";
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  return trimmed.length > 0 ? trimmed : null;
+  const mirror = process.env.KESHA_MODEL_MIRROR?.trim().replace(/\/+$/, "");
+  return mirror ? withoutCredentials(mirror) : null;
 }

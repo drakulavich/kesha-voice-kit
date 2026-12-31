@@ -146,6 +146,25 @@ describe("activeModelMirror (#121)", () => {
     process.env.KESHA_MODEL_MIRROR = "https://mirror.example.com/kesha///";
     expect(activeModelMirror()).toBe("https://mirror.example.com/kesha");
   });
+
+  test.each([
+    ["https://user:pass@mirror.example.com:8443/models", "https://mirror.example.com:8443/models"],
+    ["https://token@mirror.example.com", "https://mirror.example.com"],
+    ["https://user:p@ss@mirror.example.com:8443/models", "https://mirror.example.com:8443/models"],
+    ["https://user:pass@[::1]:8443/models", "https://[::1]:8443/models"],
+    ["https://mirror.example.com/models/?sig=abc", "https://mirror.example.com/models"],
+    ["https://mirror.example.com/models#secret", "https://mirror.example.com/models"],
+    ["https://mirror.example.com/models?sig=a@bc", "<unclear URL, not shown>"],
+    ["https://to/ken@mirror.example.com/models", "<unclear URL, not shown>"],
+    ["https://to?ken/@mirror.example.com/models", "<unclear URL, not shown>"],
+    ["https://user:p/a?s#s@mirror.example.com/models", "<unclear URL, not shown>"],
+    ["https://mirror.example.com/npm/@kesha/models", "<unclear URL, not shown>"],
+    ["user:pass@mirror.example.com/models?next=https://example.com", "<unclear URL, not shown>"],
+    ["https://user:pass", "<unclear URL, not shown>"],
+  ])("shows %s as %s, as the engine does", (mirror, shown) => {
+    process.env.KESHA_MODEL_MIRROR = mirror;
+    expect(activeModelMirror()).toBe(shown);
+  });
 });
 
 describe("collectStatus + renderStatus", () => {
