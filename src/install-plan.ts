@@ -53,6 +53,8 @@ interface PlanComponent {
   /** Null for a release asset whose size only a published CLI's Engine pin carries. */
   sizeBytes: number | null;
   cached: boolean;
+  /** Of `sizeBytes`, what an install without --no-cache downloads; when absent, `cached` decides between nothing and all. */
+  missingBytes?: number;
   refresh: boolean;
   note?: string;
   /** Fetched by a backend into its own cache — excluded from the Kesha-managed totals. */
@@ -113,11 +115,19 @@ function releaseAssetSize(assetName: string, version: string): number | null {
   return injectedEnginePins?.version === version ? (injectedEnginePins.size[assetName] ?? null) : null;
 }
 
-function filesCached(cacheRoot: string, files: PlanFile[]): boolean {
-  return files.every((file) => {
-    const path = join(cacheRoot, file.relPath);
-    return existsSync(path) && statSync(path).size === file.sizeBytes;
+/** By size: a hash would read hundreds of MB for one figure. */
+function filesToDownload(root: string, files: PlanFile[], purged = false): PlanFile[] {
+  return files.filter((file) => {
+    const path = join(root, file.relPath);
+    if (purged && !existsSync(path.replace(/(\.mlmodelc)[\\/].*/, "$1/model.mil"))) return true;
+    return !existsSync(path) || statSync(path).size !== file.sizeBytes;
   });
+}
+
+function runBytes(c: PlanComponent): number {
+  const size = c.sizeBytes ?? 0;
+  if (c.refresh) return size;
+  return c.missingBytes ?? (c.cached ? 0 : size);
 }
 
 /** Whether the Engine reports a component installed (#1677); undefined when its answer names no such key, so the file check decides. */
@@ -151,14 +161,20 @@ function bundleComponent(input: {
   files: PlanFile[];
   states: ModelStates | null;
   installed: Verdict;
+  /** The install deletes a bundle without `model.mil` here and downloads it whole (`purge_incomplete_ane_bundles`). */
+  purged?: boolean;
   refresh: boolean;
   note?: string;
 }): PlanComponent {
+  const missing = filesToDownload(input.root, input.files, input.purged);
+  const cached = (input.states ? input.installed(input.states) : undefined) ?? missing.length === 0;
   return {
     name: input.name,
     source: input.source,
     sizeBytes: sumFiles(input.files),
-    cached: (input.states ? input.installed(input.states) : undefined) ?? filesCached(input.root, input.files),
+    cached,
+    // Every file here and the Engine still calls it missing: it looks elsewhere, so all of it is fetched there.
+    missingBytes: cached || missing.length > 0 ? sumFiles(missing) : undefined,
     refresh: input.refresh,
     note: input.note,
   };
@@ -269,6 +285,7 @@ function buildTtsComponents(
           files: ANE_EN_FILES,
           states,
           installed: whole("aneEn"),
+          purged: true,
           refresh: noCache,
           note: "the 7-stage CoreML chain every non-Mandarin ANE voice runs through",
         }),
@@ -310,6 +327,7 @@ function buildTtsComponents(
           files: [...ANE_ZH_FILES, ...ANE_ZH_G2P_FILES],
           states,
           installed: both(whole("aneZh"), whole("aneZhG2p")),
+          purged: true,
           refresh: noCache,
           note: "Mandarin runs its own CoreML chain and pinyin dictionaries",
         }),
@@ -461,6 +479,8 @@ function renderComponentLines(components: PlanComponent[]): string[] {
     const size = c.sizeBytes === null ? "size unknown" : c.external ? `~${humanBytes(c.sizeBytes)}` : humanBytes(c.sizeBytes);
     const detail = c.sizeBytes === null ? "not pinned in this build" : c.external ? "approximate" : `${c.sizeBytes} bytes`;
     lines.push(`  - ${c.name}: ${size} (${detail}, ${status(c)}, ${c.source})`);
+    const run = runBytes(c);
+    if (run > 0 && run !== c.sizeBytes) lines.push(`    this run downloads ${humanBytes(run)} of it`);
     if (c.note) lines.push(`    ${c.note}`);
   }
   return lines;
@@ -478,7 +498,7 @@ function renderTotalLines(components: PlanComponent[]): string[] {
   const external = components.filter((c) => c.external);
   const bytes = (c: PlanComponent) => c.sizeBytes ?? 0;
   const coldBytes = managed.reduce((sum, c) => sum + bytes(c), 0);
-  const expectedNetworkBytes = managed.reduce((sum, c) => (c.cached && !c.refresh ? sum : sum + bytes(c)), 0);
+  const expectedNetworkBytes = managed.reduce((sum, c) => sum + runBytes(c), 0);
   const lines = [
     "",
     "Totals:",
@@ -487,7 +507,7 @@ function renderTotalLines(components: PlanComponent[]): string[] {
   ];
   const unknown = managed.filter((c) => c.sizeBytes === null).map((c) => c.name);
   if (unknown.length > 0) lines.push(`  Not counted (size unknown): ${unknown.join(", ")}`);
-  const externalPending = external.reduce((sum, c) => (c.cached ? sum : sum + bytes(c)), 0);
+  const externalPending = external.reduce((sum, c) => sum + runBytes(c), 0);
   if (externalPending > 0) {
     lines.push(`  Additionally fetched by the backend into its own cache: ~${humanBytes(externalPending)}`);
   }
@@ -583,6 +603,8 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     ttsComponents: tts.components,
     states,
   });
+  // Another version's Engine pins its own files; this CLI's sizes cannot tell which of them are stale.
+  if (version !== engineVersion) for (const c of components) if (c.cached) c.missingBytes = 0;
 
   const lines = [
     ...renderHeader(cacheRoot, binPath, options.backend, version),

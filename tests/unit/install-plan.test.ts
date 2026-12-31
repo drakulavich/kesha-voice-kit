@@ -254,6 +254,10 @@ describe("the plan's download economics", () => {
     await withCache("cached", async (cacheRoot) => {
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
 
+      seed(cacheRoot, "models/lang-id-ecapa", 1);
+      expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("needed");
+      unlinkSync(join(cacheRoot, "models/lang-id-ecapa"));
+
       for (const file of modelPlan.langId) seed(cacheRoot, file.relPath, file.sizeBytes);
       expect(status(await renderInstallPlan({ backend: "onnx" }), "Audio language ID ECAPA")).toBe("cached");
 
@@ -291,6 +295,24 @@ describe("the plan's download economics", () => {
       // --no-cache re-downloads the hit, so it counts against this run again.
       const refresh = await renderInstallPlan({ backend: "onnx", noCache: true });
       expect(total(refresh, run)).toBe(total(refresh, cold));
+    });
+  });
+
+  test("a component with one missing file counts that file, not the whole component (#2000)", async () => {
+    await withCache("missing-file", async (cacheRoot) => {
+      for (const file of [...modelPlan.asr, ...modelPlan.langId]) seed(cacheRoot, file.relPath, file.sizeBytes);
+      unlinkSync(join(cacheRoot, "models/lang-id-ecapa/config.json"));
+
+      const plan = await renderInstallPlan({ backend: "onnx" });
+      expect(plan).toContain("  - Audio language ID ECAPA: 86.1 MB (86088506 bytes, needed, model cache)\n    this run downloads 174 B of it\n");
+      expect(total(plan, "Expected Kesha-managed network for this run")).toBe("174 B");
+
+      seed(cacheRoot, "models/lang-id-ecapa/labels.json", 645);
+      expect(total(await renderInstallPlan({ backend: "onnx" }), "Expected Kesha-managed network for this run")).toBe("820 B");
+
+      const refresh = await renderInstallPlan({ backend: "onnx", noCache: true });
+      expect(refresh).not.toContain("this run downloads");
+      expect(total(refresh, "Expected Kesha-managed network for this run")).toBe("814 MB");
     });
   });
 
@@ -499,6 +521,16 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const spanish = await renderInstallPlan({ ttsLangs: ["es"] });
       expect(spanish).toContain(`(${sum(modelPlan.aneEn)} bytes, cached,`);
       expect(spanish).toContain(`(${sum(esPack)} bytes, needed,`);
+
+      const both = await renderInstallPlan({ ttsLangs: ["en", "es"], backend: "onnx" });
+      expect(both).toContain("  - TTS Kokoro ANE voice packs: 11.0 MB (10967040 bytes, needed, FluidAudio bundle)");
+      expect(both).toContain("    this run downloads 522 KB of it\n");
+
+      unlinkSync(join(staged.ane, "KokoroVocoder.mlmodelc/model.mil"));
+      unlinkSync(join(staged.g2p, "G2PEncoder.mlmodelc/model.mil"));
+      const purged = await renderInstallPlan({ ttsLangs: ["en"] });
+      expect(purged).toContain("(132161156 bytes, needed, FluidAudio bundle)\n    this run downloads 49.2 MB of it\n");
+      expect(purged).toContain("(12015574 bytes, needed, FluidAudio bundle)\n    this run downloads 20.4 KB of it\n");
     } finally {
       removeTempDir(staged.home);
     }
@@ -516,6 +548,9 @@ describe("the darwin-arm64 plan quotes the FluidAudio ANE bytes", () => {
       const zhDir = join(staged.cache, "fluidaudio", "kokoro-82m-coreml", "ANE-zh");
       stageFiles(zhDir, [...modelPlan.aneZh, ...modelPlan.aneZhG2p]);
       expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain(`(${bundleBytes} bytes, cached,`);
+
+      unlinkSync(join(zhDir, "g2pw/g2pw.mlmodelc/model.mil"));
+      expect(await renderInstallPlan({ ttsLangs: ["zh"] })).toContain("    this run downloads 160 MB of it\n");
     } finally {
       removeTempDir(staged.home);
     }
@@ -684,6 +719,42 @@ describe("Engine model state", () => {
     process.env.KESHA_ENGINE_BIN = binPath;
     try {
       expect(status(await renderInstallPlan({ ttsLangs: ["ru"] }), "TTS GigaEdge RU")).toBe("cached");
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  const network = (plan: string) => /Expected Kesha-managed network for this run: (.+)/.exec(plan)?.[1];
+
+  test("a file of another size counts though the Engine calls its component installed: the install checks the hash", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-wrong-size-", true);
+    try {
+      seedLangId(cache, (pinned) => (pinned === 174 ? 173 : pinned));
+      const plan = await renderInstallPlan({ backend: "coreml" });
+      expect({ status: status(plan, "Audio language ID ECAPA"), network: network(plan) }).toEqual({ status: "cached", network: "174 B" });
+      expect(plan).toContain("(86088506 bytes, cached, model cache)\n    this run downloads 174 B of it\n");
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  test("a kept Engine of another version answers for its own files, which this CLI's sizes do not describe", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-other-pins-", true, "2.15.0");
+    try {
+      seedLangId(cache, (pinned) => pinned + 1);
+      expect(network(await renderInstallPlan({ backend: "coreml", engineVersion: "2.15.0" }))).toBe("0 B");
+      writeModelStateEngine(join(dir, "engine", "bin"), { asr: false, langId: false, vad: false });
+      expect(network(await renderInstallPlan({ backend: "coreml", engineVersion: "2.15.0" }))).toBe("86.1 MB");
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  test("a component the Engine calls missing counts in full when every file is there: it looks elsewhere", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-elsewhere-", false);
+    try {
+      seedLangId(cache, (pinned) => pinned);
+      expect(network(await renderInstallPlan({ backend: "coreml" }))).toBe("86.1 MB");
     } finally {
       removeTempDir(dir);
     }
