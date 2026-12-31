@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describeJson } from "../helpers/fake-engine";
+import { writeExecutable } from "../helpers/executable";
 import { tempDir } from "../helpers/temp-dir";
+import { downloadedAssetNames } from "../../src/engine-targets";
+import { engineVersion } from "../../src/package-info";
 import { initCommand, initInstallArgs, promptInitSelection, renderInitOverview, resolveInitSelection, type InitCommandArgs } from "../../src/cli";
 
 function initArgs(overrides: Partial<InitCommandArgs> = {}): InitCommandArgs {
@@ -128,12 +132,13 @@ describe("init onboarding", () => {
 
 describe("init cancelled at a prompt (Exploratory S4-F1)", () => {
   /** Runs one real clack prompt in its own process, so the exit code Ctrl-C produces is the one a shell sees. */
-  async function cancelAtPrompt(which: "confirm" | "tts") {
-    const dir = tempDir("kesha-init-cancel-");
+  async function cancelAtPrompt(which: "confirm" | "tts", { dir = tempDir("kesha-init-cancel-"), engineBin = join(dir, "no-engine"), pins = {} } = {}) {
     const script = join(dir, "prompt.ts");
     writeFileSync(
       script,
       `import { promptConfirm, promptTtsLangs } from ${JSON.stringify(join(import.meta.dir, "../../src/cli/init.ts"))};\n` +
+        `import { engineChecksums } from ${JSON.stringify(join(import.meta.dir, "../../src/engine-install.ts"))};\n` +
+        `Object.assign(engineChecksums, ${JSON.stringify(pins)});\n` +
         `const answer = ${which === "tts" ? "await promptTtsLangs([])" : 'await promptConfirm("Install VAD?", true)'};\n` +
         `console.log("answered " + JSON.stringify(answer));\n`,
     );
@@ -141,7 +146,7 @@ describe("init cancelled at a prompt (Exploratory S4-F1)", () => {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, KESHA_HOME: dir, KESHA_ENGINE_BIN: join(dir, "no-engine") },
+      env: { ...process.env, HOME: dir, KESHA_HOME: dir, KESHA_CACHE_DIR: join(dir, "cache"), KESHA_LOG_DIR: join(dir, "logs"), KESHA_ENGINE_BIN: engineBin },
     });
     void proc.stdin.write("\x03");
     void proc.stdin.flush();
@@ -156,6 +161,37 @@ describe("init cancelled at a prompt (Exploratory S4-F1)", () => {
       expect(output).not.toContain("answered");
       expect(exitCode).toBe(130);
     }, 20_000);
+  }
+
+  const PINNED = { pins: { version: engineVersion, sha256: Object.fromEntries(downloadedAssetNames().map((name) => [name, "a".repeat(64)])) } };
+  const PICKERS: [name: string, pins: object, ownBuild: boolean, asked: boolean][] = [
+    ["does not run an altered Engine of the pinned version, and offers the platform's languages", PINNED, false, false],
+    ["offers the languages of the Engine KESHA_ENGINE_BIN names", PINNED, true, true],
+    ["offers the languages of the installed Engine in a source checkout, which pins none", {}, false, true],
+  ];
+
+  for (const [name, pins, ownBuild, asked] of PICKERS) {
+    // The default path ends in .exe on Windows, where the recording script is no program.
+    test.skipIf(process.platform === "win32")(
+      `the language picker ${name} (#2022)`,
+      async () => {
+        const dir = tempDir("kesha-init-picker-");
+        const binPath = join(dir, "cache", "engine", "bin", "kesha-engine");
+        const runs = join(dir, "runs");
+        const tts = { languages: [{ code: "es", engines: ["kokoro"] }] };
+        mkdirSync(dirname(binPath), { recursive: true });
+        writeFileSync(runs, "");
+        writeExecutable(binPath, `#!/bin/sh\necho "$*" >> '${runs}'\nprintf '%s\\n' '${describeJson({ backend: "onnx", features: ["tts"], tts })}'\n`);
+        writeFileSync(`${binPath}.version`, `${engineVersion}\n`);
+
+        const { output } = await cancelAtPrompt("tts", { dir, engineBin: ownBuild ? binPath : "", pins });
+
+        expect(readFileSync(runs, "utf8")).toBe(asked ? "describe\n" : "");
+        expect(output).toContain("Spanish (Kokoro)");
+        expect(output.includes("Russian (GigaEdge)")).toBe(!asked);
+      },
+      20_000,
+    );
   }
 });
 

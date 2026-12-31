@@ -1,10 +1,24 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { renderInstallPlan } from "../../src/install-plan";
 import { engineVersion } from "../../src/package-info";
-import { downloadedAssetNames } from "../../src/engine-targets";
+import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
 import { writeModelStateEngine } from "../helpers/fake-engine";
 import { removeTempDir, tempDir } from "../helpers/temp-dir";
@@ -24,6 +38,17 @@ function restoreEnv() {
 }
 
 afterEach(restoreEnv);
+
+/** A published tarball, not this checkout: src/ beside a package.json carrying kesha.engine. */
+function stagePublishedCli(dir: string, pin: { version: string; sha256: string; size: number }): void {
+  cpSync(join(REPO_ROOT, "src"), join(dir, "src"), { recursive: true });
+  cpSync(join(REPO_ROOT, "model-plan.json"), join(dir, "model-plan.json"));
+  symlinkSync(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
+  const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+  const perAsset = <T>(value: T) => Object.fromEntries(downloadedAssetNames().map((name) => [name, value]));
+  const engine = { version: pin.version, sha256: perAsset(pin.sha256), size: perAsset(pin.size) };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, kesha: { engine } }));
+}
 
 describe("renderInstallPlan", () => {
   test("describes install economics without mutating local state", async () => {
@@ -409,21 +434,10 @@ describe("release asset sizes come from the injected Engine pin", () => {
     }
   });
 
-  // A published tarball, not this checkout: src/ beside a package.json carrying kesha.engine.
   test("a published CLI shows the size its pin carries, and only for the Engine it pins", () => {
     const dir = mkdtempSync(join(tmpdir(), "kesha-install-plan-pinned-"));
     try {
-      cpSync(join(REPO_ROOT, "src"), join(dir, "src"), { recursive: true });
-      cpSync(join(REPO_ROOT, "model-plan.json"), join(dir, "model-plan.json"));
-      symlinkSync(join(REPO_ROOT, "node_modules"), join(dir, "node_modules"));
-      const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-      const names = downloadedAssetNames();
-      const pin = {
-        version: "9.9.9",
-        sha256: Object.fromEntries(names.map((name) => [name, "a".repeat(64)])),
-        size: Object.fromEntries(names.map((name) => [name, 12_345_678])),
-      };
-      writeFileSync(join(dir, "package.json"), JSON.stringify({ ...pkg, kesha: { engine: pin } }));
+      stagePublishedCli(dir, { version: "9.9.9", sha256: "a".repeat(64), size: 12_345_678 });
       const render = (engineVersion?: string) => {
         const probe = `import { renderInstallPlan } from "./src/install-plan"; process.stdout.write(await renderInstallPlan(${JSON.stringify({ engineVersion })}));`;
         const run = Bun.spawnSync(["bun", "-e", probe], {
@@ -447,6 +461,106 @@ describe("release asset sizes come from the injected Engine pin", () => {
       removeTempDir(dir);
     }
   });
+});
+
+describe("the plan checks the installed Engine of the pinned version before it runs it (#2022)", () => {
+  const PUBLISHED = "the published engine";
+  const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const engineLine = /- Engine kesha-engine-[^:]+: [^(]+\([^,]+, (\w+),/;
+  const total = (plan: string, label: string) => new RegExp(`${label}: (.+)`).exec(plan)?.[1];
+
+  /** A published CLI that pins PUBLISHED at 5 GB, over an installed Engine of that version with other bytes, which records each run. */
+  function stage() {
+    const dir = tempDir("kesha-plan-hash-first-");
+    const cli = join(dir, "cli");
+    const home = join(dir, "home");
+    const engineDir = join(home, "cache", "engine", "bin");
+    const runs = join(dir, "runs");
+    mkdirSync(cli);
+    stagePublishedCli(cli, { version: "9.9.9", sha256: sha256(PUBLISHED), size: 5_000_000_000 });
+    const script = writeModelStateEngine(engineDir, { langId: true });
+    writeFileSync(script, readFileSync(script, "utf8").replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
+    // On Windows the installed Engine is the launcher beside the script, a hard link every test shares: never write to it.
+    const binPath = process.platform === "win32" ? `${script}.exe` : script;
+    writeFileSync(`${binPath}.version`, "9.9.9\n");
+    writeFileSync(join(engineDir, "kesha-textlang"), "sidecar");
+    writeFileSync(runs, "");
+
+    async function plan(...args: string[]) {
+      const entry = `import { runCommand } from "citty"; import { installCommand } from "./src/cli/install.ts"; await runCommand(installCommand, { rawArgs: ${JSON.stringify(["--plan", ...args])} });`;
+      const { KESHA_ENGINE_BIN: _, ...inherited } = process.env;
+      const proc = Bun.spawn([process.execPath, "-e", entry], {
+        cwd: cli,
+        env: {
+          ...inherited,
+          HOME: home,
+          KESHA_HOME: home,
+          KESHA_CACHE_DIR: join(home, "cache"),
+          KESHA_LOG_DIR: join(home, "logs"),
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+      return { stdout, stderr, exitCode, runs: readFileSync(runs, "utf8") };
+    }
+
+    const files = () =>
+      readdirSync(home, { recursive: true, encoding: "utf8" })
+        .sort()
+        .map((name) => `${name} ${statSync(join(home, name)).mtimeMs}`);
+    return { binPath, plan, files };
+  }
+
+  test("an altered Engine is a download, never runs and stays as it was", async () => {
+    const { plan, files } = stage();
+    const before = files();
+
+    const { stdout, stderr, exitCode, runs } = await plan();
+
+    expect(runs).toBe("");
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(engineLine.exec(stdout)?.[1]).toBe("needed");
+    if (isDarwinArm64()) expect(stdout).toMatch(/Sidecar kesha-textlang[^:]*: [^(]+\([^,]+, needed,/);
+    // No model is installed either, so the run downloads everything the plan lists.
+    expect(total(stdout, "Expected Kesha-managed network for this run")).toBe(total(stdout, "Cold-cache Kesha-managed download"));
+    expect(files()).toEqual(before);
+  }, 30_000);
+
+  test("an altered Engine does not run when the plan is for another release either", async () => {
+    const { plan } = stage();
+
+    const { exitCode, runs } = await plan("--engine-version", "8.8.8");
+
+    expect({ exitCode, runs }).toEqual({ exitCode: 0, runs: "" });
+  }, 30_000);
+
+  // Windows ignores the mode, and root reads through it.
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "an Engine that cannot be read is a download, not a failed plan",
+    async () => {
+      const { binPath, plan } = stage();
+      chmodSync(binPath, 0o111);
+
+      const { stdout, exitCode } = await plan();
+
+      expect(exitCode).toBe(0);
+      expect(engineLine.exec(stdout)?.[1]).toBe("needed");
+    },
+    30_000,
+  );
+
+  test("an Engine that macOS signing changed after its check answers for its models", async () => {
+    const { binPath, plan } = stage();
+    writeFileSync(`${binPath}.signed-sha256`, `${sha256(PUBLISHED)} ${sha256(readFileSync(binPath))}\n`);
+
+    const { stdout, runs } = await plan();
+
+    expect(runs).toContain("describe\nmodels --json\n");
+    expect(engineLine.exec(stdout)?.[1]).toBe("cached");
+    expect(stdout).toMatch(/Audio language ID ECAPA: [^(]+\([^,]+, cached,/);
+  }, 30_000);
 });
 
 describe("install plan with --engine-version (#738)", () => {
