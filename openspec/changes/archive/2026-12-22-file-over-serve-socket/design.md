@@ -25,7 +25,7 @@ The answer is 200 with `{"text", "asr", "warnings": [{"code", "message"}]}`, the
 
 **D2. The server refuses at once when it is busy or not the same (c-d3b539e42bce).** Busy means another request has arrived and has no answer yet: a file never waits, so it is never slower than today. Not the same means another `identity`: another Engine, Model cache or CLI version could give another text. The home directory is in it because Parakeet's Core ML bundle may still sit there (`rust/src/models/paths.rs::fluidaudio_asr_location`).
 
-**D3. Some runs do not ask the server:** `--no-server`; `--speakers`, which the loop refuses; `--debug` and `KESHA_DEBUG`, whose traces go to the server's stderr; and files over 2 MB, since a dictation that arrives while a file runs waits for it. 2 MB is 65 s of 16 kHz mono WAV or about 11 minutes of 24 kbit/s Opus, which takes up to 7 s on Work Mac New and up to 51 s on Linux CI.
+**D3. Some runs do not ask the server:** `--no-server`; `--speakers`, which the loop refuses; `--debug` and `KESHA_DEBUG`, whose traces go to the server's stderr; and files over 2 MB, since a dictation that arrives while a file runs waits for it. 2 MB is 65 s of 16 kHz mono WAV or about 11 minutes of 24 kbit/s Opus, which takes up to 7 s on the workstation and up to 51 s on Linux CI.
 
 **D4. The CLI sends the bytes, not the path (c-d3b539e42bce).** A login service cannot count on the terminal's access to Documents and Downloads on macOS ([Apple DTS](https://developer.apple.com/forums/thread/678819); not reproduced here), and the server already turns an upload into a temp file.
 

@@ -3,7 +3,7 @@ Consult: c-d3b539e42bce
 
 ## Why
 
-`kesha <file>` starts an Engine of its own and loads the models again, even while the Resident Engine of `kesha serve` holds them. On Work Mac New (Apple M5 Max, kesha 2.13.0-beta.1) `kesha <file>` takes 403 ms on 4.2 s of English and 558 ms on 7.5 s of Russian (medians of five). A 10 s upload to the Resident Engine takes 118 ms on Parakeet and 209 ms on GigaAM. On Linux CI a cold 10 s request takes 1.8 s longer than a warm one (#1833).
+`kesha <file>` starts an Engine of its own and loads the models again, even while the Resident Engine of `kesha serve` holds them. On the workstation (Apple M5 Max, kesha 2.13.0-beta.1) `kesha <file>` takes 403 ms on 4.2 s of English and 558 ms on 7.5 s of Russian (medians of five). A 10 s upload to the Resident Engine takes 118 ms on Parakeet and 209 ms on GigaAM. On Linux CI a cold 10 s request takes 1.8 s longer than a warm one (#1833).
 
 ## What Changes
 

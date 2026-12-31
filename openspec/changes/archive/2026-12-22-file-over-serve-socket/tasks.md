@@ -11,10 +11,10 @@
 
 ## 3. Definition of Done
 
-What each prints today is in brackets, measured on Work Mac New with 2.13.0-beta.1.
+What each prints today is in brackets, measured on the workstation with 2.13.0-beta.1.
 
 - [x] 3.1 `kesha --no-server benchmark-en/01-check-email.ogg` prints the text (`unknown option --no-server`, exit 2)
-- [x] 3.2 With a warm `kesha serve` on Work Mac New, the median of five `kesha <file>` runs is at most 300 ms for `en` (403 ms) and 450 ms for `ru` (558 ms), with the text of `--no-server`. Measured: 174 ms and 300 ms, against 362 ms and 530 ms with `--no-server`
+- [x] 3.2 With a warm `kesha serve` on the workstation, the median of five `kesha <file>` runs is at most 300 ms for `en` (403 ms) and 450 ms for `ru` (558 ms), with the text of `--no-server`. Measured: 174 ms and 300 ms, against 362 ms and 530 ms with `--no-server`
 - [x] 3.3 The rows of design Examples pass in `tests/integration/` on the fake Engine of `tests/helpers/loop-engine.ts`
 - [x] 3.4 Those tests go red under `just mutate` of each: the busy check, the identity check, the fall back after a failed answer
 - [x] 3.5 `bunx openspec validate file-over-serve-socket --strict` passes, and the spec is synced and archived

@@ -10,10 +10,10 @@
 
 ## 3. Definition of Done
 
-What each prints today is in brackets, measured on Work Mac New with an Engine built from b2d6bdcd.
+What each prints today is in brackets, measured on the workstation with an Engine built from b2d6bdcd.
 
-- [x] 3.1 On Work Mac New, `printf '%s\n' 'not json' | kesha-engine transcribe --stdin-loop` prints a line with `"loaded":[]` (no such field)
-- [x] 3.2 Loops A and B pass on Work Mac New (Core ML) and in Linux CI (ONNX), through `cargo nextest run`
+- [x] 3.1 On the workstation, `printf '%s\n' 'not json' | kesha-engine transcribe --stdin-loop` prints a line with `"loaded":[]` (no such field)
+- [x] 3.2 Loops A and B pass on the workstation (Core ML) and in Linux CI (ONNX), through `cargo nextest run`
 - [x] 3.3 With `kesha serve` running on the new Engine, after an upload of the first 1.2 s of `benchmark/01-poverkhnost-luny.ogg`, `kesha ps` prints `parakeet, gigaam, lang-id` (`gigaam, lang-id`)
 - [x] 3.4 The three CLI rows pass, and the table test goes red under `just mutate` of each: `loaded` added to the old list instead of replacing it, `loaded` ignored on a failed answer, the fallback to `asr` removed
 - [x] 3.5 Loops A and B go red under `just mutate` of each: Parakeet's slot left out, the lang-id slot left out
