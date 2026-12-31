@@ -268,9 +268,10 @@ function notInstalled(message: string): KeshaError {
 
 /** The same rule as `without_credentials` in `rust/src/models/download.rs`: an `@` past the host may end a password, so such a URL is not shown. */
 export function withoutCredentials(url: string): string {
-  const [, scheme, host, path] = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#]*@)?([^/?#@]+)([^?#@]*)(?:[?#][^@]*)?$/i.exec(url) ?? [];
-  if (!host || !URL.canParse(url)) return "<unclear URL, not shown>";
-  return `${scheme}${host}${path}`.replace(/\/+$/, "");
+  const [, scheme, host, path] =
+    /^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#\\]*@)?((?:[\w.-]+|\[[\da-f:.]+\])(?::\d+)?)((?:\/+[^/?#@]+)*)\/*(?:[?#][^@]*)?$/i.exec(url) ?? [];
+  if (!host || !URL.canParse(url) || /[\s\p{Cc}<>`]/u.test(url)) return "<unclear URL, not shown>";
+  return `${scheme}${host}${path}`;
 }
 
 /** The `KESHA_MODEL_MIRROR` URL (#121) as it may be shown; null when unset. */

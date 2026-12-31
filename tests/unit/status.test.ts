@@ -160,13 +160,17 @@ describe("activeModelMirror (#121)", () => {
     ["https://user:p/a?s#s@mirror.example.com/models", "<unclear URL, not shown>"],
     ["https://mirror.example.com/npm/@kesha/models", "<unclear URL, not shown>"],
     ["user:pass@mirror.example.com/models?next=https://example.com", "<unclear URL, not shown>"],
+    ["https://mirror.example.com/a b", "<unclear URL, not shown>"],
+    ["https://mirror.example.com/a\nb", "<unclear URL, not shown>"],
+    ["https://mirror.example.com/a\u001b[31mb", "<unclear URL, not shown>"],
+    ["https://mirror.example.com/<a>", "<unclear URL, not shown>"],
   ])("shows %s as %s, as the engine does", (mirror, shown) => {
     process.env.KESHA_MODEL_MIRROR = mirror;
     expect(activeModelMirror()).toBe(shown);
   });
 
-  test("does not show a URL whose password stands where the port should", () => {
-    process.env.KESHA_MODEL_MIRROR = "https://user:pass";
+  test.each(["https://user:pass", "https://user:123456"])("does not show %s, whose password stands where the port should", (mirror) => {
+    process.env.KESHA_MODEL_MIRROR = mirror;
     expect(activeModelMirror()).toBe("<unclear URL, not shown>");
   });
 });
@@ -260,7 +264,7 @@ exit 2
     process.env.KESHA_ENGINE_BIN = binPath;
     process.env.KESHA_CACHE_DIR = cache;
     process.env.HOME = dir;
-    process.env.KESHA_MODEL_MIRROR = "https://mirror.example.com/kesha///";
+    process.env.KESHA_MODEL_MIRROR = "https://user:pass@mirror.example.com/kesha///?sig=abc";
 
     const originalLog = console.log;
     const originalError = console.error;
@@ -270,7 +274,9 @@ exit 2
     };
     console.error = () => {};
     try {
-      renderStatus(await collectStatus());
+      const report = await collectStatus();
+      expect(report.modelMirror).toBe("https://mirror.example.com/kesha");
+      renderStatus(report);
       const output = lines.join("\n");
       expect(output).toContain("Backend: fake-coreml");
       expect(output).toContain("Protocol: v4");
