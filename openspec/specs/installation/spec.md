@@ -418,6 +418,35 @@ download begins.
 > `download_verified` function, `init_mirror_logging`, `model_mirror()`).
 > Error code `E_CACHE_CORRUPT` is used when a cached file fails hash verification.*
 
+### Requirement: An install names the Model mirror without its credentials
+
+The banner and the download errors SHALL name the Model mirror without the user name, password and query of its URL.
+The requests SHALL still carry them. A mirror URL that cannot be parsed, or that
+has an `@` anywhere past its host, SHALL NOT be printed.
+
+#### Scenario: The mirror URL carries a password
+
+- GIVEN `KESHA_MODEL_MIRROR=https://user:pass@mirror.example.com/models`, and the mirror lacks a model file
+- WHEN Maks runs `kesha install`
+- THEN the banner reads `Model mirror active: https://mirror.example.com/models`
+- AND the error names the file's URL on `https://mirror.example.com/models`
+- AND neither `user` nor `pass` is printed
+
+#### Scenario: The password should have been escaped
+
+- GIVEN `KESHA_MODEL_MIRROR=https://user:p/ss@mirror.example.com/models`, or `https://to/ken@mirror.example.com/models`
+- WHEN Maks runs `kesha install`
+- THEN the banner reads `Model mirror active: <unclear URL, not shown>`, and no part of the URL is printed
+
+#### Scenario: The mirror's path has an `@`
+
+- GIVEN `KESHA_MODEL_MIRROR=https://mirror.example.com/npm/@kesha/models`
+- WHEN Maks runs `kesha install`
+- THEN the banner reads `Model mirror active: <unclear URL, not shown>`, because such an `@` can also end a password
+- AND the files are requested from that mirror
+
+> *Technical Note — `rust/src/models/download.rs::without_credentials`.*
+
 ### Requirement: Downloads land atomically and an installed Engine is verified by running it
 
 The CLI SHALL stream every download into a staging file beside its destination and rename

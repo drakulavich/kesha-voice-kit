@@ -60,10 +60,31 @@ pub fn init_mirror_logging() {
     use std::sync::OnceLock;
     static LOGGED: OnceLock<()> = OnceLock::new();
     LOGGED.get_or_init(|| {
-        if let Some(base) = model_mirror() {
-            events::progress(None, format!("Model mirror active: {base}"));
+        if let Some(banner) = mirror_banner() {
+            events::progress(None, banner);
         }
     });
+}
+
+fn mirror_banner() -> Option<String> {
+    model_mirror().map(|base| format!("Model mirror active: {}", without_credentials(&base)))
+}
+
+/// An unescaped `/`, `?` or `#` in a password ends the host early, and only an `@` past the host tells.
+/// Such a URL is not shown: any guess at where the password ends prints a part of some password.
+fn without_credentials(url: &str) -> String {
+    let shown = || {
+        let uri: ureq::http::Uri = url.parse().ok()?;
+        let authority = uri.authority()?.as_str();
+        let (_, past_host) = url.split_once(authority)?;
+        if past_host.contains('@') {
+            return None;
+        }
+        let address = authority.rsplit('@').next()?;
+        let path = uri.path().trim_end_matches('/');
+        Some(format!("{}://{address}{path}", uri.scheme_str()?))
+    };
+    shown().unwrap_or_else(|| "<unclear URL, not shown>".to_string())
 }
 
 /// Static singleton avoids repeated `pthread_create`/teardown per install call.
@@ -462,6 +483,7 @@ fn download_attempt(
     // one resumes from (#889).
     let staged = staging.as_ref().map_or(0, Staging::len);
 
+    let shown = without_credentials(url);
     let mut request = download_request(url, HEADER_BUDGET, BODY_STALL_BUDGET);
     if staged > 0 {
         request = request.header("range", format!("bytes={staged}-"));
@@ -469,9 +491,14 @@ fn download_attempt(
     let response = match request.call() {
         Ok(response) => response,
         Err(e) => {
+            let cause = match &e {
+                // Its text repeats the URL, credentials included.
+                ureq::Error::BadUri(_) => "bad uri".to_string(),
+                e => e.to_string(),
+            };
             return Err(AttemptFailure {
-                err: model_download_error(format!("GET {url} ({}): {e}", f.rel_path)),
-                reason: e.to_string(),
+                err: model_download_error(format!("GET {shown} ({}): {cause}", f.rel_path)),
+                reason: cause,
                 retry_after: None,
                 max_attempts: ureq_error_attempts(&e),
             });
@@ -491,7 +518,7 @@ fn download_attempt(
             Err(_) => staging.discard(),
         }
         return Err(AttemptFailure {
-            err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
+            err: model_download_error(format!("GET {shown} ({}): HTTP {status}", f.rel_path)),
             reason: "stale partial discarded".to_string(),
             retry_after: None,
             max_attempts: MAX_DOWNLOAD_ATTEMPTS,
@@ -504,7 +531,7 @@ fn download_attempt(
             .and_then(|v| v.to_str().ok())
             .and_then(parse_retry_after);
         return Err(AttemptFailure {
-            err: model_download_error(format!("GET {url} ({}): HTTP {status}", f.rel_path)),
+            err: model_download_error(format!("GET {shown} ({}): HTTP {status}", f.rel_path)),
             reason: format!("HTTP {status}"),
             retry_after,
             max_attempts: if status_is_transient(status) {
@@ -1113,6 +1140,72 @@ mod mirror_tests {
         let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", "https://mirror.example.com");
         let url = "https://github.com/drakulavich/kesha-voice-kit/releases/download/v1.3.0/kesha-engine-darwin-arm64";
         assert_eq!(apply_mirror(url), url);
+    }
+
+    #[test]
+    fn the_banner_names_the_mirror_without_its_credentials() {
+        let _lock = crate::util::test_env::lock();
+        for (mirror, shown) in [
+            (
+                "https://mirror.example.com/models",
+                "https://mirror.example.com/models",
+            ),
+            (
+                "https://user:pass@mirror.example.com:8443/models",
+                "https://mirror.example.com:8443/models",
+            ),
+            (
+                "https://token@mirror.example.com",
+                "https://mirror.example.com",
+            ),
+            (
+                "https://mirror.example.com/models?sig=abc",
+                "https://mirror.example.com/models",
+            ),
+            (
+                "https://mirror.example.com/models?sig=a@bc",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://to/ken@mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://to?ken/@mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://mirror.example.com/npm/@kesha/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "https://user:p@ss@mirror.example.com:8443/models",
+                "https://mirror.example.com:8443/models",
+            ),
+            (
+                "https://mirror.example.com/models#secret",
+                "https://mirror.example.com/models",
+            ),
+            (
+                "https://user:pass@[::1]:8443/models",
+                "https://[::1]:8443/models",
+            ),
+            (
+                "https://user:p/a?s#s@mirror.example.com/models",
+                "<unclear URL, not shown>",
+            ),
+            (
+                "user:pass@mirror.example.com/models?next=https://example.com",
+                "<unclear URL, not shown>",
+            ),
+        ] {
+            let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
+            assert_eq!(
+                mirror_banner(),
+                Some(format!("Model mirror active: {shown}")),
+                "{mirror}"
+            );
+        }
     }
 }
 
@@ -1988,6 +2081,43 @@ mod retry_tests {
             server.join().expect("stub server").len(),
             1,
             "404 never retries"
+        );
+    }
+
+    #[test]
+    fn a_failed_download_names_the_mirror_without_its_credentials() {
+        let (base, server) = stub_server(vec![header_only_response("HTTP/1.1 404 Not Found")]);
+        let host = base.strip_prefix("http://").expect("http stub");
+        let cache = TempCache::new("credentials");
+        let url = format!("http://user:pass@{host}/payload.bin");
+        let file = model_file("models/retry/payload.bin", url, b"unused");
+
+        let err = download_verified(&cache.0, &file, false).expect_err("404 must fail");
+
+        let rendered = format!("{err:#}");
+        assert!(
+            rendered.contains(&format!("GET http://{host}/payload.bin (")),
+            "{rendered}"
+        );
+        let served = server.join().expect("stub server");
+        assert!(
+            served[0].contains("authorization: basic dxnlcjpwyxnz"),
+            "{served:?}"
+        );
+    }
+
+    #[test]
+    fn a_mirror_url_the_client_refuses_is_not_repeated_without_its_credentials() {
+        let cache = TempCache::new("bad-uri");
+        let url = "//user:pass@mirror.example.com/models?sig=secret".to_string();
+        let file = model_file("models/retry/payload.bin", url, b"unused");
+
+        let err = download_verified(&cache.0, &file, false).expect_err("no scheme must fail");
+
+        assert_eq!(
+            format!("{err:#}"),
+            "models/retry/payload.bin failed after 1 attempt(s): \
+             GET <unclear URL, not shown> (models/retry/payload.bin): bad uri"
         );
     }
 
