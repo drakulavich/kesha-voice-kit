@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,6 +33,7 @@ const savedFetch = globalThis.fetch;
 const savedRetryDelay = sha256SumsRetry.delayMs;
 const savedWarn = log.warn;
 let releaseCacheIsolation: () => void = () => {};
+let fileSpy: { mockRestore(): void } | undefined;
 
 /** Sidecars are only ever fetched on darwin-arm64. */
 const sidecarTest = isDarwinArm64() ? test : test.skip;
@@ -68,6 +69,7 @@ afterEach(() => {
   for (const dir of readOnlyDirs) chmodSync(dir, 0o755);
   readOnlyDirs = [];
   globalThis.fetch = savedFetch;
+  fileSpy?.mockRestore();
   log.warn = savedWarn;
   sha256SumsRetry.delayMs = savedRetryDelay;
   releaseCacheIsolation();
@@ -110,6 +112,22 @@ function stubSumsOutage(outages: number[], sums: string): void {
   }) as typeof fetch;
 }
 
+/** Runs `look` each time the installer opens the staged engine to hash it. */
+function whenEngineIsHashed(look: () => void): void {
+  const file = Bun.file;
+  fileSpy = spyOn(Bun, "file").mockImplementation(((path: string, options?: BlobPropertyBag) => {
+    const opened = file(path, options);
+    if (!String(path).includes("kesha-engine.part.")) return opened;
+    return new Proxy(opened, {
+      get: (target, key) => {
+        if (key === "stream") look();
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }) as typeof Bun.file);
+}
+
 function sumsLine(hash: string): string {
   return `${hash}  ./${getEngineBinaryName()}\n`;
 }
@@ -118,7 +136,11 @@ describe("the engine binary is installed only when its SHA-256 matches", () => {
   // The release's own SHA256SUMS vouches for the served bytes here, so only the pin can refuse them.
   test("the pinned release refuses a binary whose hash is not the pin, and keeps no copy of it", async () => {
     const binPath = stageEngineDir();
+    // A marker whose engine is already gone must not outlive the failure either.
+    writeFileSync(getVersionMarkerPath(binPath), "1.0.0\n");
     const urls = stubRelease(sumsLine(sha256(ENGINE)));
+    const installedMeanwhile: boolean[] = [];
+    whenEngineIsHashed(() => void installedMeanwhile.push(existsSync(binPath)));
 
     const err = await installEngine({ version: PINNED }).then(
       () => null,
@@ -129,20 +151,38 @@ describe("the engine binary is installed only when its SHA-256 matches", () => {
     expect((err as Error).message).toContain(`expected sha256`);
     expect((err as Error).message).toContain(`got ${sha256(ENGINE)}`);
     expect(urls.filter((u) => u.endsWith("/SHA256SUMS"))).toEqual([]);
-    expect(existsSync(binPath)).toBe(false);
-    expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
+    expect(installedMeanwhile).toEqual([false]);
+    expect(readdirSync(dirname(binPath)).filter((name) => /^kesha-engine(\.version|\.part\..*)?$/.test(name))).toEqual([]);
   }, 30_000);
 
-  test("a failed check also removes the marker a previous install left", async () => {
+  test("a failed check keeps the engine a previous install left, and it still runs (#2006)", async () => {
     const binPath = stageEngineDir();
-    writeFileSync(binPath, "#!/bin/sh\nexit 1\n");
+    const previous = "#!/bin/sh\nexit 7\n";
+    writeExecutable(binPath, previous);
     writeFileSync(getVersionMarkerPath(binPath), "1.0.0\n");
     stubRelease(null);
+    const installedMeanwhile: string[] = [];
+    whenEngineIsHashed(() => void installedMeanwhile.push(readFileSync(binPath, "utf8")));
 
-    await expect(installEngine({ version: PINNED })).rejects.toThrow(/sha256/i);
+    await expect(installEngine({ version: PINNED })).rejects.toThrow(`expected sha256 ${PINS.sha256[getEngineBinaryName()]}, got ${sha256(ENGINE)}`);
 
-    expect(existsSync(binPath)).toBe(false);
-    expect(existsSync(getVersionMarkerPath(binPath))).toBe(false);
+    expect(existsSync(binPath) && readFileSync(binPath, "utf8")).toBe(previous);
+    expect(readInstalledEngineVersion(binPath)).toBe("1.0.0");
+    expect(installedMeanwhile).toEqual([previous]);
+    expect(Bun.spawnSync([binPath]).exitCode).toBe(7);
+    expect(readdirSync(dirname(binPath)).filter((name) => name.startsWith("kesha-engine.part."))).toEqual([]);
+  }, 30_000);
+
+  test("a downloaded engine that cannot be read back leaves no staging file", async () => {
+    const binPath = stageEngineDir();
+    stubRelease(null);
+    whenEngineIsHashed(() => {
+      throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+    });
+
+    await expect(installEngine({ version: PINNED })).rejects.toThrow("EIO");
+
+    expect(readdirSync(dirname(binPath)).filter((name) => name.startsWith("kesha-engine.part."))).toEqual([]);
   }, 30_000);
 
   test("an overridden release installs when its SHA256SUMS vouches for the binary", async () => {
@@ -268,7 +308,7 @@ describe("the installed text language sidecar outlives a failed install (#1998)"
   const NEW_SIDECAR = "#!/bin/sh\n# the requested release\nexit 0\n";
   const OLD_SIDECAR = "#!/bin/sh\n# the previous release\nexit 0\n";
   const [spec] = SIDECARS;
-  type Serve = () => Response | Promise<Response>;
+  type Serve = (signal?: AbortSignal | null) => Response | Promise<Response>;
 
   function stageOldInstall(): { sidecar: string } {
     const binPath = getEngineBinPath();
@@ -279,11 +319,11 @@ describe("the installed text language sidecar outlives a failed install (#1998)"
   }
 
   function serve(answers: { sums?: Serve; engine?: Serve; sidecar?: Serve }): void {
-    globalThis.fetch = (async (input: Request | URL | string) => {
+    globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       const answer = url.endsWith("/SHA256SUMS") ? answers.sums : url.endsWith(`/${spec!.assetName}`) ? answers.sidecar : answers.engine;
       if (!answer) throw new Error("connection refused");
-      return answer();
+      return answer(init?.signal);
     }) as typeof fetch;
   }
 
@@ -339,26 +379,59 @@ describe("the installed text language sidecar outlives a failed install (#1998)"
       30_000,
     );
 
+  for (const [when, answer, error] of [
+    ["breaks off", () => cutAfter("#!/bin/sh"), "broke off"],
+    ["does not match its SHA-256", () => new Response("altered"), "does not match its pinned SHA-256"],
+  ] as const)
+    sidecarTest(
+      `when the engine download ${when} after the new sidecar arrived`,
+      async () => {
+        const { sidecar } = stageOldInstall();
+        engineChecksums.pins = pinsOf(ENGINE, NEW_SIDECAR);
+        serve({
+          sidecar: () => new Response(NEW_SIDECAR),
+          engine: async () => {
+            await sidecarArrived(dirname(sidecar));
+            return answer();
+          },
+        });
+
+        await expect(installEngine({ version: PINNED })).rejects.toThrow(error);
+
+        expect(readFileSync(sidecar, "utf8")).toBe(OLD_SIDECAR);
+        expectOldEngine();
+        expect(readdirSync(dirname(sidecar)).filter((name) => name.includes(".part."))).toEqual([]);
+      },
+      30_000,
+    );
+
   sidecarTest(
-    "when the engine download breaks off after the new sidecar arrived",
+    "when the engine fails while its sidecar is still arriving, which is cancelled and cleaned up",
     async () => {
       const { sidecar } = stageOldInstall();
-      engineChecksums.pins = pinsOf(ENGINE, NEW_SIDECAR);
+      const staged = () => readdirSync(dirname(sidecar)).filter((name) => name.startsWith(`${spec!.fileBasename}.part.`));
       serve({
-        sidecar: () => new Response(NEW_SIDECAR),
+        sidecar: (signal) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new Uint8Array(4_000_000));
+                signal?.addEventListener("abort", () => setTimeout(() => controller.error(signal.reason), 50));
+              },
+            }),
+          ),
         engine: async () => {
-          await sidecarArrived(dirname(sidecar));
-          return cutAfter("#!/bin/sh");
+          while (staged().length === 0) await Bun.sleep(5);
+          return new Response("altered");
         },
       });
 
-      await expect(installEngine({ version: PINNED })).rejects.toThrow("broke off");
+      await expect(installEngine({ version: PINNED })).rejects.toThrow("does not match its pinned SHA-256");
 
+      expect(staged()).toEqual([]);
       expect(readFileSync(sidecar, "utf8")).toBe(OLD_SIDECAR);
-      expectOldEngine();
-      expect(readdirSync(dirname(sidecar)).filter((name) => name.includes(".part."))).toEqual([]);
     },
-    30_000,
+    10_000,
   );
 
   for (const [when, answer] of [

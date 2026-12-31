@@ -238,9 +238,12 @@ export function publishStaging(stagingPath: string, destPath: string): void {
   try {
     renameSync(stagingPath, destPath);
   } catch (err) {
-    if (process.platform !== "win32") throw err;
-    copyFileSync(stagingPath, destPath);
-    rmSync(stagingPath, { force: true });
+    try {
+      if (process.platform !== "win32") throw err;
+      copyFileSync(stagingPath, destPath);
+    } finally {
+      rmSync(stagingPath, { force: true });
+    }
   }
 }
 
@@ -248,24 +251,17 @@ export function publishStaging(stagingPath: string, destPath: string): void {
 let stagingSeq = 0;
 
 /**
- * Downloads into a sibling `.part.<pid>.<n>` file and renames it into place, so an
- * interrupted download can never leave a truncated binary at `destPath` (#770). Mirrors the
+ * Downloads into a sibling `.part.<pid>.<n>` file, which `verify` accepts and the caller passes to `publishStaging`, so
+ * neither a truncated nor an altered download ever reaches `destPath` (#770, #2006). Mirrors the
  * staging `rust/src/models/download.rs::write_verified` already does for model files. Staging beside
  * the destination keeps the rename within one filesystem, where it is atomic.
  */
-export async function streamResponseToFile(res: Response, destPath: string, label: string): Promise<number> {
-  const { stagingPath, bytes } = await streamResponseToStaging(res, destPath, label);
-  try {
-    publishStaging(stagingPath, destPath);
-  } catch (err) {
-    rmSync(stagingPath, { force: true });
-    throw err;
-  }
-  return bytes;
-}
-
-/** The first half of `streamResponseToFile`, for a caller that decides later whether the file replaces `destPath`. */
-export async function streamResponseToStaging(res: Response, destPath: string, label: string): Promise<{ stagingPath: string; bytes: number }> {
+export async function streamResponseToStaging(
+  res: Response,
+  destPath: string,
+  label: string,
+  verify: (stagingPath: string) => Promise<void>,
+): Promise<{ stagingPath: string; bytes: number }> {
   const emptyResponse = () =>
     new KeshaError("E_MODEL_DOWNLOAD", `Download failed: empty response for ${label}`, {
       hint: "try again; the server may be temporarily unavailable.",
@@ -301,13 +297,14 @@ export async function streamResponseToStaging(res: Response, destPath: string, l
       await writer.end();
     }
     if (bytes === 0) throw emptyResponse();
+    progress.finish();
+    await verify(stagingPath);
   } catch (err) {
     reader.cancel().catch(() => {});
     rmSync(stagingPath, { force: true });
     throw err;
   }
 
-  progress.finish();
   return { stagingPath, bytes };
 }
 
