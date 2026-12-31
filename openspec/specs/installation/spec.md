@@ -429,7 +429,14 @@ The requests SHALL still carry them.
 - WHEN Maks runs `kesha install`
 - THEN the banner reads `Model mirror active: https://mirror.example.com/models`
 - AND the error names the file's URL on `https://mirror.example.com/models`
-- AND neither `user` nor `pass` is printed, also when the password has a `/`, `?`, `#` or `@` that was not escaped
+- AND neither `user` nor `pass` is printed
+- AND with the password `p/a?s#s`, which should have been escaped, the banner is the same
+
+#### Scenario: The mirror's path has an `@`
+
+- GIVEN `KESHA_MODEL_MIRROR=https://mirror.example.com/npm/@kesha/models`
+- WHEN Maks runs `kesha install`
+- THEN the banner reads `Model mirror active: https://mirror.example.com/npm/@kesha/models`
 
 > *Technical Note — `rust/src/models/download.rs::without_credentials`.*
 

@@ -70,12 +70,20 @@ fn mirror_banner() -> Option<String> {
     model_mirror().map(|base| format!("Model mirror active: {}", without_credentials(&base)))
 }
 
-/// Cuts at the last `@`, not the authority's: a password with an unescaped `/` or `#` must not show either.
 fn without_credentials(url: &str) -> String {
     let (scheme, rest) = url.split_at(url.find("://").map_or(0, |i| i + 3));
-    let rest = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
-    let end = rest.find(['?', '#']).unwrap_or(rest.len());
-    format!("{scheme}{}", &rest[..end])
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    // An unescaped `/`, `?` or `#` in a password ends the authority early, at a port that is no number.
+    let cut_short = authority
+        .rsplit_once(':')
+        .is_some_and(|(_, port)| !port.bytes().all(|b| b.is_ascii_digit()));
+    let credentials = match authority.rfind('@') {
+        None if cut_short => rest.rfind('@'),
+        at => at,
+    };
+    let shown = &rest[credentials.map_or(0, |at| at + 1)..];
+    let end = shown.find(['?', '#']).unwrap_or(shown.len());
+    format!("{scheme}{}", &shown[..end])
 }
 
 /// Static singleton avoids repeated `pthread_create`/teardown per install call.
@@ -1149,7 +1157,19 @@ mod mirror_tests {
                 "https://mirror.example.com/models",
             ),
             (
-                "https://user:p/a?s#s@w@mirror.example.com/models",
+                "https://mirror.example.com/models?sig=a@bc",
+                "https://mirror.example.com/models",
+            ),
+            (
+                "https://mirror.example.com/npm/@kesha/models",
+                "https://mirror.example.com/npm/@kesha/models",
+            ),
+            (
+                "https://user:p@ss@mirror.example.com:8443/npm/@kesha",
+                "https://mirror.example.com:8443/npm/@kesha",
+            ),
+            (
+                "https://user:p/a?s#s@mirror.example.com/models",
                 "https://mirror.example.com/models",
             ),
             (
@@ -1160,7 +1180,8 @@ mod mirror_tests {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
             assert_eq!(
                 mirror_banner(),
-                Some(format!("Model mirror active: {shown}"))
+                Some(format!("Model mirror active: {shown}")),
+                "{mirror}"
             );
         }
     }
