@@ -422,7 +422,7 @@ download begins.
 
 The banner and the download errors SHALL name the Model mirror without the user name, password and query of its URL.
 The requests SHALL still carry them. A mirror URL that cannot be parsed, or that
-has an `@` past its host other than at the start of a path segment, SHALL NOT be printed.
+has an `@` anywhere past its host, SHALL NOT be printed.
 
 #### Scenario: The mirror URL carries a password
 
@@ -442,7 +442,8 @@ has an `@` past its host other than at the start of a path segment, SHALL NOT be
 
 - GIVEN `KESHA_MODEL_MIRROR=https://mirror.example.com/npm/@kesha/models`
 - WHEN Maks runs `kesha install`
-- THEN the banner reads `Model mirror active: https://mirror.example.com/npm/@kesha/models`
+- THEN the banner reads `Model mirror active: <unclear URL, not shown>`, because such an `@` can also end a password
+- AND the files are requested from that mirror
 
 > *Technical Note — `rust/src/models/download.rs::without_credentials`.*
 

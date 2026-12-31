@@ -70,25 +70,17 @@ fn mirror_banner() -> Option<String> {
     model_mirror().map(|base| format!("Model mirror active: {}", without_credentials(&base)))
 }
 
-/// Scheme, host, port and path as the HTTP client reads them. An unescaped `/`, `?` or `#` in a password makes
-/// it read the rest as a path, so a URL with an `@` past the host is not shown, except at the start of a segment (`/@scope`).
+/// An unescaped `/`, `?` or `#` in a password ends the host early, and only an `@` past the host tells.
+/// Such a URL is not shown: any guess at where the password ends prints a part of some password.
 fn without_credentials(url: &str) -> String {
     let shown = || {
         let uri: ureq::http::Uri = url.parse().ok()?;
-        let authority = uri.authority()?;
-        let (_, after) = url.split_once(authority.as_str())?;
-        if after
-            .match_indices('@')
-            .any(|(at, _)| !after[..at].ends_with('/'))
-        {
+        let authority = uri.authority()?.as_str();
+        let (_, past_host) = url.split_once(authority)?;
+        if past_host.contains('@') {
             return None;
         }
-        let host = authority.host();
-        let address = match authority.port() {
-            Some(port) => format!("{host}:{port}"),
-            None if authority.as_str().ends_with(host) => host.to_string(),
-            None => return None,
-        };
+        let address = authority.rsplit('@').next()?;
         let path = uri.path().trim_end_matches('/');
         Some(format!("{}://{address}{path}", uri.scheme_str()?))
     };
@@ -1179,28 +1171,24 @@ mod mirror_tests {
                 "<unclear URL, not shown>",
             ),
             (
-                "https://user:p@s#s@mirror.example.com/models",
-                "<unclear URL, not shown>",
-            ),
-            (
-                "https://user:p/@mirror.example.com/models",
+                "https://to?ken/@mirror.example.com/models",
                 "<unclear URL, not shown>",
             ),
             (
                 "https://mirror.example.com/npm/@kesha/models",
-                "https://mirror.example.com/npm/@kesha/models",
+                "<unclear URL, not shown>",
             ),
             (
-                "https://user:p@ss@mirror.example.com:8443/npm/@kesha",
-                "https://mirror.example.com:8443/npm/@kesha",
+                "https://user:p@ss@mirror.example.com:8443/models",
+                "https://mirror.example.com:8443/models",
             ),
             (
                 "https://mirror.example.com/models#secret",
                 "https://mirror.example.com/models",
             ),
             (
-                "https://user:pass@[::1]:8443/npm/@kesha?sig=abc",
-                "https://[::1]:8443/npm/@kesha",
+                "https://user:pass@[::1]:8443/models",
+                "https://[::1]:8443/models",
             ),
             (
                 "https://user:p/a?s#s@mirror.example.com/models",
