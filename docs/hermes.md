@@ -65,6 +65,11 @@ tts:
       max_text_length: 2000
 ```
 
+On Linux and Windows, for replies in Spanish, French, Italian or Portuguese, add
+`--lang <code>` to the command (for example `kesha say --lang es ...`) and install
+that language with `kesha install --tts <code>`; without `--lang` the English
+voice reads them.
+
 To force a specific Kesha voice, add `--voice`. The Russian voice below needs
 `kesha install --tts en ru`; bare `--tts` installs English only.
 
