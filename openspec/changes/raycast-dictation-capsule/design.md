@@ -20,7 +20,7 @@ on an M6, 2.15.0, read Russian speech, the whole process included, seconds:
 | 300 s | 3.3, first run 7.8 | 1.6 |
 
 The first run reads the model from disk. Not measured: an M2, and the live path's own
-time from stop to text. Task 5.1 measures both before the live path is deleted.
+time from stop to text. Task 2.3 measures both before the live path is deleted.
 
 ## One session
 
@@ -73,8 +73,13 @@ is still kept when a Transcription fails.
 
 **7. The Swift package goes in `raycast/swift/` and `ray build` compiles it** through
 `raycast/extensions-swift-tools`. The store forbids committed binaries, and its own
-CI builds on macOS with Xcode. The helper outlives no session, so it stays a child of
-the command and needs no detached process.
+CI builds on macOS with Xcode. The generated wrapper returns one value when the
+function ends, and a session needs messages both ways, so the command starts the
+compiled program itself, by its path in the assets folder and with the function's name
+as the first argument. XDR Boost in the Store does the same. An import from
+`swift:../swift` stays, because without one `ray build` compiles no Swift and still
+succeeds. The helper outlives no session, so it stays a child of the command and needs
+no detached process.
 
 **8. The command keeps its name `dictate-to-clipboard`** and only its title changes,
 so that hotkeys and aliases already set have a chance to survive the update.
@@ -85,16 +90,18 @@ so that hotkeys and aliases already set have a chance to survive the update.
   and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
   of 300 s. `kesha record` writes 32-bit float today, twice that.
 - Helper to command, one JSON line each on stdout: `level` (`channelRms`, as the meter
-  reports today) ten times a second, `recorded` with the peak of the whole recording,
-  `cancelled`. A failure is a message on stderr and a non-zero exit code.
-- Command to helper: `warn` on stdin. End of file means that the session is over or the
+  reports today) ten times a second, `recorded` with the peak of the whole recording
+  and the microphone's name, `cancelled`. A failure is a message on stderr and a non-zero exit code.
+- Command to helper: `warn`, on or off, on stdin; speech after the warning turns it off. End of file means that the session is over or the
   command is gone, and the helper exits. One signal stops the recording, whoever sends
   it: a second launch, the silence rule or the time limit. After `recorded` the helper
   ignores it.
 - The peak in `recorded` replaces reading the WAV back: the command compares it with the
   silence threshold it has today.
 - A file with the helper's pid, locked by the helper, tells a second launch which
-  process to signal. Nothing else is stored.
+  process to signal. When two launches start a helper at once, the one that does not get
+  the lock exits with a code of its own, and its command ends without an error.
+  Nothing else is stored.
 
 ## Examples
 
@@ -107,6 +114,7 @@ so that hotkeys and aliases already set have a chance to survive the update.
 | Hotkey twice within the start | One session |
 | 29 s of silence, then speech | No warning, recording goes on |
 | 30 s of silence | The capsule warns |
+| 35 s of silence, then speech | The warning goes away, recording goes on |
 | 45 s of silence after speech | Stops, text copied, not pasted |
 | 45 s of silence from the start | Stops, `No speech was detected`, clipboard untouched |
 | 300 s of speech | Stops at the limit, pasted |
@@ -115,7 +123,9 @@ so that hotkeys and aliases already set have a chance to survive the update.
 | Microphone permission missing | The silent-recording error, in the window |
 | CLI or Engine missing | The setup steps in the window, no capsule |
 | Transcription fails | The CLI's text in the window, with the path of the kept WAV |
+| Transcription returns no text | `No speech was detected`, with the path of the kept WAV |
 | Raycast quits while recording | The capsule closes, the microphone is released |
+| Raycast quits while transcribing | The capsule closes, nothing is pasted, the CLI ends when it is done |
 
 ## Risks
 
@@ -131,6 +141,12 @@ so that hotkeys and aliases already set have a chance to survive the update.
   that it is transcribing.
 - Raycast's handling of a second launch is its internal behaviour and is not
   documented. The manual check of a release covers it.
+- The path of the compiled program and the form of its arguments are not documented
+  either
+  ([extensions-swift-tools#14](https://github.com/raycast/extensions-swift-tools/issues/14)).
+  The build check in the Definition of Done notices a moved path.
+- The prototype ran for 200 s. The manual check covers the default limit of 300 s;
+  nothing covers a limit set above it.
 
 ## Open questions
 
@@ -142,7 +158,8 @@ so that hotkeys and aliases already set have a chance to survive the update.
 
 1. `cd raycast && npm test` passes, with a test for each row of Examples that
    TypeScript decides.
-2. `cd raycast && npm run build` compiles the Swift package in a macOS CI job.
+2. `cd raycast && npm run build` compiles the Swift package in a macOS CI job,
+   and the job fails when the compiled helper is missing from the build.
 3. `jq -r '.commands[].mode' raycast/package.json` prints `no-view` and `view`.
 4. `grep -rnE '"--live"|"record"|/usr/bin/swift' raycast/src` prints nothing.
 5. `bun run check:specs` passes with the change folded into the spec, and the spec's

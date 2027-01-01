@@ -10,7 +10,8 @@
 
 - [ ] 2.1 Tests first: second launch, Esc, silence, limit, lost device, lost helper
 - [ ] 2.2 The command without a window: probe, helper, Transcription, copy, paste
-- [ ] 2.3 Move the level parsing and its tests, then delete what the proposal's Impact lists
+- [ ] 2.3 Measure the time from stop to text, against the live path
+- [ ] 2.4 Move the level parsing and its tests, then delete what the proposal's Impact lists
 
 ## 3. Errors
 
@@ -18,12 +19,11 @@
 
 ## 4. Documents
 
-- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues by hand
+- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues and the setup scenario's "recording toast" by hand
 - [ ] 4.2 Glossary, product positioning, READMEs, `raycast/CHANGELOG.md`, Store screenshot
 
 ## 5. Checks
 
-- [ ] 5.0 #2041 is fixed and released
-- [ ] 5.1 Measure the time from stop to text, against the live path, before 2.3
-- [ ] 5.2 Run the Examples by hand on a Mac with Raycast
+- [ ] 5.1 Run the Examples by hand on a Mac with Raycast
+- [ ] 5.2 #2041 is fixed and released
 - [ ] 5.3 Mirror the extension to `raycast/extensions` once the owner says so

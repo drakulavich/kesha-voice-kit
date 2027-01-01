@@ -105,7 +105,7 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 - GIVEN Transcription returned only whitespace
 - WHEN the Dictation session ends
 - THEN the Error reads `No speech was detected in the recording.`
-- AND nothing is pasted and the clipboard is untouched
+- AND nothing is pasted, the clipboard is untouched and the recording is kept
 
 ### Requirement: Errors open in a window
 
@@ -178,13 +178,20 @@ The extension SHALL obtain the transcript by running the CLI's default Transcrip
 
 ### Requirement: No process of a session outlives it
 
-Every child process the extension starts SHALL be gone when its Dictation session ends, by any route: completion, Esc, an Error, or Raycast ending the command or quitting. A process that ignores a cooperative stop SHALL be terminated, with its whole process group. The microphone SHALL be released as soon as recording ends.
+Every child process the extension starts SHALL be gone when its Dictation session ends by completion, Esc or an Error. When Raycast quits or ends the command, the capsule SHALL close at once, and a running Transcription SHALL end by itself without delivering anything. A process that ignores a cooperative stop SHALL be terminated, with its whole process group. The microphone SHALL be released as soon as recording ends.
 
 #### Scenario: Raycast quits while recording
 
 - GIVEN a Dictation session is recording
 - WHEN Raycast quits or ends the command
 - THEN the capsule closes by itself, the microphone is released, and Enter and Esc work in every app again
+
+#### Scenario: Raycast quits while transcribing
+
+- GIVEN a Dictation session is transcribing
+- WHEN Raycast quits or ends the command
+- THEN the capsule closes, and the CLI exits when it has read the file
+- AND nothing is pasted, and the recording is pruned like a kept one after a week
 
 #### Scenario: A wedged transcriber is force-killed
 
@@ -235,6 +242,12 @@ The extension SHALL treat a continuous **listening** stretch as idle: it SHALL w
 - THEN the idle countdown resets and no warning is shown
 - AND recording continues until he stops it or the cap is reached
 
+#### Scenario: Maks speaks after the warning
+
+- GIVEN the capsule warns after 30 seconds of silence
+- WHEN Maks speaks again
+- THEN the warning disappears and the idle countdown starts over
+
 #### Scenario: Maks dictates through a multi-channel audio interface
 
 - GIVEN Maks records through an interface that exposes several inputs and his microphone is plugged into one of them
@@ -249,7 +262,7 @@ The extension SHALL treat a continuous **listening** stretch as idle: it SHALL w
 
 ### Requirement: A recording that yields no transcript is kept
 
-The extension SHALL keep a captured recording, and name its path in the Error, whenever Transcription times out or fails for any other reason. It SHALL keep nothing that Maks discarded with Esc. A kept recording left by an earlier session SHALL be pruned once it is older than a week.
+The extension SHALL keep a captured recording, and name its path in the Error, whenever Transcription times out, fails for any other reason or returns no text. It SHALL keep nothing that Maks discarded with Esc. A kept recording left by an earlier session SHALL be pruned once it is older than a week.
 
 #### Scenario: The CLI fails on a captured recording
 
@@ -287,7 +300,7 @@ A non-zero Exit code SHALL be surfaced using the CLI's own stderr text, line bre
 
 ### Requirement: Recorded audio is written to a private temp directory and deleted
 
-The extension SHALL record into a per-session temporary directory it creates, and SHALL delete that directory when the Dictation session ends, on success, failure and cancellation alike, except for a recording kept under "A recording that yields no transcript is kept". Audio SHALL never be written to a user-visible location and SHALL never leave the machine.
+The extension SHALL record into a per-session temporary directory it creates, and SHALL delete that directory when the Dictation session ends, on success, failure and cancellation alike, except for a recording kept under "A recording that yields no transcript is kept" or left when Raycast quit. Audio SHALL never be written to a user-visible location and SHALL never leave the machine.
 
 #### Scenario: Nothing is left behind after a normal session
 
