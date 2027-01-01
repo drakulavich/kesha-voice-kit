@@ -449,7 +449,7 @@ function assembleComponents(input: {
       modelBundle(
         "VAD Silero v5",
         VAD_FILES,
-        options.vad ? "long-audio preprocessing" : "long-audio preprocessing; --gigaam installs it to cut audio over 30 s",
+        options.vad ? "long-audio preprocessing" : "long-audio preprocessing; --gigaam installs it to cut speech at pauses",
         "vad",
       ),
     );
