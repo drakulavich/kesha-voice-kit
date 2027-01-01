@@ -175,8 +175,6 @@ raycast_swift:
   - "raycast/package.json"
   - "raycast/package-lock.json"
   - "raycast/src/dictate-to-clipboard.ts"
-  - ".github/workflows/ci.yml"
-  - ".github/filters.yml"
 homebrew:
   - "packaging/homebrew/Formula/**"
   - "docs/distribution.md"
