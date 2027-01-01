@@ -758,7 +758,7 @@ held it past the stale ceiling.
 The CLI SHALL print a human-readable Install plan when `--plan` is passed, listing all
 components with their sizes, cache status (cached / needed / refresh), source, and the
 expected network bytes for the current run, then warm-up steps and the equivalent
-`kesha install …` command. No files SHALL be downloaded or modified. On darwin-arm64 the
+`kesha install …` command. No files SHALL be downloaded or modified. For a CoreML Engine the
 FluidAudio Kokoro ANE chain, the shared G2P bundle and each requested language's voice
 pack SHALL appear as components sized from the pinned manifest.
 
@@ -796,6 +796,12 @@ pack SHALL appear as components sized from the pinned manifest.
 - WHEN Ira runs `kesha install --plan --tts en` on the same machine
 - THEN the ANE chain and the English pack are marked `cached`
 - AND the expected network total is `0 B`
+
+#### Scenario: Plan for a Nix Engine on a Mac
+
+- GIVEN darwin-arm64 with the Nix build of the Engine, an ONNX build
+- WHEN Ira runs `kesha install --plan --tts en`
+- THEN the plan lists the ONNX Kokoro graph and voices, as on Linux, and no FluidAudio component
 
 > *Technical Note — sources: `src/install-plan.ts::renderInstallPlan`. The plan is
 > rendered entirely client-side from pinned sizes; no network access is required.

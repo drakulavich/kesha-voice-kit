@@ -281,8 +281,9 @@ function buildTtsComponents(
   ttsLangs: string[],
   noCache: boolean,
   states: ModelStates | null,
-): { components: PlanComponent[]; warmups: PlanWarmup[]; wantsAnyKokoro: boolean } {
-  if (ttsLangs.length === 0) return { components: [], warmups: [], wantsAnyKokoro: false };
+  aneVoices: boolean,
+): { components: PlanComponent[]; warmups: PlanWarmup[] } {
+  if (ttsLangs.length === 0) return { components: [], warmups: [] };
 
   // Darwin ANE serves every non-ru language through Kokoro (en/es/fr/it/pt + the
   // ANE-only hi/ja/zh), so the warm-up gate mirrors engine-install.ts's
@@ -296,7 +297,7 @@ function buildTtsComponents(
   const components: PlanComponent[] = [];
   const warmups: PlanWarmup[] = [];
 
-  if (isDarwinArm64()) {
+  if (aneVoices) {
     const aneDir = kokoroAneDir({ cacheRoot });
     if (ttsLangs.some((l) => ANE_ENGLISH_VARIANT_LANGS.includes(l))) {
       components.push(
@@ -413,7 +414,7 @@ function buildTtsComponents(
     );
   }
 
-  return { components, warmups, wantsAnyKokoro };
+  return { components, warmups };
 }
 
 function assembleComponents(input: {
@@ -536,7 +537,7 @@ function renderTotalLines(components: PlanComponent[]): string[] {
   return lines;
 }
 
-function renderBehaviorLines(ttsLangs: string[], wantsAnyKokoro: boolean): string[] {
+function renderBehaviorLines(warmsAneVoices: boolean): string[] {
   const lines = [
     "",
     "Install behavior:",
@@ -545,7 +546,7 @@ function renderBehaviorLines(ttsLangs: string[], wantsAnyKokoro: boolean): strin
     isDarwinArm64() ? "  - macOS install signs/unquarantines downloaded binaries for Gatekeeper." : "  - No macOS Gatekeeper signing step on this platform.",
     "  - install warms the ASR backend after downloads; CoreML warm-up typically takes 1-2 min, ONNX warm-up is about 500 ms.",
   ];
-  if (ttsLangs.length > 0 && wantsAnyKokoro && isDarwinArm64()) {
+  if (warmsAneVoices) {
     lines.push("  - --tts stages FluidAudio's Kokoro ANE assets during install, then warms the CoreML chain; first synthesis compiles, it does not download.");
   }
   return lines;
@@ -576,13 +577,13 @@ function renderFooter(input: {
   components: PlanComponent[];
   warmups: PlanWarmup[];
   ttsLangs: string[];
-  wantsAnyKokoro: boolean;
+  warmsAneVoices: boolean;
   options: InstallPlanOptions;
 }): string[] {
   return [
     ...renderWarmupLines(input.warmups),
     ...renderTotalLines(input.components),
-    ...renderBehaviorLines(input.ttsLangs, input.wantsAnyKokoro),
+    ...renderBehaviorLines(input.warmsAneVoices),
     "",
     `Run: ${buildInstallCommand(input.options, input.ttsLangs)}`,
     "",
@@ -613,7 +614,8 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     engineStates && isCoremlBackend(probed?.backend) !== coreml
       ? Object.fromEntries(Object.entries(engineStates).filter(([key]) => key !== "asr" && key !== "gigaam"))
       : engineStates;
-  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states);
+  const aneVoices = isDarwinArm64() && isCoremlBackend(probed?.backend);
+  const tts = buildTtsComponents(cacheRoot, ttsLangs, noCache, states, aneVoices);
   const context = { cacheRoot, engineCached, engineDir, noCache, coreml, version, states };
   const components = assembleComponents({ ...context, options, ttsComponents: tts.components });
   // Another version's Engine pins its own files; this CLI's sizes cannot tell which of them are stale.
@@ -623,7 +625,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
     const every = assembleComponents({
       ...context,
       options: { vad: true, cohere: coreml, gigaam: true },
-      ttsComponents: buildTtsComponents(cacheRoot, [...ANE_ENGLISH_VARIANT_LANGS, "zh", "ru"], noCache, states).components,
+      ttsComponents: buildTtsComponents(cacheRoot, [...ANE_ENGLISH_VARIANT_LANGS, "zh", "ru"], noCache, states, aneVoices).components,
     });
     components.push(...replacedEarlierModels(components, every));
   }
@@ -635,7 +637,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
       components,
       warmups: [...gigaamWarmups(coreml, options), ...tts.warmups],
       ttsLangs,
-      wantsAnyKokoro: tts.wantsAnyKokoro,
+      warmsAneVoices: tts.warmups.length > 0,
       options,
     }),
   ];
