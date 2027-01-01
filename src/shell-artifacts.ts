@@ -259,14 +259,6 @@ function roff(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/-/g, "\\-");
 }
 
-function manpageDate(): string {
-  // Year only — the man `.TH` date drove a monthly drift failure in the
-  // shell-artifacts test (committed "May 2026" vs regenerated "June 2026").
-  // Year granularity is plenty for a manpage revision date and stays stable
-  // across the year.
-  return `${new Date().getFullYear()}`;
-}
-
 function renderManpage(model: ArtifactModel): string {
   const commandSections = model.commands.map((command) => `.TP\n.B ${command.name}\n${roff(command.description)}`).join("\n");
   const rootOptions = model.root.options.map((option) => `.TP\n.B ${roff(option.name)}\n${roff(option.description)}`).join("\n");
@@ -278,7 +270,7 @@ function renderManpage(model: ArtifactModel): string {
     })
     .join("\n");
 
-  return `.TH KESHA 1 "${manpageDate()}" "kesha" "User Commands"
+  return `.TH KESHA 1 "" "kesha" "User Commands"
 .SH NAME
 kesha \\- open-source local voice toolkit
 .SH SYNOPSIS
