@@ -210,8 +210,8 @@ jobs:
         run: npm run build
 
       # Without a `swift:` import the build compiles no Swift and still succeeds.
-      - name: 🔍 The helper is in the build
-        run: test -x raycast/dist/assets/compiled_raycast_swift/swift
+      - name: 🔍 The helper is compiled
+        run: test -x raycast/assets/compiled_raycast_swift/swift
 
   homebrew-formula:
     needs: changes
