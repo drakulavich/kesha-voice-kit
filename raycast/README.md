@@ -14,6 +14,7 @@ Give it a hotkey, for example `⌃⌥D`, in Raycast's settings. Put the cursor w
 - **Cancel** — press Esc, also while the text is being transcribed. The recording is deleted.
 - **The capsule** shows a live waveform, the time and the name of the microphone, so you can tell at a glance whether the right device records.
 - **Silence** — after 30 s without speech the capsule warns, and 15 s later the recording stops on its own. The text is then only copied, never typed into whatever window is in front.
+- **Length** — a recording ends after 30 minutes, and its text is pasted as usual.
 
 Pasting needs the Accessibility permission for Raycast. Without it the text is only copied, and a message says so.
 
@@ -54,7 +55,6 @@ macOS asks for microphone permission the first time you dictate. Grant it to Ray
 | Preference            |             Default | When to set                                            |
 | --------------------- | ------------------: | ------------------------------------------------------ |
 | `kesha` binary path   | empty (auto-detect) | If `kesha` is installed somewhere Raycast cannot find. |
-| Max recording seconds |               `300` | If you want shorter or longer dictation sessions.      |
 
 ## Source and contributions
 

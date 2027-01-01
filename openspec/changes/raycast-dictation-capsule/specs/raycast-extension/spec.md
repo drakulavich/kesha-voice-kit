@@ -120,6 +120,15 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 - THEN the Error reads `No speech was detected in the recording.`
 - AND nothing is pasted, the clipboard is untouched and the recording is kept
 
+### Requirement: A recording ends after 30 minutes
+
+The extension SHALL end a recording that has run for 30 minutes, so a forgotten session in a noisy room cannot record without end. The limit SHALL NOT be a preference.
+
+#### Scenario: Maks speaks for 30 minutes
+
+- GIVEN a Dictation session that has recorded speech for 30 minutes
+- THEN recording ends by itself, and the transcript is pasted as after a stop by hand
+
 ### Requirement: Errors open in a window
 
 Because the dictation command has no window, the extension SHALL open its command with a window, in place of the history, when a Dictation session fails, showing the Error in full.
@@ -201,7 +210,7 @@ The extension SHALL fail the Dictation session when the recording contains no sa
 
 ### Requirement: The CLI transcribes the recording, within a timeout that grows with it
 
-The extension SHALL obtain the transcript by running the CLI's default Transcription command on the recorded file and reading its stdout, so the CLI picks the model. It SHALL abandon a Transcription that has not finished within a timeout that scales with the recording's length (a fixed floor plus a per-second allowance), so a recording made at the default cap cannot fail purely because of the timeout.
+The extension SHALL obtain the transcript by running the CLI's default Transcription command on the recorded file and reading its stdout, so the CLI picks the model. It SHALL abandon a Transcription that has not finished within a timeout that scales with the recording's length (a fixed floor plus a per-second allowance), so a recording of 30 minutes cannot fail purely because of the timeout.
 
 #### Scenario: GigaAM is installed
 
@@ -259,23 +268,6 @@ Every child process the extension starts SHALL be gone when its Dictation sessio
 - THEN the session ends with an Error in the window, and nothing is pasted
 
 ## MODIFIED Requirements
-
-### Requirement: Max recording seconds defaults to 300 and must be 1–3600
-
-The extension SHALL default the **Max Recording Seconds** preference to 300 when it is empty, SHALL reject values that are not positive integers within 1–3600 with a message stating the valid range, and SHALL end the recording when the accepted value is reached. Rejection happens before the microphone is touched.
-
-#### Scenario: Maks leaves the preference empty
-
-- GIVEN the preference is blank
-- WHEN Maks speaks for 300 seconds
-- THEN recording ends by itself, and the transcript is pasted as after a stop by hand
-
-#### Scenario: The preference holds a non-integer
-
-- GIVEN the preference is set to `30.5`
-- WHEN Maks starts a Dictation session
-- THEN the window shows `Max recording seconds must be an integer between 1 and 3600.`
-- AND no microphone recording is started
 
 ### Requirement: Idle auto-stop ends recording after 45 s of no speech
 
@@ -561,6 +553,11 @@ mismatch between CLI and extension rather than a broken Engine.
 
 **Reason**: the dictation command has no window, and errors need a second one.
 **Migration**: "Dictation runs without a window".
+
+### Requirement: Max recording seconds defaults to 300 and must be 1–3600
+
+**Reason**: Idle auto-stop ends a forgotten session, and 300 seconds cut off a long dictation.
+**Migration**: "A recording ends after 30 minutes".
 
 ### Requirement: Recording shows live elapsed time, input device, and Signal meter
 

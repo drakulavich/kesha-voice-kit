@@ -58,9 +58,9 @@ describe("a dictation", () => {
   });
 
   it("pastes when the time limit ended the recording", async () => {
-    const s = setup({ prefs: { maxRecordingSeconds: "20" } });
+    const s = setup();
     await s.start();
-    for (let second = 0; second < 20; second++) {
+    for (let second = 0; second < 1_800; second++) {
       s.hear(0.02);
       expect(s.log).not.toContain("stop");
       await vi.advanceTimersByTimeAsync(1_000);
@@ -370,26 +370,13 @@ describe("a dictation", () => {
     expect(s.log).toEqual([]);
   });
 
-  it("rejects a bad time limit before it touches the microphone", async () => {
-    const s = setup({ prefs: { maxRecordingSeconds: "30.5" } });
-    await s.done;
-
-    expect(s.errors).toEqual([
-      {
-        message: "Max recording seconds must be an integer between 1 and 3600.",
-        hint: undefined,
-      },
-    ]);
-    expect(s.log).toEqual([]);
-  });
 });
 
 describe("the recording watch", () => {
-  function watch(maxSeconds = 300) {
+  function watch() {
     let clock = 0;
     const log: string[] = [];
     const recording = createRecordingWatch({
-      maxSeconds,
       now: () => clock,
       warn: (on) => log.push(`warn ${on}`),
       stop: () => log.push("stop"),
@@ -454,10 +441,10 @@ describe("the recording watch", () => {
   });
 
   it("keeps a noisy room recording until the limit", () => {
-    const w = watch(60);
-    for (let second = 0; second < 60; second++) w.at(second, 0.027);
+    const w = watch();
+    for (let second = 0; second < 1_800; second++) w.at(second, 0.027);
     expect(w.log).toEqual([]);
-    w.at(60, 0.027);
+    w.at(1_800, 0.027);
     expect(w.log).toEqual(["stop"]);
     expect(w.stoppedAfterSilence()).toBe(false);
   });
@@ -531,12 +518,11 @@ describe("pruneOldRecordings", () => {
 });
 
 interface Setup extends Partial<DictationControllerDeps> {
-  prefs?: { maxRecordingSeconds?: string };
   transcript?: string;
 }
 
 /** Runs a session whose every side effect lands in `log`, in order. */
-function setup({ prefs = {}, transcript = "spoken text", ...overrides }: Setup = {}) {
+function setup({ transcript = "spoken text", ...overrides }: Setup = {}) {
   const log: string[] = [];
   const errors: unknown[] = [];
   const captured = deferred<Capture>();
@@ -544,7 +530,7 @@ function setup({ prefs = {}, transcript = "spoken text", ...overrides }: Setup =
   const record = (name: string) => async (value: string) => {
     log.push(`${name} ${value}`);
   };
-  const done = runDictation(prefs, {
+  const done = runDictation({}, {
     resolveKesha: async () => ({ command: "kesha", prefixArgs: [] }),
     preflight: async () => ({ ok: true }),
     createTempDir: async () => "/tmp/session",

@@ -47,15 +47,6 @@
       "required": false,
       "default": "",
       "placeholder": "/opt/homebrew/bin/kesha"
-    },
-    {
-      "name": "maxRecordingSeconds",
-      "title": "Max Recording Seconds",
-      "description": "Maximum microphone recording duration before the command stops automatically.",
-      "type": "textfield",
-      "required": false,
-      "default": "300",
-      "placeholder": "300"
     }
   ],
   "dependencies": {

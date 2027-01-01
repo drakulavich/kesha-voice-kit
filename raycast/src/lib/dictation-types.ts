@@ -34,7 +34,6 @@ export interface HelperTask {
 
 export interface DictationPrefs {
   keshaBinPath?: string;
-  maxRecordingSeconds?: string;
 }
 
 export type DictationError = { message: string; hint?: string };

@@ -23,6 +23,8 @@ to a cloud service.
 - **BREAKING** Live Transcription in the extension goes away. Every recording is
   transcribed after it ends, by the model `kesha <file>` picks, so an installed
   GigaAM or Cohere now applies to dictation.
+- **BREAKING** The **Max Recording Seconds** preference goes away. A recording ends
+  after 30 minutes.
 - The result view, the input format, the signal percentage and the remaining time go
   away.
 - A second command, with a window, lists the last 200 transcripts, to paste or copy one

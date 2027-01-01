@@ -8,6 +8,7 @@
 - Add **Dictation History**: the last 200 transcripts, kept in Raycast's encrypted storage on your Mac. Errors open there too.
 - Use the speech model that `kesha <file>` picks, so an installed GigaAM or Cohere now applies to dictation.
 - Say at once when Raycast has no microphone permission, instead of after the recording.
+- Record for up to 30 minutes instead of 5, and remove the **Max Recording Seconds** preference.
 - Rename **Dictate to Clipboard** to **Dictate**.
 - Remove the recording window with its signal percentage, input format and remaining time, and the transcription during recording on Apple Silicon: a recording is transcribed once you stop.
 

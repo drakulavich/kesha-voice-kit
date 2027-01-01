@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import {
   IDLE_STOP_GRACE_MS,
   IDLE_WARN_MS,
-  parseMaxSeconds,
+  MAX_RECORDING_SECONDS,
   SILENCE_PEAK_THRESHOLD,
   SPEECH_RMS_THRESHOLD,
   transcribeTimeoutMs,
@@ -50,7 +50,6 @@ export async function runDictation(
   // fire-and-forget so it never delays the microphone.
   void deps.pruneOldRecordings();
   try {
-    const maxSeconds = parseMaxSeconds(prefs.maxRecordingSeconds);
     const kesha = await deps.resolveKesha(prefs.keshaBinPath);
     if (!kesha) throw new SetupError("kesha CLI not found.", notFoundMessage());
     const preflight = await deps.preflight(kesha);
@@ -64,7 +63,6 @@ export async function runDictation(
     tempDir = await deps.createTempDir();
     const audioPath = join(tempDir, "dictation.wav");
     const watch = createRecordingWatch({
-      maxSeconds,
       now: Date.now,
       warn: (on) => helper?.warn(on),
       stop: () => helper?.stop(),
@@ -138,7 +136,6 @@ export async function runDictation(
 }
 
 export interface RecordingWatchDeps {
-  maxSeconds: number;
   now: () => number;
   warn: (on: boolean) => void;
   stop: () => void;
@@ -187,7 +184,8 @@ export function createRecordingWatch(deps: RecordingWatchDeps) {
       if (!opened || stoppedBy) return;
       const silentMs = deps.now() - lastSpeechAt;
       if (silentMs >= IDLE_WARN_MS + IDLE_STOP_GRACE_MS) stop("silence");
-      else if (deps.now() - startedAt >= deps.maxSeconds * 1000) stop("limit");
+      else if (deps.now() - startedAt >= MAX_RECORDING_SECONDS * 1000)
+        stop("limit");
       else warn(silentMs >= IDLE_WARN_MS);
     },
     seconds: () => (deps.now() - startedAt) / 1000,

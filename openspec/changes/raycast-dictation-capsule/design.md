@@ -96,8 +96,8 @@ window loses nothing.
 ## Data
 
 - One WAV per session in the private temp directory: 16-bit PCM at the device's rate
-  and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
-  of 300 s. `kesha record` writes 32-bit float today, twice that.
+  and channels. One channel at 48 kHz is 5.8 MB a minute, 173 MB at the limit
+  of 30 minutes. `kesha record` writes 32-bit float today, twice that.
 - Helper to command, one JSON line each on stdout: `opening` once macOS has granted the
   microphone, from which silence and the limit are counted, `level` (`channelRms`, as the meter
   reports today) ten times a second, `recorded` with the peak of the whole recording,
@@ -117,8 +117,8 @@ window loses nothing.
 - One `LocalStorage` item per transcript: the key is `transcript:` and the time, the value
   is the text. With an item each, a delete in the window and a new dictation cannot
   overwrite one another. Russian speech measured above gives about 0.2 KB for 9 s and
-  6 KB for 300 s, so 200 items take 40 KB of short phrases and 1.2 MB at most at the
-  default limit. Raycast advises files for large data; 200 is the limit for that reason.
+  6 KB for 300 s, so 200 items take 40 KB of short phrases and about 7 MB if each is
+  30 minutes long. Raycast advises files for large data; 200 is the limit for that reason.
 
 ## Examples
 
@@ -136,7 +136,7 @@ window loses nothing.
 | 45 s of silence after speech | Stops, text copied, not pasted |
 | 45 s with a muted microphone from the start | Stops, the silent-recording error, WAV deleted, clipboard untouched |
 | 45 s of room noise from the start, no speech | Stops, `No speech was detected`, with the path of the kept WAV, clipboard untouched |
-| 300 s of speech | Stops at the limit, pasted |
+| 30 minutes of speech | Stops at the limit, pasted |
 | Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
 | Dictate, then open the history | The new text is first, with its time; Enter pastes it |
@@ -168,8 +168,8 @@ window loses nothing.
   either
   ([extensions-swift-tools#14](https://github.com/raycast/extensions-swift-tools/issues/14)).
   The build check in the Definition of Done notices a moved path.
-- The prototype ran for 200 s. The manual check covers the default limit of 300 s;
-  nothing covers a limit set above it.
+- The prototype ran for 200 s. A 30-minute file, a 300 s recording repeated,
+  took GigaAM 24 s on the workstation; recording that long is not checked.
 
 ## Open questions
 

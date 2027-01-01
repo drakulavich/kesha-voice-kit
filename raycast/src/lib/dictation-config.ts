@@ -1,5 +1,4 @@
-export const DEFAULT_MAX_SECONDS = 300;
-export const MAX_ALLOWED_SECONDS = 3600;
+export const MAX_RECORDING_SECONDS = 30 * 60;
 export const WATCH_INTERVAL_MS = 500;
 // -80 dBFS: a test for digital silence in a recorded file, never for speech (#648).
 export const SILENCE_PEAK_THRESHOLD = 0.0001;
@@ -11,8 +10,7 @@ export const IDLE_STOP_GRACE_MS = 15_000;
 export const PROBE_TIMEOUT_MS = 5_000;
 
 // Transcription timeout scales with recording length so a long recording cannot
-// outrun a fixed cap after the audio is already captured (#944): a fixed 60 s
-// was five times shorter than the default 300 s recording cap.
+// outrun a fixed cap after the audio is already captured (#944).
 //
 // Derivation — ONNX-CPU is the slowest supported backend. docs/decision-log.md records
 // an M2 run where warm ONNX transcribed 3-10 s clips in 1.7-2.1 s (real-time factor
@@ -32,19 +30,4 @@ export function transcribeTimeoutMs(recordingSeconds: number): number {
   return (
     TRANSCRIBE_TIMEOUT_FLOOR_MS + seconds * TRANSCRIBE_TIMEOUT_PER_SECOND_MS
   );
-}
-
-export function parseMaxSeconds(value: string | undefined): number {
-  const raw = value?.trim() || String(DEFAULT_MAX_SECONDS);
-  const parsed = Number(raw);
-  if (
-    !Number.isInteger(parsed) ||
-    parsed <= 0 ||
-    parsed > MAX_ALLOWED_SECONDS
-  ) {
-    throw new Error(
-      `Max recording seconds must be an integer between 1 and ${MAX_ALLOWED_SECONDS}.`,
-    );
-  }
-  return parsed;
 }
