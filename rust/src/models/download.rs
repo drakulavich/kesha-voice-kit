@@ -99,9 +99,12 @@ fn is_host_and_port(address: &str) -> bool {
     let ipv6 = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
     let host_is_read = match ipv6 {
         Some(ip) => ip.parse::<std::net::Ipv6Addr>().is_ok(),
-        None => host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+        None => {
+            !host.is_empty()
+                && host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        }
     };
     let port_is_read =
         port.is_none_or(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok());
@@ -1223,6 +1226,7 @@ mod mirror_tests {
             ("https://user:123456", "<unclear URL, not shown>"),
             ("https://user:[s3cret]", "<unclear URL, not shown>"),
             ("https://user:+8080", "<unclear URL, not shown>"),
+            ("https://:8080/models", "<unclear URL, not shown>"),
             ("https://[::1]/models", "https://[::1]/models"),
         ] {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
