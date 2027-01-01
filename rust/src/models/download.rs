@@ -71,7 +71,7 @@ fn mirror_banner() -> Option<String> {
 }
 
 /// An unescaped `/`, `?` or `#` in a password ends the host early, and only an `@` past the host tells.
-/// A port that is no port number is the password of a URL without its host: the parser lets it through.
+/// The parser takes `user:password` of a URL without its host for a host and a port.
 /// Such a URL is not shown: any guess at where the password ends prints a part of some password.
 fn without_credentials(url: &str) -> String {
     let shown = || {
@@ -82,14 +82,30 @@ fn without_credentials(url: &str) -> String {
             return None;
         }
         let address = authority.rsplit('@').next()?;
-        let after_ipv6 = address.rsplit(']').next()?;
-        if after_ipv6.contains(':') && uri.port().is_none() {
+        if !is_host_and_port(address) {
             return None;
         }
         let path = uri.path().trim_end_matches('/');
         Some(format!("{}://{address}{path}", uri.scheme_str()?))
     };
     shown().unwrap_or_else(|| "<unclear URL, not shown>".to_string())
+}
+
+fn is_host_and_port(address: &str) -> bool {
+    let (host, port) = match address.rsplit_once(':') {
+        Some((host, port)) if !port.ends_with(']') => (host, Some(port)),
+        _ => (address, None),
+    };
+    let ipv6 = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
+    let host_is_read = match ipv6 {
+        Some(ip) => ip.parse::<std::net::Ipv6Addr>().is_ok(),
+        None => host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+    };
+    let port_is_read =
+        port.is_none_or(|p| p.bytes().all(|b| b.is_ascii_digit()) && p.parse::<u16>().is_ok());
+    host_is_read && port_is_read
 }
 
 /// Static singleton avoids repeated `pthread_create`/teardown per install call.
@@ -1205,6 +1221,8 @@ mod mirror_tests {
             ),
             ("https://user:s3cret", "<unclear URL, not shown>"),
             ("https://user:123456", "<unclear URL, not shown>"),
+            ("https://user:[s3cret]", "<unclear URL, not shown>"),
+            ("https://user:+8080", "<unclear URL, not shown>"),
             ("https://[::1]/models", "https://[::1]/models"),
         ] {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
