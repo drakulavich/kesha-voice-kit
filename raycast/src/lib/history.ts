@@ -50,7 +50,8 @@ const TITLE_LEAD = 20;
 
 /**
  * How a transcript looks in the list for a query, or null when it lacks one of the words.
- * Raycast has no highlight of its own, so a found word is set as code.
+ * Raycast has no highlight of its own: a found word is bracketed in the title, which
+ * is plain text, and set as code in the full one.
  */
 export function search(
   text: string,
@@ -69,7 +70,7 @@ export function search(
   const lead = Math.max(0, text.search(found) - TITLE_LEAD);
   const start = text.lastIndexOf(" ", lead) + 1;
   return {
-    title: start ? `…${text.slice(start)}` : text,
+    title: (start ? "…" : "") + text.slice(start).replace(found, "【$&】"),
     markdown: text.replace(found, "`$&`"),
   };
 }

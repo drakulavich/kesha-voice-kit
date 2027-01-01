@@ -103,11 +103,14 @@ describe("a search in the history", () => {
     expect(search("Версия 2115", "2.15")).toBeNull();
   });
 
-  it("starts the title near a word that is far from the beginning", () => {
-    expect(search(text, "релиз")?.title).toBe("…ещё один созвон про релиз.");
-    expect(search(text, "завтра")?.title).toBe(text);
-    const long = "Смотри raycast-dictation-capsule тут";
-    expect(search(long, "capsule")?.title).toBe(long);
+  it("marks the words in the title, which starts near the first of them", () => {
+    expect(search(text, "релиз")?.title).toBe("…ещё один созвон про 【релиз】.");
+    expect(search(text, "завтра созвон")?.title).toBe(
+      "【Завтра】 【созвон】, потом ещё один 【созвон】 про релиз.",
+    );
+    expect(search("Смотри raycast-dictation-capsule тут", "capsule")?.title).toBe(
+      "Смотри raycast-dictation-【capsule】 тут",
+    );
   });
 });
 

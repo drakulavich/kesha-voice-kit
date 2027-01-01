@@ -141,7 +141,7 @@ window loses nothing.
 | 30 minutes of speech | Stops at the limit, text copied, not pasted |
 | Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
-| Type a word in the history | Only transcripts that hold it, each row near the word |
+| Type a word in the history | Only transcripts that hold it, each row near the word, in 【】 |
 | Enter on a found transcript | The full text over the window, its date and time above, the word marked |
 | Esc in the full text | Back to the list, with the same query |
 | Dictate, then open the history | The new text is first, `Just now`; Cmd+Enter pastes it |

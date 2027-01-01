@@ -160,7 +160,7 @@ The extension SHALL save every transcript before it delivers it, and its command
 
 - GIVEN the history holds several transcripts
 - WHEN Maks types a word from one of them
-- THEN only the transcripts with that word are listed, each title starting near it
+- THEN only the transcripts with that word are listed, each title starting near it and marking it
 - WHEN he presses Enter on one of them
 - THEN its full text opens, with the word marked and the date and time above it
 - AND Enter pastes it, and Esc returns to the list
