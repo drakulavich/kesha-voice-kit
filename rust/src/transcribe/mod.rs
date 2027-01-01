@@ -1681,21 +1681,30 @@ mod tests {
         }
     }
 
-    /// The transcript and the samples of each pass, where VAD hears `speech`; `None` is for audio VAD must not see.
+    /// The transcript and the samples of each pass, where VAD finds `speech`. Under `--no-vad` it must not run.
     fn on_gigaam(
         samples: usize,
         mode: VadMode,
-        speech: Option<&[(f32, f32)]>,
+        speech: Result<&[(f32, f32)], &'static str>,
     ) -> Result<(String, Vec<usize>)> {
+        let case = format!("{samples} samples, {mode:?}, VAD: {speech:?}");
         let passes = std::rc::Rc::default();
+        let loaded = std::cell::Cell::new(false);
         let text = transcribe_gigaam(
             &seconds_as_samples(samples),
             mode,
-            |_| Ok(speech.expect("VAD must not run").to_vec()),
-            || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
-        )?;
+            |_| {
+                assert_ne!(mode, VadMode::Off, "VAD must not run: {case}");
+                speech.map(<[_]>::to_vec).map_err(anyhow::Error::msg)
+            },
+            || {
+                loaded.set(true);
+                Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes))))
+            },
+        );
         let passes = passes.borrow().clone();
-        Ok((text, passes))
+        assert_eq!(loaded.get(), !passes.is_empty(), "model loaded: {case}");
+        Ok((text?, passes))
     }
 
     #[test]
@@ -1886,7 +1895,9 @@ mod tests {
         const PACKED: Heard = Ok(("from 1 from 12", &[180_000, 268_000]));
         const EMPTY: Heard = Ok(("", &[]));
         const FAILS: Heard = Err("no session");
-        const REFUSED: Heard = Err("refusing --no-vad");
+        const REFUSED: Heard = Err(
+            "refusing --no-vad: GigaAM takes at most 30 seconds in a single pass and this audio is 30.0s",
+        );
 
         let found: [Result<&[(f32, f32)], &str>; 4] = [
             Ok(&[(1.0, 12.0), (14.0, 29.0)]),
@@ -1904,33 +1915,16 @@ mod tests {
             (over_30_s, VadMode::On, [CUT, PACKED, EMPTY, FAILS]),
             (over_30_s, VadMode::Off, [REFUSED; 4]),
         ] {
-            for (found, expected) in found.into_iter().zip(by_found) {
-                let case = format!("{samples} samples, {mode:?}, VAD: {found:?}");
-                let passes = std::rc::Rc::default();
-                let loaded = std::cell::Cell::new(false);
-                let text = transcribe_gigaam(
-                    &seconds_as_samples(samples),
-                    mode,
-                    |_| {
-                        assert_ne!(mode, VadMode::Off, "VAD must not run: {case}");
-                        found.map(<[_]>::to_vec).map_err(anyhow::Error::msg)
-                    },
-                    || {
-                        loaded.set(true);
-                        Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes))))
-                    },
+            for (speech, expected) in found.into_iter().zip(by_found) {
+                let heard = on_gigaam(samples, mode, speech).map_err(|err| err.to_string());
+                let heard = heard
+                    .as_ref()
+                    .map(|(text, passes)| (text.as_str(), passes.as_slice()))
+                    .map_err(String::as_str);
+                assert_eq!(
+                    heard, expected,
+                    "{samples} samples, {mode:?}, VAD: {speech:?}"
                 );
-                let passes = passes.borrow();
-                match (text, expected) {
-                    (Ok(text), Ok(expected)) => {
-                        assert_eq!((text.as_str(), passes.as_slice()), expected, "{case}");
-                    }
-                    (Err(err), Err(expected)) => {
-                        assert!(err.to_string().starts_with(expected), "{case}: {err:#}");
-                    }
-                    (text, _) => panic!("{case}: {text:?}, not {expected:?}"),
-                }
-                assert_eq!(loaded.get(), !passes.is_empty(), "model loaded: {case}");
             }
         }
     }
@@ -1945,7 +1939,7 @@ mod tests {
             (long, 9.0625, vec![120_000, 119_000]),
         ] {
             let speech = [(1.0, 8.0), (second_start, 16.0)];
-            let (_, passes) = on_gigaam(samples, VadMode::Auto, Some(&speech)).unwrap();
+            let (_, passes) = on_gigaam(samples, VadMode::Auto, Ok(&speech)).unwrap();
             assert_eq!(passes, expected, "{samples} samples, {second_start} s");
         }
     }
@@ -2002,7 +1996,7 @@ mod tests {
     #[test]
     fn gigaam_gets_pieces_of_at_most_20_s_unless_the_speech_has_no_pause() {
         let speech = [(1.0, 9.0), (10.0, 18.0), (19.0, 27.0), (28.0, 63.0)];
-        let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Some(&speech)).unwrap();
+        let (_, passes) = on_gigaam(64 * 16_000, VadMode::Auto, Ok(&speech)).unwrap();
         let seconds: Vec<f32> = passes.iter().map(|p| *p as f32 / 16_000.0).collect();
         assert_eq!(
             seconds,
@@ -2070,8 +2064,7 @@ mod tests {
         ];
         for (seconds, expected, heard) in cases {
             let samples = (seconds * 16_000.0) as usize + 16_000;
-            let (text, passes) =
-                on_gigaam(samples, VadMode::Auto, Some(&[(0.0, seconds)])).unwrap();
+            let (text, passes) = on_gigaam(samples, VadMode::Auto, Ok(&[(0.0, seconds)])).unwrap();
             assert_eq!(passes, expected, "{seconds} s");
             assert_eq!(text, heard, "{seconds} s");
         }
@@ -2080,14 +2073,14 @@ mod tests {
     #[test]
     fn the_parts_of_a_split_piece_tile_it_with_no_sample_lost() {
         let span = (0.0, 960_320_f32 / 16_000.0);
-        let (_, passes) = on_gigaam(960_320, VadMode::Auto, Some(&[span])).unwrap();
+        let (_, passes) = on_gigaam(960_320, VadMode::Auto, Ok(&[span])).unwrap();
         assert_eq!((passes.len(), passes.iter().sum::<usize>()), (3, 960_320));
     }
 
     #[test]
     fn a_file_that_decodes_to_nothing_is_an_audio_error_on_gigaam() {
         for mode in [VadMode::Auto, VadMode::On, VadMode::Off] {
-            let error = on_gigaam(0, mode, Some(&[])).unwrap_err();
+            let error = on_gigaam(0, mode, Ok(&[])).unwrap_err();
             assert_eq!(
                 crate::errors::code_of(&error),
                 ErrorCode::BadAudio,
