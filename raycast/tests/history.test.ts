@@ -96,6 +96,12 @@ describe("a search in the history", () => {
     expect(search(text, "релиз вчера")).toBeNull();
   });
 
+  it("marks the longer of two words that begin alike", () => {
+    expect(search("Созвон завтра", "соз созвон")?.title).toBe(
+      "【Созвон】 завтра",
+    );
+  });
+
   it("takes punctuation in the query literally", () => {
     expect(search("Версия 2.15 (новая)", "2.15 (")?.markdown).toBe(
       "Версия `2.15` `(`новая)",

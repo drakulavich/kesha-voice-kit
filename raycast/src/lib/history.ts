@@ -60,6 +60,7 @@ export function search(
   const words = query
     .split(/\s+/)
     .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
     .map((word) =>
       word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/[её]/gi, "[её]"),
     );
