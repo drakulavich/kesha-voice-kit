@@ -68,7 +68,7 @@ export function search(
   if (!words.every((word) => new RegExp(word, "iu").test(text))) return null;
 
   const found = new RegExp(words.join("|"), "giu");
-  const lead = Math.max(0, text.search(found) - TITLE_LEAD);
+  const lead = text.search(found) - TITLE_LEAD;
   const start = text.lastIndexOf(" ", lead) + 1;
   return {
     title: (start ? "…" : "") + text.slice(start).replace(found, "【$&】"),
@@ -82,7 +82,6 @@ const UNITS = [
   ["minute", 60],
 ] as const;
 
-/** How long ago, as in "15 minutes ago". */
 export function ago(at: Date, now: Date = new Date()): string {
   const seconds = (now.getTime() - at.getTime()) / 1000;
   for (const [unit, length] of UNITS) {

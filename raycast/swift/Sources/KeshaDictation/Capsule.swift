@@ -86,9 +86,11 @@ final class CapsuleView: NSView {
 
     let clipped = NSMutableParagraphStyle()
     clipped.lineBreakMode = .byTruncatingTail
-    let icon = warning ? nil : Self.icon
-    icon?.draw(at: NSPoint(x: left, y: 14 - (icon?.size.height ?? 0) / 2), from: .zero, operation: .sourceOver, fraction: 0.65)
-    let textLeft = left + (icon.map { $0.size.width + 4 } ?? 0)
+    var textLeft = left
+    if !warning, let icon = Self.icon {
+      icon.draw(at: NSPoint(x: left, y: 14 - icon.size.height / 2), from: .zero, operation: .sourceOver, fraction: 0.65)
+      textLeft += icon.size.width + 4
+    }
     (warning ? "No speech, stopping soon" : microphone).draw(
       in: NSRect(x: textLeft, y: 7, width: bounds.width - textLeft - 18, height: 14),
       withAttributes: [
