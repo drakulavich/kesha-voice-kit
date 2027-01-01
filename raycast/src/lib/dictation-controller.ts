@@ -39,7 +39,6 @@ export async function runDictation(
   deps: DictationControllerDeps,
 ): Promise<void> {
   let cancelled = false;
-  let delivering = false;
   let tempDir: string | null = null;
   // Set while the WAV is the only copy of what Maks said.
   let recording: string | null = null;
@@ -71,8 +70,6 @@ export async function runDictation(
       onOpen: watch.open,
       onLevel: watch.hear,
       onCancel: () => {
-        // The helper owns Esc until it reads that the session is over.
-        if (delivering) return;
         cancelled = true;
         transcriber?.stop();
       },
@@ -100,8 +97,9 @@ export async function runDictation(
     // Talking too quietly is the common cause, not a broken CLI (#943).
     if (!text) throw new Error("No speech was detected in the recording.");
 
-    delivering = true;
-    void helper.close();
+    // The helper owns Esc until it is gone, so wait: the text may still be discarded.
+    await helper.close();
+    if (cancelled) return;
     await deps.saveTranscript(text);
     recording = null;
     await deps.copyToClipboard(text);

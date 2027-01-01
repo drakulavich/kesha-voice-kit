@@ -177,22 +177,16 @@ describe("a dictation", () => {
     await s.done;
   });
 
-  it("shows a failed delivery even when Esc comes during it", async () => {
-    const s = setup({
-      saveTranscript: async () => {
-        s.cancel();
-        throw new Error("storage");
-      },
-    });
+  it("discards the text when Esc comes while the capsule closes", async () => {
+    const s = setup({ whileClosing: () => s.cancel() });
     await s.start();
     s.hear(0.02);
     s.finish();
     await s.done;
 
-    expect(s.errors).toMatchObject([
-      { message: "storage", hint: expect.stringContaining(WAV) },
-    ]);
-    expect(s.log).not.toContain("delete /tmp/session");
+    expect(s.errors).toEqual([]);
+    expect(s.log.filter((entry) => /^(save|copy|paste)/.test(entry))).toEqual([]);
+    expect(s.log).toContain("delete /tmp/session");
   });
 
   it("refuses a silent recording before transcription and names the microphone", async () => {
@@ -521,10 +515,11 @@ describe("pruneOldRecordings", () => {
 
 interface Setup extends Partial<DictationControllerDeps> {
   transcript?: string;
+  whileClosing?: () => void;
 }
 
 /** Runs a session whose every side effect lands in `log`, in order. */
-function setup({ transcript = "spoken text", ...overrides }: Setup = {}) {
+function setup({ transcript = "spoken text", whileClosing, ...overrides }: Setup = {}) {
   const log: string[] = [];
   const errors: unknown[] = [];
   const captured = deferred<Capture>();
@@ -547,6 +542,7 @@ function setup({ transcript = "spoken text", ...overrides }: Setup = {}) {
         warn: (on) => log.push(`warn ${on}`),
         close: async () => {
           log.push("close");
+          whileClosing?.();
         },
       };
     },
