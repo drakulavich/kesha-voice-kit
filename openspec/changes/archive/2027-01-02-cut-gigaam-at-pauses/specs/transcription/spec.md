@@ -4,8 +4,7 @@
 
 The CLI SHALL transcribe audio of any length: with VAD installed, audio of
 120 seconds or longer, or over 30 seconds on GigaAM, is automatically split on
-speech boundaries (auto mode); on GigaAM, audio of any length is also split at
-every pause in the speech longer than 1 second;
+speech boundaries (auto mode), and on GigaAM at any pause over 1 second;
 `--vad` forces splitting (and fails if the VAD model is not installed);
 `--no-vad` forces a single pass and SHALL fail with `E_INVALID_ARG` when the file
 reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
@@ -59,6 +58,7 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 - WHEN Maks runs `kesha note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
 - THEN the note is split on speech boundaries into pieces of at most 20 seconds, a longer one only where the speech has no pause, and none longer than 30 seconds
 - AND no piece holds a pause longer than 1 second
+- AND the whole note is in the transcript
 
 #### Scenario: A short Russian note with a long pause
 

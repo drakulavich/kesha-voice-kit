@@ -198,7 +198,7 @@ is the opt-in that still reports those failures on stdout.
 
 The CLI SHALL transcribe audio of any length: with VAD installed, audio of
 120 seconds or longer, or over 30 seconds on GigaAM, is automatically split on
-speech boundaries (auto mode);
+speech boundaries (auto mode), and on GigaAM at any pause over 1 second;
 `--vad` forces splitting (and fails if the VAD model is not installed);
 `--no-vad` forces a single pass and SHALL fail with `E_INVALID_ARG` when the file
 reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
@@ -251,7 +251,33 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 - GIVEN GigaAM is installed
 - WHEN Maks runs `kesha note.ogg` on 60 seconds of Russian speech, whether or not its header gives the length
 - THEN the note is split on speech boundaries into pieces of at most 20 seconds, a longer one only where the speech has no pause, and none longer than 30 seconds
+- AND no piece holds a pause longer than 1 second
 - AND the whole note is in the transcript
+
+#### Scenario: A short Russian note with a long pause
+
+- GIVEN GigaAM is installed
+- WHEN Maks runs `kesha note.ogg` on 19 seconds of Russian speech with a pause of 2 seconds in it
+- THEN the speech before the pause and the speech after it are transcribed apart, and the transcript holds both in order
+
+#### Scenario: A short Russian note without a long pause
+
+- GIVEN GigaAM is installed
+- WHEN Maks runs `kesha note.ogg` on 30 seconds or less of Russian speech whose longest pause is 1 second
+- THEN the note is transcribed in a single pass
+
+#### Scenario: VAD does not help with a short note
+
+- GIVEN GigaAM is installed
+- WHEN VAD finds no speech in Maks's note of 30 seconds or less, or cannot run
+- THEN the note is transcribed in a single pass
+- AND the process exits 0
+
+#### Scenario: --no-vad on a short note with a long pause
+
+- GIVEN GigaAM is installed
+- WHEN Ira runs `kesha --no-vad note.ogg` on 19 seconds of Russian speech with a pause of 2 seconds in it
+- THEN the note is transcribed in a single pass and VAD does not run
 
 #### Scenario: Speech with no pause for over 30 seconds
 
@@ -291,7 +317,7 @@ reaches the single-pass ceiling of its speech model: 24 minutes on CoreML,
 - AND the hint says to drop `--no-vad`, or to pass `--asr parakeet` for a single pass
 
 > *Technical Note — VAD auto mode triggers at ≥120 s duration (and file size
-> >200 KB), on GigaAM above 30 s of decoded audio at any file size; single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
+> >200 KB), on GigaAM above 30 s of decoded audio at any file size, and on shorter audio to find pauses over `GIGAAM_MAX_PAUSE_SECONDS` (`transcribe_gigaam`), around which the model drops phrases ([#2041](https://github.com/drakulavich/kesha-voice-kit/issues/2041)); single-pass ceiling `FULL_FILE_SINGLE_PASS_MAX_SECONDS` = 24 min
 > on CoreML, 5 min on ONNX, whose encoder fails above 400 s, 30 s for GigaAM, where a piece of speech longer than that goes in equal parts (design.md D7 of gigaam-on-coreml);
 > on ONNX, Parakeet's piece longer than its ceiling goes in equal parts with 5-second overlap, while FluidAudio cuts long audio itself;
 > fixed-window fallback uses windows of 10 minutes (CoreML) or 5 (ONNX) with 5-second overlap and

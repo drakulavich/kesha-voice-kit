@@ -16,4 +16,4 @@ What each check gave before is in brackets.
 - [x] 3.3 It prints 512 words for the 300 s recording on both (453), with no phrase lost (6)
 - [x] 3.4 On the workstation VAD adds at most 0.3 s to a 3 s and to a 19 s file. Measured: at most 0.18 s
 - [x] 3.5 `openspec validate cut-gigaam-at-pauses --strict` passes
-- [ ] 3.6 The spec is synced and the change archived
+- [x] 3.6 The spec is synced and the change archived
