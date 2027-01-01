@@ -64,6 +64,7 @@ check:
     bun run lint
     bun run check:versions
     bun run check:recipes
+    bun run check:specs
     @echo "==> no engine, as in the cheap CI lane: the real-engine suites skip; just test runs them" >&2
     KESHA_ENGINE_BIN= KESHA_CACHE_DIR=/nonexistent {{ just_executable() }} test
 
