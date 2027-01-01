@@ -71,6 +71,7 @@ fn mirror_banner() -> Option<String> {
 }
 
 /// An unescaped `/`, `?` or `#` in a password ends the host early, and only an `@` past the host tells.
+/// A port that is no port number is the password of a URL without its host: the parser lets it through.
 /// Such a URL is not shown: any guess at where the password ends prints a part of some password.
 fn without_credentials(url: &str) -> String {
     let shown = || {
@@ -81,6 +82,10 @@ fn without_credentials(url: &str) -> String {
             return None;
         }
         let address = authority.rsplit('@').next()?;
+        let after_ipv6 = address.rsplit(']').next()?;
+        if after_ipv6.contains(':') && uri.port().is_none() {
+            return None;
+        }
         let path = uri.path().trim_end_matches('/');
         Some(format!("{}://{address}{path}", uri.scheme_str()?))
     };
@@ -1198,6 +1203,9 @@ mod mirror_tests {
                 "user:pass@mirror.example.com/models?next=https://example.com",
                 "<unclear URL, not shown>",
             ),
+            ("https://user:s3cret", "<unclear URL, not shown>"),
+            ("https://user:123456", "<unclear URL, not shown>"),
+            ("https://[::1]/models", "https://[::1]/models"),
         ] {
             let _g = EnvGuard::set(&_lock, "KESHA_MODEL_MIRROR", mirror);
             assert_eq!(
