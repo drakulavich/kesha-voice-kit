@@ -61,7 +61,7 @@ time limit while speaking pastes, like a stop by hand.
 
 **4. Errors open a second command with a window** (`launchCommand` with the error in
 its context). A toast has no room for the CLI's multi-line text or for the setup
-steps. Opened by hand, that command checks the setup and says what is missing.
+steps. Opened by hand, the same command shows the history of transcripts.
 
 **5. One microphone for a whole recording.** If the input device changes or goes away,
 the recording ends and what was captured is transcribed, so the name in the capsule
@@ -84,6 +84,12 @@ no detached process.
 **8. The command keeps its name `dictate-to-clipboard`** and only its title changes,
 so that hotkeys and aliases already set have a chance to survive the update.
 
+**9. The history lives in Raycast's `LocalStorage`,** asked for by the owner. Raycast
+keeps it in its encrypted database on the Mac and shares it between the commands of one
+extension. A plain file in the support folder would leave everything Maks ever dictated
+readable on disk. The text is saved before it is pasted, so a paste into the wrong
+window loses nothing.
+
 ## Data
 
 - One WAV per session in the private temp directory: 16-bit PCM at the device's rate
@@ -101,7 +107,12 @@ so that hotkeys and aliases already set have a chance to survive the update.
 - A file with the helper's pid, locked by the helper, tells a second launch which
   process to signal. When two launches start a helper at once, the one that does not get
   the lock exits with a code of its own, and its command ends without an error.
-  Nothing else is stored.
+  Nothing else is stored in files.
+- One `LocalStorage` item per transcript: the key is `transcript:` and the time, the value
+  is the text. With an item each, a delete in the window and a new dictation cannot
+  overwrite one another. Russian speech measured above gives about 0.2 KB for 9 s and
+  6 KB for 300 s, so 200 items take 40 KB of short phrases and 1.2 MB at most at the
+  default limit. Raycast advises files for large data; 200 is the limit for that reason.
 
 ## Examples
 
@@ -119,6 +130,9 @@ so that hotkeys and aliases already set have a chance to survive the update.
 | 45 s of silence from the start | Stops, `No speech was detected`, clipboard untouched |
 | 300 s of speech | Stops at the limit, pasted |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
+| Dictate, then open the history | The new text is first, with its time; Enter pastes it |
+| The 201st transcript | Saved, and the oldest one goes |
+| Dictation ends without a text | No new item in the history |
 | Microphone unplugged while speaking | Stops, what was captured is pasted |
 | Microphone permission missing | The silent-recording error, in the window |
 | CLI or Engine missing | The setup steps in the window, no capsule |

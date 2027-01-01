@@ -2,7 +2,7 @@
 
 ### Requirement: Dictation runs without a window
 
-The extension SHALL dictate from a command that opens no Raycast window and never takes the keyboard focus from the app Maks is in. It SHALL offer one more command, with a window, for errors and for checking the setup, and SHALL declare macOS as its only supported platform.
+The extension SHALL dictate from a command that opens no Raycast window and never takes the keyboard focus from the app Maks is in. It SHALL offer one more command, with a window, for the history of transcripts and for errors, and SHALL declare macOS as its only supported platform.
 
 #### Scenario: Maks starts dictating from a text field
 
@@ -109,7 +109,7 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 
 ### Requirement: Errors open in a window
 
-Because the dictation command has no window, the extension SHALL open its command with a window when a Dictation session fails, showing the Error in full. Opened by hand, that command SHALL check the setup and say either that dictation is ready or what is missing.
+Because the dictation command has no window, the extension SHALL open its command with a window, in place of the history, when a Dictation session fails, showing the Error in full.
 
 #### Scenario: The setup is not finished
 
@@ -123,11 +123,45 @@ Because the dictation command has no window, the extension SHALL open its comman
 - WHEN the Dictation session ends
 - THEN the window opens with the CLI's own text, the path of the kept recording and the command that transcribes it
 
-#### Scenario: Maks opens the window himself
+### Requirement: Past transcripts are kept in a history
 
-- GIVEN the CLI and the Engine are installed
-- WHEN Maks runs the command from Raycast search
-- THEN it says that dictation is ready
+The extension SHALL save every transcript before it delivers it, and its command with a window SHALL list the last 200, newest first, with their time, searchable by text. Maks SHALL be able to paste one into the app in front, copy it, delete it, and delete them all. The history SHALL stay on the Mac, in Raycast's encrypted storage, and SHALL hold text only, never sound.
+
+#### Scenario: The text went into the wrong window
+
+- GIVEN Maks switched apps while his speech was being transcribed
+- WHEN he opens the history from the right app and presses Enter on the first item
+- THEN that transcript is pasted into the app he came from
+
+#### Scenario: Maks looks for an older text
+
+- GIVEN the history holds several transcripts
+- WHEN Maks types a word from one of them
+- THEN only the transcripts with that word are listed
+
+#### Scenario: The history is full
+
+- GIVEN the history holds 200 transcripts
+- WHEN Maks dictates another one
+- THEN it is the first in the list and the oldest one is gone
+
+#### Scenario: A session without a transcript
+
+- GIVEN a Dictation session that Maks discards with Esc or that ends with an Error
+- WHEN he opens the history
+- THEN it holds no item for that session
+
+#### Scenario: Maks deletes everything
+
+- GIVEN the history holds transcripts
+- WHEN Maks chooses to delete them all and confirms
+- THEN the list is empty and no transcript is left in the storage
+
+#### Scenario: Nothing was dictated yet
+
+- GIVEN an empty history
+- WHEN Maks opens it
+- THEN it says how to start dictating
 
 ### Requirement: A silent recording is refused before Transcription
 

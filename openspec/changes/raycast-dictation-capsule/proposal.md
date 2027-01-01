@@ -24,8 +24,9 @@ to a cloud service.
   transcribed after it ends, by the model `kesha <file>` picks, so an installed
   GigaAM or Cohere now applies to dictation.
 - The result view, the input format and the signal percentage go away.
-- Errors open in a second command with a window, because a command without one
-  cannot show multi-line text or actions.
+- A second command, with a window, lists the last 200 transcripts, to paste or copy one
+  again. Errors open in it too, because a command without a window cannot show
+  multi-line text or actions.
 
 ## Capabilities
 
@@ -41,7 +42,7 @@ None.
 ## Impact
 
 - `raycast/`: a new `swift/` package, `src/dictate-to-clipboard.ts` without a view, a
-  new view command for errors, the controller and its tests. Deleted with their
+  new view command for the history and errors, the controller and its tests. Deleted with their
   tests: `signal-meter.ts`, `mic-info.ts`, `recording-monitor.ts`, `recording-view.ts`,
   `wav.ts`, the live half of `process-tasks.ts`, the view's state in the controller and
   the `@raycast/utils` dependency. The level parsing and the loudest-channel rule move
@@ -56,7 +57,9 @@ None.
 ## Non-goals
 
 - Text appearing while Maks speaks.
-- Push-to-talk, styles, vocabulary, history, automatic Enter after the paste.
+- Push-to-talk, styles, vocabulary, automatic Enter after the paste.
+- Keeping the sound of a dictation in the history, editing its texts, a setting for its
+  length.
 - Choosing a microphone in the extension: the macOS default is used, and the capsule
   names it.
 - Transcription options in the extension.

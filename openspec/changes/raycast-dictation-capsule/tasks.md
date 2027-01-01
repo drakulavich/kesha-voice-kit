@@ -13,9 +13,10 @@
 - [ ] 2.3 Measure the time from stop to text, against the live path
 - [ ] 2.4 Move the level parsing and its tests, then delete what the proposal's Impact lists
 
-## 3. Errors
+## 3. History and errors
 
-- [ ] 3.1 The view command: the error it is given, or the setup check when opened by hand
+- [ ] 3.1 The view command shows the error it is given
+- [ ] 3.2 Save each transcript before the delivery, and list, paste, copy and delete them in the view command
 
 ## 4. Documents
 
