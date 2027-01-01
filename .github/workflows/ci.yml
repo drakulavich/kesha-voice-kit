@@ -51,6 +51,7 @@ jobs:
       real_engine_e2e: ${{ steps.filter.outputs.real_engine_e2e }}
       tts_e2e: ${{ steps.filter.outputs.tts_e2e }}
       raycast: ${{ steps.filter.outputs.raycast }}
+      raycast_swift: ${{ steps.filter.outputs.raycast_swift }}
       openspec: ${{ steps.filter.outputs.openspec }}
       workflows: ${{ steps.filter.outputs.workflows }}
       recipes: ${{ steps.filter.outputs.recipes }}
@@ -183,6 +184,34 @@ jobs:
       - name: 📦 Build and verify Linux packages
         if: env.LINUX_PACKAGES == 'true'
         uses: ./.github/actions/linux-packages
+
+  raycast-build:
+    needs: changes
+    if: needs.changes.outputs.raycast_swift == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 📦 Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: raycast/package-lock.json
+
+      - name: 📦 Install Raycast dependencies
+        working-directory: raycast
+        run: npm ci
+
+      - name: 🏗️ Build the extension with its Swift helper
+        working-directory: raycast
+        run: npm run build
+
+      # Without a `swift:` import the build compiles no Swift and still succeeds.
+      - name: 🔍 The helper is in the build
+        run: test -x raycast/dist/assets/compiled_raycast_swift/swift
 
   homebrew-formula:
     needs: changes
@@ -859,6 +888,7 @@ jobs:
     needs:
       - changes
       - repo-checks
+      - raycast-build
       - homebrew-formula
       - unit-tests
       - integration-tests-full

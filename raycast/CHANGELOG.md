@@ -1,8 +1,15 @@
 # Kesha Voice Kit Changelog
 
-## [Which speech model dictation uses] - {PR_MERGE_DATE}
+## [Dictate into any app] - {PR_MERGE_DATE}
 
-- Say in the README that live dictation uses Parakeet and its 25 languages, and that the GigaAM and Cohere models of the CLI do not change it.
+- Dictate without a Raycast window: a small capsule with a live waveform, the time and the microphone's name floats over the app you are in, which keeps the keyboard focus.
+- Stop with the same hotkey or Enter, cancel with Esc.
+- Paste the text into the active field and leave it on the clipboard. After 45 s of silence the text is only copied.
+- Add **Dictation History**: the last 200 transcripts, kept in Raycast's encrypted storage on your Mac. Errors open there too.
+- Use the speech model that `kesha <file>` picks, so an installed GigaAM or Cohere now applies to dictation.
+- Say at once when Raycast has no microphone permission, instead of after the recording.
+- Rename **Dictate to Clipboard** to **Dictate**.
+- Remove the recording window with its signal percentage, input format and remaining time, and the transcription during recording on Apple Silicon: a recording is transcribed once you stop.
 
 ## [Transcribe while you speak on Apple Silicon] - 2026-09-01
 

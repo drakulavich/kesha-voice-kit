@@ -20,10 +20,14 @@ declare type Preferences = ExtensionPreferences
 declare namespace Preferences {
   /** Preferences accessible in the `dictate-to-clipboard` command */
   export type DictateToClipboard = ExtensionPreferences & {}
+  /** Preferences accessible in the `dictation-history` command */
+  export type DictationHistory = ExtensionPreferences & {}
 }
 
 declare namespace Arguments {
   /** Arguments passed to the `dictate-to-clipboard` command */
   export type DictateToClipboard = {}
+  /** Arguments passed to the `dictation-history` command */
+  export type DictationHistory = {}
 }
 

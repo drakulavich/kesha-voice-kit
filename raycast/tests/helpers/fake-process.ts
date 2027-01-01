@@ -2,15 +2,20 @@ import { EventEmitter } from "node:events";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { vi } from "vitest";
 
-type FakeStdin = { destroyed: boolean; end: ReturnType<typeof vi.fn> };
+type FakeStdin = EventEmitter & {
+  destroyed: boolean;
+  end: ReturnType<typeof vi.fn>;
+  write: ReturnType<typeof vi.fn>;
+};
 
 function makeStdin(): FakeStdin {
-  const stdin: FakeStdin = {
+  const stdin: FakeStdin = Object.assign(new EventEmitter(), {
     destroyed: false,
+    write: vi.fn(),
     end: vi.fn(() => {
       stdin.destroyed = true;
     }),
-  };
+  });
   return stdin;
 }
 

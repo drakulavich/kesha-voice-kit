@@ -182,7 +182,13 @@ The extension SHALL fail the Dictation session when the recording contains no sa
 
 #### Scenario: Raycast lacks Microphone permission
 
-- GIVEN macOS has not granted Raycast microphone access, so the recording is digital silence
+- GIVEN Maks has refused Raycast access to the microphone
+- WHEN he starts a Dictation session
+- THEN the window names the permission and where to grant it, and nothing is recorded
+
+#### Scenario: The microphone is muted
+
+- GIVEN a microphone muted in hardware, so the recording is digital silence
 - WHEN the Dictation session finishes recording
 - THEN the window shows that the recorded audio is silent, and names the permission and the microphone that was used
 - AND the CLI is never asked to transcribe

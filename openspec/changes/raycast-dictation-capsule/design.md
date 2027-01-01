@@ -65,9 +65,10 @@ time limit while speaking pastes, like a stop by hand.
 its context). A toast has no room for the CLI's multi-line text or for the setup
 steps. Opened by hand, the same command shows the history of transcripts.
 
-**5. One microphone for a whole recording.** If the input device changes or goes away,
-the recording ends and what was captured is transcribed, so the name in the capsule
-is always the device that recorded.
+**5. One microphone for a whole recording.** The helper opens one device and keeps it,
+also when the macOS default changes meanwhile. If the device goes away, the recording
+ends and what was captured is transcribed, so the name in the capsule is always the
+device that recorded.
 
 **6. Esc discards, at every stage.** Today a cancelled Transcription keeps its
 recording and shows the path. Without a window, Maks would not see it. A recording
@@ -140,7 +141,7 @@ window loses nothing.
 | The 201st transcript | Saved, and the oldest one goes |
 | Dictation ends without a text | No new item in the history |
 | Microphone unplugged while speaking | Stops, what was captured is pasted |
-| Microphone permission missing | The silent-recording error, in the window |
+| Microphone permission missing | The window names the permission at once, nothing is recorded |
 | CLI or Engine missing | The setup steps in the window, no capsule |
 | Transcription fails | The CLI's text in the window, with the path of the kept WAV |
 | Transcription returns no text | `No speech was detected`, with the path of the kept WAV |
@@ -170,8 +171,6 @@ window loses nothing.
 
 ## Open questions
 
-- Can the helper tell a missing microphone permission from silence? If macOS reports
-  it for a child of Raycast, the error can name the one cause. Checked in task 1.4.
 - Does a hotkey set for the command survive its change from `view` to `no-view`?
 
 ## Definition of Done

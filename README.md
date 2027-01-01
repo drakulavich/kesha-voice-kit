@@ -71,7 +71,7 @@ Intel Macs get no published engine binary. Full matrix with maturity labels: [do
 - **Local server** — `kesha serve` answers OpenAI's `POST /v1/audio/transcriptions` on `127.0.0.1`, so Orca and other apps that dictate through an OpenAI-compatible server get Kesha's routing. It keeps the speech models loaded for 5 minutes after the last request (`--keep-alive`); `kesha ps` and `kesha stop` show and free them, and `kesha <file>` uses them too (`--no-server` opts out). Setup: [docs/serve.md](docs/serve.md).
 - **OpenClaw** — give your LLM agent ears. Install & config: [docs/openclaw.md](docs/openclaw.md).
 - **Hermes Agent** — local STT/TTS through Hermes command providers. Setup: [docs/hermes.md](docs/hermes.md).
-- **Raycast** (macOS) — offline microphone dictation from the launcher: *Dictate to Clipboard* records with a live signal meter, auto-stops on silence, transcribes locally, and copies the text. [Install from the Raycast Store](https://www.raycast.com/drakulavich/kesha-voice-kit) · source: [`raycast/`](raycast/).
+- **Raycast** (macOS) — offline dictation into any app: press a hotkey, speak over a small floating capsule, press it again, and the text lands in the active field and on the clipboard. *Dictation History* keeps the last 200 transcripts on your Mac. [Install from the Raycast Store](https://www.raycast.com/drakulavich/kesha-voice-kit) · source: [`raycast/`](raycast/).
 - **Programmatic API** — `@drakulavich/kesha-voice-kit/core` for use inside a Bun program. See [docs/api.md](docs/api.md).
 
 ## Speech-to-text

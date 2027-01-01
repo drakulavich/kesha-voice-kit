@@ -1,311 +1,186 @@
-import { join, basename } from "node:path";
+import { join } from "node:path";
 import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import {
   IDLE_STOP_GRACE_MS,
   IDLE_WARN_MS,
-  NO_SIGNAL_TIMEOUT_MS,
   parseMaxSeconds,
+  SILENCE_PEAK_THRESHOLD,
+  SPEECH_RMS_THRESHOLD,
   transcribeTimeoutMs,
+  WATCH_INTERVAL_MS,
 } from "./dictation-config";
 import {
   notFoundMessage,
   probeEngineAvailability,
   resolveKeshaBin,
-  supportsLiveDictation,
 } from "./kesha-bin";
-import type { EnginePreflightResult, KeshaSpawn } from "./kesha-bin";
-import {
-  startKeshaLiveRecorder,
-  startKeshaRecorder,
-  startKeshaTranscriber,
-} from "./process-tasks";
-import { startRecordingMonitor } from "./recording-monitor";
-import { emptySignal } from "./recording-view";
+import type { EnginePreflightResult } from "./kesha-bin";
+import { startKeshaTranscriber } from "./process-tasks";
 import type {
   DictationControllerDeps,
   DictationPrefs,
-  DictationSession,
-  DictationState,
-  LiveRecorderTask,
-  RecordingPatch,
+  HelperTask,
   RunningTask,
-  TranscribeResult,
 } from "./dictation-types";
-import { isSilentWavFile } from "./wav";
 
-export type DictationStateSetter = (
-  next: DictationState | ((current: DictationState) => DictationState),
-) => void;
+class SetupError extends Error {
+  constructor(
+    message: string,
+    readonly hint: string,
+  ) {
+    super(message);
+  }
+}
 
-export function startDictationSession(
+/** One dictation, from the setup check to the delivered text. Never rejects: a failure goes to `showError`. */
+export async function runDictation(
   prefs: DictationPrefs,
-  setState: DictationStateSetter,
   deps: DictationControllerDeps,
-): DictationSession {
+): Promise<void> {
+  const now = deps.now ?? Date.now;
   let cancelled = false;
-  let stopRequested = false;
   let tempDir: string | null = null;
+  // Set while the WAV is the only copy of what Maks said.
   let recording: string | null = null;
-  let recordedSeconds = 0;
-  let stopMonitoring: (() => void) | null = null;
-  let recorder: RunningTask<unknown> | null = null;
-  let liveRecorder: LiveRecorderTask | null = null;
+  let helper: HelperTask | null = null;
   let transcriber: RunningTask<string> | null = null;
-  let stopTranscribeTimer: (() => void) | null = null;
 
-  const session: DictationSession = {
-    stopRecording: () => {
-      stopRequested = true;
-      setState({ status: "stopping" });
-      recorder?.stop();
-    },
-    cancelTranscription: () => {
-      cancelled = true;
-      transcriber?.stop();
-      stopTranscribeTimer?.();
-      setState({
-        status: "error",
-        message: "Transcription cancelled.",
-        hint: keptHint(),
-      });
-    },
-    cancel: () => {
-      cancelled = true;
-      // A dismissed live session discards its transcript, so nothing waits on the stop ladder (#947).
-      if (liveRecorder) liveRecorder.abort();
-      else recorder?.stop();
-      transcriber?.stop();
-      stopMonitoring?.();
-      stopTranscribeTimer?.();
-    },
-    done: Promise.resolve(),
-  };
-
-  session.done = run();
-  return session;
-
-  function keptHint(): string | undefined {
-    return recording ? keptAudioHint(recording) : undefined;
-  }
-
-  async function run() {
-    // Best-effort sweep of recordings kept by earlier failed sessions (#944);
-    // fire-and-forget so it never delays the microphone.
-    void deps.pruneOldRecordings();
-    try {
-      const maxSeconds = parseMaxSeconds(prefs.maxRecordingSeconds);
-      const kesha = await deps.resolveKesha(prefs.keshaBinPath);
-      if (!kesha) {
-        setState({
-          status: "error",
-          message: "kesha CLI not found.",
-          hint: notFoundMessage(),
-        });
-        return;
-      }
-
-      const preflight = await deps.preflight(kesha);
-      if (!preflight.ok) {
-        setState({
-          status: "error",
-          message: preflightMessage(preflight.reason),
-          hint: preflight.hint ?? notFoundMessage(),
-        });
-        return;
-      }
-      if (cancelled) return;
-
-      if (supportsLiveDictation(preflight)) {
-        const live = await liveRecordPhase(kesha, maxSeconds);
-        if (!live.ok) return;
-        await deliverTranscript(normalizeLiveTranscript(live.value));
-        return;
-      }
-
-      tempDir = await deps.createTempDir();
-      const file = join(tempDir, "dictation.wav");
-
-      const captured = await recordPhase(
-        () => deps.startRecorder(kesha, file, maxSeconds),
-        maxSeconds,
+  // Best-effort sweep of recordings kept by earlier failed sessions (#944);
+  // fire-and-forget so it never delays the microphone.
+  void deps.pruneOldRecordings();
+  try {
+    const maxSeconds = parseMaxSeconds(prefs.maxRecordingSeconds);
+    const kesha = await deps.resolveKesha(prefs.keshaBinPath);
+    if (!kesha) throw new SetupError("kesha CLI not found.", notFoundMessage());
+    const preflight = await deps.preflight(kesha);
+    if (!preflight.ok) {
+      throw new SetupError(
+        preflightMessage(preflight.reason),
+        preflight.hint ?? notFoundMessage(),
       );
-      if (!captured.ok) return;
-
-      // The WAV is on disk now; a dismiss or failure past this point — even
-      // during the silence read below — must not discard it (#944).
-      recording = file;
-
-      if (await deps.isSilentAudio(file)) {
-        recording = null;
-        throw new Error(
-          "Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device.",
-        );
-      }
-
-      const result = await transcribePhase(kesha, file);
-      if (!result || cancelled) return;
-
-      await deliverTranscript(result);
-    } catch (err: unknown) {
-      if (cancelled) return;
-      await deps.showToast({ style: "failure", title: "Dictation failed" });
-      setState({
-        status: "error",
-        message: err instanceof Error ? err.message : String(err),
-        hint: keptHint(),
-      });
-    } finally {
-      releaseResources();
-      if (tempDir && !recording) await deps.cleanupTempDir(tempDir);
     }
-  }
 
-  async function liveRecordPhase(
-    kesha: KeshaSpawn,
-    maxSeconds: number,
-  ): Promise<{ ok: true; value: string } | { ok: false }> {
-    const task = deps.startLiveRecorder(kesha, maxSeconds);
-    liveRecorder = task;
-    recorder = task;
-    // A cancel or early stop abandons the task before anything awaits it (#947).
-    void task.done.catch(() => {});
-    // The engine compiles its streaming models before opening the device, ~20 s on a first run (#947).
-    const opened = await task.micOpen;
-    if (cancelled) return { ok: false };
-    // The device never opened: report the session's own outcome, not a recording view (#947).
-    if (opened === "ended") return { ok: true, value: await task.done };
-    return recordPhase(() => task, maxSeconds);
-  }
-
-  async function recordPhase<T>(
-    startTask: () => RunningTask<T>,
-    maxSeconds: number,
-  ): Promise<{ ok: true; value: T } | { ok: false }> {
-    setState({
-      status: "recording",
+    tempDir = await deps.createTempDir();
+    const audioPath = join(tempDir, "dictation.wav");
+    const watch = createRecordingWatch({
       maxSeconds,
-      elapsedSeconds: 0,
-      silentForMs: 0,
-      idle: false,
-      mic: { name: "Default input device" },
-      signal: emptySignal("starting"),
+      now,
+      warn: (on) => helper?.warn(on),
+      stop: () => helper?.stop(),
     });
-    const silenceTracker = createSilenceTracker({
-      now: deps.now,
-      onIdleStop: () => {
-        void deps.showToast({
-          style: "animated",
-          title: "Stopped after silence.",
-        });
-        recorder?.stop();
+    helper = deps.startHelper(audioPath, {
+      onLevel: watch.hear,
+      onCancel: () => {
+        cancelled = true;
+        transcriber?.stop();
       },
     });
-    const now = deps.now ?? Date.now;
-    const recordingStartedAt = now();
-    let sawMeterSample = false;
-    let warnedNoSignal = false;
-    stopMonitoring = deps.startRecordingMonitor((patch) => {
-      const state = patch.signal?.state;
-      if (state === "listening" || state === "signal") {
-        sawMeterSample = true;
-      }
-      // Warn but keep going: a dead meter must not abort a session that may
-      // still be capturing audio (the meter-unavailable contract).
-      if (
-        !sawMeterSample &&
-        !warnedNoSignal &&
-        now() - recordingStartedAt >= NO_SIGNAL_TIMEOUT_MS
-      ) {
-        warnedNoSignal = true;
-        void deps.showToast({
-          style: "failure",
-          title: "No signal from the microphone",
-          message:
-            "Check macOS Microphone permission for Raycast. Recording continues.",
-        });
-      }
-      patchRecordingState(setState, silenceTracker.track(patch));
-    });
-    await deps.showToast({
-      style: "animated",
-      title: "Recording",
-      message: "Stops automatically when you pause",
-    });
-    if (cancelled) return { ok: false };
-    if (stopRequested) {
-      setState({
-        status: "error",
-        message: "Recording stopped before any audio was captured.",
-      });
-      return { ok: false };
+    const timer = setInterval(watch.check, WATCH_INTERVAL_MS);
+    const capture = await helper.captured.finally(() => clearInterval(timer));
+    if (capture.outcome !== "recorded" || cancelled) return;
+
+    if (capture.peak <= SILENCE_PEAK_THRESHOLD) {
+      throw new Error(
+        `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`,
+      );
     }
+    recording = audioPath;
 
-    const task = startTask();
-    recorder = task;
-    const recorderStartedAt = now();
-    let value: T;
-    try {
-      value = await task.done;
-    } finally {
-      // Wall-clock capture length ≈ audio duration; it feeds the scaled
-      // transcription timeout so a long recording keeps proportional room (#944).
-      recordedSeconds = Math.max(0, (now() - recorderStartedAt) / 1000);
-      recorder = null;
-      stopMonitoring?.();
-      stopMonitoring = null;
-    }
-    return cancelled ? { ok: false } : { ok: true, value };
-  }
-
-  async function transcribePhase(
-    kesha: KeshaSpawn,
-    audioPath: string,
-  ): Promise<TranscribeResult | null> {
-    const timeoutMs = transcribeTimeoutMs(recordedSeconds);
-    setState({
-      status: "transcribing",
-      elapsedSeconds: 0,
-      timeoutSeconds: Math.round(timeoutMs / 1000),
-    });
-    await deps.showToast({
-      style: "animated",
-      title: "Transcribing",
-      message: basename(audioPath),
-    });
-    if (cancelled) return null;
-
-    stopTranscribeTimer = startTranscribingTimer(setState);
-    transcriber = deps.startTranscriber(kesha, audioPath, timeoutMs);
-    const result = normalizeTranscribeResult(audioPath, await transcriber.done);
-    stopTranscribeTimer?.();
-    stopTranscribeTimer = null;
-    transcriber = null;
-    return result;
-  }
-
-  async function deliverTranscript(result: TranscribeResult) {
+    transcriber = deps.startTranscriber(
+      kesha,
+      audioPath,
+      transcribeTimeoutMs(watch.seconds()),
+    );
+    const text = (await transcriber.done).trim();
     if (cancelled) return;
-    await deps.copyToClipboard(result.text);
-    // A dismissal landing mid-copy must not resurrect the view or claim success (#947).
-    if (cancelled) return;
+    // Talking too quietly is the common cause, not a broken CLI (#943).
+    if (!text) throw new Error("No speech was detected in the recording.");
+
+    // From here Esc belongs to the app again, so nothing can cancel the delivery.
+    void helper.close();
+    await deps.saveTranscript(text);
     recording = null;
-    await deps.showToast({
-      style: "success",
-      title: "Copied transcript",
+    await deps.copyToClipboard(text);
+    if (watch.stoppedAfterSilence()) {
+      await deps.notify("Stopped after silence. Text copied, not pasted.");
+    } else if (!capture.canPaste) {
+      await deps.notify(
+        "Text copied. To paste it, allow Raycast in Accessibility settings.",
+      );
+    } else {
+      await deps.paste(text);
+    }
+  } catch (err: unknown) {
+    if (cancelled) return;
+    // The capsule must not stay over the window with the error.
+    void helper?.close();
+    await deps.showError({
+      message: err instanceof Error ? err.message : String(err),
+      hint:
+        err instanceof SetupError
+          ? err.hint
+          : recording
+            ? keptAudioHint(recording)
+            : undefined,
     });
-    setState({ status: "ok", result });
+  } finally {
+    await helper?.close();
+    if (tempDir && (cancelled || !recording)) {
+      await deps.cleanupTempDir(tempDir);
+    }
   }
+}
 
-  function releaseResources() {
-    recorder = null;
-    liveRecorder = null;
-    transcriber = null;
-    stopMonitoring?.();
-    stopMonitoring = null;
-    stopTranscribeTimer?.();
-    stopTranscribeTimer = null;
-  }
+export interface RecordingWatchDeps {
+  maxSeconds: number;
+  now: () => number;
+  warn: (on: boolean) => void;
+  stop: () => void;
+}
+
+/** Ends a recording that is silent or too long. */
+export function createRecordingWatch(deps: RecordingWatchDeps) {
+  // Only speech moves the deadline, so a microphone that sends nothing still
+  // lands on the idle stop instead of the cap.
+  let startedAt = deps.now();
+  let lastSpeechAt = startedAt;
+  let heard = false;
+  let warned = false;
+  let stoppedBy: "silence" | "limit" | null = null;
+
+  const warn = (on: boolean) => {
+    if (warned === on) return;
+    warned = on;
+    deps.warn(on);
+  };
+  const stop = (reason: "silence" | "limit") => {
+    stoppedBy = reason;
+    deps.stop();
+  };
+
+  return {
+    hear: (rms: number) => {
+      const at = deps.now();
+      if (!heard) {
+        // Opening the microphone, or the macOS permission question, is not recorded time.
+        heard = true;
+        startedAt = lastSpeechAt = at;
+      }
+      if (rms <= SPEECH_RMS_THRESHOLD) return;
+      lastSpeechAt = at;
+      warn(false);
+    },
+    check: () => {
+      if (stoppedBy) return;
+      const silentMs = deps.now() - lastSpeechAt;
+      if (silentMs >= IDLE_WARN_MS + IDLE_STOP_GRACE_MS) stop("silence");
+      else if (deps.now() - startedAt >= deps.maxSeconds * 1000) stop("limit");
+      else warn(silentMs >= IDLE_WARN_MS);
+    },
+    seconds: () => Math.max(0, (deps.now() - startedAt) / 1000),
+    stoppedAfterSilence: () => stoppedBy === "silence",
+  };
 }
 
 // Names the surviving recording and a copy-paste CLI command so a failed
@@ -402,121 +277,25 @@ function preflightMessage(reason: EnginePreflightResult["reason"]): string {
   }
 }
 
-function defaultPreflight(kesha: KeshaSpawn): Promise<EnginePreflightResult> {
-  return probeEngineAvailability(kesha);
-}
-
 export function createDefaultDictationDeps(
-  adapter: Pick<DictationControllerDeps, "copyToClipboard" | "showToast">,
+  adapter: Pick<
+    DictationControllerDeps,
+    | "startHelper"
+    | "saveTranscript"
+    | "copyToClipboard"
+    | "paste"
+    | "notify"
+    | "showError"
+  >,
 ): DictationControllerDeps {
   return {
     ...adapter,
     resolveKesha: resolveKeshaBin,
-    preflight: defaultPreflight,
+    preflight: (kesha) => probeEngineAvailability(kesha),
     createTempDir: () => mkdtemp(join(tmpdir(), RECORDING_TEMP_PREFIX)),
     cleanupTempDir: (dir) => rm(dir, { recursive: true, force: true }),
     pruneOldRecordings: () => pruneOldRecordings(),
-    startRecordingMonitor,
-    startRecorder: (kesha, audioPath, maxSeconds) =>
-      startKeshaRecorder(kesha, audioPath, maxSeconds),
-    startLiveRecorder: (kesha, maxSeconds) =>
-      startKeshaLiveRecorder(kesha, maxSeconds),
     startTranscriber: (kesha, audioPath, timeoutMs) =>
       startKeshaTranscriber(kesha, audioPath, timeoutMs),
-    isSilentAudio: isSilentWavFile,
   };
-}
-
-export interface SilenceTrackerDeps {
-  onIdleStop: () => void;
-  now?: () => number;
-}
-
-export function createSilenceTracker(deps: SilenceTrackerDeps): {
-  track: (patch: RecordingPatch) => RecordingPatch;
-} {
-  const now = deps.now ?? Date.now;
-  // Time since the last confirmed speech, seeded at recording start: only a
-  // meter that reports speech may push the deadline out, so a meter that dies,
-  // hangs, or never starts still lands on the idle stop instead of the cap.
-  let lastSignalAt = now();
-  let idleStopTriggered = false;
-
-  return {
-    track: (patch) => {
-      const state = patch.signal?.state;
-      if (state === "starting" || state === "signal") {
-        lastSignalAt = now();
-        return { ...patch, silentForMs: 0, idle: false };
-      }
-      const silentForMs = Math.max(0, now() - lastSignalAt);
-      if (
-        silentForMs >= IDLE_WARN_MS + IDLE_STOP_GRACE_MS &&
-        !idleStopTriggered
-      ) {
-        idleStopTriggered = true;
-        deps.onIdleStop();
-      }
-      return { ...patch, silentForMs, idle: silentForMs >= IDLE_WARN_MS };
-    },
-  };
-}
-
-export function patchRecordingState(
-  setState: DictationStateSetter,
-  patch: RecordingPatch,
-) {
-  setState((current) => {
-    if (current.status !== "recording") return current;
-    return { ...current, ...patch };
-  });
-}
-
-export function normalizeTranscribeResult(
-  audioPath: string,
-  stdout: string,
-): TranscribeResult {
-  const text = stdout.trim();
-  // The only empty-transcript guard on the path, so it carries the wording the
-  // user needs — talking too quietly is the common cause, not a broken CLI (#943).
-  if (!text) {
-    throw new Error("No speech was detected in the recording.");
-  }
-  return { file: audioPath, text };
-}
-
-/** Live has no WAV for the silence check, so the empty transcript carries both causes (#947). */
-export function normalizeLiveTranscript(stdout: string): TranscribeResult {
-  const text = stdout.trim();
-  if (!text) {
-    throw new Error(
-      "No speech was detected. Check macOS Microphone permission for Raycast and the selected input device.",
-    );
-  }
-  return { file: "", text };
-}
-
-export function startTranscribingTimer(
-  setState: DictationStateSetter,
-  deps: {
-    now?: () => number;
-    setInterval?: typeof setInterval;
-    clearInterval?: typeof clearInterval;
-  } = {},
-): () => void {
-  const now = deps.now ?? Date.now;
-  const schedule = deps.setInterval ?? setInterval;
-  const unschedule = deps.clearInterval ?? clearInterval;
-  const startedAt = now();
-  const tick = () => {
-    setState((current) => {
-      if (current.status !== "transcribing") return current;
-      return {
-        ...current,
-        elapsedSeconds: Math.max(0, Math.floor((now() - startedAt) / 1000)),
-      };
-    });
-  };
-  const timer = schedule(tick, 500);
-  return () => unschedule(timer);
 }

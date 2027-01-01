@@ -3,14 +3,15 @@
 ## Purpose
 
 The Raycast extension gives Maks a one-hotkey dictation surface on top of the
-CLI: he opens **Dictate to Clipboard**, speaks, and the transcript lands on his
-clipboard without a terminal, a file to manage, or a round trip to a cloud
-service. Everything stays local — the extension records from the default
-microphone, hands the audio to the CLI, and deletes it.
+CLI: he presses a hotkey over any app, speaks, presses it again, and the
+transcript lands in the field he was typing in and on his clipboard, without a
+terminal, a file to manage, or a round trip to a cloud service. Everything stays
+local: a helper inside the extension records the default microphone, the CLI
+transcribes the audio, and the extension deletes it.
 
-The extension is a thin GUI shell, deliberately: it owns the recording
-lifecycle, the live Signal meter, and error presentation, while every audio
-decision (capture, Transcription, VAD, language) belongs to the CLI and the
+The extension is a thin shell, deliberately: it owns the recording, the capsule
+that shows it, the delivery, the history of transcripts and error presentation,
+while every speech decision (model, VAD, language) belongs to the CLI and the
 Engine underneath it.
 
 ## Non-Goals
@@ -20,14 +21,14 @@ Engine underneath it.
   an actionable error pointing at `bun add -g` or `kesha install`.
 - It exposes no transcription options — no language, VAD or Output format
   controls. Those stay on the CLI.
-- It does not offer TTS, file transcription, or batch work. One command, one
-  microphone, one clipboard write.
-- It does not implement microphone capture itself; recording is delegated to
-  `kesha record`, so the WAV contract belongs to the audio-recording spec.
+- It does not offer TTS, file transcription, or batch work: one dictation at a
+  time, from one microphone.
+- It does not show text while Maks speaks: a recording is transcribed once it has
+  ended.
 - It is macOS-only and makes no attempt to degrade gracefully elsewhere —
   Raycast itself is macOS-only.
-- Device selection is not offered; the OS default input device is used, matching
-  `kesha record`.
+- Device selection is not offered; the OS default input device is used, and
+  the capsule names it.
 ## Requirements
 ### Requirement: One view command, macOS-only
 
@@ -862,20 +863,13 @@ When the signal meter delivers no sample within a short window (~8 s) of recordi
 
 ## Open Issues
 
-- The Signal meter runs a Swift snippet through `/usr/bin/swift`, which requires
-  Xcode or the Command Line Tools. On a machine without them the meter reports
-  itself unavailable — correct behaviour, but the message does not say why, so
-  Maks cannot tell it apart from a permission problem.
-- Idle auto-stop is driven entirely by the Signal meter: the silence timer
-  advances on **listening** and **unavailable** alike, so a session whose meter
-  never starts still stops at the idle deadline rather than running to
-  `--max-seconds` — but it stops on meter silence, not on audio silence, so a
-  monologue recorded while the meter is dead is cut at 45 s. That coupling is
-  not obvious from the requirement text.
-- Microphone permission is observed only indirectly, as digital silence. The
-  extension cannot distinguish "permission denied" from "the wrong input device
-  is selected" or "the mic is muted in hardware", so the error names all of
-  them.
+- A digitally silent recording is told from a missing Microphone permission, but not
+  from a microphone muted in hardware or the wrong input device, so that error
+  names all of them.
+- A second launch reaches the running Dictation session because Raycast starts it
+  beside the first one. That, the path of the compiled helper and the form of its
+  arguments are not documented by Raycast; only the manual check of a release
+  would notice a change.
 - `raycast/CHANGELOG.md` and the Store listing are versioned separately from the
   CLI: nothing in CI fails when a CLI change alters behaviour this spec
   describes. Keeping them in step is manual today.
@@ -897,7 +891,7 @@ When the signal meter delivers no sample within a short window (~8 s) of recordi
   now validates the capabilities shape before reporting it, but the extension
   keeps its own check because it meets whatever CLI version is on the machine,
   including ones that predate that validation.
-- The multi-channel guarantee on the Signal meter is verified by arithmetic and
+- The multi-channel guarantee of Idle auto-stop is verified by arithmetic and
   unit tests, not on hardware: no multi-channel input device was available. The
   single-channel path was measured on a real microphone (183 samples over 20 s,
   1/183 classified as speech in a quiet room, consistent with the 7/101 recorded
