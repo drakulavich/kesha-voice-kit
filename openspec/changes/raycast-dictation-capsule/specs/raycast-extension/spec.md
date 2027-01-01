@@ -150,12 +150,6 @@ The extension SHALL fail the Dictation session when the recording contains no sa
 
 The extension SHALL obtain the transcript by running the CLI's default Transcription command on the recorded file and reading its stdout, so the CLI picks the model. It SHALL abandon a Transcription that has not finished within a timeout that scales with the recording's length (a fixed floor plus a per-second allowance), so a recording made at the default cap cannot fail purely because of the timeout.
 
-#### Scenario: Maks dictates a short note
-
-- GIVEN a recording with speech and an installed Engine and models
-- WHEN Transcription completes successfully
-- THEN the transcript is taken from the CLI's stdout and trimmed
-
 #### Scenario: GigaAM is installed
 
 - GIVEN GigaAM is installed and `kesha <file>` picks it for Russian

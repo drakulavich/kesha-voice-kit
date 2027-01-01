@@ -35,11 +35,11 @@ sequenceDiagram
     C->>H: start
     H-->>C: levels
     M->>C: hotkey again (or Enter in H)
-    C->>H: stop
+    C->>H: signal
     H-->>C: recorded
     C->>K: kesha dictation.wav
     K-->>C: text
-    C->>H: close
+    C->>H: end of input
     C->>M: copy, then paste into the field
 ```
 
@@ -85,10 +85,14 @@ so that hotkeys and aliases already set have a chance to survive the update.
   and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
   of 300 s. `kesha record` writes 32-bit float today, twice that.
 - Helper to command, one JSON line each on stdout: `level` (`channelRms`, as the meter
-  reports today) ten times a second, `recorded` with what ended it, `cancelled`,
-  `failed` with a message.
-- Command to helper: `stop`, `warn`, `transcribing`, `close` on stdin. End of file
-  means the command is gone, and the helper exits.
+  reports today) ten times a second, `recorded` with the peak of the whole recording,
+  `cancelled`. A failure is a message on stderr and a non-zero exit code.
+- Command to helper: `warn` on stdin. End of file means that the session is over or the
+  command is gone, and the helper exits. One signal stops the recording, whoever sends
+  it: a second launch, the silence rule or the time limit. After `recorded` the helper
+  ignores it.
+- The peak in `recorded` replaces reading the WAV back: the command compares it with the
+  silence threshold it has today.
 - A file with the helper's pid, locked by the helper, tells a second launch which
   process to signal. Nothing else is stored.
 

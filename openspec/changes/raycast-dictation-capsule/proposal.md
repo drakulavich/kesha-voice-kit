@@ -41,8 +41,11 @@ None.
 ## Impact
 
 - `raycast/`: a new `swift/` package, `src/dictate-to-clipboard.ts` without a view, a
-  new view command for errors, the controller and its tests. `signal-meter.ts`,
-  `mic-info.ts` and the live half of `process-tasks.ts` are deleted.
+  new view command for errors, the controller and its tests. Deleted with their
+  tests: `signal-meter.ts`, `mic-info.ts`, `recording-monitor.ts`, `recording-view.ts`,
+  `wav.ts`, the live half of `process-tasks.ts`, the view's state in the controller and
+  the `@raycast/utils` dependency. The level parsing and the loudest-channel rule move
+  out of `signal-meter.ts` with their tests.
 - `openspec/specs/GLOSSARY.md` (Dictation session, Signal meter, Idle auto-stop),
   `docs/product-positioning.md` (lines about dictation to the clipboard and about
   Parakeet only), `README.md`, `raycast/README.md`, `raycast/CHANGELOG.md`.
