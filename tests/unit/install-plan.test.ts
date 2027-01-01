@@ -786,10 +786,15 @@ describe("Engine model state", () => {
       expect(asked).not.toMatch(/ANE|FluidAudio/);
       expect(unasked).toMatch(/- TTS Kokoro graph \+ voices: [^\n]+\n {4}installed earlier; the install replaces its files that changed/);
 
+      writeFileSync(`${process.env.KESHA_ENGINE_BIN}.version`, "2.15.0\n");
+      const replaced = await renderInstallPlan({ ttsLangs: ["en", "es"] });
       writeModelStateEngine(join(dir, "engine", "bin"), { langId: true }, "coreml");
-      const release = await renderInstallPlan({ ttsLangs: ["en", "es"] });
-      expect(release).toContain("  - TTS Kokoro ANE chain: ");
-      expect(release).not.toContain("TTS Kokoro graph + voices");
+      writeFileSync(`${process.env.KESHA_ENGINE_BIN}.version`, `${engineVersion}\n`);
+      const keptCoreml = await renderInstallPlan({ ttsLangs: ["en", "es"] });
+      for (const release of [replaced, keptCoreml]) {
+        expect(release).toContain("  - TTS Kokoro ANE chain: ");
+        expect(release).not.toContain("TTS Kokoro graph + voices");
+      }
     } finally {
       removeTempDir(dir);
     }

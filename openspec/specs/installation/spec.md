@@ -785,17 +785,17 @@ pack SHALL appear as components sized from the pinned manifest.
 - THEN the plan lists the Spanish voice pack as `needed` with its size
 - AND `Expected Kesha-managed network for this run` is that size, not `0 B`
 
-#### Scenario: Plan for a Nix Engine on a Mac
-
-- GIVEN darwin-arm64 with the Nix build of the Engine, an ONNX build
-- WHEN Ira runs `kesha install --plan --tts en`
-- THEN the plan lists the ONNX Kokoro graph and voices, as on Linux, and no FluidAudio component
-
 #### Scenario: Plan for a FluidAudio language already staged
 
 - WHEN Ira runs `kesha install --plan --tts en` on the same machine
 - THEN the ANE chain and the English pack are marked `cached`
 - AND the expected network total is `0 B`
+
+#### Scenario: Plan for a Nix Engine on a Mac
+
+- GIVEN darwin-arm64 with the Nix build of the Engine, an ONNX build
+- WHEN Ira runs `kesha install --plan --tts en`
+- THEN the plan lists the ONNX Kokoro graph and voices, as on Linux, and no FluidAudio component
 
 > *Technical Note — sources: `src/install-plan.ts::renderInstallPlan`. The plan is
 > rendered entirely client-side from pinned sizes; no network access is required.
