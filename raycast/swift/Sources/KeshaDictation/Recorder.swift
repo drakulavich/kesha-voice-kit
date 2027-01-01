@@ -8,6 +8,8 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
   private let session = AVCaptureSession()
   private let queue = DispatchQueue(label: "kesha.recorder")
+  /// Serial: a stop that overtook the start would leave the microphone on.
+  private let control = DispatchQueue(label: "kesha.recorder.control", qos: .userInitiated)
   private let file: FileHandle
 
   // Touched on `queue` only.
@@ -53,12 +55,12 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   }
 
   func start() {
-    DispatchQueue.global(qos: .userInitiated).async { self.session.startRunning() }
+    control.async { self.session.startRunning() }
   }
 
   /// Calls back on the main queue with the loudest sample, once the file is complete.
   func finish(_ done: @escaping (Result<Float, Error>) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
+    control.async {
       self.session.stopRunning()
       let result: Result<Float, Error> = self.queue.sync {
         do {
@@ -73,7 +75,7 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   }
 
   func abandon() {
-    DispatchQueue.global(qos: .userInitiated).async { self.session.stopRunning() }
+    control.async { self.session.stopRunning() }
   }
 
   func captureOutput(_: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from _: AVCaptureConnection) {
