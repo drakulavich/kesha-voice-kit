@@ -1,11 +1,9 @@
 import { existsSync } from "node:fs";
 import { cacheComponents, cacheTotalBytes, KOKORO_ONNX_UNUSED_NOTE } from "./cache-layout";
 import { errorMessage } from "./error-utils";
-import { KeshaError } from "./engine/events";
-import { log } from "./log";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
-import { engineModelStates, getEngineBinPath, isEngineInstalled, type EngineCapabilities, type ModelStates } from "./engine";
+import { engineModelStatesOrWarn, getEngineBinPath, isEngineInstalled, type EngineCapabilities, type ModelStates } from "./engine";
 import { CORRUPT_STATE, engineFunctionalHealth, NOT_FUNCTIONAL_STATE, probeExecutable } from "./engine-health";
 import { MIN_ENGINE_VERSION, predatesMinimumEngine, readInstalledEngineVersion } from "./engine-version-marker";
 import { keshaCacheDir } from "./paths";
@@ -417,19 +415,10 @@ function collectEnv(redact: boolean): DoctorReport["env"] {
   return env;
 }
 
-/** A diagnostic still reports on an Engine whose `models` fails: with the CLI's own checks, saying so. */
-function modelsFailed(err: unknown, redact: boolean): null {
-  const [code, message] = err instanceof KeshaError ? [err.code, err.message] : ["E_INTERNAL", errorMessage(err)];
-  log.warn(
-    `\`kesha-engine models --json\` failed (${code}): ${redactString("modelsError", message, redact)}; model state below comes from the CLI's own file checks`,
-  );
-  return null;
-}
-
 export async function collectDoctorReport(options: DoctorOptions = {}): Promise<DoctorReport> {
   const redact = options.redact === true;
   const engine = await collectEngine(redact);
-  const states = engine.capabilities ? await engineModelStates().catch((err: unknown) => modelsFailed(err, redact)) : null;
+  const states = engine.capabilities ? await engineModelStatesOrWarn((message) => redactString("modelsError", message, redact) ?? message) : null;
   return {
     generatedAt: new Date().toISOString(),
     redacted: redact,

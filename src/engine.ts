@@ -194,6 +194,17 @@ export async function engineModelStates(timeoutMs = ENGINE_PROBE_TIMEOUT_MS): Pr
   return Object.fromEntries(Object.entries(components).filter(([, v]) => isState(v)));
 }
 
+/** Null, with a warning, for a report that can go on with the CLI's own file checks when `models` fails. */
+export async function engineModelStatesOrWarn(showMessage = (message: string) => message): Promise<ModelStates | null> {
+  try {
+    return await engineModelStates();
+  } catch (err) {
+    const [code, message] = err instanceof KeshaError ? [err.code, err.message] : ["E_INTERNAL", errorMessage(err)];
+    log.warn(`\`kesha-engine models --json\` failed (${code}): ${showMessage(message)}; model state below comes from the CLI's own file checks`);
+    return null;
+  }
+}
+
 /** Generous because macOS Gatekeeper can take several seconds to scan a freshly written binary on its first run. */
 export const ENGINE_PROBE_TIMEOUT_MS = 15_000;
 
