@@ -243,7 +243,7 @@ Every child process the extension starts SHALL be gone when its Dictation sessio
 
 - GIVEN a Dictation session is transcribing
 - WHEN Raycast quits or ends the command
-- THEN the capsule closes, and the CLI exits when it has read the file
+- THEN the capsule closes, and the CLI exits when it is done
 - AND nothing is pasted, and the recording is pruned like a kept one after a week
 
 #### Scenario: A wedged transcriber is force-killed
