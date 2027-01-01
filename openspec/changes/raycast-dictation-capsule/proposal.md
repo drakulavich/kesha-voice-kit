@@ -23,7 +23,8 @@ to a cloud service.
 - **BREAKING** Live Transcription in the extension goes away. Every recording is
   transcribed after it ends, by the model `kesha <file>` picks, so an installed
   GigaAM or Cohere now applies to dictation.
-- The result view, the input format and the signal percentage go away.
+- The result view, the input format, the signal percentage and the remaining time go
+  away.
 - A second command, with a window, lists the last 200 transcripts, to paste or copy one
   again. Errors open in it too, because a command without a window cannot show
   multi-line text or actions.

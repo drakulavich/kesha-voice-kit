@@ -54,6 +54,8 @@ would have no waveform.
 
 **2. Copy first, then paste.** `Clipboard.paste` restores the previous clipboard, so
 copying first leaves the transcript there, and a paste that fails has lost nothing.
+Pasting needs Raycast's Accessibility permission. The helper inherits it, so it can tell
+before the paste whether there is one, as the prototype did.
 
 **3. Silence stops with a copy only.** Chosen by the owner: a forgotten session must
 not type a conversation in the room into whatever window is in front. Reaching the
@@ -96,9 +98,11 @@ window loses nothing.
   and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
   of 300 s. `kesha record` writes 32-bit float today, twice that.
 - Helper to command, one JSON line each on stdout: `level` (`channelRms`, as the meter
-  reports today) ten times a second, `recorded` with the peak of the whole recording
-  and the microphone's name, `cancelled`. A failure is a message on stderr and a non-zero exit code.
-- Command to helper: `warn`, on or off, on stdin; speech after the warning turns it off. End of file means that the session is over or the
+  reports today) ten times a second, `recorded` with the peak of the whole recording,
+  the microphone's name and whether Raycast has the Accessibility permission,
+  `cancelled`. A failure is a message on stderr and a non-zero exit code.
+- Command to helper: `warn`, on or off, on stdin; speech after the warning turns it off.
+  End of file means that the session is over or the
   command is gone, and the helper exits. One signal stops the recording, whoever sends
   it: a second launch, the silence rule or the time limit. After `recorded` the helper
   ignores it.
@@ -121,14 +125,16 @@ window loses nothing.
 | Speak, hotkey | Text in the field and on the clipboard |
 | Speak, Enter | The same; Enter does not reach the app |
 | Esc while recording or transcribing | Nothing pasted, clipboard untouched, WAV deleted |
-| Hotkey while transcribing | Ignored, the session goes on |
+| Hotkey or Enter while transcribing | Ignored, the session goes on; Enter does not reach the app |
 | Hotkey twice within the start | One session |
 | 29 s of silence, then speech | No warning, recording goes on |
 | 30 s of silence | The capsule warns |
 | 35 s of silence, then speech | The warning goes away, recording goes on |
 | 45 s of silence after speech | Stops, text copied, not pasted |
-| 45 s of silence from the start | Stops, `No speech was detected`, clipboard untouched |
+| 45 s with a muted microphone from the start | Stops, the silent-recording error, WAV deleted, clipboard untouched |
+| 45 s of room noise from the start, no speech | Stops, `No speech was detected`, with the path of the kept WAV, clipboard untouched |
 | 300 s of speech | Stops at the limit, pasted |
+| Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
 | Dictate, then open the history | The new text is first, with its time; Enter pastes it |
 | The 201st transcript | Saved, and the oldest one goes |

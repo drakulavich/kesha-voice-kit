@@ -14,12 +14,12 @@
 
 ## 3. History and errors
 
-- [ ] 3.1 The view command shows the error it is given
+- [ ] 3.1 The view command shows the error it is given, with the actions to copy it, open the preferences and open the setup guide
 - [ ] 3.2 Save each transcript before the delivery, and list, paste, copy and delete them in the view command
 
 ## 4. Documents
 
-- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues and the setup scenario's "recording toast" by hand
+- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues by hand
 - [ ] 4.2 Glossary, product positioning, READMEs, `raycast/CHANGELOG.md`, Store screenshot
 
 ## 5. Checks

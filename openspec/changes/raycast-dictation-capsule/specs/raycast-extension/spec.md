@@ -64,6 +64,12 @@ The extension SHALL stop recording and transcribe when Maks launches the dictati
 - THEN the capsule disappears, nothing is pasted and the clipboard is untouched
 - AND the recording is deleted
 
+#### Scenario: Enter is pressed while transcribing
+
+- GIVEN a Dictation session is transcribing
+- WHEN Maks presses Enter
+- THEN nothing happens: the session goes on, and the app does not get the key
+
 #### Scenario: The hotkey is pressed while transcribing
 
 - GIVEN a Dictation session is transcribing
@@ -78,7 +84,7 @@ The extension SHALL stop recording and transcribe when Maks launches the dictati
 
 ### Requirement: The transcript lands in the active field and on the clipboard
 
-On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop ended the recording it SHALL only copy, and say so. A transcript that is empty after trimming SHALL be an Error that leaves the clipboard untouched.
+On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop ended the recording, or Raycast lacks the macOS Accessibility permission that pasting needs, it SHALL only copy, and say so. A transcript that is empty after trimming SHALL be an Error that leaves the clipboard untouched.
 
 #### Scenario: Maks dictates into a text field
 
@@ -92,6 +98,13 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 - GIVEN the app in front has no active text field
 - WHEN the transcript is delivered
 - THEN the text is on the clipboard, ready to paste elsewhere
+
+#### Scenario: Raycast may not paste into other apps
+
+- GIVEN Raycast has no Accessibility permission
+- WHEN the transcript is delivered
+- THEN the text is on the clipboard and in the history
+- AND a message says that it was copied, and that pasting needs Accessibility for Raycast
 
 #### Scenario: A forgotten session stops after silence
 
@@ -111,11 +124,11 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 
 Because the dictation command has no window, the extension SHALL open its command with a window, in place of the history, when a Dictation session fails, showing the Error in full.
 
-#### Scenario: The setup is not finished
+#### Scenario: Maks acts on an Error
 
-- GIVEN the CLI is installed and `kesha install` never ran
-- WHEN Maks launches the dictation command
-- THEN the window opens with the finish-setup text, and no capsule appears
+- GIVEN the window shows an Error of a Dictation session
+- WHEN Maks opens its actions
+- THEN he can copy the Error, open the extension's preferences or open the setup guide
 
 #### Scenario: Transcription fails
 
@@ -348,6 +361,193 @@ The extension SHALL record into a per-session temporary directory it creates, an
 - WHEN the session ends
 - THEN the temporary directory is still removed
 - AND no partial recording remains on disk
+
+### Requirement: The CLI is located by preference, then by a fixed probe list
+
+The extension SHALL use the `kesha` binary named by the **Kesha Binary Path**
+preference when it is set, and otherwise SHALL probe a fixed list of common
+global install locations. When the resolved path is a script with a
+`#!/usr/bin/env <interp>` shebang, the extension SHALL invoke it through an
+interpreter it locates by absolute path, because Raycast's GUI environment does
+not inherit the user's shell `PATH`.
+
+#### Scenario: Maks installed the CLI with bun and set nothing
+
+- GIVEN `kesha` is at `~/.bun/bin/kesha` and the preference is empty
+- WHEN Maks starts a Dictation session
+- THEN the extension finds the binary by probing and recording starts
+- AND no `PATH` configuration was required of Maks
+
+#### Scenario: The CLI cannot be found
+
+- GIVEN no `kesha` exists at any probed location and the preference is empty
+- WHEN Maks starts a Dictation session
+- THEN the window for errors shows `kesha CLI not found.` together with a hint naming the
+  preference, the `bun add -g @drakulavich/kesha-voice-kit` install command, and
+  every location that was probed
+- AND no capsule appears and no recording is started
+
+> *Technical Note — probe order:
+> `raycast/src/lib/kesha-bin.ts::FALLBACK_CANDIDATES` (`~/.bun/bin`,
+> `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.local/bin`).
+> Resolution: `raycast/src/lib/kesha-bin.ts::resolveKeshaBin`;
+> shebang/interpreter handling: `raycast/src/lib/kesha-bin.ts::buildSpawn`
+> against `raycast/src/lib/kesha-bin.ts::INTERPRETER_CANDIDATES`. Not-found
+> text: `raycast/src/lib/kesha-bin.ts::notFoundMessage`. Surfaced at
+> `raycast/src/lib/dictation-controller.ts::run`.*
+
+### Requirement: Not-found guidance works for users without bun
+When the kesha CLI cannot be resolved, the extension's guidance SHALL present a Homebrew-first install path, mention the bun alternative, include the mandatory `kesha install` follow-up step, and demote the probed-paths listing to a secondary troubleshooting line.
+
+#### Scenario: Store user without the CLI
+- **WHEN** the extension cannot find the kesha binary
+- **THEN** the window for errors shows numbered setup steps (install CLI, run `kesha install`) understandable without prior knowledge of bun
+
+### Requirement: Setup problems surface before recording
+
+Before entering the recording state, the extension SHALL probe the resolved CLI (version/engine availability) and, on failure, open the window for errors with the finish-setup text naming the exact remaining command instead of starting a recording that cannot succeed.
+
+The probe SHALL decide Engine availability from the CLI's machine-readable status
+output rather than by matching human-readable prose. A probe that cannot run at all
+SHALL continue to fail open.
+
+#### Scenario: CLI present but engine not installed
+
+- **WHEN** Maks starts dictation with the CLI installed but `kesha install` never run
+- **THEN** the window opens with the finish-setup text, which names `kesha install`, and no capsule appears
+
+#### Scenario: Engine present, structured probe succeeds
+
+- **GIVEN** the resolved CLI produces machine-readable status output and the Engine is installed
+- **WHEN** Maks starts a Dictation session
+- **THEN** the probe reports the Engine as available without inspecting any human-readable text
+- **AND** recording starts and no window opens
+
+#### Scenario: Engine present but unusable
+
+- **GIVEN** the Engine binary exists but cannot report its capabilities (corrupt or incompatible)
+- **WHEN** Maks starts a Dictation session
+- **THEN** the probe reports the Engine as unavailable despite it being present
+- **AND** the finish-setup text names repairing the install, distinct from the never-installed wording
+- **AND** no recording starts
+
+#### Scenario: Older CLI without machine-readable status
+
+- **GIVEN** the resolved CLI predates the machine-readable status output
+- **WHEN** Maks starts a Dictation session with no Engine installed
+- **THEN** the probe falls back to the prose marker and still opens the window with the finish-setup text
+- **AND** an installed Engine on that same older CLI still starts recording normally
+
+#### Scenario: Structured output that breaks the contract
+
+- **GIVEN** the resolved CLI emits machine-readable output without the presence field
+- **WHEN** Maks starts a Dictation session
+- **THEN** the probe reports the Engine as unavailable rather than falling back to the prose match
+- **AND** the finish-setup text names a CLI/extension version mismatch, not a broken Engine
+- **AND** no recording starts
+
+#### Scenario: Machine-readable output that is not a status object
+
+- **GIVEN** the resolved CLI emits valid JSON whose top-level value is an array or a scalar
+- **WHEN** Maks starts a Dictation session
+- **THEN** the probe treats it as a contract failure, not as an older CLI's output
+- **AND** no recording starts
+
+#### Scenario: Probe cannot run
+
+- **WHEN** the resolved CLI cannot be spawned or exits unexpectedly during the probe
+- **THEN** the probe fails open and the Dictation session proceeds
+- **AND** any real problem is reported by the CLI's own error path
+
+> *Technical Note — sources: `raycast/src/lib/kesha-bin.ts::probeEngineAvailability`,
+> which spawns `kesha status --json` and branches on stdout kind:
+> `classifyStatusStdout` accepts only a JSON object, `readStructuredStatus` requires
+> `engine.installed` to be a boolean and treats a null `engine.capabilities` as
+> unusable, and `proseSaysEngineMissing` matches the legacy marker on the Binary
+> line. The verdict reaches the finish-setup text through `EnginePreflightResult.reason`
+> (`"missing"` / `"unusable"`), which `dictation-controller.ts` maps to distinct
+> messages. `raycast/` is mirrored into `raycast/extensions`, so a change here
+> needs a follow-up upstream sync. Reading structured output means rewording the CLI's
+> status text cannot break a published extension. A probe that cannot run fails open so
+> the CLI's own guards report the real problem with a better message than the probe
+> could.*
+
+### Requirement: A present but unusable Engine is caught before recording
+
+Engine availability SHALL mean present AND reporting readable capabilities, a
+non-empty structured value rather than merely a non-null one. The probe SHALL treat a
+present Engine without them as unavailable, and the finish-setup text SHALL word that
+case apart from a never-installed Engine in both message and hint, the hint naming
+both `kesha install --no-cache` and the repair route for a read-only engine
+directory.
+
+#### Scenario: A healthy Engine reports its capabilities
+
+- GIVEN the Engine is installed and `kesha status --json` reports a non-empty
+  `engine.capabilities`
+- WHEN Maks starts a Dictation session
+- THEN recording starts and no window opens
+
+#### Scenario: The Engine reports an empty capabilities object
+
+- GIVEN `kesha status --json` reports `engine.installed: true` and
+  `engine.capabilities: {}`
+- WHEN Maks starts a Dictation session
+- THEN the window for errors reads `Kesha's engine is installed but not working.`
+- AND the hint names `kesha install --no-cache` and repairing a read-only (Nix)
+  install through its package manager
+- AND no recording starts
+
+> *Technical Note — an unusable Engine would otherwise fail during Transcription,
+> after the recording is gone (#647). A plain `kesha install` takes the cached-engine
+> path and only re-trusts an existing binary, so repair needs `--no-cache`; on a
+> read-only engine directory (a Nix-store install) that flag is a no-op, and the probe
+> cannot tell the two topologies apart, so the hint names both rather than promising a
+> repair that would silently skip. Sources: `capabilitiesAreReadable`, `REPAIR_HINT`
+> in `raycast/src/lib/kesha-bin.ts`; `preflightMessage` in
+> `raycast/src/lib/dictation-controller.ts`.*
+
+### Requirement: The prose fallback is reserved for output that is not machine-readable
+
+When the CLI's status output is not machine-readable, the probe SHALL fall back to
+the previous prose marker, matched on the Engine binary line only, and only when the
+output is recognisably a status report; unrecognisable output SHALL fail open.
+Machine-readable output that breaks the contract SHALL be treated as an unavailable
+Engine, never passed to the prose fallback, and SHALL be reported as a version
+mismatch between CLI and extension rather than a broken Engine.
+
+#### Scenario: Another line of an older CLI's output carries the marker
+
+- GIVEN an older CLI whose human status shows the Engine binary as installed and
+  `not installed` on an unrelated line
+- WHEN Maks starts a Dictation session
+- THEN the probe reads only the Binary line, reports the Engine as available and
+  recording starts
+
+#### Scenario: The status object has the wrong presence type
+
+- GIVEN the resolved CLI emits a JSON object whose `engine.installed` is the string
+  `"yes"`
+- WHEN Maks starts a Dictation session
+- THEN the window for errors reads `Kesha CLI and this extension are out of sync.`
+- AND no recording starts
+
+#### Scenario: Output that is neither JSON nor a status report
+
+- GIVEN the resolved CLI prints text with no Binary line
+- WHEN Maks starts a Dictation session
+- THEN the probe fails open and the Dictation session proceeds
+
+> *Technical Note — the prose fallback exists because the extension is distributed
+> through the Raycast Store and cannot assume the CLI on a given machine matches it.
+> Structured output missing the presence field would also fail the prose match and be
+> reported as a healthy Engine, so it fails closed: that costs Maks a dismissible setup
+> window, while failing open costs him a Dictation session. A contract failure is a
+> version mismatch because re-downloading the Engine would not resolve it. The Binary
+> line anchor keeps an unrelated line rendered with the same missing-marker from being
+> misread as the Engine being absent. Sources: `classifyStatusStdout`,
+> `readStructuredStatus`, `proseSaysEngineMissing` and `CONTRACT_HINT` in
+> `raycast/src/lib/kesha-bin.ts`.*
 
 ## REMOVED Requirements
 
