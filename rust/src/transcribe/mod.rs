@@ -401,10 +401,6 @@ fn transcribe_plain(be: &mut dyn backend::TranscribeBackend, audio_path: &str) -
     Ok(text)
 }
 
-fn is_long_pause(before: (f32, f32), after: (f32, f32)) -> bool {
-    after.0 - before.1 > GIGAAM_MAX_PAUSE_SECONDS
-}
-
 /// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio with no long pause, since a
 /// header may give no length; other audio goes in the pieces of speech `detect` finds.
 fn transcribe_gigaam<S: Samples + ?Sized>(
@@ -428,20 +424,18 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
             "drop `--no-vad`, or pass `--asr parakeet` for a single pass",
         );
     }
-    let short = !too_long && mode != VadMode::On;
-    let found = match mode {
-        VadMode::Off => Ok(vec![]),
-        _ => detect(samples),
-    };
-    let spans = match found {
-        Err(err) if short => {
+    let spans = match mode {
+        VadMode::Off => vec![],
+        VadMode::Auto if !too_long => detect(samples).unwrap_or_else(|err| {
             dtrace!("vad::pauses failed: {err:#}");
             vec![]
-        }
-        found => found?,
+        }),
+        _ => detect(samples)?,
     };
-    let has_long_pause = spans.windows(2).any(|pair| is_long_pause(pair[0], pair[1]));
-    if short && !has_long_pause {
+    let has_long_pause = spans
+        .windows(2)
+        .any(|pair| pair[1].0 - pair[0].1 > GIGAAM_MAX_PAUSE_SECONDS);
+    if !too_long && mode != VadMode::On && !has_long_pause {
         return backend()?.transcribe_samples(&samples.read(0..samples.len())?);
     }
     if spans.is_empty() {
@@ -455,7 +449,7 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
         &spans,
         GIGAAM_VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
-        is_long_pause,
+        GIGAAM_MAX_PAUSE_SECONDS,
     );
     let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS, 0.0);
     let mut be = backend()?;
@@ -579,7 +573,7 @@ fn transcribe_speech(
         speech,
         VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
-        |_, _| false,
+        f32::INFINITY,
     );
     // FluidAudio cuts long audio itself.
     if cfg!(portable) {
@@ -739,12 +733,11 @@ fn split_into_equal_parts(
         .collect()
 }
 
-/// A window never holds two spans that `must_cut` names.
 fn pack_vad_windows(
     spans: &[(f32, f32)],
     max_window_s: f32,
     min_pause_s: f32,
-    must_cut: impl Fn((f32, f32), (f32, f32)) -> bool,
+    max_pause_s: f32,
 ) -> Vec<(f32, f32)> {
     let lead = |k: usize| match k {
         0 => spans[0].0,
@@ -771,7 +764,7 @@ fn pack_vad_windows(
         let mut last = first;
         let mut last_at_pause = None;
         for k in first..spans.len() {
-            let cut = k > first && must_cut(spans[k - 1], spans[k]);
+            let cut = k > first && spans[k].0 - spans[k - 1].1 > max_pause_s;
             if cut || trail(k) - start > max_window_s {
                 break;
             }
@@ -1481,7 +1474,7 @@ mod tests {
             (12.1, 15.0),
         ];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
+            pack_vad_windows(&spans, 10.0, 0.3, f32::INFINITY),
             &[(0.0, 9.3), (9.3, 15.0)],
         );
     }
@@ -1490,7 +1483,7 @@ mod tests {
     fn vad_windows_keep_at_most_half_a_second_of_silence_at_each_edge() {
         let spans = [(1.0, 4.0), (6.0, 8.0)];
         assert_windows(
-            pack_vad_windows(&spans, 4.0, 0.3, |_, _| false),
+            pack_vad_windows(&spans, 4.0, 0.3, f32::INFINITY),
             &[(1.0, 4.5), (5.5, 8.0)],
         );
     }
@@ -1499,7 +1492,7 @@ mod tests {
     fn vad_windows_cut_mid_gap_at_a_short_gap_when_no_pause_fits_the_limit() {
         let spans = [(0.0, 4.0), (4.1, 8.0), (8.1, 12.0), (13.0, 14.0)];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
+            pack_vad_windows(&spans, 10.0, 0.3, f32::INFINITY),
             &[(0.0, 8.05), (8.05, 14.0)],
         );
     }
@@ -1508,7 +1501,7 @@ mod tests {
     fn vad_windows_keep_a_span_longer_than_the_limit_whole() {
         let spans = [(0.0, 25.0), (26.0, 28.0)];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
+            pack_vad_windows(&spans, 10.0, 0.3, f32::INFINITY),
             &[(0.0, 25.0), (25.5, 28.0)],
         );
     }
@@ -1519,7 +1512,7 @@ mod tests {
             vec![(0.0, 9.9), (11.0, 12.0)],
             vec![(0.0, 1.0), (2.0, 11.9)],
         ] {
-            let windows = pack_vad_windows(&spans, 10.0, 0.3, |_, _| false);
+            let windows = pack_vad_windows(&spans, 10.0, 0.3, f32::INFINITY);
             for &(start, end) in &windows {
                 assert!(end - start <= 10.0 + 1e-4, "{windows:?} from {spans:?}");
             }
@@ -1534,7 +1527,7 @@ mod tests {
 
     #[test]
     fn vad_windows_of_no_spans_are_empty() {
-        assert!(pack_vad_windows(&[], 10.0, 0.3, |_, _| false).is_empty());
+        assert!(pack_vad_windows(&[], 10.0, 0.3, f32::INFINITY).is_empty());
     }
 
     #[test]
@@ -1545,7 +1538,7 @@ mod tests {
                 &spans,
                 VAD_WINDOW_MAX_SECONDS,
                 VAD_WINDOW_MIN_PAUSE_SECONDS,
-                |_, _| false,
+                f32::INFINITY,
             ),
             &[(0.0, 4.25), (4.25, 11.0)],
         );
