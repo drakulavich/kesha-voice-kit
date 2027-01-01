@@ -19,8 +19,8 @@ on an M6, 2.15.0, read Russian speech, the whole process included, seconds:
 | 8.7 s | 0.34 to 0.35, first run 4.7 | 0.15 to 0.17 |
 | 300 s | 3.3, first run 7.8 | 1.6 |
 
-The first run reads the model from disk. Not measured: an M2, and the live path's own
-time from stop to text. Task 2.3 measures both before the live path is deleted.
+The first run reads the model from disk. Not measured, by the owner's choice: an M2, and
+the live path's own time from stop to text.
 
 ## One session
 
@@ -180,7 +180,6 @@ window loses nothing.
    Purpose and Non-Goals say who records and where the text goes.
 6. On a Mac with Raycast, each row of Examples is run by hand, and the table with the
    results is in the PR.
-7. The time from stop to text is in the PR for a live Russian phrase of about 8 s and
-   a recording of about 300 s, on an M2 and an M6, next to the live path's.
+7. The time from stop to text is in the PR for a live Russian phrase of about 8 s.
 8. `grep -rn 'Parakeet' docs/product-positioning.md` no longer ties dictation to
    Parakeet, and `raycast/CHANGELOG.md` names what was removed.

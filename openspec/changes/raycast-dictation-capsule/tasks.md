@@ -10,8 +10,7 @@
 
 - [ ] 2.1 Tests first: second launch, Esc, silence, limit, lost device, lost helper
 - [ ] 2.2 The command without a window: probe, helper, Transcription, copy, paste
-- [ ] 2.3 Measure the time from stop to text, against the live path
-- [ ] 2.4 Move the level parsing and its tests, then delete what the proposal's Impact lists
+- [ ] 2.3 Move the level parsing and its tests, then delete what the proposal's Impact lists
 
 ## 3. History and errors
 
@@ -25,6 +24,6 @@
 
 ## 5. Checks
 
-- [ ] 5.1 Run the Examples by hand on a Mac with Raycast
+- [ ] 5.1 Run the Examples by hand on a Mac with Raycast, and time a phrase of about 8 s
 - [ ] 5.2 #2041 is fixed and released
 - [ ] 5.3 Mirror the extension to `raycast/extensions` once the owner says so
