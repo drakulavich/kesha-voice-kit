@@ -1,0 +1,139 @@
+## Context
+
+A prototype without sound answered what the Raycast documentation leaves open
+(Raycast 2.18.1, macOS 27.3, five sessions started by hand):
+
+| Question | Result |
+|---|---|
+| Does a second launch reach the first? | Yes: it found the running helper and ended the session. |
+| Is a long `no-view` command cut off? | Not in 200 s. |
+| Do Enter and Esc work? | Yes, as Carbon hotkeys. The helper needed no permission of its own; started by Raycast, it has Raycast's. |
+| Does `Clipboard.paste` keep the clipboard? | It restores what was there before. |
+| Does the field keep the focus? | Yes, the text landed in it. |
+
+Transcribing after the recording is fast enough to drop the live path: an 8.1 s clip
+took 0.23 to 0.39 s on an M6, the whole `kesha` process included (Parakeet,
+synthesized English). Not measured: live Russian speech, GigaAM, a five-minute
+recording, an M2. Task 5.1 measures them before the live path is deleted.
+
+## One session
+
+```mermaid
+sequenceDiagram
+    participant M as Maks
+    participant C as Command (no window)
+    participant H as Helper (capsule, microphone)
+    participant K as kesha CLI
+    M->>C: hotkey
+    C->>K: status --json
+    C->>H: start
+    H-->>C: levels
+    M->>C: hotkey again (or Enter in H)
+    C->>H: stop
+    H-->>C: recorded
+    C->>K: kesha dictation.wav
+    K-->>C: text
+    C->>H: close
+    C->>M: copy, then paste into the field
+```
+
+## Decisions
+
+**1. The helper records and draws, TypeScript decides.** The helper writes the WAV,
+draws the capsule from the levels it measures, and owns the keys. It reports levels
+to the command, which keeps the silence rules, the timeouts and the delivery, where
+vitest reaches them. Alternative: `kesha record` reports levels and the helper only
+draws. Rejected by the owner: it needs an Engine and CLI release, and an older CLI
+would have no waveform.
+
+**2. Copy first, then paste.** `Clipboard.paste` restores the previous clipboard, so
+copying first leaves the transcript there, and a paste that fails has lost nothing.
+
+**3. Silence stops with a copy only.** Chosen by the owner: a forgotten session must
+not type a conversation in the room into whatever window is in front. Reaching the
+time limit while speaking pastes, like a stop by hand.
+
+**4. Errors open a second command with a window** (`launchCommand` with the error in
+its context). A toast has no room for the CLI's multi-line text or for the setup
+steps. Opened by hand, that command checks the setup and says what is missing.
+
+**5. One microphone for a whole recording.** If the input device changes or goes away,
+the recording ends and what was captured is transcribed, so the name in the capsule
+is always the device that recorded.
+
+**6. Esc discards, at every stage.** Today a cancelled Transcription keeps its
+recording and shows the path. Without a window, Maks would not see it. A recording
+is still kept when a Transcription fails.
+
+**7. The Swift package goes in `raycast/swift/` and `ray build` compiles it** through
+`raycast/extensions-swift-tools`. The store forbids committed binaries, and its own
+CI builds on macOS with Xcode. The helper outlives no session, so it stays a child of
+the command and needs no detached process.
+
+**8. The command keeps its name `dictate-to-clipboard`** and only its title changes,
+so that hotkeys and aliases already set have a chance to survive the update.
+
+## Data
+
+- One WAV per session in the private temp directory: 16-bit PCM at the device's rate
+  and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
+  of 300 s. `kesha record` writes 32-bit float today, twice that.
+- Helper to command, one JSON line each on stdout: `level` (`channelRms`, as the meter
+  reports today) ten times a second, `recorded` with what ended it, `cancelled`,
+  `failed` with a message.
+- Command to helper: `stop`, `warn`, `transcribing`, `close` on stdin. End of file
+  means the command is gone, and the helper exits.
+- A file with the helper's pid, locked by the helper, tells a second launch which
+  process to signal. Nothing else is stored.
+
+## Examples
+
+| Situation | Result |
+|---|---|
+| Speak, hotkey | Text in the field and on the clipboard |
+| Speak, Enter | The same; Enter does not reach the app |
+| Esc while recording or transcribing | Nothing pasted, clipboard untouched, WAV deleted |
+| Hotkey while transcribing | Ignored, the session goes on |
+| Hotkey twice within the start | One session |
+| 29 s of silence, then speech | No warning, recording goes on |
+| 30 s of silence | The capsule warns |
+| 45 s of silence after speech | Stops, text copied, not pasted |
+| 45 s of silence from the start | Stops, `No speech was detected`, clipboard untouched |
+| 300 s of speech | Stops at the limit, pasted |
+| No text field is active | Nothing visible is pasted, the text is on the clipboard |
+| Microphone unplugged while speaking | Stops, what was captured is pasted |
+| Microphone permission missing | The silent-recording error, in the window |
+| CLI or Engine missing | The setup steps in the window, no capsule |
+| Transcription fails | The CLI's text in the window, with the path of the kept WAV |
+| Raycast quits while recording | The capsule closes, the microphone is released |
+
+## Risks
+
+- `Clipboard.paste` goes to the app in front at that moment. If Maks switches apps
+  while the text is being transcribed, it lands there. Raycast's Dictation documents
+  the same target, the active app.
+- While the capsule is open, Enter and Esc are taken from every app.
+- Raycast's handling of a second launch is its internal behaviour and is not
+  documented. The manual check of a release covers it.
+
+## Open questions
+
+- Can the helper tell a missing microphone permission from silence? If macOS reports
+  it for a child of Raycast, the error can name the one cause. Checked in task 1.4.
+- Does a hotkey set for the command survive its change from `view` to `no-view`?
+
+## Definition of Done
+
+1. `cd raycast && npm test` passes, with a test for each row of Examples that
+   TypeScript decides.
+2. `cd raycast && npm run build` compiles the Swift package in a macOS CI job.
+3. `jq -r '.commands[].mode' raycast/package.json` prints `no-view` and `view`.
+4. `grep -rnE '"--live"|"record"|/usr/bin/swift' raycast/src` prints nothing.
+5. `bun run check:specs` passes with the change folded into the spec, and the spec's
+   Purpose and Non-Goals say who records and where the text goes.
+6. On a Mac with Raycast, each row of Examples is run by hand, and the table with the
+   results is in the PR.
+7. The time from stop to text is in the PR for a live Russian phrase of about 8 s and
+   a recording of about 300 s, on an M2 and an M6, next to the live path's.
+8. `grep -rn 'Parakeet' docs/product-positioning.md` no longer ties dictation to
+   Parakeet, and `raycast/CHANGELOG.md` names what was removed.

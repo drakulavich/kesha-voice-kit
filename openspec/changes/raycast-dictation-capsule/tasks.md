@@ -1,0 +1,28 @@
+## 1. Helper
+
+- [ ] 1.1 Swift package in `raycast/swift/`: capsule, keys, pid file and lock, taken from the prototype
+- [ ] 1.2 Record the default input device to the WAV and draw the waveform from its levels
+- [ ] 1.3 Report levels and the end of the recording; obey `stop`, `warn`, `transcribing`, `close`
+- [ ] 1.4 Check whether a missing microphone permission can be told from silence
+- [ ] 1.5 Build it in a macOS CI job when `raycast/` changes
+
+## 2. Session
+
+- [ ] 2.1 Tests first: second launch, Esc, silence, limit, lost device, lost helper
+- [ ] 2.2 The command without a window: probe, helper, Transcription, copy, paste
+- [ ] 2.3 Delete the live path, `signal-meter.ts`, `mic-info.ts` and their tests
+
+## 3. Errors
+
+- [ ] 3.1 The view command: the error it is given, or the setup check when opened by hand
+
+## 4. Documents
+
+- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues by hand
+- [ ] 4.2 Glossary, product positioning, READMEs, `raycast/CHANGELOG.md`, Store screenshot
+
+## 5. Checks
+
+- [ ] 5.1 Measure the time from stop to text, against the live path, before 2.3
+- [ ] 5.2 Run the Examples by hand on a Mac with Raycast
+- [ ] 5.3 Mirror the extension to `raycast/extensions` once the owner says so
