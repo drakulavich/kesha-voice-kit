@@ -20,7 +20,7 @@ Pasting needs the Accessibility permission for Raycast. Without it the text is o
 
 ### Dictation History
 
-Lists the last 200 transcripts, newest first. Type to search: the found words are marked in the text. Press Enter to paste one again; copy and delete are in the action panel. The texts stay in Raycast's encrypted storage on your Mac, and no sound is kept with them.
+Lists the last 200 transcripts, newest first, with how long ago you dictated each. Type to search. Press Enter to read one in full, with its date and the found words marked, and Enter again to paste it. `⌘↵` pastes straight from the list; copy and delete are in the action panel. The texts stay in Raycast's encrypted storage on your Mac, and no sound is kept with them.
 
 Errors of a dictation open here too, with actions to copy the text, open the preferences and open this guide.
 

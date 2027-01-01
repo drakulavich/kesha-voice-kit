@@ -73,3 +73,29 @@ export function search(
     markdown: text.replace(found, "`$&`"),
   };
 }
+
+const UNITS = [
+  ["day", 24 * 60 * 60],
+  ["hour", 60 * 60],
+  ["minute", 60],
+] as const;
+
+/** How long ago, as in "15 minutes ago". */
+export function ago(at: Date, now: Date = new Date()): string {
+  const seconds = (now.getTime() - at.getTime()) / 1000;
+  for (const [unit, length] of UNITS) {
+    const count = Math.floor(seconds / length);
+    if (count >= 1) {
+      return new Intl.RelativeTimeFormat("en").format(-count, unit);
+    }
+  }
+  return "Just now";
+}
+
+export function dateAndTime(at: Date): string {
+  return at.toLocaleString("en-US", {
+    dateStyle: "full",
+    timeStyle: "short",
+    hourCycle: "h23",
+  });
+}

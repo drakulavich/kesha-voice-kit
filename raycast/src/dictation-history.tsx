@@ -5,6 +5,7 @@ import {
   confirmAlert,
   Detail,
   Icon,
+  Keyboard,
   List,
   LocalStorage,
   openExtensionPreferences,
@@ -12,7 +13,13 @@ import {
 import type { LaunchProps } from "@raycast/api";
 import { useEffect, useState } from "react";
 import type { DictationError } from "./lib/dictation-types";
-import { deleteTranscripts, listTranscripts, search } from "./lib/history";
+import {
+  ago,
+  dateAndTime,
+  deleteTranscripts,
+  listTranscripts,
+  search,
+} from "./lib/history";
 import type { Transcript } from "./lib/history";
 
 export default function Command({
@@ -82,7 +89,6 @@ function History() {
   return (
     <List
       isLoading={!transcripts}
-      isShowingDetail={!!found?.length}
       onSearchTextChange={setQuery}
       searchBarPlaceholder="Search transcripts"
     >
@@ -99,23 +105,26 @@ function History() {
         <List.Item
           key={transcript.key}
           title={title}
-          detail={
-            <List.Item.Detail
-              markdown={markdown}
-              metadata={
-                <List.Item.Detail.Metadata>
-                  <List.Item.Detail.Metadata.Label
-                    title="Dictated"
-                    text={transcript.dictatedAt.toLocaleString()}
-                  />
-                </List.Item.Detail.Metadata>
-              }
-            />
-          }
+          accessories={[
+            {
+              text: ago(transcript.dictatedAt),
+              tooltip: dateAndTime(transcript.dictatedAt),
+            },
+          ]}
           actions={
             <ActionPanel>
+              <Action.Push
+                title="Show Full Text"
+                icon={Icon.Text}
+                target={
+                  <FullText transcript={transcript} markdown={markdown} />
+                }
+              />
               <Action.Paste content={transcript.text} />
-              <Action.CopyToClipboard content={transcript.text} />
+              <Action.CopyToClipboard
+                content={transcript.text}
+                shortcut={Keyboard.Shortcut.Common.Copy}
+              />
               <Action
                 title="Delete"
                 icon={Icon.Trash}
@@ -135,5 +144,25 @@ function History() {
         />
       ))}
     </List>
+  );
+}
+
+function FullText({
+  transcript: { text, dictatedAt },
+  markdown,
+}: {
+  transcript: Transcript;
+  markdown: string;
+}) {
+  return (
+    <Detail
+      markdown={`*${ago(dictatedAt)} · ${dateAndTime(dictatedAt)}*\n\n${markdown}`}
+      actions={
+        <ActionPanel>
+          <Action.Paste content={text} />
+          <Action.CopyToClipboard content={text} />
+        </ActionPanel>
+      }
+    />
   );
 }

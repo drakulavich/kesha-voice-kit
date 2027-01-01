@@ -87,7 +87,9 @@ no detached process.
 **8. The command keeps its name `dictate-to-clipboard`** and only its title changes,
 so that hotkeys and aliases already set have a chance to survive the update.
 
-**9. The history lives in Raycast's `LocalStorage`,** asked for by the owner. Raycast
+**9. The history lives in Raycast's `LocalStorage`,** asked for by the owner, as were a
+list over the full width and Enter to open a text in full. Raycast can show a text only
+beside the list, not below it, so the full text takes the whole window. Raycast
 keeps it in its encrypted database on the Mac and shares it between the commands of one
 extension. A plain file in the support folder would leave everything Maks ever dictated
 readable on disk. The text is saved before it is pasted, so a paste into the wrong
@@ -139,8 +141,10 @@ window loses nothing.
 | 30 minutes of speech | Stops at the limit, text copied, not pasted |
 | Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
-| Type a word in the history | Only transcripts that hold it, the word marked in the text |
-| Dictate, then open the history | The new text is first, with its time; Enter pastes it |
+| Type a word in the history | Only transcripts that hold it, each row near the word |
+| Enter on a found transcript | The full text over the window, its date and time above, the word marked |
+| Esc in the full text | Back to the list, with the same query |
+| Dictate, then open the history | The new text is first, `Just now`; Cmd+Enter pastes it |
 | The 201st transcript | Saved, and the oldest one goes |
 | Dictation ends without a text | No new item in the history |
 | Microphone unplugged while speaking | Stops, what was captured is pasted |

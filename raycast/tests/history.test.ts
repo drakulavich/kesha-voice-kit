@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  ago,
+  dateAndTime,
   deleteTranscripts,
   listTranscripts,
   saveTranscript,
@@ -106,5 +108,26 @@ describe("a search in the history", () => {
     expect(search(text, "завтра")?.title).toBe(text);
     const long = "Смотри raycast-dictation-capsule тут";
     expect(search(long, "capsule")?.title).toBe(long);
+  });
+});
+
+describe("the time of a transcript", () => {
+  const at = new Date(2027, 0, 2, 14, 32);
+
+  it.each([
+    [59, "Just now"],
+    [60, "1 minute ago"],
+    [15 * 60 + 59, "15 minutes ago"],
+    [60 * 60 - 1, "59 minutes ago"],
+    [60 * 60, "1 hour ago"],
+    [24 * 60 * 60 - 1, "23 hours ago"],
+    [24 * 60 * 60, "1 day ago"],
+    [45 * 24 * 60 * 60, "45 days ago"],
+  ])("is, after %i s, %s", (seconds, expected) => {
+    expect(ago(at, new Date(at.getTime() + seconds * 1000))).toBe(expected);
+  });
+
+  it("is a full date with a 24-hour clock in the open text", () => {
+    expect(dateAndTime(at)).toBe("Saturday, January 2, 2027 at 14:32");
   });
 });

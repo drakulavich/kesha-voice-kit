@@ -148,12 +148,12 @@ Because the dictation command has no window, the extension SHALL open its comman
 
 ### Requirement: Past transcripts are kept in a history
 
-The extension SHALL save every transcript before it delivers it, and its command with a window SHALL list the last 200, newest first, with their time, searchable by text with the found words marked. Maks SHALL be able to paste one into the app in front, copy it, delete it, and delete them all. The history SHALL stay on the Mac, in Raycast's encrypted storage, and SHALL hold text only, never sound.
+The extension SHALL save every transcript before it delivers it, and its command with a window SHALL list the last 200, newest first, over the full width, with how long ago each was dictated, searchable by text. Maks SHALL be able to open one in full, with its date and time and the found words marked, to paste it into the app in front, to copy it, to delete it, and to delete them all. The history SHALL stay on the Mac, in Raycast's encrypted storage, and SHALL hold text only, never sound.
 
 #### Scenario: The text went into the wrong window
 
 - GIVEN Maks switched apps while his speech was being transcribed
-- WHEN he opens the history from the right app and presses Enter on the first item
+- WHEN he opens the history from the right app and presses Cmd+Enter on the first item
 - THEN that transcript is pasted into the app he came from
 
 #### Scenario: Maks looks for an older text
@@ -161,7 +161,9 @@ The extension SHALL save every transcript before it delivers it, and its command
 - GIVEN the history holds several transcripts
 - WHEN Maks types a word from one of them
 - THEN only the transcripts with that word are listed, each title starting near it
-- AND the word is marked in the full text of the selected one
+- WHEN he presses Enter on one of them
+- THEN its full text opens, with the word marked and the date and time above it
+- AND Enter pastes it, and Esc returns to the list
 
 #### Scenario: The history is full
 
