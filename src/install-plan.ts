@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { humanBytes } from "./format";
 import { dirname, join } from "node:path";
-import { engineModelStates, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
+import { engineModelStatesOrWarn, getEngineBinPath, getEngineCapabilities, type EngineCapabilities, type ModelStates } from "./engine";
 import { checkEngineWritable, installedEnginePassesCheck, SIDECARS } from "./engine-install";
 import { engineTarget, isDarwinArm64 } from "./engine-targets";
 import { readInstalledEngineVersion } from "./engine-version-marker";
@@ -607,7 +607,7 @@ export async function renderInstallPlan(options: InstallPlanOptions = {}): Promi
   // An Engine this install replaces answers for its own pins, not for those of the one that follows (#1728), and may be altered (#2022).
   const probed = engineKept ? await getEngineCapabilities().catch(() => null) : null;
   const coreml = planBackendIsCoreml(options, probed);
-  const engineStates = probed ? await engineModelStates() : null;
+  const engineStates = probed ? await engineModelStatesOrWarn() : null;
   // The Engine's `asr` and `gigaam` are its own backend's files; a plan for the other backend cannot reuse them.
   const states =
     engineStates && isCoremlBackend(probed?.backend) !== coreml

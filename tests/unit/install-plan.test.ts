@@ -760,6 +760,28 @@ describe("Engine model state", () => {
     }
   }
 
+  test("an Engine whose models command fails leaves the plan to the files on disk, with a warning (#2026)", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-models-fail-", false);
+    try {
+      writeModelStateEngine(join(dir, "engine", "bin"), null);
+      seedLangId(cache, (pinned) => pinned);
+      const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+      const proc = Bun.spawn([process.execPath, "bin/kesha.js", "install", "--plan", "--vad"], { stdout: "pipe", stderr: "pipe", cwd: REPO_ROOT, env });
+      const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+
+      expect(stderr).toContain(
+        "`kesha-engine models --json` failed (E_CACHE_CORRUPT): models dir unreadable; model state below comes from the CLI's own file checks",
+      );
+      expect({ exitCode, langId: status(stdout, "Audio language ID ECAPA"), vad: status(stdout, "VAD Silero v5") }).toEqual({
+        exitCode: 0,
+        langId: "cached",
+        vad: "needed",
+      });
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
   test("a component the Engine calls installed is cached though a file's size differs from the plan", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-installed-", true);
     try {
