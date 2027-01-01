@@ -15,14 +15,15 @@ function start() {
   const onLevel = vi.fn();
   const onCancel = vi.fn();
   const onOpen = vi.fn();
+  const kill = vi.fn();
   const helper = startHelper(
     "/ext/assets/compiled_raycast_swift/swift",
     "/tmp/a b/dictation.wav",
     PID_FILE,
     { onOpen, onLevel, onCancel },
-    { spawn },
+    { spawn, kill },
   );
-  return { helper, call: calls[0], proc: processes[0], onOpen, onLevel, onCancel };
+  return { kill, helper, call: calls[0], proc: processes[0], onOpen, onLevel, onCancel };
 }
 
 describe("the helper's messages", () => {
@@ -166,7 +167,8 @@ describe("the helper process", () => {
   });
 
   it("closes by ending stdin once, and waits for the process", async () => {
-    const { helper, proc } = start();
+    vi.useFakeTimers();
+    const { helper, proc, kill } = start();
     helper.captured.catch(() => undefined);
     let gone = false;
     void helper.close().then(() => {
@@ -176,6 +178,8 @@ describe("the helper process", () => {
     expect(proc.stdin?.end).toHaveBeenCalledTimes(1);
     await Promise.resolve();
     expect(gone).toBe(false);
+    vi.advanceTimersByTime(1_500);
+    expect(kill.mock.calls).toEqual([[proc, "SIGTERM"]]);
 
     proc.emit("close", 0);
     await second;
