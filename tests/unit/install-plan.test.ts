@@ -770,6 +770,31 @@ describe("Engine model state", () => {
     }
   });
 
+  // The Nix flake builds its Engine for an Apple Silicon Mac with the `portable` profile (#2018).
+  test.skipIf(!isDarwinArm64())("the plan names the voice files of the kept Engine's build, not those of the Mac", async () => {
+    const { dir, cache } = stage("kesha-install-plan-engine-onnx-voices-", true);
+    try {
+      const graph = join(cache, modelPlan.kokoroGraph.relPath);
+      mkdirSync(dirname(graph), { recursive: true });
+      writeFileSync(graph, "stale");
+
+      const asked = await renderInstallPlan({ ttsLangs: ["en", "es"] });
+      const unasked = await renderInstallPlan();
+
+      expect(asked).toContain("  - TTS Kokoro graph + voices: ");
+      expect(asked).toContain("  - G2P CharsiuG2P byt5-tiny: ");
+      expect(asked).not.toMatch(/ANE|FluidAudio/);
+      expect(unasked).toMatch(/- TTS Kokoro graph \+ voices: [^\n]+\n {4}installed earlier; the install replaces its files that changed/);
+
+      writeModelStateEngine(join(dir, "engine", "bin"), { langId: true }, "coreml");
+      const release = await renderInstallPlan({ ttsLangs: ["en", "es"] });
+      expect(release).toContain("  - TTS Kokoro ANE chain: ");
+      expect(release).not.toContain("TTS Kokoro graph + voices");
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
   test("an Engine the install replaces does not vouch for files the new one pins (#1728)", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-replaced-", true, "1.99.0");
     try {
