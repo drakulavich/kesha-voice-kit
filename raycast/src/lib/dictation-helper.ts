@@ -1,14 +1,16 @@
 import { execFileSync, spawn as defaultSpawn } from "node:child_process";
 import { chmodSync, readFileSync } from "node:fs";
 import type { Capture, HelperHandlers, HelperTask } from "./dictation-types";
-import { capTail, stopProcessWithWatchdog } from "./process-tasks";
+import { capTail, stopProcessWithWatchdog, textDecoder } from "./process-tasks";
 import type { ProcessTaskDeps } from "./process-tasks";
 
 // Set by the helper when another one holds the lock (`busyExitCode` in swift/).
 const BUSY_EXIT_CODE = 3;
 
 type HelperEvent =
-  { event: "level"; rms: number } | Exclude<Capture, { outcome: "busy" }>;
+  | { event: "opening" }
+  | { event: "level"; rms: number }
+  | Exclude<Capture, { outcome: "busy" }>;
 
 // The loudest channel, never the pooled average: a multi-input device leaves its
 // unconnected channels digitally silent, and averaging those in divides real
@@ -29,6 +31,8 @@ export function parseHelperLine(line: string): HelperEvent | null {
     return null;
   }
   switch (parsed?.event) {
+    case "opening":
+      return { event: "opening" };
     case "level":
       return { event: "level", rms: loudestChannelRms(parsed.channelRms) };
     case "recorded":
@@ -73,10 +77,12 @@ export function startHelper(
   );
   let stdout = "";
   let stderr = "";
+  const decodeStdout = textDecoder();
+  const decodeStderr = textDecoder();
   // A helper that is already gone must not crash the command on a late write.
   proc.stdin?.on("error", () => undefined);
   proc.stderr?.on("data", (chunk: Buffer) => {
-    stderr = capTail(stderr + chunk.toString("utf8"), 8000);
+    stderr = capTail(stderr + decodeStderr(chunk), 8000);
   });
 
   const exited = new Promise<void>((resolve) => {
@@ -85,11 +91,12 @@ export function startHelper(
   });
   const captured = new Promise<Capture>((resolve, reject) => {
     proc.stdout?.on("data", (chunk: Buffer) => {
-      const parsed = parseHelperChunk(stdout, chunk.toString("utf8"));
+      const parsed = parseHelperChunk(stdout, decodeStdout(chunk));
       stdout = parsed.remainder;
       for (const event of parsed.events) {
         if ("event" in event) {
-          handlers.onLevel(event.rms);
+          if (event.event === "opening") handlers.onOpen();
+          else handlers.onLevel(event.rms);
         } else {
           if (event.outcome === "cancelled") handlers.onCancel();
           resolve(event);

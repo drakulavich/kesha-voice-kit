@@ -17,6 +17,8 @@ export type Capture =
   | { outcome: "busy" };
 
 export interface HelperHandlers {
+  /** macOS has granted the microphone, and it starts to open. */
+  onOpen: () => void;
   onLevel: (rms: number) => void;
   onCancel: () => void;
 }

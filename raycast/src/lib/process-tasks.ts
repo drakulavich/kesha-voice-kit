@@ -1,5 +1,6 @@
 import { spawn as defaultSpawn } from "node:child_process";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import type { KeshaSpawn } from "./kesha-bin";
 import type { RunningTask } from "./dictation-types";
 
@@ -14,6 +15,12 @@ export interface ProcessTaskDeps {
   kill?: (proc: ChildProcess, signal: NodeJS.Signals) => void;
   setTimeout?: typeof setTimeout;
   clearTimeout?: typeof clearTimeout;
+}
+
+/** Decodes a stream read by read: a letter split between two reads stays whole. */
+export function textDecoder(): (chunk: Buffer) => string {
+  const decoder = new StringDecoder("utf8");
+  return (chunk) => decoder.write(chunk);
 }
 
 export function capTail(value: string, maxLength: number): string {
@@ -87,12 +94,14 @@ export function startKeshaTranscriber(
 
   let stdout = "";
   let stderr = "";
+  const decodeStdout = textDecoder();
+  const decodeStderr = textDecoder();
   let timedOut = false;
   proc.stdout?.on("data", (chunk: Buffer) => {
-    stdout = capTail(stdout + chunk.toString("utf8"), 16 * 1024 * 1024);
+    stdout = capTail(stdout + decodeStdout(chunk), 16 * 1024 * 1024);
   });
   proc.stderr?.on("data", (chunk: Buffer) => {
-    stderr = capTail(stderr + chunk.toString("utf8"), 8000);
+    stderr = capTail(stderr + decodeStderr(chunk), 8000);
   });
 
   const timeout = schedule(() => {

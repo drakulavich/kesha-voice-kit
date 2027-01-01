@@ -135,8 +135,68 @@ describe("a dictation", () => {
     expect(s.log).toEqual(["helper " + WAV, "close", "delete /tmp/session"]);
   });
 
+  it("discards a session stopped before the microphone gave any sound", async () => {
+    const s = setup();
+    await s.start();
+    s.open();
+    s.finish({ peak: 0 });
+    await s.done;
+
+    expect(s.errors).toEqual([]);
+    expect(s.log).toEqual(["helper " + WAV, "close", "delete /tmp/session"]);
+  });
+
+  it("reports a microphone that gave no sound for 45 s", async () => {
+    const s = setup();
+    await s.start();
+    s.open();
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(s.log).toContain("stop");
+    s.finish({ peak: 0 });
+    await s.done;
+
+    expect(s.errors).toMatchObject([
+      { message: expect.stringContaining("Recorded audio is silent.") },
+    ]);
+  });
+
+  it("waits for the answer to the macOS microphone question", async () => {
+    const s = setup();
+    await s.start();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(s.log).toEqual(["helper " + WAV]);
+
+    s.open();
+    await vi.advanceTimersByTimeAsync(44_500);
+    expect(s.log).not.toContain("stop");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.log).toContain("stop");
+    s.finish();
+    await s.done;
+  });
+
+  it("shows a failed delivery even when Esc comes during it", async () => {
+    const s = setup({
+      saveTranscript: async () => {
+        s.cancel();
+        throw new Error("storage");
+      },
+    });
+    await s.start();
+    s.hear(0.02);
+    s.finish();
+    await s.done;
+
+    expect(s.errors).toMatchObject([
+      { message: "storage", hint: expect.stringContaining(WAV) },
+    ]);
+    expect(s.log).not.toContain("delete /tmp/session");
+  });
+
   it("refuses a silent recording before transcription and names the microphone", async () => {
     const s = setup();
+    await s.start();
+    s.hear(0);
     s.finish({ peak: 0.0001, microphone: "Studio Display Microphone" });
     await s.done;
 
@@ -387,6 +447,7 @@ describe("the recording watch", () => {
 
   it("stops a microphone that never sends a level", () => {
     const w = watch();
+    w.open();
     w.at(30);
     w.at(45);
     expect(w.log).toEqual(["warn true", "stop"]);
@@ -520,6 +581,7 @@ function setup({ prefs = {}, transcript = "spoken text", ...overrides }: Setup =
     errors,
     captured,
     start: flushTimers,
+    open: () => handlers!.onOpen(),
     hear: (rms: number) => handlers!.onLevel(rms),
     cancel: () => handlers!.onCancel(),
     finish: (capture: Partial<Extract<Capture, { outcome: "recorded" }>> = {}) =>

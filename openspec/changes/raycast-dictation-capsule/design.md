@@ -98,7 +98,8 @@ window loses nothing.
 - One WAV per session in the private temp directory: 16-bit PCM at the device's rate
   and channels. One channel at 48 kHz is 5.8 MB a minute, 29 MB at the default limit
   of 300 s. `kesha record` writes 32-bit float today, twice that.
-- Helper to command, one JSON line each on stdout: `level` (`channelRms`, as the meter
+- Helper to command, one JSON line each on stdout: `opening` once macOS has granted the
+  microphone, from which silence and the limit are counted, `level` (`channelRms`, as the meter
   reports today) ten times a second, `recorded` with the peak of the whole recording,
   the microphone's name and whether Raycast has the Accessibility permission,
   `cancelled`. A failure is a message on stderr and a non-zero exit code.
@@ -128,6 +129,7 @@ window loses nothing.
 | Esc while recording or transcribing | Nothing pasted, clipboard untouched, WAV deleted |
 | Hotkey or Enter while transcribing | Ignored, the session goes on; Enter does not reach the app |
 | Hotkey twice within the start | One session |
+| Stopped before the microphone gave any sound | The session ends without an error |
 | 29 s of silence, then speech | No warning, recording goes on |
 | 30 s of silence | The capsule warns |
 | 35 s of silence, then speech | The warning goes away, recording goes on |

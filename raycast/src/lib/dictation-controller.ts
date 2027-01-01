@@ -39,6 +39,7 @@ export async function runDictation(
   deps: DictationControllerDeps,
 ): Promise<void> {
   let cancelled = false;
+  let delivering = false;
   let tempDir: string | null = null;
   // Set while the WAV is the only copy of what Maks said.
   let recording: string | null = null;
@@ -69,8 +70,11 @@ export async function runDictation(
       stop: () => helper?.stop(),
     });
     helper = deps.startHelper(audioPath, {
+      onOpen: watch.open,
       onLevel: watch.hear,
       onCancel: () => {
+        // The helper owns Esc until it reads that the session is over.
+        if (delivering) return;
         cancelled = true;
         transcriber?.stop();
       },
@@ -80,6 +84,8 @@ export async function runDictation(
     if (capture.outcome !== "recorded" || cancelled) return;
 
     if (capture.peak <= SILENCE_PEAK_THRESHOLD) {
+      // Stopped by hand before the microphone had opened, as by a double press.
+      if (!watch.heard() && !watch.stoppedItself()) return;
       throw new Error(
         `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`,
       );
@@ -96,7 +102,7 @@ export async function runDictation(
     // Talking too quietly is the common cause, not a broken CLI (#943).
     if (!text) throw new Error("No speech was detected in the recording.");
 
-    // From here Esc belongs to the app again, so nothing can cancel the delivery.
+    delivering = true;
     void helper.close();
     await deps.saveTranscript(text);
     recording = null;
@@ -142,8 +148,9 @@ export interface RecordingWatchDeps {
 export function createRecordingWatch(deps: RecordingWatchDeps) {
   // Only speech moves the deadline, so a microphone that sends nothing still
   // lands on the idle stop instead of the cap.
-  let startedAt = deps.now();
-  let lastSpeechAt = startedAt;
+  let startedAt = 0;
+  let lastSpeechAt = 0;
+  let opened = false;
   let heard = false;
   let warned = false;
   let stoppedBy: "silence" | "limit" | null = null;
@@ -158,26 +165,34 @@ export function createRecordingWatch(deps: RecordingWatchDeps) {
     deps.stop();
   };
 
+  const open = () => {
+    opened = true;
+    startedAt = lastSpeechAt = deps.now();
+  };
+
   return {
+    open,
     hear: (rms: number) => {
-      const at = deps.now();
       if (!heard) {
-        // Opening the microphone, or the macOS permission question, is not recorded time.
+        // Opening the microphone takes time that is not recorded.
         heard = true;
-        startedAt = lastSpeechAt = at;
+        open();
       }
       if (rms <= SPEECH_RMS_THRESHOLD) return;
-      lastSpeechAt = at;
+      lastSpeechAt = deps.now();
       warn(false);
     },
     check: () => {
-      if (stoppedBy) return;
+      // Not opened yet: macOS may still be asking for the permission.
+      if (!opened || stoppedBy) return;
       const silentMs = deps.now() - lastSpeechAt;
       if (silentMs >= IDLE_WARN_MS + IDLE_STOP_GRACE_MS) stop("silence");
       else if (deps.now() - startedAt >= deps.maxSeconds * 1000) stop("limit");
       else warn(silentMs >= IDLE_WARN_MS);
     },
-    seconds: () => Math.max(0, (deps.now() - startedAt) / 1000),
+    seconds: () => (deps.now() - startedAt) / 1000,
+    heard: () => heard,
+    stoppedItself: () => stoppedBy !== null,
     stoppedAfterSilence: () => stoppedBy === "silence",
   };
 }

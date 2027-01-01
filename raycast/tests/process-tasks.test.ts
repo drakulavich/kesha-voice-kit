@@ -100,6 +100,22 @@ describe("process task helpers", () => {
     );
   });
 
+  it("keeps a letter split between two reads, in the text and in an error", async () => {
+    const { spawn, processes } = createSpawnRecorder();
+    const word = Buffer.from("Привет");
+    const text = startKeshaTranscriber(kesha, "/tmp/audio.wav", TIMEOUT_MS, { spawn });
+    processes[0].stdout?.emit("data", word.subarray(0, 3));
+    processes[0].stdout?.emit("data", word.subarray(3));
+    processes[0].exit(0);
+    await expect(text.done).resolves.toBe("Привет");
+
+    const error = startKeshaTranscriber(kesha, "/tmp/audio.wav", TIMEOUT_MS, { spawn });
+    processes[1].stderr?.emit("data", word.subarray(0, 3));
+    processes[1].stderr?.emit("data", word.subarray(3));
+    processes[1].exit(1);
+    await expect(error.done).rejects.toThrow("Привет");
+  });
+
   it("names the exit code when the CLI says nothing", async () => {
     const { spawn, processes } = createSpawnRecorder();
     const task = startKeshaTranscriber(kesha, "/tmp/audio.wav", TIMEOUT_MS, { spawn });

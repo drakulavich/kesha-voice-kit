@@ -14,14 +14,15 @@ function start() {
   const { spawn, calls, processes } = createSpawnRecorder();
   const onLevel = vi.fn();
   const onCancel = vi.fn();
+  const onOpen = vi.fn();
   const helper = startHelper(
     "/ext/assets/compiled_raycast_swift/swift",
     "/tmp/a b/dictation.wav",
     PID_FILE,
-    { onLevel, onCancel },
+    { onOpen, onLevel, onCancel },
     { spawn },
   );
-  return { helper, call: calls[0], proc: processes[0], onLevel, onCancel };
+  return { helper, call: calls[0], proc: processes[0], onOpen, onLevel, onCancel };
 }
 
 describe("the helper's messages", () => {
@@ -93,6 +94,26 @@ describe("the helper process", () => {
       peak: 0.25,
       microphone: "Микрофон AirPods",
       canPaste: true,
+    });
+  });
+
+  it("says when the microphone starts to open", () => {
+    const { proc, onOpen } = start();
+    expect(onOpen).not.toHaveBeenCalled();
+    proc.emitStdout('{"event":"opening"}\n');
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a letter split between two reads", async () => {
+    const { helper, proc } = start();
+    const line = Buffer.from(
+      '{"event":"recorded","peak":0.25,"microphone":"Микрофон","canPaste":true}\n',
+    );
+    const inside = line.indexOf("М") + 1;
+    proc.stdout?.emit("data", line.subarray(0, inside));
+    proc.stdout?.emit("data", line.subarray(inside));
+    await expect(helper.captured).resolves.toMatchObject({
+      microphone: "Микрофон",
     });
   });
 

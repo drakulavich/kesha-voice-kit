@@ -119,6 +119,7 @@ final class Session {
       recorder.onEnd = { [weak self] in self?.stop() }
       self.recorder = recorder
       phase = .recording
+      emit(Event(event: "opening"))
       capsule.show(microphone: device.localizedName)
       registerHotKeys()
       recorder.start()
