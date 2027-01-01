@@ -541,6 +541,8 @@ function setup({ transcript = "spoken text", whileClosing, ...overrides }: Setup
         stop: () => log.push("stop"),
         warn: (on) => log.push(`warn ${on}`),
         close: async () => {
+          // The real helper exits later, never within the call.
+          await Promise.resolve();
           log.push("close");
           whileClosing?.();
         },
