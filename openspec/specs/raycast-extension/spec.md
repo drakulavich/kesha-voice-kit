@@ -64,7 +64,7 @@ not inherit the user's shell `PATH`.
 > shebang/interpreter handling: `raycast/src/lib/kesha-bin.ts::buildSpawn`
 > against `raycast/src/lib/kesha-bin.ts::INTERPRETER_CANDIDATES`. Not-found
 > text: `raycast/src/lib/kesha-bin.ts::notFoundMessage`. Surfaced at
-> `raycast/src/lib/dictation-controller.ts::run`.*
+> `raycast/src/lib/dictation-controller.ts::runDictation`.*
 
 ### Requirement: Idle auto-stop ends recording after 45 s of no speech
 
