@@ -101,6 +101,8 @@ const OPENING_MAX_SECONDS: f32 = 60.0;
 
 const VAD_WINDOW_MAX_SECONDS: f32 = 10.0;
 const GIGAAM_VAD_WINDOW_MAX_SECONDS: f32 = 20.0;
+/// GigaAM drops whole phrases around a longer pause inside one pass (#2041).
+const GIGAAM_MAX_PAUSE_SECONDS: f32 = 1.0;
 const VAD_WINDOW_MIN_PAUSE_SECONDS: f32 = 0.3;
 const VAD_WINDOW_EDGE_SILENCE_SECONDS: f32 = 0.5;
 
@@ -399,8 +401,12 @@ fn transcribe_plain(be: &mut dyn backend::TranscribeBackend, audio_path: &str) -
     Ok(text)
 }
 
-/// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio, since a header may give no
-/// length; longer audio goes in the pieces of speech `detect` finds.
+fn is_long_pause(before: (f32, f32), after: (f32, f32)) -> bool {
+    after.0 - before.1 > GIGAAM_MAX_PAUSE_SECONDS
+}
+
+/// One pass up to [`GIGAAM_SINGLE_PASS_MAX_SECONDS`] of decoded audio with no long pause, since a
+/// header may give no length; other audio goes in the pieces of speech `detect` finds.
 fn transcribe_gigaam<S: Samples + ?Sized>(
     samples: &S,
     mode: VadMode,
@@ -422,10 +428,22 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
             "drop `--no-vad`, or pass `--asr parakeet` for a single pass",
         );
     }
-    if !too_long && mode != VadMode::On {
+    let short = !too_long && mode != VadMode::On;
+    let found = match mode {
+        VadMode::Off => Ok(vec![]),
+        _ => detect(samples),
+    };
+    let spans = match found {
+        Err(err) if short => {
+            dtrace!("vad::pauses failed: {err:#}");
+            vec![]
+        }
+        found => found?,
+    };
+    let has_long_pause = spans.windows(2).any(|pair| is_long_pause(pair[0], pair[1]));
+    if short && !has_long_pause {
         return backend()?.transcribe_samples(&samples.read(0..samples.len())?);
     }
-    let spans = detect(samples)?;
     if spans.is_empty() {
         events::warn(
             events::W_VAD_NO_SPEECH,
@@ -437,6 +455,7 @@ fn transcribe_gigaam<S: Samples + ?Sized>(
         &spans,
         GIGAAM_VAD_WINDOW_MAX_SECONDS,
         VAD_WINDOW_MIN_PAUSE_SECONDS,
+        is_long_pause,
     );
     let parts = split_into_equal_parts(&windows, GIGAAM_SINGLE_PASS_MAX_SECONDS, 0.0);
     let mut be = backend()?;
@@ -556,8 +575,12 @@ fn transcribe_speech(
     samples: &(impl Samples + Sync + ?Sized),
     be: &mut dyn backend::TranscribeBackend,
 ) -> Result<String> {
-    let mut windows =
-        pack_vad_windows(speech, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS);
+    let mut windows = pack_vad_windows(
+        speech,
+        VAD_WINDOW_MAX_SECONDS,
+        VAD_WINDOW_MIN_PAUSE_SECONDS,
+        |_, _| false,
+    );
     // FluidAudio cuts long audio itself.
     if cfg!(portable) {
         windows = split_into_equal_parts(
@@ -716,7 +739,13 @@ fn split_into_equal_parts(
         .collect()
 }
 
-fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -> Vec<(f32, f32)> {
+/// A window never holds two spans that `must_cut` names.
+fn pack_vad_windows(
+    spans: &[(f32, f32)],
+    max_window_s: f32,
+    min_pause_s: f32,
+    must_cut: impl Fn((f32, f32), (f32, f32)) -> bool,
+) -> Vec<(f32, f32)> {
     let lead = |k: usize| match k {
         0 => spans[0].0,
         _ => {
@@ -742,7 +771,8 @@ fn pack_vad_windows(spans: &[(f32, f32)], max_window_s: f32, min_pause_s: f32) -
         let mut last = first;
         let mut last_at_pause = None;
         for k in first..spans.len() {
-            if trail(k) - start > max_window_s {
+            let cut = k > first && must_cut(spans[k - 1], spans[k]);
+            if cut || trail(k) - start > max_window_s {
                 break;
             }
             last = k;
@@ -1451,7 +1481,7 @@ mod tests {
             (12.1, 15.0),
         ];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3),
+            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
             &[(0.0, 9.3), (9.3, 15.0)],
         );
     }
@@ -1460,7 +1490,7 @@ mod tests {
     fn vad_windows_keep_at_most_half_a_second_of_silence_at_each_edge() {
         let spans = [(1.0, 4.0), (6.0, 8.0)];
         assert_windows(
-            pack_vad_windows(&spans, 4.0, 0.3),
+            pack_vad_windows(&spans, 4.0, 0.3, |_, _| false),
             &[(1.0, 4.5), (5.5, 8.0)],
         );
     }
@@ -1469,7 +1499,7 @@ mod tests {
     fn vad_windows_cut_mid_gap_at_a_short_gap_when_no_pause_fits_the_limit() {
         let spans = [(0.0, 4.0), (4.1, 8.0), (8.1, 12.0), (13.0, 14.0)];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3),
+            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
             &[(0.0, 8.05), (8.05, 14.0)],
         );
     }
@@ -1478,7 +1508,7 @@ mod tests {
     fn vad_windows_keep_a_span_longer_than_the_limit_whole() {
         let spans = [(0.0, 25.0), (26.0, 28.0)];
         assert_windows(
-            pack_vad_windows(&spans, 10.0, 0.3),
+            pack_vad_windows(&spans, 10.0, 0.3, |_, _| false),
             &[(0.0, 25.0), (25.5, 28.0)],
         );
     }
@@ -1489,7 +1519,7 @@ mod tests {
             vec![(0.0, 9.9), (11.0, 12.0)],
             vec![(0.0, 1.0), (2.0, 11.9)],
         ] {
-            let windows = pack_vad_windows(&spans, 10.0, 0.3);
+            let windows = pack_vad_windows(&spans, 10.0, 0.3, |_, _| false);
             for &(start, end) in &windows {
                 assert!(end - start <= 10.0 + 1e-4, "{windows:?} from {spans:?}");
             }
@@ -1504,14 +1534,19 @@ mod tests {
 
     #[test]
     fn vad_windows_of_no_spans_are_empty() {
-        assert!(pack_vad_windows(&[], 10.0, 0.3).is_empty());
+        assert!(pack_vad_windows(&[], 10.0, 0.3, |_, _| false).is_empty());
     }
 
     #[test]
     fn vad_windows_default_rule_is_ten_seconds_cut_at_300_ms_pauses() {
         let spans = [(0.0, 4.0), (4.5, 9.0), (9.25, 11.0)];
         assert_windows(
-            pack_vad_windows(&spans, VAD_WINDOW_MAX_SECONDS, VAD_WINDOW_MIN_PAUSE_SECONDS),
+            pack_vad_windows(
+                &spans,
+                VAD_WINDOW_MAX_SECONDS,
+                VAD_WINDOW_MIN_PAUSE_SECONDS,
+                |_, _| false,
+            ),
             &[(0.0, 4.25), (4.25, 11.0)],
         );
     }
@@ -1852,8 +1887,9 @@ mod tests {
 
     #[test]
     fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {
-        for mode in [VadMode::Auto, VadMode::Off] {
-            let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, None).unwrap();
+        let no_long_pause: &[_] = &[(1.0, 12.0), (12.5, 29.0)];
+        for (mode, speech) in [(VadMode::Auto, Some(no_long_pause)), (VadMode::Off, None)] {
+            let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, speech).unwrap();
             assert_eq!((text.as_str(), passes), ("from 0", vec![THIRTY_SECONDS]));
         }
         let speech: &[_] = &[(1.0, 12.0), (14.0, 29.0)];
@@ -1865,6 +1901,49 @@ mod tests {
             assert_eq!(text, "from 1 from 13", "{mode:?}");
             assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
         }
+    }
+
+    #[test]
+    fn gigaam_audio_of_any_length_is_cut_at_a_pause_over_one_second() {
+        let (short, long) = (20 * 16_000, 31 * 16_000);
+        for (samples, second_start, expected) in [
+            (short, 9.0, vec![short]),
+            (short, 9.0625, vec![120_000, 119_000]),
+            (long, 9.0, vec![240_000]),
+            (long, 9.0625, vec![120_000, 119_000]),
+        ] {
+            let speech = [(1.0, 8.0), (second_start, 16.0)];
+            let (_, passes) = on_gigaam(samples, VadMode::Auto, Some(&speech)).unwrap();
+            assert_eq!(passes, expected, "{samples} samples, {second_start} s");
+        }
+    }
+
+    #[test]
+    fn a_short_file_goes_to_gigaam_whole_when_vad_hears_nothing_or_fails() {
+        for speech in [Ok(vec![]), Err(anyhow::anyhow!("no session"))] {
+            let case = format!("{speech:?}");
+            let passes = std::rc::Rc::default();
+            let text = transcribe_gigaam(
+                &seconds_as_samples(THIRTY_SECONDS),
+                VadMode::Auto,
+                |_| speech,
+                || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
+            );
+            assert_eq!(text.unwrap(), "from 0", "{case}");
+            assert_eq!(*passes.borrow(), [THIRTY_SECONDS], "{case}");
+        }
+    }
+
+    #[test]
+    fn parakeet_keeps_speech_around_a_long_pause_in_one_window() {
+        let passes = std::rc::Rc::default();
+        let text = transcribe_speech(
+            &[(1.0, 4.0), (6.0, 9.0)],
+            &seconds_as_samples(10 * 16_000),
+            &mut RecordsPasses(std::rc::Rc::clone(&passes)),
+        );
+        assert_eq!(text.unwrap(), "from 1");
+        assert_eq!(*passes.borrow(), [8 * 16_000]);
     }
 
     struct HearsLength(bool);
