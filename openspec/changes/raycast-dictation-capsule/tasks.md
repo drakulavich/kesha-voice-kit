@@ -4,7 +4,7 @@
 - [ ] 1.2 Record the default input device to the WAV and draw the waveform from its levels
 - [ ] 1.3 Report levels and the end of the recording; obey `stop`, `warn`, `transcribing`, `close`
 - [ ] 1.4 Check whether a missing microphone permission can be told from silence
-- [ ] 1.5 Build it in a macOS CI job when `raycast/` changes
+- [ ] 1.5 Build it in a macOS CI job when `raycast/swift/` or the manifest changes
 
 ## 2. Session
 
@@ -23,6 +23,7 @@
 
 ## 5. Checks
 
+- [ ] 5.0 #2041 is fixed and released
 - [ ] 5.1 Measure the time from stop to text, against the live path, before 2.3
 - [ ] 5.2 Run the Examples by hand on a Mac with Raycast
 - [ ] 5.3 Mirror the extension to `raycast/extensions` once the owner says so

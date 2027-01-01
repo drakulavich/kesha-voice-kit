@@ -46,8 +46,8 @@ None.
 - `openspec/specs/GLOSSARY.md` (Dictation session, Signal meter, Idle auto-stop),
   `docs/product-positioning.md` (lines about dictation to the clipboard and about
   Parakeet only), `README.md`, `raycast/README.md`, `raycast/CHANGELOG.md`.
-- CI: a macOS job has to build the Swift package when `raycast/` changes. Today the
-  extension is checked on Linux only.
+- CI: a macOS job has to build the Swift package when `raycast/swift/` or the
+  extension's manifest changes. Today the extension is checked on Linux only.
 - No change to the CLI or the Engine. `kesha record --live` stays for the terminal.
 
 ## Non-goals

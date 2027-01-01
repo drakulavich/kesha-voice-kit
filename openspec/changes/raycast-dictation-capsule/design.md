@@ -11,10 +11,16 @@ A prototype without sound answered what the Raycast documentation leaves open
 | Does `Clipboard.paste` keep the clipboard? | It restores what was there before. |
 | Does the field keep the focus? | Yes, the text landed in it. |
 
-Transcribing after the recording is fast enough to drop the live path: an 8.1 s clip
-took 0.23 to 0.39 s on an M6, the whole `kesha` process included (Parakeet,
-synthesized English). Not measured: live Russian speech, GigaAM, a five-minute
-recording, an M2. Task 5.1 measures them before the live path is deleted.
+Transcribing after the recording is fast enough to drop the live path. `kesha <file>`
+on an M6, 2.15.0, read Russian speech, the whole process included, seconds:
+
+| Recording | Model picked by default (GigaAM) | Parakeet |
+|---|---|---|
+| 8.7 s | 0.34 to 0.35, first run 4.7 | 0.15 to 0.17 |
+| 300 s | 3.3, first run 7.8 | 1.6 |
+
+The first run reads the model from disk. Not measured: an M2, and the live path's own
+time from stop to text. Task 5.1 measures both before the live path is deleted.
 
 ## One session
 
@@ -113,6 +119,12 @@ so that hotkeys and aliases already set have a chance to survive the update.
   while the text is being transcribed, it lands there. Raycast's Dictation documents
   the same target, the active app.
 - While the capsule is open, Enter and Esc are taken from every app.
+- The model picked by default is GigaAM when it is installed, and it drops whole
+  sentences of some longer recordings
+  ([#2041](https://github.com/drakulavich/kesha-voice-kit/issues/2041)). Dictation uses
+  Parakeet today, so this has to be fixed before the change ships.
+- The first dictation after a pause can wait about 5 s for the model. The capsule says
+  that it is transcribing.
 - Raycast's handling of a second launch is its internal behaviour and is not
   documented. The manual check of a release covers it.
 
