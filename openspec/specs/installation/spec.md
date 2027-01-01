@@ -835,6 +835,23 @@ pinned size with other bytes is not counted, though the install replaces it.
 
 > *Technical Note — sources: `src/install-plan.ts::filesToDownload` and `runBytes`.*
 
+### Requirement: The Install plan compares files when the Engine cannot report its models
+
+When the installed Engine answers `describe` but its `models --json` fails, the Install plan SHALL mark each model
+`cached` or `needed` by its files on disk, as it does with no Engine installed. One warning on stderr SHALL name the
+Engine's error code and say that the model state comes from the CLI's own file checks.
+
+#### Scenario: Maks plans an install over an Engine that cannot read its models
+
+- GIVEN an installed Engine whose `models --json` fails with `E_CACHE_CORRUPT`
+- AND every file of the audio language model is on disk, and no VAD file is
+- WHEN Maks runs `kesha install --plan --vad`
+- THEN stderr carries the warning with `E_CACHE_CORRUPT`
+- AND the audio language model is marked `cached`, and the VAD model `needed`
+- AND the process exits 0
+
+> *Technical Note — source: `src/engine.ts::engineModelStatesOrWarn`, which `kesha doctor` also calls.*
+
 ### Requirement: The Install plan names an installed model whose files the run replaces
 
 When an opt-in model or voice that the command does not name has a file on disk of another size than the pinned one,

@@ -1058,7 +1058,7 @@ Without `--coreml` or `--onnx`, the plan SHALL list the models of the installed 
 ### Requirement: Model install state comes from the Engine's own checks
 
 When an installed Engine advertises `models`, `kesha status --check`, `kesha doctor` and `kesha install --plan` SHALL treat each model component as installed exactly when the Engine's own check before loading it would pass.
-When the install would replace that Engine, the plan SHALL compare the files on disk with the planned ones instead.
+When the install would replace that Engine, or its `models --json` fails, the plan SHALL compare the files on disk with the planned ones instead.
 
 #### Scenario: Maks checks status on a working install
 
