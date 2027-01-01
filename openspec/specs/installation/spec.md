@@ -1090,7 +1090,7 @@ next Core ML model file is installed or `kesha uninstall`.
 
 After installing models, the Engine SHALL warm up the ASR Backend once, so its
 cold-start cost is paid during install rather than on the first Transcription. Warm-up failures SHALL be non-fatal: the install succeeds and a warning is
-printed. `--no-warmup` SHALL skip all warm-up. On darwin-arm64 the CLI SHALL also warm
+printed. `--no-warmup` SHALL skip all warm-up. With a CoreML Engine the CLI SHALL also warm
 up Kokoro TTS with a voice this install brought: that of the first requested language other than Russian.
 With only `--tts ru` it SHALL NOT warm up Kokoro.
 
@@ -1107,6 +1107,12 @@ With only `--tts ru` it SHALL NOT warm up Kokoro.
 - WHEN Ira runs `kesha install --tts pt`
 - THEN Kokoro is warmed up with the Portuguese voice
 - AND the install ends without a warning about a missing voice
+
+#### Scenario: Ira installs a voice for a Nix Engine on a Mac
+
+- GIVEN darwin-arm64 with the Nix build of the Engine, an ONNX build
+- WHEN Ira runs `kesha install --tts en`
+- THEN Kokoro is not warmed up, because this Engine has no CoreML cache to prepare
 
 #### Scenario: Warm-up failure does not block install
 
@@ -1129,7 +1135,7 @@ With only `--tts ru` it SHALL NOT warm up Kokoro.
 > cache; Russian-only installs skip it because the GigaEdge voice does not need it.
 > Sources: `rust/src/cli/install.rs::run` (`no_warmup` flag,
 > `backend::create_backend` warm-up); `src/engine-install.ts::warmDarwinKokoro`
-> (TTS Kokoro warm-up on darwin-arm64, timeout 180 s).*
+> (TTS Kokoro warm-up for a CoreML Engine, timeout 180 s).*
 
 ### Requirement: Install on a Mac prepares an installed GigaAM
 
