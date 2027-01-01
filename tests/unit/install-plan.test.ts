@@ -20,7 +20,7 @@ import { renderInstallPlan } from "../../src/install-plan";
 import { engineVersion } from "../../src/package-info";
 import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
 import { REPO_ROOT } from "../helpers/repo";
-import { writeModelStateEngine } from "../helpers/fake-engine";
+import { writeFakeEngine, writeModelStateEngine } from "../helpers/fake-engine";
 import { removeTempDir, tempDir } from "../helpers/temp-dir";
 import modelPlan from "../../model-plan.json" with { type: "json" };
 
@@ -760,14 +760,21 @@ describe("Engine model state", () => {
     }
   }
 
+  async function planVad(): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+    const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
+    const proc = Bun.spawn([process.execPath, "bin/kesha.js", "install", "--plan", "--vad"], { stdout: "pipe", stderr: "pipe", cwd: REPO_ROOT, env });
+    const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    return { stdout, stderr, exitCode };
+  }
+
   test("an Engine whose models command fails leaves the plan to the files on disk, with a warning (#2026)", async () => {
     const { dir, cache } = stage("kesha-install-plan-engine-models-fail-", false);
     try {
-      writeModelStateEngine(join(dir, "engine", "bin"), null);
+      const otherBackend = isDarwinArm64() ? "onnx" : "coreml";
+      writeModelStateEngine(join(dir, "engine", "bin"), null, otherBackend);
       seedLangId(cache, (pinned) => pinned);
-      const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1" };
-      const proc = Bun.spawn([process.execPath, "bin/kesha.js", "install", "--plan", "--vad"], { stdout: "pipe", stderr: "pipe", cwd: REPO_ROOT, env });
-      const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+
+      const { stdout, stderr, exitCode } = await planVad();
 
       expect(stderr).toContain(
         "`kesha-engine models --json` failed (E_CACHE_CORRUPT): models dir unreadable; model state below comes from the CLI's own file checks",
@@ -777,6 +784,23 @@ describe("Engine model state", () => {
         langId: "cached",
         vad: "needed",
       });
+      expect(/ASR Parakeet TDT ([^:]+):/.exec(stdout)?.[1]).toBe(isDarwinArm64() ? "Ultra" : "v3 (CoreML)");
+    } finally {
+      removeTempDir(dir);
+    }
+  });
+
+  test("an Engine that fails to describe itself is not asked for its models, and the plan has no warning", async () => {
+    const { dir } = stage("kesha-install-plan-engine-describe-fail-", true);
+    try {
+      const runs = join(dir, "runs");
+      const script = writeFakeEngine(join(dir, "engine", "bin"), null);
+      writeFileSync(script, readFileSync(script, "utf8").replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${runs}'\n`));
+
+      const { stdout, stderr, exitCode } = await planVad();
+
+      expect(new Set(readFileSync(runs, "utf8").trim().split("\n"))).toEqual(new Set(["describe"]));
+      expect({ exitCode, stderr, vad: status(stdout, "VAD Silero v5") }).toEqual({ exitCode: 0, stderr: "", vad: "needed" });
     } finally {
       removeTempDir(dir);
     }
