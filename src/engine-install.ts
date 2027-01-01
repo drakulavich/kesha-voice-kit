@@ -441,7 +441,9 @@ export async function warmDarwinKokoro(binPath: string, lang: string, timeoutMs 
   const outPath = join(tmpdir(), `kesha-kokoro-warmup-${process.pid}.wav`);
   let args: string[];
   try {
-    const validated = validateArgv(["say", "--voice", "auto", "--lang", lang, "--out", outPath, "Kesha warmup."], await getDescribe());
+    const describe = await getDescribe();
+    if (describe.backend === "onnx") return;
+    const validated = validateArgv(["say", "--voice", "auto", "--lang", lang, "--out", outPath, "Kesha warmup."], describe);
     for (const warning of validated.warnings) log.warn(warning);
     args = validated.argv;
   } catch (e) {

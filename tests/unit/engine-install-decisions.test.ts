@@ -24,6 +24,7 @@ async function failure(run: () => Promise<unknown>): Promise<KeshaError> {
 }
 
 const PLAIN_CAPS = describeJson({ backend: "onnx", features: ["tts"] });
+const COREML_CAPS = describeJson({ backend: "coreml", profile: "darwin", features: ["tts"] });
 
 interface EngineStub {
   caps?: string | null;
@@ -241,7 +242,7 @@ describe("the engine children see the cache dir the parent resolved (#876)", () 
   darwinArmTest(
     "the Kokoro warm-up is handed the same cache dir",
     async () => {
-      stageInstalledEngine("kesha-warmup-env-");
+      stageInstalledEngine("kesha-warmup-env-", { caps: COREML_CAPS });
 
       await installEngine({ ttsLangs: ["en"] });
 
@@ -413,7 +414,7 @@ describe("Kokoro warmup follows the languages asked for", () => {
   darwinArmTest(
     "a Russian-only install warms nothing — ru routes through GigaEdge",
     async () => {
-      stageInstalledEngine("kesha-warm-ru-");
+      stageInstalledEngine("kesha-warm-ru-", { caps: COREML_CAPS });
       stubRelease();
 
       await installEngine({ ttsLangs: ["ru"] });
@@ -432,7 +433,7 @@ describe("Kokoro warmup follows the languages asked for", () => {
     darwinArmTest(
       `--tts ${ttsLangs.join(" ")} warms Kokoro with the ${lang} voice it installed`,
       async () => {
-        stageInstalledEngine("kesha-warm-lang-");
+        stageInstalledEngine("kesha-warm-lang-", { caps: COREML_CAPS });
         stubRelease();
 
         await installEngine({ ttsLangs: [...ttsLangs] });
@@ -445,11 +446,27 @@ describe("Kokoro warmup follows the languages asked for", () => {
       60_000,
     );
 
+  // The Nix flake builds an ONNX Engine for an Apple Silicon Mac (#2036).
+  darwinArmTest(
+    "an ONNX Engine is not warmed: it has no Core ML cache",
+    async () => {
+      stageInstalledEngine("kesha-warm-onnx-", { caps: PLAIN_CAPS });
+      stubRelease();
+
+      await installEngine({ ttsLangs: ["en"] });
+
+      const invocations = engineInvocations();
+      expect(invocations.some((a) => a.startsWith("install") && a.includes("--tts"))).toBe(true);
+      expect(invocations.filter((a) => a.startsWith("say"))).toEqual([]);
+    },
+    60_000,
+  );
+
   // The warmup is an optimisation; a failing one must not cost the user their install.
   darwinArmTest(
     "a warmup that fails leaves the install successful",
     async () => {
-      stageInstalledEngine("kesha-warm-fails-", { sayExit: 3 });
+      stageInstalledEngine("kesha-warm-fails-", { caps: COREML_CAPS, sayExit: 3 });
       stubRelease();
 
       await installEngine({ ttsLangs: ["en"] });
@@ -469,7 +486,7 @@ describe("a Kokoro warmup that outlives its timeout", () => {
       const binPath = join(dir, "kesha-engine");
       writeExecutable(
         binPath,
-        `#!/bin/sh\ncase "$1" in\n  describe) printf '%s\\n' ${shQuote(PLAIN_CAPS)}; exit 0 ;;\n  say) ${stubbornShell("TERM")} ;;\nesac\nexit 2\n`,
+        `#!/bin/sh\ncase "$1" in\n  describe) printf '%s\\n' ${shQuote(COREML_CAPS)}; exit 0 ;;\n  say) ${stubbornShell("TERM")} ;;\nesac\nexit 2\n`,
       );
       process.env.KESHA_ENGINE_BIN = binPath;
       const warnings: string[] = [];
