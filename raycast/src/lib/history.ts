@@ -45,3 +45,31 @@ export async function deleteTranscripts(
 ): Promise<void> {
   await Promise.all(transcripts.map(({ key }) => store.removeItem(key)));
 }
+
+const TITLE_LEAD = 20;
+
+/**
+ * How a transcript looks in the list for a query, or null when it lacks one of the words.
+ * Raycast has no highlight of its own, so a found word is set as code.
+ */
+export function search(
+  text: string,
+  query: string,
+): { title: string; markdown: string } | null {
+  const words = query
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/[её]/gi, "[её]"),
+    );
+  if (!words.length) return { title: text, markdown: text };
+  if (!words.every((word) => new RegExp(word, "iu").test(text))) return null;
+
+  const found = new RegExp(words.join("|"), "giu");
+  const lead = Math.max(0, text.search(found) - TITLE_LEAD);
+  const start = text.lastIndexOf(" ", lead) + 1;
+  return {
+    title: start ? `…${text.slice(start)}` : text,
+    markdown: text.replace(found, "`$&`"),
+  };
+}

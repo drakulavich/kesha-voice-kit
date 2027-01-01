@@ -12,7 +12,7 @@ Give it a hotkey, for example `⌃⌥D`, in Raycast's settings. Put the cursor w
 
 - **Stop** — press the hotkey again, or Enter. The recording is transcribed on your Mac, and the text goes into the active field and on the clipboard.
 - **Cancel** — press Esc, also while the text is being transcribed. The recording is deleted.
-- **The capsule** shows a live waveform, the time and the name of the microphone, so you can tell at a glance whether the right device records.
+- **The capsule** shows a live waveform, the time and, beside a microphone icon, the name of the microphone, so you can tell at a glance whether the right device records.
 - **Silence** — after 30 s without speech the capsule warns, and 15 s later the recording stops on its own. The text is then only copied, never typed into whatever window is in front.
 - **Length** — a recording ends after 30 minutes, and its text is only copied too.
 
@@ -20,7 +20,7 @@ Pasting needs the Accessibility permission for Raycast. Without it the text is o
 
 ### Dictation History
 
-Lists the last 200 transcripts, newest first. Press Enter to paste one again; copy and delete are in the action panel. The texts stay in Raycast's encrypted storage on your Mac, and no sound is kept with them.
+Lists the last 200 transcripts, newest first. Type to search: the found words are marked in the text. Press Enter to paste one again; copy and delete are in the action panel. The texts stay in Raycast's encrypted storage on your Mac, and no sound is kept with them.
 
 Errors of a dictation open here too, with actions to copy the text, open the preferences and open this guide.
 

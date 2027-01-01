@@ -60,6 +60,8 @@ final class Capsule {
 
 final class CapsuleView: NSView {
   static let bars = 29
+  static let icon = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Microphone")?
+    .withSymbolConfiguration(.init(pointSize: 11, weight: .regular).applying(.init(paletteColors: [.white])))
   var levels = [Double](repeating: 0, count: CapsuleView.bars)
   var lastLevelAt = 0.0
   var now = 0.0
@@ -84,8 +86,11 @@ final class CapsuleView: NSView {
 
     let clipped = NSMutableParagraphStyle()
     clipped.lineBreakMode = .byTruncatingTail
+    let icon = warning ? nil : Self.icon
+    icon?.draw(at: NSPoint(x: left, y: 14 - (icon?.size.height ?? 0) / 2), from: .zero, operation: .sourceOver, fraction: 0.65)
+    let textLeft = left + (icon.map { $0.size.width + 4 } ?? 0)
     (warning ? "No speech, stopping soon" : microphone).draw(
-      in: NSRect(x: left, y: 7, width: bounds.width - left - 18, height: 14),
+      in: NSRect(x: textLeft, y: 7, width: bounds.width - textLeft - 18, height: 14),
       withAttributes: [
         .font: NSFont.systemFont(ofSize: 11),
         .foregroundColor: warning ? NSColor.systemOrange : NSColor(white: 1, alpha: 0.65),

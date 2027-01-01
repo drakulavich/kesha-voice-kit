@@ -3,6 +3,7 @@ import {
   deleteTranscripts,
   listTranscripts,
   saveTranscript,
+  search,
 } from "../src/lib/history";
 
 function memoryStore(items: Record<string, string> = {}) {
@@ -61,5 +62,49 @@ describe("the history", () => {
     await deleteTranscripts(store, listed);
 
     expect(store.items).toEqual({ "another-key": "kept" });
+  });
+});
+
+describe("a search in the history", () => {
+  const text = "Завтра созвон, потом ещё один созвон про релиз.";
+
+  it("shows a transcript as it is without a query", () => {
+    expect(search(text, "  ")).toEqual({ title: text, markdown: text });
+  });
+
+  it("marks every place the word is found, in any case", () => {
+    expect(search(text, "СОЗВОН")?.markdown).toBe(
+      "Завтра `созвон`, потом ещё один `созвон` про релиз.",
+    );
+  });
+
+  it("marks a part of a word, and finds ё by е", () => {
+    expect(search(text, "ел")?.markdown).toBe(
+      "Завтра созвон, потом ещё один созвон про р`ел`из.",
+    );
+    expect(search(text, "еще")?.markdown).toBe(
+      "Завтра созвон, потом `ещё` один созвон про релиз.",
+    );
+  });
+
+  it("finds a transcript only when it holds every word of the query", () => {
+    expect(search(text, "релиз завтра")?.markdown).toBe(
+      "`Завтра` созвон, потом ещё один созвон про `релиз`.",
+    );
+    expect(search(text, "релиз вчера")).toBeNull();
+  });
+
+  it("takes punctuation in the query literally", () => {
+    expect(search("Версия 2.15 (новая)", "2.15 (")?.markdown).toBe(
+      "Версия `2.15` `(`новая)",
+    );
+    expect(search("Версия 2115", "2.15")).toBeNull();
+  });
+
+  it("starts the title near a word that is far from the beginning", () => {
+    expect(search(text, "релиз")?.title).toBe("…ещё один созвон про релиз.");
+    expect(search(text, "завтра")?.title).toBe(text);
+    const long = "Смотри raycast-dictation-capsule тут";
+    expect(search(long, "capsule")?.title).toBe(long);
   });
 });

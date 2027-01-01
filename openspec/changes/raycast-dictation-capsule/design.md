@@ -139,6 +139,7 @@ window loses nothing.
 | 30 minutes of speech | Stops at the limit, text copied, not pasted |
 | Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
+| Type a word in the history | Only transcripts that hold it, the word marked in the text |
 | Dictate, then open the history | The new text is first, with its time; Enter pastes it |
 | The 201st transcript | Saved, and the oldest one goes |
 | Dictation ends without a text | No new item in the history |

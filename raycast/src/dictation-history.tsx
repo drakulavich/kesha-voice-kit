@@ -12,7 +12,7 @@ import {
 import type { LaunchProps } from "@raycast/api";
 import { useEffect, useState } from "react";
 import type { DictationError } from "./lib/dictation-types";
-import { deleteTranscripts, listTranscripts } from "./lib/history";
+import { deleteTranscripts, listTranscripts, search } from "./lib/history";
 import type { Transcript } from "./lib/history";
 
 export default function Command({
@@ -51,6 +51,7 @@ function ErrorView({ error }: { error: DictationError }) {
 
 function History() {
   const [transcripts, setTranscripts] = useState<Transcript[]>();
+  const [query, setQuery] = useState("");
   const reload = async () =>
     setTranscripts(await listTranscripts(LocalStorage));
   useEffect(() => {
@@ -73,25 +74,34 @@ function History() {
     if (confirmed) await remove(transcripts ?? []);
   };
 
+  const found = transcripts?.flatMap((transcript) => {
+    const shown = search(transcript.text, query);
+    return shown ? [{ transcript, ...shown }] : [];
+  });
+
   return (
     <List
       isLoading={!transcripts}
-      isShowingDetail={!!transcripts?.length}
+      isShowingDetail={!!found?.length}
+      onSearchTextChange={setQuery}
       searchBarPlaceholder="Search transcripts"
     >
       <List.EmptyView
         icon={Icon.Microphone}
-        title="No transcripts"
-        description="Run Dictate from Raycast, or give it a hotkey, and speak."
+        title={query ? "Nothing found" : "No transcripts"}
+        description={
+          query
+            ? undefined
+            : "Run Dictate from Raycast, or give it a hotkey, and speak."
+        }
       />
-      {transcripts?.map((transcript) => (
+      {found?.map(({ transcript, title, markdown }) => (
         <List.Item
           key={transcript.key}
-          title={transcript.text}
-          keywords={transcript.text.split(/\s+/)}
+          title={title}
           detail={
             <List.Item.Detail
-              markdown={transcript.text}
+              markdown={markdown}
               metadata={
                 <List.Item.Detail.Metadata>
                   <List.Item.Detail.Metadata.Label

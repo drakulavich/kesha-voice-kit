@@ -25,7 +25,7 @@ The extension SHALL dictate from a command that opens no Raycast window and neve
 
 ### Requirement: The capsule shows that and what the microphone hears
 
-While recording, the extension SHALL show a capsule with a waveform that follows the loudness of the recorded sound, the elapsed time and the name of the microphone that records. While transcribing it SHALL say so, and it SHALL disappear when the Dictation session ends. It SHALL stay visible over full-screen apps and SHALL let mouse clicks through.
+While recording, the extension SHALL show a capsule with a waveform that follows the loudness of the recorded sound, the elapsed time and the name of the microphone that records, beside a microphone icon. While transcribing it SHALL say so, and it SHALL disappear when the Dictation session ends. It SHALL stay visible over full-screen apps and SHALL let mouse clicks through.
 
 #### Scenario: Maks speaks
 
@@ -148,7 +148,7 @@ Because the dictation command has no window, the extension SHALL open its comman
 
 ### Requirement: Past transcripts are kept in a history
 
-The extension SHALL save every transcript before it delivers it, and its command with a window SHALL list the last 200, newest first, with their time, searchable by text. Maks SHALL be able to paste one into the app in front, copy it, delete it, and delete them all. The history SHALL stay on the Mac, in Raycast's encrypted storage, and SHALL hold text only, never sound.
+The extension SHALL save every transcript before it delivers it, and its command with a window SHALL list the last 200, newest first, with their time, searchable by text with the found words marked. Maks SHALL be able to paste one into the app in front, copy it, delete it, and delete them all. The history SHALL stay on the Mac, in Raycast's encrypted storage, and SHALL hold text only, never sound.
 
 #### Scenario: The text went into the wrong window
 
@@ -160,7 +160,8 @@ The extension SHALL save every transcript before it delivers it, and its command
 
 - GIVEN the history holds several transcripts
 - WHEN Maks types a word from one of them
-- THEN only the transcripts with that word are listed
+- THEN only the transcripts with that word are listed, each title starting near it
+- AND the word is marked in the full text of the selected one
 
 #### Scenario: The history is full
 
