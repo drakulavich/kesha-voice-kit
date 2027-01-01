@@ -54,5 +54,4 @@ export interface DictationControllerDeps {
   paste: (text: string) => Promise<void>;
   notify: (message: string) => Promise<void>;
   showError: (error: DictationError) => Promise<void>;
-  now?: () => number;
 }

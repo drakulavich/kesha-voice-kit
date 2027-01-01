@@ -3,13 +3,12 @@ import AppKit
 /// A floating panel over every app, full-screen ones included, that takes neither focus nor clicks.
 final class Capsule {
   var warning = false
-  var transcribing = false { didSet { stoppedAt = ProcessInfo.processInfo.systemUptime } }
+  var transcribing = false
 
   private let view = CapsuleView(frame: NSRect(x: 0, y: 0, width: 240, height: 62))
   private let panel: NSPanel
   private var timer: Timer?
   private var startedAt: Double?
-  private var stoppedAt: Double?
 
   init() {
     panel = NSPanel(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -50,7 +49,7 @@ final class Capsule {
 
   private func refresh() {
     let now = ProcessInfo.processInfo.systemUptime
-    let seconds = Int((transcribing ? stoppedAt ?? now : now) - (startedAt ?? now))
+    let seconds = Int(now - (startedAt ?? now))
     view.time = String(format: "%d:%02d", seconds / 60, seconds % 60)
     view.transcribing = transcribing
     view.warning = warning && !transcribing

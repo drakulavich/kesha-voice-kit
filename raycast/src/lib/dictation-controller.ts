@@ -38,7 +38,6 @@ export async function runDictation(
   prefs: DictationPrefs,
   deps: DictationControllerDeps,
 ): Promise<void> {
-  const now = deps.now ?? Date.now;
   let cancelled = false;
   let tempDir: string | null = null;
   // Set while the WAV is the only copy of what Maks said.
@@ -65,7 +64,7 @@ export async function runDictation(
     const audioPath = join(tempDir, "dictation.wav");
     const watch = createRecordingWatch({
       maxSeconds,
-      now,
+      now: Date.now,
       warn: (on) => helper?.warn(on),
       stop: () => helper?.stop(),
     });

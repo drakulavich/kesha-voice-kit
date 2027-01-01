@@ -9,7 +9,6 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   private let session = AVCaptureSession()
   private let queue = DispatchQueue(label: "kesha.recorder")
   private let file: FileHandle
-  private var observers: [NSObjectProtocol] = []
 
   // Touched on `queue` only.
   private var format: AudioStreamBasicDescription?
@@ -43,16 +42,14 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     session.addOutput(output)
 
     let center = NotificationCenter.default
-    observers.append(
-      center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: .main) { [weak self] _ in
-        self?.onEnd?()
-      })
-    observers.append(
-      center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main) { [weak self] note in
-        let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
-        self?.queue.async { self?.failure = error }
-        self?.onEnd?()
-      })
+    _ = center.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: .main) { [weak self] _ in
+      self?.onEnd?()
+    }
+    _ = center.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: session, queue: .main) { [weak self] note in
+      let error = note.userInfo?[AVCaptureSessionErrorKey] as? Error
+      self?.queue.async { self?.failure = error }
+      self?.onEnd?()
+    }
   }
 
   func start() {
@@ -76,8 +73,6 @@ final class Recorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
   }
 
   func abandon() {
-    onLevel = nil
-    onEnd = nil
     DispatchQueue.global(qos: .userInitiated).async { self.session.stopRunning() }
   }
 

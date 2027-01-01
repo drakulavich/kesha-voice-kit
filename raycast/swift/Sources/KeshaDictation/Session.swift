@@ -2,28 +2,12 @@ import AVFoundation
 import AppKit
 import Carbon.HIToolbox
 
-enum Event: Encodable {
-  case level([Float])
-  case recorded(peak: Float, microphone: String, canPaste: Bool)
-  case cancelled
-
-  private enum Key: String, CodingKey { case event, channelRms, peak, microphone, canPaste }
-
-  func encode(to encoder: Encoder) throws {
-    var line = encoder.container(keyedBy: Key.self)
-    switch self {
-    case .level(let channelRms):
-      try line.encode("level", forKey: .event)
-      try line.encode(channelRms, forKey: .channelRms)
-    case .recorded(let peak, let microphone, let canPaste):
-      try line.encode("recorded", forKey: .event)
-      try line.encode(peak, forKey: .peak)
-      try line.encode(microphone, forKey: .microphone)
-      try line.encode(canPaste, forKey: .canPaste)
-    case .cancelled:
-      try line.encode("cancelled", forKey: .event)
-    }
-  }
+struct Event: Encodable {
+  var event: String
+  var channelRms: [Float]?
+  var peak: Float?
+  var microphone: String?
+  var canPaste: Bool?
 }
 
 func emit(_ event: Event) {
@@ -48,7 +32,6 @@ final class Session {
   private let capsule = Capsule()
   private var phase = Phase.starting
   private var recorder: Recorder?
-  private var hotKeys: [EventHotKeyRef] = []
   private var heldKeys = Set<UInt32>()
   private var input = Data()
   private var sources: [DispatchSourceProtocol] = []
@@ -131,7 +114,7 @@ final class Session {
       recorder.onLevel = { [weak self] channelRms in
         guard let self, self.phase == .recording else { return }
         self.capsule.add(level: channelRms.max() ?? 0)
-        emit(.level(channelRms))
+        emit(Event(event: "level", channelRms: channelRms))
       }
       recorder.onEnd = { [weak self] in self?.stop() }
       self.recorder = recorder
@@ -153,7 +136,7 @@ final class Session {
     recorder.finish { result in
       switch result {
       case .success(let peak):
-        emit(.recorded(peak: peak, microphone: recorder.microphone, canPaste: AXIsProcessTrusted()))
+        emit(Event(event: "recorded", peak: peak, microphone: recorder.microphone, canPaste: AXIsProcessTrusted()))
       case .failure(let error):
         fail("Cannot record from \(recorder.microphone): \(error.localizedDescription)")
       }
@@ -162,7 +145,7 @@ final class Session {
 
   private func cancel() {
     guard phase != .closing else { return }
-    emit(.cancelled)
+    emit(Event(event: "cancelled"))
     close()
   }
 
@@ -200,7 +183,6 @@ final class Session {
       RegisterEventHotKey(
         UInt32(code), 0, EventHotKeyID(signature: 0x4B45_5348, id: UInt32(code)),
         GetApplicationEventTarget(), 0, &hotKey)
-      if let hotKey { hotKeys.append(hotKey) }
     }
   }
 
