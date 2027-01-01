@@ -1879,20 +1879,59 @@ mod tests {
     }
 
     #[test]
-    fn gigaam_takes_up_to_30_s_in_one_pass_and_longer_audio_through_vad() {
-        let no_long_pause: &[_] = &[(1.0, 12.0), (12.5, 29.0)];
-        for (mode, speech) in [(VadMode::Auto, Some(no_long_pause)), (VadMode::Off, None)] {
-            let (text, passes) = on_gigaam(THIRTY_SECONDS, mode, speech).unwrap();
-            assert_eq!((text.as_str(), passes), ("from 0", vec![THIRTY_SECONDS]));
-        }
-        let speech: &[_] = &[(1.0, 12.0), (14.0, 29.0)];
-        for (samples, mode) in [
-            (THIRTY_SECONDS + 1, VadMode::Auto),
-            (THIRTY_SECONDS, VadMode::On),
+    fn what_vad_finds_decides_how_gigaam_hears_the_audio_by_mode_and_length() {
+        type Heard = Result<(&'static str, &'static [usize]), &'static str>;
+        const WHOLE: Heard = Ok(("from 0", &[THIRTY_SECONDS]));
+        const CUT: Heard = Ok(("from 1 from 13", &[184_000, 248_000]));
+        const PACKED: Heard = Ok(("from 1 from 12", &[180_000, 268_000]));
+        const EMPTY: Heard = Ok(("", &[]));
+        const FAILS: Heard = Err("no session");
+        const REFUSED: Heard = Err("refusing --no-vad");
+
+        let found: [Result<&[(f32, f32)], &str>; 4] = [
+            Ok(&[(1.0, 12.0), (14.0, 29.0)]),
+            Ok(&[(1.0, 12.0), (12.5, 29.0)]),
+            Ok(&[]),
+            Err("no session"),
+        ];
+        let (up_to_30_s, over_30_s) = (THIRTY_SECONDS, THIRTY_SECONDS + 1);
+        for (samples, mode, by_found) in [
+            // long pause, short pause, no speech, VAD fails
+            (up_to_30_s, VadMode::Auto, [CUT, WHOLE, WHOLE, WHOLE]),
+            (up_to_30_s, VadMode::On, [CUT, PACKED, EMPTY, FAILS]),
+            (up_to_30_s, VadMode::Off, [WHOLE; 4]),
+            (over_30_s, VadMode::Auto, [CUT, PACKED, EMPTY, FAILS]),
+            (over_30_s, VadMode::On, [CUT, PACKED, EMPTY, FAILS]),
+            (over_30_s, VadMode::Off, [REFUSED; 4]),
         ] {
-            let (text, passes) = on_gigaam(samples, mode, Some(speech)).unwrap();
-            assert_eq!(text, "from 1 from 13", "{mode:?}");
-            assert!(passes.iter().all(|p| *p < samples), "{mode:?}: {passes:?}");
+            for (found, expected) in found.into_iter().zip(by_found) {
+                let case = format!("{samples} samples, {mode:?}, VAD: {found:?}");
+                let passes = std::rc::Rc::default();
+                let loaded = std::cell::Cell::new(false);
+                let text = transcribe_gigaam(
+                    &seconds_as_samples(samples),
+                    mode,
+                    |_| {
+                        assert_ne!(mode, VadMode::Off, "VAD must not run: {case}");
+                        found.map(<[_]>::to_vec).map_err(anyhow::Error::msg)
+                    },
+                    || {
+                        loaded.set(true);
+                        Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes))))
+                    },
+                );
+                let passes = passes.borrow();
+                match (text, expected) {
+                    (Ok(text), Ok(expected)) => {
+                        assert_eq!((text.as_str(), passes.as_slice()), expected, "{case}");
+                    }
+                    (Err(err), Err(expected)) => {
+                        assert!(err.to_string().starts_with(expected), "{case}: {err:#}");
+                    }
+                    (text, _) => panic!("{case}: {text:?}, not {expected:?}"),
+                }
+                assert_eq!(loaded.get(), !passes.is_empty(), "model loaded: {case}");
+            }
         }
     }
 
@@ -1908,22 +1947,6 @@ mod tests {
             let speech = [(1.0, 8.0), (second_start, 16.0)];
             let (_, passes) = on_gigaam(samples, VadMode::Auto, Some(&speech)).unwrap();
             assert_eq!(passes, expected, "{samples} samples, {second_start} s");
-        }
-    }
-
-    #[test]
-    fn a_short_file_goes_to_gigaam_whole_when_vad_hears_nothing_or_fails() {
-        for speech in [Ok(vec![]), Err(anyhow::anyhow!("no session"))] {
-            let case = format!("{speech:?}");
-            let passes = std::rc::Rc::default();
-            let text = transcribe_gigaam(
-                &seconds_as_samples(THIRTY_SECONDS),
-                VadMode::Auto,
-                |_| speech,
-                || Ok(Box::new(RecordsPasses(std::rc::Rc::clone(&passes)))),
-            );
-            assert_eq!(text.unwrap(), "from 0", "{case}");
-            assert_eq!(*passes.borrow(), [THIRTY_SECONDS], "{case}");
         }
     }
 
@@ -2071,17 +2094,6 @@ mod tests {
                 "{mode:?}"
             );
         }
-    }
-
-    #[test]
-    fn gigaam_is_not_even_loaded_when_vad_hears_no_speech() {
-        let samples = vec![0.1; THIRTY_SECONDS + 1];
-        let no_speech = |_: &[f32]| Ok(vec![]);
-        let text = transcribe_gigaam(samples.as_slice(), VadMode::Auto, no_speech, || {
-            panic!("nothing to transcribe")
-        })
-        .unwrap();
-        assert_eq!(text, "");
     }
 
     #[test]
