@@ -67,7 +67,7 @@ export function search(
   if (!words.length) return { title: text, markdown: text };
   if (!words.every((word) => new RegExp(word, "iu").test(text))) return null;
 
-  const found = new RegExp(words.join("|"), "giu");
+  const found = new RegExp(`(?:${words.join("|")})+`, "giu");
   const lead = text.search(found) - TITLE_LEAD;
   const start = text.lastIndexOf(" ", lead) + 1;
   return {

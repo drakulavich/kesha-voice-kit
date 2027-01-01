@@ -102,6 +102,13 @@ describe("a search in the history", () => {
     );
   });
 
+  it("marks words that touch as one", () => {
+    expect(search("Это хороший повод", "по вод")).toEqual({
+      title: "Это хороший 【повод】",
+      markdown: "Это хороший `повод`",
+    });
+  });
+
   it("takes punctuation in the query literally", () => {
     expect(search("Версия 2.15 (новая)", "2.15 (")?.markdown).toBe(
       "Версия `2.15` `(`новая)",
