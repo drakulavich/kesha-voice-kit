@@ -19,7 +19,7 @@
 
 ## 4. Documents
 
-- [ ] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues by hand
+- [x] 4.1 Spec: fold the delta, rewrite Purpose, Non-Goals and Open Issues by hand
 - [ ] 4.2 Glossary, product positioning, READMEs, `raycast/CHANGELOG.md`, Store screenshot
 
 ## 5. Checks
