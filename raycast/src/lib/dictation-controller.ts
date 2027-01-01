@@ -83,7 +83,7 @@ export async function runDictation(
 
     if (capture.peak <= SILENCE_PEAK_THRESHOLD) {
       // Stopped by hand before the microphone had opened, as by a double press.
-      if (!watch.heard() && !watch.stoppedItself()) return;
+      if (!watch.heard() && !watch.stoppedAfter()) return;
       throw new Error(
         `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`,
       );
@@ -105,8 +105,11 @@ export async function runDictation(
     await deps.saveTranscript(text);
     recording = null;
     await deps.copyToClipboard(text);
-    if (watch.stoppedAfterSilence()) {
-      await deps.notify("Stopped after silence. Text copied, not pasted.");
+    const stoppedAfter = watch.stoppedAfter();
+    if (stoppedAfter) {
+      await deps.notify(
+        `Stopped after ${stoppedAfter}. Text copied, not pasted.`,
+      );
     } else if (!capture.canPaste) {
       await deps.notify(
         "Text copied. To paste it, allow Raycast in Accessibility settings.",
@@ -150,15 +153,15 @@ export function createRecordingWatch(deps: RecordingWatchDeps) {
   let opened = false;
   let heard = false;
   let warned = false;
-  let stoppedBy: "silence" | "limit" | null = null;
+  let stoppedAfter: string | null = null;
 
   const warn = (on: boolean) => {
     if (warned === on) return;
     warned = on;
     deps.warn(on);
   };
-  const stop = (reason: "silence" | "limit") => {
-    stoppedBy = reason;
+  const stop = (reason: string) => {
+    stoppedAfter = reason;
     deps.stop();
   };
 
@@ -181,17 +184,17 @@ export function createRecordingWatch(deps: RecordingWatchDeps) {
     },
     check: () => {
       // Not opened yet: macOS may still be asking for the permission.
-      if (!opened || stoppedBy) return;
+      if (!opened || stoppedAfter) return;
       const silentMs = deps.now() - lastSpeechAt;
       if (silentMs >= IDLE_WARN_MS + IDLE_STOP_GRACE_MS) stop("silence");
       else if (deps.now() - startedAt >= MAX_RECORDING_SECONDS * 1000)
-        stop("limit");
+        stop(`${MAX_RECORDING_SECONDS / 60} minutes`);
       else warn(silentMs >= IDLE_WARN_MS);
     },
     seconds: () => (deps.now() - startedAt) / 1000,
     heard: () => heard,
-    stoppedItself: () => stoppedBy !== null,
-    stoppedAfterSilence: () => stoppedBy === "silence",
+    /** Why the recording ended without Maks, or null when he stopped it. */
+    stoppedAfter: () => stoppedAfter,
   };
 }
 

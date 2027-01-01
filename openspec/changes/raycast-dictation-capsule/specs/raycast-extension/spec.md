@@ -84,7 +84,7 @@ The extension SHALL stop recording and transcribe when Maks launches the dictati
 
 ### Requirement: The transcript lands in the active field and on the clipboard
 
-On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop ended the recording, or Raycast lacks the macOS Accessibility permission that pasting needs, it SHALL only copy, and say so. A transcript that is empty after trimming SHALL be an Error that leaves the clipboard untouched.
+On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop or the time limit ended the recording, or Raycast lacks the macOS Accessibility permission that pasting needs, it SHALL only copy, and say so. A transcript that is empty after trimming SHALL be an Error that leaves the clipboard untouched.
 
 #### Scenario: Maks dictates into a text field
 
@@ -127,7 +127,8 @@ The extension SHALL end a recording that has run for 30 minutes, so a forgotten 
 #### Scenario: Maks speaks for 30 minutes
 
 - GIVEN a Dictation session that has recorded speech for 30 minutes
-- THEN recording ends by itself, and the transcript is pasted as after a stop by hand
+- THEN recording ends by itself, the transcript is copied and kept in the history, and a message says so
+- AND nothing is pasted into the app in front
 
 ### Requirement: Errors open in a window
 

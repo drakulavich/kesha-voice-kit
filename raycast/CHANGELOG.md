@@ -4,7 +4,7 @@
 
 - Dictate without a Raycast window: a small capsule with a live waveform, the time and the microphone's name floats over the app you are in, which keeps the keyboard focus.
 - Stop with the same hotkey or Enter, cancel with Esc.
-- Paste the text into the active field and leave it on the clipboard. After 45 s of silence the text is only copied.
+- Paste the text into the active field and leave it on the clipboard. When the recording stops by itself, after 45 s of silence or 30 minutes, the text is only copied.
 - Add **Dictation History**: the last 200 transcripts, kept in Raycast's encrypted storage on your Mac. Errors open there too.
 - Use the speech model that `kesha <file>` picks, so an installed GigaAM or Cohere now applies to dictation.
 - Say at once when Raycast has no microphone permission, instead of after the recording.

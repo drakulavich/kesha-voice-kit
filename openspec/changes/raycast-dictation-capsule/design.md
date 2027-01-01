@@ -57,9 +57,9 @@ copying first leaves the transcript there, and a paste that fails has lost nothi
 Pasting needs Raycast's Accessibility permission. The helper inherits it, so it can tell
 before the paste whether there is one, as the prototype did.
 
-**3. Silence stops with a copy only.** Chosen by the owner: a forgotten session must
-not type a conversation in the room into whatever window is in front. Reaching the
-time limit while speaking pastes, like a stop by hand.
+**3. A recording that ends by itself is only copied.** Chosen by the owner: a forgotten session must
+not type a conversation in the room into whatever window is in front. The same goes for
+the limit of 30 minutes, which a television reaches sooner than a dictation.
 
 **4. Errors open a second command with a window** (`launchCommand` with the error in
 its context). A toast has no room for the CLI's multi-line text or for the setup
@@ -136,7 +136,7 @@ window loses nothing.
 | 45 s of silence after speech | Stops, text copied, not pasted |
 | 45 s with a muted microphone from the start | Stops, the silent-recording error, WAV deleted, clipboard untouched |
 | 45 s of room noise from the start, no speech | Stops, `No speech was detected`, with the path of the kept WAV, clipboard untouched |
-| 30 minutes of speech | Stops at the limit, pasted |
+| 30 minutes of speech | Stops at the limit, text copied, not pasted |
 | Raycast has no Accessibility permission | Text copied, and a message names the permission |
 | No text field is active | Nothing visible is pasted, the text is on the clipboard |
 | Dictate, then open the history | The new text is first, with its time; Enter pastes it |

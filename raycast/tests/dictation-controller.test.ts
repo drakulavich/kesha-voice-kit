@@ -57,7 +57,7 @@ describe("a dictation", () => {
     expect(s.log).not.toContain("paste spoken text");
   });
 
-  it("pastes when the time limit ended the recording", async () => {
+  it("only copies when the time limit ended the recording", async () => {
     const s = setup();
     await s.start();
     for (let second = 0; second < 1_800; second++) {
@@ -69,7 +69,9 @@ describe("a dictation", () => {
     s.finish();
     await s.done;
 
-    expect(s.log).toContain("paste spoken text");
+    expect(s.log).toContain("copy spoken text");
+    expect(s.log).toContain("notify Stopped after 30 minutes. Text copied, not pasted.");
+    expect(s.log).not.toContain("paste spoken text");
   });
 
   it("only copies when Raycast may not paste, and names the permission", async () => {
@@ -421,7 +423,7 @@ describe("the recording watch", () => {
     expect(w.log).toEqual(["warn true", "warn false", "warn true"]);
     w.at(81, 0);
     expect(w.log.at(-1)).toBe("stop");
-    expect(w.stoppedAfterSilence()).toBe(true);
+    expect(w.stoppedAfter()).toBe("silence");
   });
 
   it("stops once", () => {
@@ -446,7 +448,7 @@ describe("the recording watch", () => {
     expect(w.log).toEqual([]);
     w.at(1_800, 0.027);
     expect(w.log).toEqual(["stop"]);
-    expect(w.stoppedAfterSilence()).toBe(false);
+    expect(w.stoppedAfter()).toBe("30 minutes");
   });
 
   it("counts from the first level, not from the launch", () => {
