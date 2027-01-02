@@ -1,6 +1,6 @@
 ## 1. The change
 
-- [ ] 1.1 The CLI sends files up to 128 MB, the socket takes them, and the request has no time limit
+- [ ] 1.1 The CLI sends files up to 128 MB, and the request has no time limit
 - [ ] 1.2 An upload whose turn comes while a file runs uses the second Engine; it stops when no upload is left; `/api/stop` stops both
 - [ ] 1.3 `docs/serve.md`, `docs/product-positioning.md`, CHANGELOG
 

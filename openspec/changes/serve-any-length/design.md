@@ -25,7 +25,7 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 
 **D4. The second Engine is a `ResidentEngine` with keep-alive 0,** which exists already: it stops as soon as no upload runs or waits. `kesha stop`, and so `kesha install`, stops both, or an upload that waits would run on models the install has replaced. `kesha ps` keeps showing the Resident Engine only.
 
-**D5. The CLI compares the size before it sends.** Above 128 MB the socket answers 413, but by then the CLI has read the whole file: a 1 GB file took its memory from 0.8 to 2.2 GB in a probe on Bun 1.5.0. The CLI and the socket share one constant.
+**D5. The CLI compares the size before it sends.** Above 128 MB the socket answers 413, but by then the CLI has read the whole file: a 1 GB file took its memory from 0.8 to 2.2 GB in a probe on Bun 1.5.0. The socket keeps Bun's own 128 MB; a file a few hundred bytes under it gets 413 for its form and runs in an Engine of its own.
 
 **D6. The request to the server has no time limit.** Bun's `fetch` gives up after 300 s without an answer, and the CLI would then transcribe the file a second time.
 
@@ -36,7 +36,6 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 | Input | Expected |
 |---|---|
 | free server, `kesha` on a 2,097,153-byte WAV | answered by the Resident Engine, no own Engine |
-| free server, a file of exactly 128 MB | answered by the Resident Engine |
 | free server, a file of 128 MB and 1 byte | own Engine; the server logs nothing |
 | an upload runs, then `kesha <file>` | own Engine at once, as today |
 | `kesha <file>` runs, then an upload | the upload gets its text while the file still runs; the file then gets its own |
