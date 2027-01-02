@@ -80,37 +80,35 @@ export async function runDictation(
     if (capture.outcome !== "recorded" || cancelled) return;
 
     const seconds = watch.seconds();
-    const nothingHeard = async () => {
-      recording = null;
-      await helper?.close();
-      if (cancelled) return;
-      await deps.notify(`No speech heard from ${capture.microphone}.`);
-    };
-
-    if (capture.peak <= SILENCE_PEAK_THRESHOLD) {
-      if (seconds < WORTH_KEEPING_SECONDS) return await nothingHeard();
-      throw new Error(
-        `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`,
+    const silent = capture.peak <= SILENCE_PEAK_THRESHOLD;
+    let text = "";
+    if (!silent) {
+      recording = audioPath;
+      transcriber = deps.startTranscriber(
+        kesha,
+        audioPath,
+        transcribeTimeoutMs(seconds),
       );
+      text = (await transcriber.done).trim();
+      if (cancelled) return;
     }
-    recording = audioPath;
-
-    transcriber = deps.startTranscriber(
-      kesha,
-      audioPath,
-      transcribeTimeoutMs(seconds),
-    );
-    const text = (await transcriber.done).trim();
-    if (cancelled) return;
-    if (!text) {
-      if (seconds < WORTH_KEEPING_SECONDS) return await nothingHeard();
-      // Talking too quietly is the common cause, not a broken CLI (#943).
-      throw new Error("No speech was detected in the recording.");
+    if (!text && seconds >= WORTH_KEEPING_SECONDS) {
+      throw new Error(
+        silent
+          ? `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`
+          : // Talking too quietly is the common cause, not a broken CLI (#943).
+            "No speech was detected in the recording.",
+      );
     }
 
     // The helper owns Esc until it is gone, so wait: the text may still be discarded.
     await helper.close();
     if (cancelled) return;
+    if (!text) {
+      recording = null;
+      await deps.notify(`No speech heard from ${capture.microphone}.`);
+      return;
+    }
     await deps.saveTranscript(text);
     recording = null;
     await deps.copyToClipboard(text);
