@@ -1,6 +1,6 @@
 {
-  "engineVersion": "2.15.0",
+  "engineVersion": "2.16.0",
   "assetName": "kesha-engine-linux-x64",
-  "sha256": "a85417e63e0fdbf677b1fab2592dd0c8393b0c82612a32d7bf319db6ccff6239",
-  "recordedFrom": "kesha-engine-linux-x64 from release v2.15.0"
+  "sha256": "a9c3d25464a09fbba4960906201fc45773270ab74abe8f17802e23b7c8c3eade",
+  "recordedFrom": "kesha-engine-linux-x64 from release v2.16.0"
 }
