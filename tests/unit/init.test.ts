@@ -51,7 +51,7 @@ describe("init onboarding", () => {
     ).toEqual(["kesha", "install", "--tts", "en", "ru"]);
   });
 
-  test("the interactive setup asks about TTS, VAD and GigaAM, and nothing else", async () => {
+  test("off Apple Silicon the interactive setup asks about TTS, VAD and GigaAM, and nothing else", async () => {
     const prompts: string[] = [];
     const ttsPreselects: string[][] = [];
     const selection = await promptInitSelection(
@@ -60,6 +60,7 @@ describe("init onboarding", () => {
         prompts.push(message);
         return initialValue;
       },
+      false,
       undefined,
       false,
       async (preselect) => {
@@ -76,6 +77,28 @@ describe("init onboarding", () => {
     expect(ttsPreselects).toEqual([["en"]]);
   });
 
+  test.each([
+    [true, ["kesha", "install", "--cohere"]],
+    [false, ["kesha", "install"]],
+  ])("on Apple Silicon the setup also asks about Cohere, No by default, and answering %p decides the install", async (answer, args) => {
+    const initialValues: boolean[] = [];
+    const selection = await promptInitSelection(
+      initArgs(),
+      async (message, initialValue) => {
+        if (message !== "Install Cohere for speech in Arabic, Chinese, Japanese, Korean and Vietnamese? (~530MB)") return initialValue;
+        initialValues.push(initialValue);
+        return answer;
+      },
+      true,
+      undefined,
+      false,
+      async () => [],
+    );
+
+    expect(initialValues).toEqual([false]);
+    expect(initInstallArgs(selection)).toEqual(args);
+  });
+
   test("interactive TTS multiselect result flows into the selection", async () => {
     const savedError = console.error;
     console.error = () => {};
@@ -83,6 +106,7 @@ describe("init onboarding", () => {
       const selection = await promptInitSelection(
         initArgs({ tts: true }),
         async (_message, initialValue) => initialValue,
+        false,
         undefined,
         false,
         async () => ["en", "ru"],
@@ -102,6 +126,7 @@ describe("init onboarding", () => {
         initialValues.push(initialValue);
         return initialValue;
       },
+      false,
       undefined,
       false,
       async () => [],
@@ -121,12 +146,17 @@ describe("init onboarding", () => {
   });
 
   test("overview explains base install and optional features", () => {
-    const overview = renderInitOverview();
+    const overview = renderInitOverview(false);
     expect(overview).toContain("The base install downloads the engine");
     expect(overview).toContain("Text-to-speech");
     expect(overview).toContain("VAD");
     expect(overview).toContain("GigaAM");
     expect(overview).toContain("Nothing downloads until you confirm");
+  });
+
+  test("the overview names Cohere only where it can be installed", () => {
+    expect(renderInitOverview(true)).toContain("  - Cohere: transcribes speech in Arabic, Chinese, Japanese, Korean and Vietnamese (~530MB).\n");
+    expect(renderInitOverview(false)).not.toContain("Cohere");
   });
 });
 

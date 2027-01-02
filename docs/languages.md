@@ -78,7 +78,7 @@ On an Apple Silicon Mac, `kesha install --cohere` adds [Cohere Transcribe 2.0 Na
 Both models also transcribe Dutch, English, French, German, Greek, Italian, Polish, Portuguese and Spanish. Those stay on Parakeet unless you pass `--asr cohere`; `--asr parakeet` keeps a file on Parakeet whatever its language.
 
 ```bash
-kesha install --cohere            # Apple Silicon only
+kesha install --cohere            # Apple Silicon only; or answer Yes to Cohere in kesha init
 kesha meeting-ja.m4a              # detected as Japanese, transcribed by Cohere
 kesha --asr cohere talk-de.ogg    # German through Cohere instead of Parakeet
 ```
