@@ -9,6 +9,7 @@ import {
   SPEECH_RMS_THRESHOLD,
   transcribeTimeoutMs,
   WATCH_INTERVAL_MS,
+  WORTH_KEEPING_SECONDS,
 } from "./dictation-config";
 import {
   notFoundMessage,
@@ -78,28 +79,36 @@ export async function runDictation(
     const capture = await helper.captured.finally(() => clearInterval(timer));
     if (capture.outcome !== "recorded" || cancelled) return;
 
-    if (capture.peak <= SILENCE_PEAK_THRESHOLD) {
-      // Stopped by hand before the microphone had opened, as by a double press.
-      if (!watch.heard() && !watch.stoppedAfter()) return;
+    const seconds = watch.seconds();
+    const silent = capture.peak <= SILENCE_PEAK_THRESHOLD;
+    let text = "";
+    if (!silent) {
+      recording = audioPath;
+      transcriber = deps.startTranscriber(
+        kesha,
+        audioPath,
+        transcribeTimeoutMs(seconds),
+      );
+      text = (await transcriber.done).trim();
+      if (cancelled) return;
+    }
+    if (!text && seconds >= WORTH_KEEPING_SECONDS) {
       throw new Error(
-        `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`,
+        silent
+          ? `Recorded audio is silent. Check macOS Microphone permission for Raycast and the selected input device, ${capture.microphone}.`
+          : // Talking too quietly is the common cause, not a broken CLI (#943).
+            "No speech was detected in the recording.",
       );
     }
-    recording = audioPath;
-
-    transcriber = deps.startTranscriber(
-      kesha,
-      audioPath,
-      transcribeTimeoutMs(watch.seconds()),
-    );
-    const text = (await transcriber.done).trim();
-    if (cancelled) return;
-    // Talking too quietly is the common cause, not a broken CLI (#943).
-    if (!text) throw new Error("No speech was detected in the recording.");
 
     // The helper owns Esc until it is gone, so wait: the text may still be discarded.
     await helper.close();
     if (cancelled) return;
+    if (!text) {
+      recording = null;
+      await deps.notify(`No speech heard from ${capture.microphone}.`);
+      return;
+    }
     await deps.saveTranscript(text);
     recording = null;
     await deps.copyToClipboard(text);
@@ -189,8 +198,7 @@ export function createRecordingWatch(deps: RecordingWatchDeps) {
         stop(`${MAX_RECORDING_SECONDS / 60} minutes`);
       else warn(silentMs >= IDLE_WARN_MS);
     },
-    seconds: () => (deps.now() - startedAt) / 1000,
-    heard: () => heard,
+    seconds: () => (opened ? (deps.now() - startedAt) / 1000 : 0),
     /** Why the recording ended without Maks, or null when he stopped it. */
     stoppedAfter: () => stoppedAfter,
   };
