@@ -5,3 +5,9 @@ dist/
 # OpenClaw (OMC) agent state — must never ship to the Raycast Store
 # (previously leaked into raycast/extensions#27375).
 .omc/
+
+# What `ray build` and `swift build` make from swift/
+.raycast-swift-build/
+assets/compiled_raycast_swift/
+swift/.build/
+.swiftpm/

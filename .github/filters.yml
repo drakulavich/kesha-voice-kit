@@ -170,6 +170,11 @@ recipes:
   - ".github/filters.yml"
   - ".github/scripts/check-recipes.ts"
   - "package.json"
+raycast_swift:
+  - "raycast/swift/**"
+  - "raycast/package.json"
+  - "raycast/package-lock.json"
+  - "raycast/src/dictate-to-clipboard.ts"
 homebrew:
   - "packaging/homebrew/Formula/**"
   - "docs/distribution.md"

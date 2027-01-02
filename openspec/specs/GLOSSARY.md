@@ -56,6 +56,6 @@ verbatim; if you need a new term, add it here first.
 | **Core API** | The programmatic interface exported from `@drakulavich/kesha-voice-kit/core`: `transcribe`, `say`, `install`, `capabilities`, `toToon`, `hasErrorRecords` and `KeshaError` (2.0.0; `docs/api.md` maps the removed 1.x names). |
 | **Model mirror** | `KESHA_MODEL_MIRROR` base URL that rewrites HuggingFace download URLs (GitHub release URLs are never rewritten); safe because of Pinned hashes. |
 | **Raycast extension** | The `kesha-voice-kit` extension published to the Raycast Store; its source of record is `raycast/` in this repo. It drives the CLI as a subprocess and never links the Engine or reimplements Transcription. |
-| **Dictation session** | One run of the Raycast extension's **Dictate to Clipboard** command: record → silence check → Transcription → clipboard. |
-| **Signal meter** | The live microphone level readout shown while a Dictation session records — `{rms, peak, percent}` samples classified as **signal** or **listening**. |
+| **Dictation session** | One run of the Raycast extension's **Dictate** command: record → silence check → Transcription → history, clipboard and active field. |
+| **Listening** / **signal** | How a Dictation session classifies the loudness of its loudest channel: **signal** is speech, **listening** is anything quieter. |
 | **Idle auto-stop** | Ending a Dictation session's recording automatically after a continuous **listening** stretch: warn at 30 s, stop 15 s later. |

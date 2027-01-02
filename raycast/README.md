@@ -6,21 +6,27 @@ Offline microphone dictation for Raycast, powered by the [Kesha Voice Kit](https
 
 ## Commands
 
-### Dictate to Clipboard
+### Dictate
 
-Starts recording from the default microphone and shows a live view while you speak:
+Give it a hotkey, for example `⌃⌥D`, in Raycast's settings. Put the cursor where you want the text, press the hotkey and speak. A small capsule floats over the app while you do, and the app keeps the keyboard focus.
 
-- **Signal meter** — input level plus the microphone's name and format, so you can tell at a glance whether the right device is live.
-- **Auto-stop on silence** — after ~30 s without speech the status flips to Idle, and ~15 s later recording stops on its own; speaking again resets the timer.
-- **Stop and Transcribe** — or let the configured time limit end the session.
+- **Stop** — press the hotkey again, or Enter. The recording is transcribed on your Mac, and the text goes into the active field and on the clipboard.
+- **Cancel** — press Esc, also while the text is being transcribed. The recording is deleted.
+- **The capsule** shows a live waveform, the time and, beside a microphone icon, the name of the microphone, so you can tell at a glance whether the right device records.
+- **Silence** — after 30 s without speech the capsule warns, and 15 s later the recording stops on its own. The text is then only copied, never typed into whatever window is in front.
+- **Length** — a recording ends after 30 minutes, and its text is only copied too.
 
-Transcription runs locally and the transcript is copied to the clipboard automatically.
+Pasting needs the Accessibility permission for Raycast. Without it the text is only copied, and a message says so.
 
-On Apple Silicon with an engine that supports live transcription, the audio is transcribed as you speak, so the transcript appears as soon as you stop and there is no separate transcription step to wait for or cancel. Elsewhere — Intel Macs, or an older CLI — the recording is transcribed afterwards as a second step, which can be cancelled from the action panel.
+### Dictation History
+
+Lists the last 200 transcripts, newest first, with how long ago you dictated each. Type to search: the found words stand in 【】. Press Enter to read one in full, with its date and the found words marked, and Enter again to paste it. `⌘↵` pastes straight from the list; copy and delete are in the action panel. The texts stay in Raycast's encrypted storage on your Mac, and no sound is kept with them.
+
+Errors of a dictation open here too, with actions to copy the text, open the preferences and open this guide.
 
 ### Languages
 
-Live dictation always uses NVIDIA Parakeet TDT, which covers [25 languages](https://github.com/drakulavich/kesha-voice-kit/blob/main/docs/languages.md#speech-to-text), Russian and English among them. The CLI's other speech models, GigaAM and Cohere, transcribe audio files only, so installing them or setting `KESHA_ASR` does not change live dictation.
+Dictation uses the model that `kesha <file>` picks: Parakeet with its [25 languages](https://github.com/drakulavich/kesha-voice-kit/blob/main/docs/languages.md#speech-to-text), or GigaAM and Cohere for their languages once you install them.
 
 If a model is missing, the extension shows the CLI's error with the `kesha install …` command to run.
 
@@ -39,17 +45,16 @@ The extension needs Apple Silicon: no engine is published for Intel Macs. `kesha
 run, so give it a few minutes. Verify the result before using the extension:
 
 ```bash
-kesha record --help
+kesha status
 ```
 
-macOS may ask for microphone permission the first time the command records audio. Grant access to Raycast when prompted.
+macOS asks for microphone permission the first time you dictate. Grant it to Raycast.
 
 ## Preferences
 
 | Preference            |             Default | When to set                                            |
 | --------------------- | ------------------: | ------------------------------------------------------ |
 | `kesha` binary path   | empty (auto-detect) | If `kesha` is installed somewhere Raycast cannot find. |
-| Max recording seconds |               `300` | If you want shorter or longer dictation sessions.      |
 
 ## Source and contributions
 

@@ -60,7 +60,7 @@ Specs reference these named personas instead of a generic "user":
 | [programmatic-api](programmatic-api/spec.md) | `@drakulavich/kesha-voice-kit/core` exports |
 | [engine-contract](engine-contract/spec.md) | CLI ↔ `kesha-engine` boundary: capabilities, error codes, env vars |
 | [openclaw-plugin](openclaw-plugin/spec.md) | Bundled OpenClaw plugin: declares a discoverable audio provider; the `type: "cli"` path runs `kesha` for agents |
-| [raycast-extension](raycast-extension/spec.md) | Raycast **Dictate to Clipboard**: recording lifecycle, idle auto-stop, clipboard |
+| [raycast-extension](raycast-extension/spec.md) | Raycast **Dictate** and **Dictation History**: recording lifecycle, idle auto-stop, delivery into the active field |
 
 ## Validation
 
