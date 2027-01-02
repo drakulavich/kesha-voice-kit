@@ -271,18 +271,6 @@ const rows: Row[] = [
     },
   ],
   [
-    "Ctrl-C on kesha <file> beside an upload",
-    async () => {
-      const serve = await startServe();
-      const file = await fileRuns(serve, "hang");
-      const upload = await uploadRuns(serve, "parting");
-      file.proc.kill("SIGINT");
-      expect(await waitForPidExit(file.pid)).toBe(true);
-      process.kill(upload.pid, "SIGTERM");
-      expect(await upload.answer).toEqual({ status: 200, json: { text: "текст parting" } });
-    },
-  ],
-  [
     "an upload's client disconnects beside kesha <file>",
     async () => {
       const serve = await startServe();
@@ -317,7 +305,7 @@ const rows: Row[] = [
     },
   ],
   [
-    "kesha stop when only the second Engine is loaded",
+    "Ctrl-C on kesha <file> beside an upload, then kesha stop",
     async () => {
       const serve = await startServe();
       const file = await fileRuns(serve, "hang");
