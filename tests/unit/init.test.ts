@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { describeJson } from "../helpers/fake-engine";
 import { writeExecutable } from "../helpers/executable";
 import { tempDir } from "../helpers/temp-dir";
-import { downloadedAssetNames } from "../../src/engine-targets";
+import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
 import { engineVersion } from "../../src/package-info";
 import { initCommand, initInstallArgs, promptInitSelection, renderInitOverview, resolveInitSelection, type InitCommandArgs } from "../../src/cli";
 
@@ -99,6 +99,16 @@ describe("init onboarding", () => {
     expect(initInstallArgs(selection)).toEqual(args);
   });
 
+  test("without being told, the setup asks about Cohere only on an Apple Silicon Mac", async () => {
+    const prompts: string[] = [];
+    const ask = async (message: string) => {
+      prompts.push(message);
+      return false;
+    };
+    await promptInitSelection(initArgs(), ask, undefined, false, async () => []);
+    expect(prompts.some((message) => message.includes("Cohere"))).toBe(isDarwinArm64());
+  });
+
   test("interactive TTS multiselect result flows into the selection", async () => {
     const savedError = console.error;
     console.error = () => {};
@@ -156,6 +166,7 @@ describe("init onboarding", () => {
   test("the overview names Cohere only where it can be installed", () => {
     expect(renderInitOverview(true)).toContain("  - Cohere: transcribes speech in Arabic, Chinese, Japanese, Korean and Vietnamese (~530MB).\n");
     expect(renderInitOverview(false)).not.toContain("Cohere");
+    expect(renderInitOverview().includes("Cohere")).toBe(isDarwinArm64());
   });
 });
 
