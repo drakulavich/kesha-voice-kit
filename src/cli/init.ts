@@ -7,6 +7,7 @@ import { exitCodeFor, KeshaError } from "../engine/events";
 import { getEngineBinPath, getEngineCapabilities } from "../engine";
 import { isDarwinArm64 } from "../engine-targets";
 import { installedEnginePassesCheck } from "../engine-install";
+import { isCoremlBackend } from "../fluid-asr-cache";
 import { installableTtsLangs, performInstall, resolveBackendFlag, resolveNoCacheFlag, unavailableBackendRefusal } from "./install";
 import type { SharedInstallArgs } from "./types";
 
@@ -37,10 +38,18 @@ function exitIfCancelled<T>(answer: T | symbol): T {
   return answer;
 }
 
+/** Null for a corrupt engine too: init must offer the fallback list rather than abort the guided setup that would replace it (#770). */
+async function installedCapabilities() {
+  return (await installedEnginePassesCheck(getEngineBinPath())) ? getEngineCapabilities().catch(() => null) : null;
+}
+
+/** An ONNX engine on a Mac is the Nix build, which an install keeps and which has no Cohere. */
+async function cohereCanBeInstalled(): Promise<boolean> {
+  return isDarwinArm64() && isCoremlBackend((await installedCapabilities())?.backend);
+}
+
 export async function promptTtsLangs(preselect: string[]): Promise<string[]> {
-  // A corrupt engine must leave init offering the fallback list rather than aborting the
-  // guided setup that would replace it (#770).
-  const caps = (await installedEnginePassesCheck(getEngineBinPath())) ? await getEngineCapabilities().catch(() => null) : null;
+  const caps = await installedCapabilities();
   const supported = caps?.tts?.languages.map((l) => l.code) ?? installableTtsLangs();
   const selected = await multiselect({
     message: "Select TTS languages to install (space to toggle, enter to confirm; none = skip TTS):",
@@ -86,7 +95,7 @@ export function initInstallArgs(selection: InitSelection): string[] {
   return installCommandTokens(selection, selection.ttsLangs);
 }
 
-export function renderInitOverview(offerCohere = isDarwinArm64()): string {
+export function renderInitOverview(offerCohere: boolean): string {
   const lines = [
     "Kesha init",
     "",
@@ -106,10 +115,10 @@ export function renderInitOverview(offerCohere = isDarwinArm64()): string {
 export async function promptInitSelection(
   args: InitCommandArgs,
   prompt: ConfirmPrompt,
+  offerCohere: boolean,
   backend = resolveBackendFlag(args.coreml, args.onnx),
   noCache = resolveNoCacheFlag(args),
   promptTts: TtsLangPrompt = promptTtsLangs,
-  offerCohere = isDarwinArm64(),
 ): Promise<InitSelection> {
   const ttsLangs = await promptTts(["en"]);
   const vad = await prompt("Install VAD for long or silence-heavy audio?", args.vad);
@@ -185,7 +194,7 @@ export const initCommand = defineCommand({
     }
 
     if (args.plan) {
-      log.info(renderInitOverview());
+      log.info(renderInitOverview(await cohereCanBeInstalled()));
       await printPlan(selection);
       return;
     }
@@ -206,8 +215,9 @@ export const initCommand = defineCommand({
       return;
     }
 
-    log.info(renderInitOverview());
-    const prompted = await promptInitSelection(args, promptConfirm, backend, noCache);
+    const offerCohere = await cohereCanBeInstalled();
+    log.info(renderInitOverview(offerCohere));
+    const prompted = await promptInitSelection(args, promptConfirm, offerCohere, backend, noCache);
     log.info("");
     await printPlan(prompted);
     const confirmed = await promptConfirm(`Run \`${initInstallArgs(prompted).join(" ")}\` now?`, true);

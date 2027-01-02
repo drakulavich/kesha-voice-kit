@@ -1154,8 +1154,8 @@ SHALL skip it.
 
 `kesha init` SHALL present a guided setup: a description of optional
 features, a multi-select TTS language picker (English pre-checked), yes/no prompts for
-VAD, GigaAM and, on darwin-arm64 only, Cohere (No by default), then the Install plan and a
-confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
+VAD, GigaAM and, on darwin-arm64 unless the installed Engine is an ONNX build, Cohere (No by default), then the
+Install plan and a confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
 SHALL print the overview and plan without prompting or downloading.
 
 #### Scenario: Maks runs guided setup on Apple Silicon
@@ -1188,7 +1188,7 @@ SHALL print the overview and plan without prompting or downloading.
 
 #### Scenario: Cohere is not offered where it cannot run
 
-- GIVEN a Linux or Windows machine with a TTY
+- GIVEN a Linux or Windows machine, or a Mac with the ONNX Engine of the Nix build, with a TTY
 - WHEN Maks runs `kesha init`
 - THEN neither the overview nor the prompts name Cohere
 

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { describeJson } from "../helpers/fake-engine";
 import { writeExecutable } from "../helpers/executable";
 import { tempDir } from "../helpers/temp-dir";
-import { downloadedAssetNames, isDarwinArm64 } from "../../src/engine-targets";
+import { downloadedAssetNames } from "../../src/engine-targets";
 import { engineVersion } from "../../src/package-info";
 import { initCommand, initInstallArgs, promptInitSelection, renderInitOverview, resolveInitSelection, type InitCommandArgs } from "../../src/cli";
 
@@ -60,13 +60,13 @@ describe("init onboarding", () => {
         prompts.push(message);
         return initialValue;
       },
+      false,
       undefined,
       false,
       async (preselect) => {
         ttsPreselects.push(preselect);
         return [];
       },
-      false,
     );
 
     expect(initInstallArgs(selection)).toEqual(["kesha", "install"]);
@@ -89,24 +89,14 @@ describe("init onboarding", () => {
         initialValues.push(initialValue);
         return answer;
       },
+      true,
       undefined,
       false,
       async () => [],
-      true,
     );
 
     expect(initialValues).toEqual([false]);
     expect(initInstallArgs(selection)).toEqual(args);
-  });
-
-  test("without being told, the setup asks about Cohere only on an Apple Silicon Mac", async () => {
-    const prompts: string[] = [];
-    const ask = async (message: string) => {
-      prompts.push(message);
-      return false;
-    };
-    await promptInitSelection(initArgs(), ask, undefined, false, async () => []);
-    expect(prompts.some((message) => message.includes("Cohere"))).toBe(isDarwinArm64());
   });
 
   test("interactive TTS multiselect result flows into the selection", async () => {
@@ -116,6 +106,7 @@ describe("init onboarding", () => {
       const selection = await promptInitSelection(
         initArgs({ tts: true }),
         async (_message, initialValue) => initialValue,
+        false,
         undefined,
         false,
         async () => ["en", "ru"],
@@ -135,10 +126,10 @@ describe("init onboarding", () => {
         initialValues.push(initialValue);
         return initialValue;
       },
+      false,
       undefined,
       false,
       async () => [],
-      false,
     );
 
     expect(initialValues).toEqual([true, false]);
@@ -155,7 +146,7 @@ describe("init onboarding", () => {
   });
 
   test("overview explains base install and optional features", () => {
-    const overview = renderInitOverview();
+    const overview = renderInitOverview(false);
     expect(overview).toContain("The base install downloads the engine");
     expect(overview).toContain("Text-to-speech");
     expect(overview).toContain("VAD");
@@ -166,7 +157,6 @@ describe("init onboarding", () => {
   test("the overview names Cohere only where it can be installed", () => {
     expect(renderInitOverview(true)).toContain("  - Cohere: transcribes speech in Arabic, Chinese, Japanese, Korean and Vietnamese (~530MB).\n");
     expect(renderInitOverview(false)).not.toContain("Cohere");
-    expect(renderInitOverview().includes("Cohere")).toBe(isDarwinArm64());
   });
 });
 

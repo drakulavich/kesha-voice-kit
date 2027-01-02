@@ -16,7 +16,7 @@ const HINT =
 const KESHA = [process.execPath, "--preload", join(REPO_ROOT, "tests/helpers/no-network.ts"), join(REPO_ROOT, "bin/kesha.js")];
 
 /** A home with a cached Engine of the pinned version that logs its `install` calls, and a signed-out `gh`, so the star prompt prints. */
-function stageHome(installExit = 0) {
+function stageHome(installExit = 0, coreml = isDarwinArm64()) {
   const home = tempDir("kesha-gigaam-hint-");
   const bin = join(home, "bin");
   const engine = join(bin, "kesha-engine");
@@ -25,7 +25,7 @@ function stageHome(installExit = 0) {
   const executables: Record<string, string> = {
     "kesha-engine":
       `case "$1" in\n` +
-      `  describe) printf '%s\\n' '${describeJson({ backend: isDarwinArm64() ? "coreml" : "onnx", features: ["tts", "models", ...(isDarwinArm64() ? ["transcribe.cohere"] : [])] })}' ;;\n` +
+      `  describe) printf '%s\\n' '${describeJson({ backend: coreml ? "coreml" : "onnx", features: ["tts", "models", ...(coreml ? ["transcribe.cohere"] : [])] })}' ;;\n` +
       `  models) printf '%s\\n' '{"components":{}}' ;;\n` +
       `  install) echo "$*" >> "${installs}"; exit ${installExit} ;;\n` +
       `esac`,
@@ -46,7 +46,7 @@ function stageHome(installExit = 0) {
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     NO_COLOR: "1",
   };
-  return { env, installs: () => (existsSync(installs) ? readFileSync(installs, "utf8").trim().split("\n") : []) };
+  return { env, coreml, installs: () => (existsSync(installs) ? readFileSync(installs, "utf8").trim().split("\n") : []) };
 }
 
 function install(home: ReturnType<typeof stageHome>, args: string[]) {
@@ -94,7 +94,7 @@ describe("kesha init offers GigaAM (#1848)", () => {
     run.write("n");
     await run.waitFor(QUESTION);
     run.write(gigaam);
-    if (isDarwinArm64()) {
+    if (home.coreml) {
       await run.waitFor("Install Cohere for speech");
       run.write(cohere);
     }
@@ -121,6 +121,20 @@ describe("kesha init offers GigaAM (#1848)", () => {
     expect(output).toContain("Kesha is ready. Try:");
     expect(output).not.toContain("KESHA_ASR");
   }, 60_000);
+
+  test("an ONNX engine, which on a Mac is the Nix build, is never offered Cohere", async () => {
+    const home = stageHome(0, false);
+    expect(await init(home, "n")).not.toContain("Cohere");
+    expect(home.installs()).toEqual(["install --tts en"]);
+  }, 60_000);
+
+  test("with no engine yet, the overview names Cohere only on an Apple Silicon Mac", () => {
+    const home = stageHome();
+    const env = { ...home.env, KESHA_ENGINE_BIN: undefined };
+    const run = Bun.spawnSync([...KESHA, "init", "--plan"], { cwd: REPO_ROOT, env, stdout: "pipe", stderr: "pipe" });
+    expect(run.exitCode).toBe(0);
+    expect((run.stdout.toString() + run.stderr.toString()).includes("  - Cohere: ")).toBe(isDarwinArm64());
+  });
 
   test.skipIf(!isDarwinArm64())(
     "Yes to Cohere, which only an Apple Silicon Mac is asked about, installs it",
