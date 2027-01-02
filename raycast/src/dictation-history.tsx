@@ -156,7 +156,7 @@ function FullText({
 }) {
   return (
     <Detail
-      markdown={`*${ago(dictatedAt)} · ${dateAndTime(dictatedAt)}*\n\n${markdown}`}
+      markdown={`*${dateAndTime(dictatedAt)}*\n\n${markdown}`}
       actions={
         <ActionPanel>
           <Action.Paste content={text} />

@@ -95,8 +95,10 @@ export function ago(at: Date, now: Date = new Date()): string {
 
 export function dateAndTime(at: Date): string {
   return at.toLocaleString("en-US", {
-    dateStyle: "full",
-    timeStyle: "short",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23",
   });
 }
