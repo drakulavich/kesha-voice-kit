@@ -20,6 +20,7 @@ import {
   runKesha,
   type Serve,
   spawned,
+  spawnNumber,
   startServe,
   uploadsHeld,
 } from "../helpers/serve";
@@ -69,15 +70,6 @@ async function uploadRuns(serve: Serve, tag: "parting" | "hang", init: RequestIn
   const pid = await spawnNumber(serve, 2);
   await waitForPidFile(join(serve.dir, `${pid}.${tag}`));
   return { answer, pid };
-}
-
-async function spawnNumber(serve: Serve, n: number): Promise<number> {
-  for (let i = 0; i < 200; i++) {
-    const pid = spawned(serve.dir)[n - 1];
-    if (pid) return pid;
-    await Bun.sleep(25);
-  }
-  throw new Error(`Engine ${n} never spawned`);
 }
 
 /** Sends a file as `kesha <file>` does, but holds back the end of its body until `finish`. */
@@ -389,16 +381,7 @@ const rows: Row[] = [
     "Ctrl-C mid-run",
     async () => {
       const serve = await startServe();
-      const file = await audioFile(serve, "hang");
-      const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), file], {
-        cwd: REPO,
-        env: serve.env,
-        stdout: "ignore",
-        stderr: "ignore",
-      });
-      trackPid(proc.pid);
-      const pid = await firstSpawn(serve);
-      await waitForPidFile(join(serve.dir, `${pid}.hang`));
+      const { proc, pid } = await fileRuns(serve, "hang");
       proc.kill("SIGINT");
       expect(await proc.exited).toBe(130);
       expect(await waitForPidExit(pid)).toBe(true);

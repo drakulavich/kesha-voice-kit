@@ -120,8 +120,9 @@ async function handle(req: Request, port: number | null, serving: Serving): Prom
   const pathname = new URL(req.url).pathname;
   if (port === null && req.method === "GET" && pathname === "/api/ps") return Response.json({ engine: serving.resident.ps() });
   if (port === null && req.method === "POST" && pathname === "/api/stop") {
-    const results = [serving.resident.stop(), serving.second.stop()];
-    return Response.json({ result: results.includes("stopped") ? "stopped" : "no model loaded" });
+    const second = serving.second.stop();
+    const resident = serving.resident.stop();
+    return Response.json({ result: resident === "stopped" ? resident : second });
   }
   const fromCli = port === null && pathname === SERVER_FILE_ROUTE;
   if (req.method !== "POST" || !(fromCli || pathname === ENDPOINT)) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
@@ -135,7 +136,7 @@ async function handle(req: Request, port: number | null, serving: Serving): Prom
     else serving.uploads--;
     if (serving.uploads === 0) {
       serving.second.idle();
-      if (!serving.file) serving.resident.idle();
+      serving.resident.idle();
     }
   }
 }

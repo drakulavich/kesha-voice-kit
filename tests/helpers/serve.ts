@@ -122,14 +122,17 @@ export function answeredBy(dir: string): number[] {
     .map((line) => Number(line.split(" ")[1]));
 }
 
-export async function firstSpawn(serve: Serve): Promise<number> {
+/** The pid of the `n`-th Engine the server starts, once it has. */
+export async function spawnNumber(serve: Serve, n: number): Promise<number> {
   for (let i = 0; i < 200; i++) {
-    const [pid] = spawned(serve.dir);
+    const pid = spawned(serve.dir)[n - 1];
     if (pid) return pid;
     await Bun.sleep(25);
   }
-  throw new Error("no Engine spawned");
+  throw new Error(`Engine ${n} never spawned`);
 }
+
+export const firstSpawn = (serve: Serve) => spawnNumber(serve, 1);
 
 /** Lets the `held` request answer. */
 export function release(serve: Serve): void {
