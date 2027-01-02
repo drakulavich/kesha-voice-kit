@@ -16,7 +16,7 @@ An interruption is recoverable: Ctrl-C (or SIGTERM) stops the session, still pri
 
 Install VAD (`kesha install --vad`); Kesha auto-uses it past 120 s. Without VAD, long audio falls back to fixed ASR chunks. See [vad.md](vad.md).
 
-On [GigaAM](languages.md#russian-and-eleven-more-languages) anything over 30 s goes through VAD, which `kesha install --gigaam` brings along, and speech with no pause longer than 30 s goes in equal parts of at most 30 s. `--no-vad` is refused there; add `--asr parakeet` for a single pass. If VAD hears no speech, the transcript is empty and stderr says so.
+On [GigaAM](languages.md#russian-and-eleven-more-languages) every file goes through VAD, which `kesha install --gigaam` brings along, and speech is cut at every pause longer than 1 s. A file of up to 30 s with no such pause, or where VAD hears no speech, is transcribed in a single pass, and `--no-vad` always does that. Over 30 s, speech that goes on for more than 30 s without a pause is cut into equal parts of at most 30 s, and if VAD hears no speech, the transcript is empty and stderr says so. `--no-vad` is refused there; add `--asr parakeet` for a single pass.
 
 ## Text-language detection
 

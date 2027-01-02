@@ -127,6 +127,7 @@ describe("renderInstallPlan", () => {
 
     expect(output).toContain("  - ASR GigaAM Multilingual v2: 804 MB (803982687 bytes, needed, model cache)");
     expect(output).toContain("  - VAD Silero v5: 2.3 MB (2327524 bytes, needed, model cache)");
+    expect(output).toContain("long-audio preprocessing; --gigaam installs it to cut speech at pauses");
     expect(output).toContain("Run: kesha install --onnx --gigaam");
     expect(existsSync(join(dir, "cache"))).toBe(false);
   });
