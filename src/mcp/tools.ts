@@ -67,7 +67,9 @@ export function registerTools(server: McpServer, resident: ResidentEngine): void
       title: "Synthesize speech",
       description:
         "Synthesize speech from text into an audio file and return a resource link. " +
-        "Omit voice (or pass an empty string) to auto-route by language (en-am_michael; Russian: ru-giga-m01).",
+        "Omit voice (or pass an empty string) to auto-route by language (en-am_michael; Russian: ru-giga-m01). " +
+        "On Linux and Windows only Russian is recognized: for Spanish, French, Italian or Portuguese text " +
+        "pass a voice from list_voices (e.g. es-em_alex), or the English voice reads it.",
       inputSchema: {
         text: z.string().min(1).describe("Text to speak"),
         voice: z.string().optional().describe("Voice id, e.g. en-am_michael"),
