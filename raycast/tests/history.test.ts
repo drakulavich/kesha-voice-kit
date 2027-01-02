@@ -143,7 +143,7 @@ describe("the time of a transcript", () => {
     expect(ago(at, new Date(at.getTime() + seconds * 1000))).toBe(expected);
   });
 
-  it("is a full date with a 24-hour clock in the open text", () => {
-    expect(dateAndTime(at)).toBe("Saturday, January 2, 2027 at 14:32");
+  it("is a short date with a 24-hour clock in the open text", () => {
+    expect(dateAndTime(at)).toBe("Jan 2, 14:32");
   });
 });
