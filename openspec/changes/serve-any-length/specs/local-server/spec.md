@@ -2,7 +2,7 @@
 
 ### Requirement: One Transcription runs at a time, and a request has limits
 
-The server SHALL run uploads one at a time in arrival order, in its Resident Engine. A request whose client disconnects while it waits SHALL leave the queue. A request whose client disconnects while it runs SHALL be stopped together with its Engine, and the next waiting request SHALL start a new one. A client that disconnects after its answer SHALL stop nothing. An upload over 25 MB SHALL get 413.
+The server SHALL run uploads one at a time in arrival order, in its Resident Engine unless a file from `kesha` holds it. A request whose client disconnects while it waits SHALL leave the queue. A request whose client disconnects while it runs SHALL be stopped together with its Engine, and the next waiting request SHALL start a new one. A client that disconnects after its answer SHALL stop nothing. An upload over 25 MB SHALL get 413.
 
 #### Scenario: Two clients at once
 
@@ -90,7 +90,7 @@ While `kesha serve` runs, `kesha <file>` SHALL get its Transcription from the Re
 
 ### Requirement: An upload does not wait for a file from `kesha`
 
-While the server transcribes a file for `kesha <file>`, an upload SHALL run in a second Engine at once, and further uploads SHALL wait only for uploads. The server SHALL run no more than these two Engines. The second Engine SHALL stop when no upload runs or waits, and `kesha stop` SHALL stop it after its running request, as it does the Resident Engine.
+From the moment the server accepts a file from `kesha <file>` until it answers it, an upload SHALL run in a second Engine at once, and further uploads SHALL wait only for uploads. The server SHALL run no more than these two Engines. The second Engine SHALL stop when no upload runs or waits, and `kesha stop` SHALL stop it after its running request, as it does the Resident Engine.
 
 #### Scenario: Orca dictates during a long file
 
@@ -98,6 +98,12 @@ While the server transcribes a file for `kesha <file>`, an upload SHALL run in a
 - WHEN Orca uploads a dictation
 - THEN Orca gets its text before the meeting is done, and the meeting's text is complete
 - AND afterwards only the Resident Engine is left
+
+#### Scenario: Orca dictates while the file is still being sent
+
+- GIVEN the server accepted `kesha meeting.ogg` and has not received all of its bytes
+- WHEN Orca uploads a dictation
+- THEN Orca gets its text from the second Engine before the rest of the file arrives
 
 #### Scenario: Two dictations during a long file
 

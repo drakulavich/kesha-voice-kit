@@ -39,6 +39,7 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 | free server, a file of 128 MB and 1 byte | own Engine; the server logs nothing |
 | an upload runs, then `kesha <file>` | own Engine at once, as today |
 | `kesha <file>` runs, then an upload | the upload gets its text while the file still runs; the file then gets its own |
+| a file is admitted and its body is still open, then an upload | the upload gets its text from the second Engine; the body then ends and the file gets its own from the Resident Engine |
 | `kesha <file>` runs, then two uploads at once | both run one after the other in one second Engine |
 | `kesha <file>` runs, an upload is answered | the second Engine exits; the Resident Engine stays |
 | `kesha <file>` ends while an upload runs in the second Engine, then another upload | the other upload runs in the Resident Engine after the first |
