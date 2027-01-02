@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "kesha-engine"
-version = "2.16.0"
+version = "2.17.0"
 dependencies = [
  "anyhow",
  "audioadapter-buffers",
