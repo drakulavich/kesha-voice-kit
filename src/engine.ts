@@ -321,8 +321,8 @@ function transcribeFailure(command: string, run: EngineRun): KeshaError {
 }
 
 export const SERVER_FILE_ROUTE = "/api/transcribe";
-/** A dictation that arrives while a file runs waits for it. */
-const MAX_SERVER_FILE_BYTES = 2 * 1024 * 1024;
+/** Bun's own limit on a request: over it the server answers 413, but only after the whole file is in this process's memory. */
+const MAX_SERVER_FILE_BYTES = 128 * 1024 * 1024;
 
 /** What decides a transcript besides the audio and the flags; `kesha serve` refuses a file from another one. */
 export function installationIdentity(): string {

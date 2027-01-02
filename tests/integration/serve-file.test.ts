@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { wav } from "../helpers/loop-engine";
 import { pidIsAlive, trackPid, waitForPidExit, waitForPidFile } from "../helpers/process";
 import {
@@ -9,14 +11,18 @@ import {
   canListenOnLoopback,
   cliEnv,
   firstSpawn,
+  kesha,
   killServers,
   post,
   ps,
+  release,
   REPO,
   runKesha,
   type Serve,
   spawned,
+  spawnNumber,
   startServe,
+  uploadsHeld,
 } from "../helpers/serve";
 
 afterEach(killServers);
@@ -44,9 +50,55 @@ async function sameAsOwnEngine(serve: Serve, args: string[]): Promise<{ code: nu
   return served;
 }
 
+/** Starts `kesha <file>` and waits until the Resident Engine runs it. */
+async function fileRuns(serve: Serve, tag: "held" | "hang") {
+  const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), await audioFile(serve, tag)], {
+    cwd: REPO,
+    env: serve.env,
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  trackPid(proc.pid);
+  const pid = await firstSpawn(serve);
+  await waitForPidFile(join(serve.dir, `${pid}.${tag}`));
+  return { proc, pid, text: async () => (await new Response(proc.stdout).text()).trim() };
+}
+
+/** Uploads audio that keeps its Engine busy, and waits until that Engine, the second one, runs it. */
+async function uploadRuns(serve: Serve, tag: "parting" | "hang", init: RequestInit = {}) {
+  const answer = post(serve, wav(1, tag), init);
+  const pid = await spawnNumber(serve, 2);
+  await waitForPidFile(join(serve.dir, `${pid}.${tag}`));
+  return { answer, pid };
+}
+
+/** Sends a file as `kesha <file>` does, but holds back the end of its body until `finish`. */
+async function openFileRequest(serve: Serve, tag: string) {
+  const script = 'import { installationIdentity } from "./src/engine"; console.log(installationIdentity());';
+  const identity = Bun.spawnSync([process.execPath, "-e", script], { cwd: REPO, env: serve.env }).stdout.toString().trim();
+  const form = new FormData();
+  form.append("file", wav(1, tag), `${tag}.wav`);
+  form.append("args", "[]");
+  form.append("identity", identity);
+  const encoded = new Response(form);
+  const body = Buffer.from(await encoded.arrayBuffer());
+  const socket = connect(serve.socket);
+  const head = ["POST /api/transcribe HTTP/1.1", "Host: kesha", "Connection: close", `Content-Type: ${encoded.headers.get("content-type")}`];
+  socket.write(`${[...head, `Content-Length: ${body.length}`].join("\r\n")}\r\n\r\n`);
+  socket.write(body.subarray(0, 100));
+  // The server has read those bytes by the time it answers requests sent after them.
+  for (let i = 0; i < 2; i++) await ps(serve);
+  return {
+    finish: () => {
+      socket.write(body.subarray(100));
+      return text(socket);
+    },
+  };
+}
+
 type Row = [input: string, check: () => Promise<void>];
 
-// The rows of the Examples table in openspec/changes/archive/2026-12-22-file-over-serve-socket/design.md.
+// The rows of the Examples tables in design.md of the changes file-over-serve-socket and serve-any-length.
 const rows: Row[] = [
   [
     "kesha <file> twice",
@@ -108,22 +160,161 @@ const rows: Row[] = [
     },
   ],
   [
-    "--no-server, --debug and a file of 2,097,153 bytes",
+    "--no-server and --debug",
     async () => {
       const serve = await startServe();
       const file = await audioFile(serve, "note");
-      const limit = join(serve.dir, "limit.wav");
-      const large = join(serve.dir, "large.wav");
-      const bytes = Buffer.from(await wav(66, "large").arrayBuffer());
-      writeFileSync(large, bytes.subarray(0, 2_097_153));
-      writeFileSync(limit, bytes.subarray(0, 2_097_152));
       expect((await runKesha(["--no-server", file], serve.env)).out).toBe("текст note");
       expect((await runKesha(["--noServer", file], serve.env)).out).toBe("текст note");
       expect((await runKesha(["--debug", file], serve.env)).out).toBe("текст note");
-      expect((await runKesha([large], serve.env)).out).toBe("текст large");
-      expect(calls(serve.dir)).toEqual(["cold note", "cold note", "cold note", "cold large"]);
-      await runKesha([limit], serve.env);
-      expect(answeredBy(serve.dir)).toHaveLength(1);
+      expect(calls(serve.dir)).toEqual(["cold note", "cold note", "cold note"]);
+    },
+  ],
+  [
+    "a file of 2,097,153 bytes",
+    async () => {
+      const serve = await startServe();
+      const file = await audioFile(serve, "large", 66);
+      truncateSync(file, 2_097_153);
+      expect(await runKesha([file], serve.env)).toMatchObject({ code: 0, out: "текст large" });
+      const [pid] = spawned(serve.dir);
+      expect(calls(serve.dir)).toEqual([`spawn ${pid}`, `req ${pid} large`]);
+    },
+  ],
+  [
+    "a file of 128 MB and 1 byte is not sent",
+    async () => {
+      const serve = await startServe();
+      serve.proc.kill("SIGINT");
+      await serve.proc.exited;
+      const sent: string[] = [];
+      const server = Bun.serve({
+        unix: serve.socket,
+        maxRequestBodySize: 1024 ** 3,
+        fetch: (req) => {
+          sent.push(new URL(req.url).pathname);
+          return new Response(null, { status: 409 });
+        },
+      });
+      try {
+        const file = await audioFile(serve, "note");
+        truncateSync(file, 128 * 1024 * 1024 + 1);
+        expect(await runKesha([file], serve.env)).toMatchObject({ code: 0, out: "текст note" });
+        expect(sent).toEqual([]);
+        truncateSync(file, 128 * 1024 * 1024);
+        await runKesha([file], serve.env);
+        expect(sent).toEqual(["/api/transcribe"]);
+        expect(calls(serve.dir)).toEqual(["cold note", "cold note"]);
+      } finally {
+        await server.stop(true);
+      }
+    },
+  ],
+  [
+    "an upload while kesha <file> runs",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "held");
+      expect(await post(serve, wav(1, "note"))).toEqual({ status: 200, json: { text: "текст note" } });
+      const second = await spawnNumber(serve, 2);
+      expect(answeredBy(serve.dir)).toEqual([file.pid, second]);
+      expect(await waitForPidExit(second)).toBe(true);
+      expect(pidIsAlive(file.pid)).toBe(true);
+      release(serve);
+      expect(await file.text()).toBe("текст held");
+      expect(cold(serve)).toEqual([]);
+    },
+  ],
+  [
+    "an upload while the file is still being received",
+    async () => {
+      const serve = await startServe();
+      const file = await openFileRequest(serve, "note");
+      expect(await post(serve, wav(1, "flags"))).toEqual({ status: 200, json: { text: "--asr auto" } });
+      const [second] = spawned(serve.dir);
+      expect(await waitForPidExit(second!)).toBe(true);
+      const answer = await file.finish();
+      expect(answer).toStartWith("HTTP/1.1 200 ");
+      expect(answer).toContain("текст note");
+      const resident = await spawnNumber(serve, 2);
+      expect(answeredBy(serve.dir)).toEqual([second!, resident]);
+      expect(pidIsAlive(resident)).toBe(true);
+    },
+  ],
+  [
+    "two uploads at once while kesha <file> runs",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "held");
+      const uploads = await Promise.all([post(serve, wav(1, "slow")), post(serve, wav(1, "slow"))]);
+      expect(uploads.map(({ json }) => json)).toEqual([{ text: "текст slow" }, { text: "текст slow" }]);
+      const second = await spawnNumber(serve, 2);
+      expect(answeredBy(serve.dir)).toEqual([file.pid, second, second]);
+      release(serve);
+      expect(await file.text()).toBe("текст held");
+    },
+  ],
+  [
+    "kesha <file> ends while an upload runs in the second Engine, then another upload",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "held");
+      const first = await uploadRuns(serve, "parting");
+      release(serve);
+      expect(await file.text()).toBe("текст held");
+      const next = post(serve, wav(1, "note"));
+      await uploadsHeld(serve, 2);
+      process.kill(first.pid, "SIGTERM");
+      expect(await first.answer).toEqual({ status: 200, json: { text: "текст parting" } });
+      expect(await next).toEqual({ status: 200, json: { text: "текст note" } });
+      expect(answeredBy(serve.dir)).toEqual([file.pid, first.pid, file.pid]);
+    },
+  ],
+  [
+    "an upload's client disconnects beside kesha <file>",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "held");
+      const client = new AbortController();
+      const upload = await uploadRuns(serve, "hang", { signal: client.signal });
+      client.abort();
+      await expect(upload.answer).rejects.toThrow();
+      expect(await waitForPidExit(upload.pid)).toBe(true);
+      release(serve);
+      expect(await file.text()).toBe("текст held");
+      expect(cold(serve)).toEqual([]);
+    },
+  ],
+  [
+    "kesha stop while kesha <file> and an upload run and another upload waits",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "held");
+      const first = await uploadRuns(serve, "parting");
+      const waiting = post(serve, wav(1, "note"));
+      await uploadsHeld(serve, 3);
+      expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
+      process.kill(first.pid, "SIGTERM");
+      expect(await first.answer).toEqual({ status: 200, json: { text: "текст parting" } });
+      expect(await waiting).toEqual({ status: 200, json: { text: "текст note" } });
+      const third = await spawnNumber(serve, 3);
+      expect(answeredBy(serve.dir)).toEqual([file.pid, first.pid, third]);
+      release(serve);
+      expect(await file.text()).toBe("текст held");
+      expect(await waitForPidExit(file.pid)).toBe(true);
+    },
+  ],
+  [
+    "Ctrl-C on kesha <file> beside an upload, then kesha stop",
+    async () => {
+      const serve = await startServe();
+      const file = await fileRuns(serve, "hang");
+      const upload = await uploadRuns(serve, "parting");
+      file.proc.kill("SIGINT");
+      expect(await waitForPidExit(file.pid)).toBe(true);
+      expect(await kesha("stop", serve.env)).toEqual({ code: 0, out: "stopped" });
+      process.kill(upload.pid, "SIGTERM");
+      expect(await upload.answer).toEqual({ status: 200, json: { text: "текст parting" } });
     },
   ],
   [
@@ -178,16 +369,7 @@ const rows: Row[] = [
     "Ctrl-C mid-run",
     async () => {
       const serve = await startServe();
-      const file = await audioFile(serve, "hang");
-      const proc = Bun.spawn([process.execPath, "run", join(REPO, "src/cli-entry.ts"), file], {
-        cwd: REPO,
-        env: serve.env,
-        stdout: "ignore",
-        stderr: "ignore",
-      });
-      trackPid(proc.pid);
-      const pid = await firstSpawn(serve);
-      await waitForPidFile(join(serve.dir, `${pid}.hang`));
+      const { proc, pid } = await fileRuns(serve, "hang");
       proc.kill("SIGINT");
       expect(await proc.exited).toBe(130);
       expect(await waitForPidExit(pid)).toBe(true);
