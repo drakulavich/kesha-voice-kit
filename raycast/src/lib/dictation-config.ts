@@ -1,5 +1,7 @@
 export const MAX_RECORDING_SECONDS = 30 * 60;
 export const WATCH_INTERVAL_MS = 500;
+/** From this length on, a recording without text is an error and is kept. */
+export const WORTH_KEEPING_SECONDS = 3;
 // -80 dBFS: a test for digital silence in a recorded file, never for speech (#648).
 export const SILENCE_PEAK_THRESHOLD = 0.0001;
 

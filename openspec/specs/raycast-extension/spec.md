@@ -104,7 +104,7 @@ The extension SHALL treat a continuous **listening** stretch as idle: it SHALL w
 
 ### Requirement: A recording that yields no transcript is kept
 
-The extension SHALL keep a captured recording, and name its path in the Error, whenever Transcription times out, fails for any other reason or returns no text. It SHALL keep nothing that Maks discarded with Esc. A kept recording left by an earlier session SHALL be pruned once it is older than a week.
+The extension SHALL keep a captured recording, and name its path in the Error, whenever Transcription times out, fails for any other reason or returns no text for a recording of 3 seconds or longer. It SHALL keep nothing that Maks discarded with Esc. A kept recording left by an earlier session SHALL be pruned once it is older than a week.
 
 #### Scenario: The CLI fails on a captured recording
 
@@ -401,7 +401,7 @@ The extension SHALL stop recording and transcribe when Maks launches the dictati
 
 ### Requirement: The transcript lands in the active field and on the clipboard
 
-On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop or the time limit ended the recording, or Raycast lacks the macOS Accessibility permission that pasting needs, it SHALL only copy, and say so. A transcript that is empty after trimming SHALL be an Error that leaves the clipboard untouched.
+On success the extension SHALL put the trimmed transcript on the clipboard and paste it into the app in front. When Idle auto-stop or the time limit ended the recording, or Raycast lacks the macOS Accessibility permission that pasting needs, it SHALL only copy, and say so. A transcript that is empty after trimming SHALL leave the clipboard untouched: under 3 seconds of recording it SHALL show a message that names the microphone and delete the recording, otherwise it SHALL be an Error.
 
 #### Scenario: Maks dictates into a text field
 
@@ -432,10 +432,17 @@ On success the extension SHALL put the trimmed transcript on the clipboard and p
 
 #### Scenario: Nothing intelligible was said
 
-- GIVEN Transcription returned only whitespace
+- GIVEN a recording of 3 seconds or longer whose Transcription returned only whitespace
 - WHEN the Dictation session ends
 - THEN the Error reads `No speech was detected in the recording.`
 - AND nothing is pasted, the clipboard is untouched and the recording is kept
+
+#### Scenario: The hotkey is pressed twice by accident
+
+- GIVEN Maks stopped a recording after 0.2 seconds, before he spoke
+- WHEN the Dictation session ends without a transcript
+- THEN a message that disappears by itself reads `No speech heard from MacBook Pro Microphone.`
+- AND no window opens, the clipboard is untouched and the recording is deleted
 
 ### Requirement: A recording ends after 30 minutes
 
@@ -508,7 +515,7 @@ The extension SHALL save every transcript before it delivers it, and its command
 
 ### Requirement: A silent recording is refused before Transcription
 
-The extension SHALL fail the Dictation session when the recording contains no sample above the silence threshold, naming the two plausible causes, macOS Microphone permission for Raycast and the selected input device with its name, instead of spending time on a Transcription that would return nothing.
+The extension SHALL fail the Dictation session when a recording of 3 seconds or longer contains no sample above the silence threshold, naming the two plausible causes, macOS Microphone permission for Raycast and the selected input device with its name, instead of spending time on a Transcription that would return nothing. A shorter one SHALL end with the message of a short recording without text, also without Transcription.
 
 #### Scenario: Raycast lacks Microphone permission
 
@@ -518,7 +525,7 @@ The extension SHALL fail the Dictation session when the recording contains no sa
 
 #### Scenario: The microphone is muted
 
-- GIVEN a microphone muted in hardware, so the recording is digital silence
+- GIVEN a microphone muted in hardware, so a recording of 3 seconds or longer is digital silence
 - WHEN the Dictation session finishes recording
 - THEN the window shows that the recorded audio is silent, and names the permission and the microphone that was used
 - AND the CLI is never asked to transcribe

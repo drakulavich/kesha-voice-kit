@@ -137,15 +137,58 @@ describe("a dictation", () => {
     expect(s.log).toEqual(["helper " + WAV, "close", "delete /tmp/session"]);
   });
 
-  it("discards a session stopped before the microphone gave any sound", async () => {
-    const s = setup();
+  it.each([
+    { name: "noise without words", peak: 0.3, hears: true },
+    { name: "digital silence", peak: 0, hears: true },
+    { name: "no level at all", peak: 0, hears: false },
+  ])("says that no speech was heard in 2.9 s of $name", async ({ peak, hears }) => {
+    const s = setup({ transcript: " \n" });
     await s.start();
     s.open();
+    if (hears) s.hear(0.005);
+    await vi.advanceTimersByTimeAsync(2_900);
+    s.finish({ peak, microphone: "USB Mic" });
+    await s.done;
+
+    expect(s.errors).toEqual([]);
+    expect(s.log.filter((entry) => !entry.startsWith("transcribe"))).toEqual([
+      "helper " + WAV,
+      "close",
+      "notify No speech heard from USB Mic.",
+      "close",
+      "delete /tmp/session",
+    ]);
+    expect(s.log.includes("transcribe " + WAV)).toBe(peak > 0);
+  });
+
+  it("says that no speech was heard when stopped before the microphone opened", async () => {
+    const s = setup();
+    await vi.advanceTimersByTimeAsync(10_000);
     s.finish({ peak: 0 });
     await s.done;
 
     expect(s.errors).toEqual([]);
-    expect(s.log).toEqual(["helper " + WAV, "close", "delete /tmp/session"]);
+    expect(s.log).toContain("notify No speech heard from MacBook Pro Microphone.");
+  });
+
+  it("says nothing when Esc comes while the capsule of a short recording closes", async () => {
+    const s = setup({ transcript: "", whileClosing: () => s.cancel() });
+    s.finish();
+    await s.done;
+
+    expect(s.log.filter((entry) => entry.startsWith("notify"))).toEqual([]);
+    expect(s.log).toContain("delete /tmp/session");
+  });
+
+  it("pastes a word said in under 3 s", async () => {
+    const s = setup({ transcript: "yes" });
+    await s.start();
+    s.hear(0.02);
+    await vi.advanceTimersByTimeAsync(1_000);
+    s.finish();
+    await s.done;
+
+    expect(s.log).toContain("paste yes");
   });
 
   it("reports a microphone that gave no sound for 45 s", async () => {
@@ -193,6 +236,7 @@ describe("a dictation", () => {
     const s = setup();
     await s.start();
     s.hear(0);
+    await vi.advanceTimersByTimeAsync(3_000);
     s.finish({ peak: 0.0001, microphone: "Studio Display Microphone" });
     await s.done;
 
@@ -234,6 +278,9 @@ describe("a dictation", () => {
 
   it("keeps the recording when no speech was recognised (#943)", async () => {
     const s = setup({ transcript: " \n" });
+    await s.start();
+    s.hear(0.005);
+    await vi.advanceTimersByTimeAsync(3_000);
     s.finish();
     await s.done;
 
