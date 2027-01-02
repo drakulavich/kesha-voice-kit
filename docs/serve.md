@@ -9,7 +9,7 @@ kesha serve               # http://127.0.0.1:9950/v1
 kesha serve --port 9951
 ```
 
-It keeps running until Ctrl-C. One Transcription runs at a time, and the others wait in order.
+It keeps running until Ctrl-C. Uploads run one at a time, and the others wait in order.
 
 If you only dictate in Russian or another of [GigaAM's languages](languages.md#russian-and-eleven-more-languages), `KESHA_ASR=gigaam kesha serve` skips the language detection.
 A file from `kesha <file>` follows the variable of its own shell, not the server's.
@@ -52,10 +52,13 @@ the file in an Engine of its own, as without a server, when the server is busy, 
 Engine or Model cache, and always for:
 
 - `--no-server`, `--debug` and `KESHA_DEBUG`;
-- files over 2 MB, so a dictation never waits long for one;
+- files over 128 MB;
 - Windows.
 
-The Engine's progress lines are not shown for a file the server transcribes. The server logs it as `serve: file …`.
+An upload that arrives while the server transcribes a file does not wait for it: it runs in a second Engine, which
+loads the models once more and exits when no upload is left. `kesha stop` frees both.
+
+The Engine's progress lines are not shown for a file the server transcribes; `--no-server` brings them back. The server logs it as `serve: file …`.
 `kesha install` stops the Resident Engine when it is done, so the next request uses the models now on disk.
 
 ## Login service

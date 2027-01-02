@@ -27,7 +27,7 @@ Progress and errors go to stderr, so the agent reads only the transcript. Models
 - **An MCP client** starts `kesha mcp` and gets tools to transcribe audio, synthesize speech and list voices and languages: [mcp.md](mcp.md).
 - **Any other agent** runs the commands above.
 
-For faster transcription, leave `kesha serve` running. It keeps the speech models loaded for 5 minutes after the last request. On macOS and Linux, `kesha voice.ogg` then uses the loaded models for files up to 2 MB. Apps that speak OpenAI's transcription API can call the server directly: [serve.md](serve.md).
+For faster transcription, leave `kesha serve` running. It keeps the speech models loaded for 5 minutes after the last request. On macOS and Linux, `kesha voice.ogg` then uses the loaded models when the server is free. Apps that speak OpenAI's transcription API can call the server directly: [serve.md](serve.md).
 
 ## Dictate
 

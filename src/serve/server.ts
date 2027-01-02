@@ -22,10 +22,14 @@ type InTurn = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
 interface Serving {
   inTurn: InTurn;
   resident: ResidentEngine;
+  /** Runs uploads while a file from `kesha <file>` holds the resident one. */
+  second: ResidentEngine;
   /** The model uploads run on; undefined picks it by language. */
   asr?: AsrModel;
-  /** Requests that have arrived and have no answer yet, those still sending their audio included. */
-  open: number;
+  /** Uploads that have arrived and have no answer yet, those still sending their audio included. */
+  uploads: number;
+  /** A file from `kesha <file>` is being received or transcribed. */
+  file: boolean;
 }
 
 /** Runs one job at a time in arrival order; a job whose signal aborts while it waits leaves the line. */
@@ -83,12 +87,14 @@ async function transcribeUpload(file: Blob & { name?: string }, signal: AbortSig
   try {
     await Bun.write(path, file);
     audio = wavSeconds(path);
-    const out = await serving.inTurn(signal, async () => {
+    const run = async () => {
       startedAt = performance.now();
       // An install may have replaced the Engine with one this running server cannot speak to.
       await getDescribe({ signal });
-      return serving.resident.transcribe(path, signal, flags ?? uploadFlags(serving.asr));
-    });
+      const engine = !flags && serving.file ? serving.second : serving.resident;
+      return engine.transcribe(path, signal, flags ?? uploadFlags(serving.asr));
+    };
+    const out = await (flags ? run() : serving.inTurn(signal, run));
     const fields = [`model=${out.asr?.model ?? "parakeet"}`];
     if (out.asr?.reason) fields.push(`reason=${out.asr.reason}`);
     if (out.asr?.language) fields.push(`lang=${out.asr.language.code}`);
@@ -113,15 +119,24 @@ async function handle(req: Request, port: number | null, serving: Serving): Prom
     return errorResponse(403, `kesha serve answers Host 127.0.0.1:${port} or localhost:${port} only`);
   const pathname = new URL(req.url).pathname;
   if (port === null && req.method === "GET" && pathname === "/api/ps") return Response.json({ engine: serving.resident.ps() });
-  if (port === null && req.method === "POST" && pathname === "/api/stop") return Response.json({ result: serving.resident.stop() });
+  if (port === null && req.method === "POST" && pathname === "/api/stop") {
+    const results = [serving.resident.stop(), serving.second.stop()];
+    return Response.json({ result: results.includes("stopped") ? "stopped" : "no model loaded" });
+  }
   const fromCli = port === null && pathname === SERVER_FILE_ROUTE;
   if (req.method !== "POST" || !(fromCli || pathname === ENDPOINT)) return errorResponse(404, `kesha serve answers POST ${ENDPOINT} only`);
-  if (fromCli && serving.open > 0) return errorResponse(409, "kesha serve is busy");
-  serving.open++;
+  if (fromCli && (serving.file || serving.uploads > 0)) return errorResponse(409, "kesha serve is busy");
+  if (fromCli) serving.file = true;
+  else serving.uploads++;
   try {
     return await (fromCli ? transcribeFile(req, serving) : transcribeRequest(req, serving));
   } finally {
-    if (--serving.open === 0) serving.resident.idle();
+    if (fromCli) serving.file = false;
+    else serving.uploads--;
+    if (serving.uploads === 0) {
+      serving.second.idle();
+      if (!serving.file) serving.resident.idle();
+    }
   }
 }
 
@@ -155,7 +170,7 @@ export interface ServeOptions {
 /** Listens on 127.0.0.1:`port` (0 picks a free one) and on the socket; throws what `Bun.serve` throws when it cannot bind. */
 export async function startServer(port: number, opts: ServeOptions): Promise<Bun.Server<undefined>> {
   const resident = new ResidentEngine(opts.keepAliveMs);
-  const serving: Serving = { resident, asr: opts.asr, inTurn: oneAtATime(), open: 0 };
+  const serving: Serving = { resident, second: new ResidentEngine(0), asr: opts.asr, inTurn: oneAtATime(), uploads: 0, file: false };
   const tcp = startTcp(port, serving);
   const socketPath = opts.socketPath;
   let bound: number | null = null;

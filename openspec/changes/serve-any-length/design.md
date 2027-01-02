@@ -36,7 +36,7 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 | Input | Expected |
 |---|---|
 | free server, `kesha` on a 2,097,153-byte WAV | answered by the Resident Engine, no own Engine |
-| free server, a file of 128 MB and 1 byte | own Engine; the server logs nothing |
+| free server, a file of 128 MB and 1 byte | own Engine; no request reaches the socket |
 | an upload runs, then `kesha <file>` | own Engine at once, as today |
 | `kesha <file>` runs, then an upload | the upload gets its text while the file still runs; the file then gets its own |
 | a file is admitted and its body is still open, then an upload | the upload gets its text from the second Engine; the body then ends and the file gets its own from the Resident Engine |

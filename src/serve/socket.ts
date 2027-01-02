@@ -15,7 +15,9 @@ export function serveSocketPath(): string | null {
 /** GET or POST to the running server's socket; null when nothing answers there. */
 export async function askServer(path: string, route: string, method: "GET" | "POST" = "GET", body?: FormData): Promise<unknown> {
   try {
-    const res = await fetch(`http://kesha${route}`, { unix: path, method, body });
+    // Bun gives up after 300 s by default, and a long file would then be transcribed twice.
+    const init: BunFetchRequestInit & { timeout: false } = { unix: path, method, body, timeout: false };
+    const res = await fetch(`http://kesha${route}`, init);
     return res.ok ? await res.json() : null;
   } catch {
     return null;
