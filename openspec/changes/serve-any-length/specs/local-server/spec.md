@@ -107,9 +107,10 @@ While the server transcribes a file for `kesha <file>`, an upload SHALL run in a
 
 #### Scenario: Maks stops both
 
-- GIVEN `kesha meeting.ogg` and Orca's upload run
+- GIVEN `kesha meeting.ogg` and Orca's upload run, and Sona's upload waits
 - WHEN Maks runs `kesha stop`
-- THEN it prints `stopped`, both get their text, and both Engines exit
+- THEN it prints `stopped`, and each Engine exits after its running request
+- AND Sona's upload gets its text from a new Engine
 
 #### Scenario: Ctrl-C on the long file
 

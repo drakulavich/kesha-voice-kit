@@ -8,7 +8,7 @@
 
 What each gives today is in brackets.
 
-- [ ] 2.1 The rows of design Examples pass in `tests/integration/serve-file.test.ts` on the fake Engine, except the 300 s one (the row of 2,097,153 bytes expects an own Engine)
+- [ ] 2.1 The rows of design Examples pass in `tests/integration/serve-file.test.ts` on the fake Engine (the row of 2,097,153 bytes expects an own Engine)
 - [ ] 2.2 Those tests go red under `just mutate` of each: the choice of the second Engine, its stop when no upload is left, its stop by `/api/stop`, the size check
 - [ ] 2.3 A probe with an answer after 330 s: `askServer` returns it
 - [ ] 2.4 With a warm `kesha serve` on the workstation, `kesha` on a 60 s 48 kHz WAV leaves a `serve: file` line, and its median of five runs is within 0.1 s of the same audio at 16 kHz (1.31 s against 0.70 s, no line)

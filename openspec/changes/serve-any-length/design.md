@@ -21,9 +21,9 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 
 **D2. A file holds the Resident Engine from the moment the server admits it,** before its bytes arrive. An upload that comes in between goes to the second Engine.
 
-**D3. Uploads keep one queue among themselves,** and each picks its Engine when its turn comes: the second one while a file runs, else the Resident Engine. So the server runs at most two Engines.
+**D3. Uploads keep one queue among themselves,** and each picks its Engine when its turn comes: the second one while a file runs, else the Resident Engine. A file skips that queue: it is admitted only when nothing else is open. So the server runs at most two Engines, with no check for it.
 
-**D4. The second Engine has no keep-alive.** It stops as soon as no upload runs or waits. `kesha stop`, and so `kesha install`, stops both. `kesha ps` keeps showing the Resident Engine only.
+**D4. The second Engine is a `ResidentEngine` with keep-alive 0,** which exists already: it stops as soon as no upload runs or waits. `kesha stop`, and so `kesha install`, stops both, or an upload that waits would run on models the install has replaced. `kesha ps` keeps showing the Resident Engine only.
 
 **D5. The CLI compares the size before it sends.** Above 128 MB the socket answers 413, but by then the CLI has read the whole file: a 1 GB file took its memory from 0.8 to 2.2 GB in a probe on Bun 1.5.0. The CLI and the socket share one constant.
 
@@ -45,5 +45,4 @@ Nothing is stored. The server holds one more `ResidentEngine` object, empty most
 | `kesha <file>` ends while an upload runs in the second Engine, then another upload | the other upload runs in the Resident Engine after the first |
 | `kesha <file>` runs beside an upload, Ctrl-C on `kesha` | the Resident Engine stops, the upload gets its text |
 | `kesha <file>` runs beside an upload, the upload's client disconnects | the second Engine stops, the file gets its text |
-| both run, `kesha stop` | prints `stopped`; both get their text, then both Engines exit |
-| the server answers after more than 300 s | `kesha` prints that answer, no own Engine |
+| `kesha <file>` and an upload run, a second upload waits, `kesha stop` | prints `stopped`; all three get their text, the second upload from a new Engine |
