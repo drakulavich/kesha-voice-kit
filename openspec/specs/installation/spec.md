@@ -1154,7 +1154,7 @@ SHALL skip it.
 
 `kesha init` SHALL present a guided setup: a description of optional
 features, a multi-select TTS language picker (English pre-checked), yes/no prompts for
-VAD and GigaAM (No by default), then the Install plan and a
+VAD, GigaAM and, on darwin-arm64 only, Cohere (No by default), then the Install plan and a
 confirmation. `--yes` SHALL install the current defaults without prompting, and `--plan`
 SHALL print the overview and plan without prompting or downloading.
 
@@ -1163,7 +1163,7 @@ SHALL print the overview and plan without prompting or downloading.
 - GIVEN the machine is darwin-arm64 with a TTY
 - WHEN Maks runs `kesha init`
 - THEN the CLI displays available optional features, prompts for TTS language
-  selection (English pre-checked), prompts for VAD and GigaAM
+  selection (English pre-checked), prompts for VAD, GigaAM and Cohere
 - AND shows the Install plan for the selected components
 - AND asks for confirmation before starting the download
 
@@ -1179,6 +1179,18 @@ SHALL print the overview and plan without prompting or downloading.
 - GIVEN a TTY
 - WHEN Maks runs `kesha init` and answers No to the GigaAM question
 - THEN neither the plan nor the install includes GigaAM, and nothing names `KESHA_ASR`
+
+#### Scenario: Maks chooses Cohere in the guided setup
+
+- GIVEN the machine is darwin-arm64 with a TTY
+- WHEN Maks runs `kesha init`, answers Yes to `Install Cohere for speech in Arabic, Chinese, Japanese, Korean and Vietnamese? (~530MB)` and confirms the plan
+- THEN the Install plan lists Cohere Transcribe and `kesha install … --cohere`
+
+#### Scenario: Cohere is not offered where it cannot run
+
+- GIVEN a Linux or Windows machine with a TTY
+- WHEN Maks runs `kesha init`
+- THEN neither the overview nor the prompts name Cohere
 
 #### Scenario: Ira runs init in a CI pipeline (no TTY)
 

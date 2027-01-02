@@ -25,7 +25,7 @@ function stageHome(installExit = 0) {
   const executables: Record<string, string> = {
     "kesha-engine":
       `case "$1" in\n` +
-      `  describe) printf '%s\\n' '${describeJson({ backend: isDarwinArm64() ? "coreml" : "onnx", features: ["tts", "models"] })}' ;;\n` +
+      `  describe) printf '%s\\n' '${describeJson({ backend: isDarwinArm64() ? "coreml" : "onnx", features: ["tts", "models", ...(isDarwinArm64() ? ["transcribe.cohere"] : [])] })}' ;;\n` +
       `  models) printf '%s\\n' '{"components":{}}' ;;\n` +
       `  install) echo "$*" >> "${installs}"; exit ${installExit} ;;\n` +
       `esac`,
@@ -85,8 +85,8 @@ describe("kesha install says how to skip language detection (#1848)", () => {
 describe("kesha init offers GigaAM (#1848)", () => {
   const QUESTION = "Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)";
 
-  /** Keeps the voice picker as it opens, answers No to VAD, and GigaAM with `gigaam`. */
-  async function init(home: ReturnType<typeof stageHome>, gigaam: string): Promise<string> {
+  /** Keeps the voice picker as it opens, answers No to VAD, GigaAM with `gigaam` and, where it is asked, Cohere with `cohere`. */
+  async function init(home: ReturnType<typeof stageHome>, gigaam: string, cohere = "\r"): Promise<string> {
     const run = runInPty([...KESHA, "init"], home.env);
     await run.waitFor("Select TTS languages");
     run.write("\r");
@@ -94,6 +94,10 @@ describe("kesha init offers GigaAM (#1848)", () => {
     run.write("n");
     await run.waitFor(QUESTION);
     run.write(gigaam);
+    if (isDarwinArm64()) {
+      await run.waitFor("Install Cohere for speech");
+      run.write(cohere);
+    }
     await run.waitFor("` now?");
     run.write("y");
     expect(await run.exited()).toBe(0);
@@ -117,4 +121,15 @@ describe("kesha init offers GigaAM (#1848)", () => {
     expect(output).toContain("Kesha is ready. Try:");
     expect(output).not.toContain("KESHA_ASR");
   }, 60_000);
+
+  test.skipIf(!isDarwinArm64())(
+    "Yes to Cohere, which only an Apple Silicon Mac is asked about, installs it",
+    async () => {
+      const home = stageHome();
+      const output = await init(home, "n", "y");
+      expect(output).toContain("Run: kesha install --tts en --cohere");
+      expect(home.installs()).toEqual(["install --tts en --cohere"]);
+    },
+    60_000,
+  );
 });

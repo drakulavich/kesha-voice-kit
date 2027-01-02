@@ -5,6 +5,7 @@ import { log } from "../log";
 import { errorMessage } from "../error-utils";
 import { exitCodeFor, KeshaError } from "../engine/events";
 import { getEngineBinPath, getEngineCapabilities } from "../engine";
+import { isDarwinArm64 } from "../engine-targets";
 import { installedEnginePassesCheck } from "../engine-install";
 import { installableTtsLangs, performInstall, resolveBackendFlag, resolveNoCacheFlag, unavailableBackendRefusal } from "./install";
 import type { SharedInstallArgs } from "./types";
@@ -65,6 +66,7 @@ export interface InitSelection {
   ttsLangs: string[];
   vad: boolean;
   gigaam?: boolean;
+  cohere?: boolean;
 }
 
 export function resolveInitSelection(
@@ -84,7 +86,7 @@ export function initInstallArgs(selection: InitSelection): string[] {
   return installCommandTokens(selection, selection.ttsLangs);
 }
 
-export function renderInitOverview(): string {
+export function renderInitOverview(offerCohere = isDarwinArm64()): string {
   const lines = [
     "Kesha init",
     "",
@@ -94,6 +96,7 @@ export function renderInitOverview(): string {
     "  - Text-to-speech: enables `kesha say` with Kokoro English voices (more languages via `kesha install --tts <langs>`).",
     "  - VAD: skips silence in long audio and improves meeting, lecture, and podcast transcripts (~2.3MB).",
     "  - GigaAM: transcribes speech in Russian and 11 more languages (~804MB, ~786MB on a Mac; installs VAD too).",
+    ...(offerCohere ? ["  - Cohere: transcribes speech in Arabic, Chinese, Japanese, Korean and Vietnamese (~530MB)."] : []),
     "",
     "Nothing downloads until you confirm the final install plan.",
   ];
@@ -106,10 +109,12 @@ export async function promptInitSelection(
   backend = resolveBackendFlag(args.coreml, args.onnx),
   noCache = resolveNoCacheFlag(args),
   promptTts: TtsLangPrompt = promptTtsLangs,
+  offerCohere = isDarwinArm64(),
 ): Promise<InitSelection> {
   const ttsLangs = await promptTts(["en"]);
   const vad = await prompt("Install VAD for long or silence-heavy audio?", args.vad);
   const gigaam = await prompt("Install GigaAM for speech in Russian and 11 more languages? (~804MB, ~786MB on a Mac; installs VAD as well)", false);
+  const cohere = offerCohere && (await prompt("Install Cohere for speech in Arabic, Chinese, Japanese, Korean and Vietnamese? (~530MB)", false));
 
   return {
     noCache,
@@ -117,6 +122,7 @@ export async function promptInitSelection(
     ttsLangs,
     vad,
     gigaam,
+    cohere,
   };
 }
 
